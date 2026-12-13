@@ -34,6 +34,12 @@
       "spec": "specs/tla/mesh-forward.tla.ts",
       "watch": ["apps/host/src/forward-manager.ts", "apps/web/src/browser/browser-route.ts"],
       "description": "Consent-gated bounded loopback forwarding lifecycle"
+    },
+    {
+      "id": "usage-day",
+      "spec": "specs/tla/usage-day.tla.ts",
+      "watch": ["apps/web/src/telemetry/usage-day.ts"],
+      "description": "A delayed counter write cannot queue yesterday again after a successful flush"
     }
   ]
 }
