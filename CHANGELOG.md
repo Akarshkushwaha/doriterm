@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## v0.1.66 - 2026-12-14
+
+### Workspace
+
+- The command palette's Agents group lists the same agents as the sidebar's Agents list: a shell at its prompt is no
+  longer listed there, and stays reachable through its space. (#3820)
+
+### Machine mesh
+
+- With one terminal open, the Devices map's stats line reads "1 terminal", not "1 terminals", as the status bar
+  under it does. (#3819)
+
 ## v0.1.65 - 2026-12-14
 
 ### Web app
