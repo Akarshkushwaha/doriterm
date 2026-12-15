@@ -43,6 +43,12 @@
   runs. (#3904)
 - A host never takes an update manifest older than one it has already verified on its channel. (#3920)
 
+### Linux
+
+- The AppImage runs with Chromium's OS sandbox from every launch path wherever the machine allows it, including when it
+  is started from an installed desktop entry or a doriface: link; where neither user namespaces nor the setuid sandbox are
+  available it starts as before and says so in one line on the terminal. (#3923)
+
 ### Documentation
 
 - `doriface-host --help` and the architecture overview recommend passing a known token through `DORIFACE_HOST_TOKEN`
