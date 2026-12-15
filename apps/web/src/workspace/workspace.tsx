@@ -1,3 +1,4 @@
+import { useMachineName } from "../connection/attached-name.ts";
 import type { TerminalRunParams } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import { useToastManager } from "@doriface/ui";
@@ -97,6 +98,7 @@ export function Workspace({ connection }: WorkspaceProps) {
 const readKey = (machine: string | null): string => (machine === null ? "local" : `machine:${machine}`);
 
 function WorkspaceScreen({ connection }: WorkspaceProps) {
+  const attachedName = useMachineName(connection);
   const fed = useTerminals(connection);
   useForgetEndedNotes(TERMINAL_NOTES, fed.loaded, fed.terminals);
   const {
@@ -728,7 +730,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                     mode={palette}
                     terminals={sessions}
                     spaces={spaces}
-                    host={connection.hello.core.name}
+                    host={attachedName}
                     connection={connection}
                     fileRoot={fileRootOf(spaces, layout.active?.spaceKey)}
                     onOpenFile={openFileTab}

@@ -1,3 +1,4 @@
+import { useMachineName } from "../connection/attached-name.ts";
 import { type ReactNode, useRef, useState } from "react";
 import { folderPath } from "../files/phone-files-place.ts";
 import { PhoneFilesScreen } from "../files/phone-files-screen.tsx";
@@ -23,6 +24,7 @@ import { useMachinesContext } from "./use-machines.ts";
  * show the real one under an edge swipe (push-stack.tsx).
  */
 export function PhoneShell(props: PhoneShellProps) {
+  const attachedName = useMachineName(props.connection);
   const { connection, terminals, open, space, panes, tabTitle, onOpen, onBack, onNew, onNewInSpace, onPalette } = props;
   const { onSession, onSpaceBack, onCloseTab, onLeave, pushed, terminalPushed, backTo, section, sheet, onSheet } =
     props;
@@ -158,7 +160,7 @@ export function PhoneShell(props: PhoneShellProps) {
           connection={connection}
           root={space.dir}
           on={on}
-          machine={space.machine ?? connection.hello.core.name}
+          machine={space.machine ?? attachedName}
           folder={folder}
           arrive={pushed && props.file === null}
           onBack={onBack}

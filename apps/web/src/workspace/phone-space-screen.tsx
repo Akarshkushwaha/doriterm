@@ -1,3 +1,4 @@
+import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
 import { IconButton } from "@doriface/ui";
 import { Search } from "lucide-react";
@@ -47,6 +48,7 @@ export interface PhoneSpaceScreenProps {
  */
 export function PhoneSpaceScreen(props: PhoneSpaceScreenProps) {
   const { connection, space, tab } = props;
+  const attachedName = useMachineName(connection);
   const on = space.machine ?? null;
   const body =
     tab === "changes" ? (
@@ -57,7 +59,7 @@ export function PhoneSpaceScreen(props: PhoneSpaceScreenProps) {
         connection={connection}
         root={space.dir}
         on={on}
-        machine={space.machine ?? connection.hello.core.name}
+        machine={space.machine ?? attachedName}
         folder="/"
         arrive={false}
         onBack={props.onBack}
@@ -71,7 +73,7 @@ export function PhoneSpaceScreen(props: PhoneSpaceScreenProps) {
         connection={connection}
         space={space}
         terminals={props.terminals}
-        host={connection.hello.core.name}
+        host={attachedName}
         onOpen={props.onOpen}
         onOpenPanel={props.onOpenPanel}
         onNew={props.onNew}
@@ -83,7 +85,7 @@ export function PhoneSpaceScreen(props: PhoneSpaceScreenProps) {
         space={space}
         tab={tab}
         terminals={props.terminals}
-        host={connection.hello.core.name}
+        host={attachedName}
         from={props.section}
         onBack={props.onSpaceBack}
         onTab={props.onSpaceTab}
