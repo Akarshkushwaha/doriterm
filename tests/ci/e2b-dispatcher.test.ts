@@ -22,6 +22,7 @@ import {
   type JobStatus,
   type ListedRun,
   type Runner,
+  type RunStatus,
 } from "../../.github/e2b/github.ts";
 import { RUNNER_LABELS } from "../../.github/e2b/naming.ts";
 import { BACKSTOP_MS, DISCOVER_MS, discoverySpacing, poller } from "../../.github/e2b/poller.ts";
@@ -113,7 +114,7 @@ function fakeGitHub(clock: VirtualClock) {
         fault(`jobs ${runId}`);
         return structuredClone(runOf(runId).jobs);
       },
-      devRuns: async (status: "queued" | "in_progress"): Promise<ListedRun[]> => {
+      devRuns: async (status: RunStatus): Promise<ListedRun[]> => {
         reads.push(`devRuns ${status}`);
         fault(`devRuns ${status}`);
         return [...runs.values()]
@@ -368,7 +369,9 @@ test("looking for runs keeps its pace while the rate limit holds and slows when 
   const now = 5_000;
   expect(discoverySpacing(undefined, now)).toBe(DISCOVER_MS);
   expect(discoverySpacing({ limit: 5000, remaining: 4000, resetAt: now + 1_800_000 }, now)).toBe(DISCOVER_MS);
-  expect(discoverySpacing({ limit: 5000, remaining: 40, resetAt: now + 600_000 }, now)).toBe(60_000);
+  // A fifth of the limit left is still full pace; below it, two lists a turn within a quarter of what is left.
+  expect(discoverySpacing({ limit: 5000, remaining: 1000, resetAt: now + 3_000_000 }, now)).toBe(DISCOVER_MS);
+  expect(discoverySpacing({ limit: 5000, remaining: 40, resetAt: now + 600_000 }, now)).toBe(120_000);
 });
 
 test("the poller reads a run the moment it finds it, so the first jobs of a dev push get runners within one turn", async () => {
@@ -404,6 +407,27 @@ test("the poller reads a run the moment it finds it, so the first jobs of a dev 
   expect(github.reads.filter((r) => r === "jobs 8")).toEqual([]);
 });
 
+test("a run GitHub still lists as pending is found at once; a job is served only once it is queued", async () => {
+  const { github, e2b, dispatch, clock } = setup();
+  const p = poller({ gh: github.gh, dispatch, since: 0, clock, log: () => {} });
+  // A pending run whose jobs are pending too: found, nothing started.
+  const waiting: FakeRun = { id: 11, status: "pending", head_sha: "hhh", jobs: [job(11, "check", "pending")] };
+  // A pending run whose first job is queued already: its runner starts in the same turn.
+  const ready: FakeRun = { id: 12, status: "pending", head_sha: "iii", jobs: [job(12, "check")] };
+  github.runs.set("11", waiting);
+  github.runs.set("12", ready);
+  await p.step();
+  await dispatch.settle();
+  expect(dispatch.openRuns().toSorted()).toEqual(["11", "12"]);
+  expect(e2b.started.map((s) => [s.jit, s.at])).toEqual([["jit-e2b-doriterm-12-check", 0]]);
+  await clock.advance(40_000);
+  waiting.status = "queued";
+  waiting.jobs[0] = { ...(waiting.jobs[0] as Job), status: "queued" };
+  await p.step();
+  await dispatch.settle();
+  expect(e2b.started.map((s) => s.jit)).toEqual(["jit-e2b-doriterm-12-check", "jit-e2b-doriterm-11-check"]);
+});
+
 test("the poller reads dev's in-progress runs only every BACKSTOP_MS, and a failed listing never stops the rounds", async () => {
   const { github, dispatch, clock, lines } = setup();
   github.runs.set("9", { id: 9, status: "in_progress", head_sha: "ggg", jobs: [job(9, "check", "in_progress")] });
@@ -414,8 +438,12 @@ test("the poller reads dev's in-progress runs only every BACKSTOP_MS, and a fail
     // oxlint-disable-next-line no-await-in-loop -- as above
     await clock.advance(DISCOVER_MS);
   }
-  expect(github.reads.filter((r) => r === "devRuns in_progress")).toHaveLength(60_000 / BACKSTOP_MS);
-  expect(github.reads.filter((r) => r === "devRuns queued")).toHaveLength(60_000 / DISCOVER_MS);
+  for (const status of ["in_progress", "waiting", "requested"]) {
+    expect(github.reads.filter((r) => r === `devRuns ${status}`)).toHaveLength(60_000 / BACKSTOP_MS);
+  }
+  for (const status of ["queued", "pending"]) {
+    expect(github.reads.filter((r) => r === `devRuns ${status}`)).toHaveLength(60_000 / DISCOVER_MS);
+  }
   // Listing fails from now on: the open run is still read every round.
   github.faults.push((what) => (what.startsWith("devRuns") ? new Error("GET runs: 500") : undefined));
   const before = github.reads.filter((r) => r === "jobs 9").length;
