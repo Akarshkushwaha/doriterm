@@ -100,6 +100,29 @@ describe("install.sh checks SHA256SUMS.txt's signature itself", () => {
     expect(existsSync(BIN(r))).toBe(false);
   });
 
+  test("an empty signature file for a signed release installs nothing and runs nothing it downloaded", () => {
+    const r = signedRig();
+    writeFileSync(join(r.release, "SHA256SUMS.txt.sig"), "");
+    const run = install(r, ["--version", "v0.1.63", "--no-service", "--no-pair"], TOOLS);
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("SHA256SUMS.txt is not signed by a Doriterm release key; nothing was installed");
+    expect(ranDownload(run.calls)).toBe(false);
+    expect(existsSync(BIN(r))).toBe(false);
+  });
+
+  test("a tool that passes the self-test but fails on the release's own check installs nothing", () => {
+    const r = signedRig();
+    hide(r, "openssl");
+    // The real python3 for the self-test pair; an error for anything else, as a crash midway would be.
+    const real = Bun.which("python3") ?? "/usr/bin/python3";
+    stub(r.stubs, "python3", `case "$2" in *self-test*) exec "${real}" "$@" ;; *) exit 3 ;; esac`);
+    const run = install(r, ["--version", "v0.1.63", "--no-service", "--no-pair"], TOOLS);
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("SHA256SUMS.txt is not signed by a Doriterm release key; nothing was installed");
+    expect(ranDownload(run.calls)).toBe(false);
+    expect(existsSync(BIN(r))).toBe(false);
+  });
+
   test("where no tool can check the signature, one line says so and nothing is installed or run", () => {
     const r = signedRig();
     hide(r, "openssl", "python3", "perl");
