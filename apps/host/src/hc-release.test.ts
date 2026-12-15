@@ -102,9 +102,29 @@ describe("a pinned version", () => {
       trustedKeys: [releasePublicKey(key)],
       phase: () => undefined,
     });
+  /** Where the install of `pinned` stopped, or "installed". */
+  const stoppedAt = (pinned: string) =>
+    query(pinned).then(
+      () => "installed",
+      (error: unknown) => (error instanceof HcInstallError ? error.phase : String(error)),
+    );
 
   test("installs only when the signed manifest states that version, so another release's cannot stand in for it", async () => {
     await expect(query("0.1.20")).rejects.toThrow("the signed release differs from the version requested");
     expect(await query("0.1.18")).toMatchObject({ version: "0.1.18", url: "https://r.example/0.1.18.tar.gz" });
+  });
+
+  test("a pinned version with no manifest, no signature, or one no trusted key made installs nothing", async () => {
+    files.set("/core/0.1.21/manifest.json", signed("0.1.21"));
+    files.set("/core/0.1.22/manifest.json", signed("0.1.22"));
+    files.set(
+      "/core/0.1.22/manifest.json.sig",
+      signRelease(new TextEncoder().encode(signed("0.1.22")), new Uint8Array(32)),
+    );
+    expect([await stoppedAt("0.1.19"), await stoppedAt("0.1.21"), await stoppedAt("0.1.22")]).toEqual([
+      "manifest",
+      "signature",
+      "signature",
+    ]);
   });
 });
