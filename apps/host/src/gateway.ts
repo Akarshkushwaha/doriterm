@@ -27,6 +27,7 @@ import type { Link } from "./link.ts";
 import type { AuthorizeIndex } from "./mesh/authorize-index.ts";
 import { mountOwnerRoutes } from "./owner-routes.ts";
 import { LOOPBACK_OWNER } from "./push/subscriptions.ts";
+import { hostGate, originAllowed } from "./request-guard.ts";
 import { DIRECT_IDLE_MS, WsLink } from "./ws-link.ts";
 import type { ChildLink, Gateway, GatewayOptions } from "./gateway-types.ts";
 
@@ -43,14 +44,17 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   const app = new Hono();
   const lanApp = new Hono();
+  const ownHost = hostGate(options.hostNames);
   for (const target of [app, lanApp]) {
-    target.get("/healthz", (c) => c.json({ ok: true, hostVersion: options.hostVersion, hcVersion: options.hcVersion }));
+    target.get("/healthz", ownHost, (c) =>
+      c.json({ ok: true, hostVersion: options.hostVersion, hcVersion: options.hcVersion }),
+    );
     if (e2ee === undefined) continue;
     const suite = e2ee.suite;
     // The host's suite record (contract v1.14): public and self-verifying, so it needs no token on either listener.
     if (suite !== undefined) {
       // A key file the host refuses publishes no record: the route answers as if there were none.
-      target.get("/v1/suite", (c) => {
+      target.get("/v1/suite", ownHost, (c) => {
         const record = suite.hostSuite()?.record;
         return record === undefined
           ? c.notFound()
@@ -61,6 +65,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       "/v1/e2ee",
       async (c, next) => {
         if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return c.text("websocket upgrade required", 426);
+        if (!originAllowed(c.req.header("origin"))) return c.text("refused origin", 403);
         await next();
         return undefined;
       },

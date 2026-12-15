@@ -86,6 +86,7 @@ export function resumeHost(resumeGraceMs?: number) {
   const sessions = new LiveSessions(devices, log);
   const children: ReturnType<typeof echoChild>[] = [];
   const gateway = createGateway({
+    hostNames: new Set(),
     token: "t".repeat(32),
     hostVersion: "0",
     hcVersion: "0",
