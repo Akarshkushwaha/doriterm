@@ -82,10 +82,10 @@ function fakeGitHub(clock: VirtualClock) {
   const faults: ((what: string) => Error | undefined)[] = [];
   let budget: Budget | undefined;
   /** Reads that answer as unchanged (304, free); every other read counts against the rate limit. */
-  let unchanged: (what: string) => boolean = () => false;
+  let unchanged: ((what: string) => boolean) | undefined;
   const counted = { paid: 0, free: 0 };
   const count = (what: string) => {
-    if (unchanged(what)) counted.free++;
+    if (unchanged?.(what) === true) counted.free++;
     else counted.paid++;
   };
   const fault = (what: string) => {
@@ -107,7 +107,7 @@ function fakeGitHub(clock: VirtualClock) {
     cancelled,
     deleted,
     faults,
-    setUnchanged: (value: (what: string) => boolean) => {
+    setUnchanged: (value: ((what: string) => boolean) | undefined) => {
       unchanged = value;
     },
     setBudget: (value: Budget | undefined) => {
@@ -386,7 +386,7 @@ test("rounds are spaced by the open runs and slowed by a rate limit that runs sh
 });
 
 test("a burst of open runs whose reads come back unchanged (304) keeps the base pace; changed ones slow it", async () => {
-  const { github, dispatch, clock } = setup();
+  const { github, dispatch } = setup();
   for (let id = 1; id <= 12; id++) {
     github.runs.set(String(id), { id, status: "in_progress", head_sha: "x", jobs: [job(id, "check", "in_progress")] });
     dispatch.add(String(id), "x");
@@ -402,14 +402,13 @@ test("a burst of open runs whose reads come back unchanged (304) keeps the base 
   expect(dispatch.paidShare()).toBeLessThan(0.05);
   expect(dispatch.spacing()).toBe(12 * ROUND_MS_PER_RUN);
   // Every read changed again: the share climbs back and the spacing with it.
-  github.setUnchanged(() => false);
+  github.setUnchanged(undefined);
   for (let i = 0; i < 10; i++) {
     // oxlint-disable-next-line no-await-in-loop -- rounds on the virtual clock
     await dispatch.round();
   }
   expect(dispatch.paidShare()).toBeGreaterThan(0.95);
   expect(dispatch.spacing()).toBeGreaterThan(9_000);
-  void clock;
 });
 
 test("looking for runs keeps its pace while the rate limit holds and slows when it runs short", () => {
