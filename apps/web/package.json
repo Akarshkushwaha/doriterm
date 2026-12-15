@@ -54,6 +54,7 @@
   },
   "devDependencies": {
     "@doriface/host": "workspace:*",
+    "@happy-dom/global-registrator": "21.0.4",
     "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.0",
