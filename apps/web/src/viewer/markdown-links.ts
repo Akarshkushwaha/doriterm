@@ -1,3 +1,5 @@
+import type { ReadRoot } from "@doriface/protocol";
+
 /** An image a Markdown file points at, read from the file's machine as an object URL; null when it can't be read. */
 export type ReadImage = (path: string) => Promise<string | null>;
 
@@ -21,4 +23,14 @@ export function besideFile(file: string, href: string): string {
   }
   const joined = parts.filter((part) => part !== "").join("/");
   return absolute || file.startsWith("/") ? `/${joined}` : joined;
+}
+
+/**
+ * Where the images of the Markdown file at `file` may be read from: the folder its opener named (`given`, the pane's
+ * `root`) when the file lies under it, as both are spelled; otherwise the file's own project, found on its machine.
+ */
+export function readRootOf(file: string, given: string | undefined): ReadRoot {
+  if (given !== undefined && given !== "" && (file === given || file.startsWith(`${given.replace(/\/+$/, "")}/`)))
+    return { kind: "folder", folder: given };
+  return { kind: "project", file };
 }
