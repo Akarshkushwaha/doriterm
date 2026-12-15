@@ -49,6 +49,8 @@ interface Atlas {
   readonly pad: number;
 }
 interface Grid {
+  /** The shared context: its trim timer outlives the test unless the test clears it. */
+  readonly ctx: { readonly trimTimer: ReturnType<typeof setTimeout> | null };
   readonly atlas: Atlas;
   readonly instances: { readonly bytes: Uint8Array };
   configure(cols: number, rows: number, metrics: object, palette: object): boolean;
@@ -114,6 +116,13 @@ async function setup(tag: string, screen: Screen): Promise<{ grid: Grid; twin: G
   const twin = fresh();
   const context = made[0];
   if (context === undefined) throw new Error("expected the shared context");
+  // A 236x60 frame grows the shared target, so its idle trim would run after the globals are put back and reach for an
+  // OffscreenCanvas that is no longer there, failing whichever test runs then.
+  const restore = restoreGlobals;
+  restoreGlobals = () => {
+    if (grid.ctx.trimTimer !== null) clearTimeout(grid.ctx.trimTimer);
+    restore();
+  };
   for (const each of [grid, twin]) {
     for (let row = 0; row < ROWS; row++) each.updateRow(screen, row);
     each.draw();
