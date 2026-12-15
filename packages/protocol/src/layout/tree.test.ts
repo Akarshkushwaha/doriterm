@@ -1,6 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { type Node } from "./node.ts";
-import { equalize, movePane, panesOf, removePane, resizeAt, splitPane, swapPanes } from "./tree.ts";
+import {
+  equalize,
+  equalizeAt,
+  movePane,
+  panesOf,
+  remoteTerminalBlock,
+  remoteTerminalOf,
+  removePane,
+  resizeAt,
+  splitEvenly,
+  splitPane,
+  swapPanes,
+} from "./tree.ts";
 
 const block = (id: string, weight?: number): Node => ({
   content: { terminal: `t-${id}` },
@@ -128,6 +140,16 @@ describe("resizing and equalizing", () => {
     );
     expect(equalize(even)).toBe(even);
   });
+
+  test("equalizing one line evens only its two neighbours, and an even or missing line changes nothing", () => {
+    const three = box("row", "three", [block("a", 1), block("b", 2), block("c", 3)]);
+    expect(equalizeAt(three, "three", 1)).toEqual(
+      box("row", "three", [block("a", 1), block("b", 2.5), block("c", 2.5)]),
+    );
+    expect(equalizeAt(root, "deep", 0)).toBeNull();
+    expect(equalizeAt(three, "three", 2)).toBeNull();
+    expect(equalizeAt(three, "gone", 0)).toBeNull();
+  });
 });
 
 const row = (): Node => box("row", "root", [block("a"), block("b"), block("c")]);
@@ -198,5 +220,57 @@ describe("swapping two panes (herdr-app's Node::swap)", () => {
     expect(swapPanes(root, "a", "a")).toBeNull();
     expect(swapPanes(root, "a", "c")).toBeNull();
     expect(swapPanes(root, "a", "zz")).toBeNull();
+  });
+});
+
+const weights = (root: Node | null): unknown[] =>
+  ((root?.["children"] ?? []) as Node[]).map((child) => (child["size"] as { weight: number } | undefined)?.weight ?? 1);
+
+describe("opening a panel beside a pane (#3195)", () => {
+  test("joins the row and every pane of it takes an equal share", () => {
+    const one = splitEvenly(box("row", "r", [block("t", 1)]), "t", "row", block("hero"), "s1");
+    const two = splitEvenly(one ?? box("row", "x", []), "hero", "row", block("spec"), "s2");
+    expect(panesOf(two ?? box("row", "x", [])).map((pane) => pane.id)).toEqual(["t", "hero", "spec"]);
+    expect(weights(two)).toEqual([1, 1, 1]);
+  });
+
+  test("closing the terminal then leaves herdr-app's rule: its share goes to the neighbour it was split from", () => {
+    const thirds = box("row", "r", [block("t", 1), block("hero", 1), block("spec", 1)]);
+    expect(weights(removePane(thirds, "t"))).toEqual([2, 1]);
+  });
+
+  test("a viewer opened into a row with no terminal left evens it out again", () => {
+    const uneven = box("row", "r", [block("hero", 2), block("spec", 1)]);
+    expect(weights(splitEvenly(uneven, "spec", "row", block("notes"), "s"))).toEqual([1, 1, 1]);
+  });
+
+  test("a split across the axis wraps the pane and leaves the outer row's shares alone", () => {
+    const shares = box("row", "r", [block("a", 3), block("b", 1)]);
+    const next = splitEvenly(shares, "b", "column", block("c"), "s");
+    expect(weights(next)).toEqual([3, 1]);
+    expect(weights(((next?.["children"] ?? []) as Node[])[1] ?? null)).toEqual([1, 1]);
+  });
+});
+
+describe("a terminal another machine runs, shown as a pane", () => {
+  test("its block is a panel naming the machine's core and the terminal there, read back as written", () => {
+    const [pane] = panesOf(box("row", "r", [remoteTerminalBlock("p1", { machine: "id-box", terminal: "t3" })]));
+    expect(pane?.terminal).toBeNull();
+    expect(pane === undefined ? null : remoteTerminalOf(pane)).toEqual({ machine: "id-box", terminal: "t3" });
+  });
+
+  test("a block naming no machine or no terminal is not one, nor is another panel: no reader may guess whose it is", () => {
+    const [unnamed, files, broken, byName] = panesOf(
+      box("row", "r", [
+        remoteTerminalBlock("p1", { machine: "", terminal: "t1" }),
+        { content: { mod: "files", props: { machine: "id-box", terminal: "t3" } }, id: "p2", type: "block" },
+        { content: { mod: "doriterm.terminal", props: { machine: "id-box" } }, id: "p3", type: "block" },
+        { content: { mod: "doriterm.terminal", props: { on: "", terminal: "t3" } }, id: "p4", type: "block" },
+      ]),
+    );
+    expect(unnamed === undefined ? null : remoteTerminalOf(unnamed)).toBeNull();
+    expect(files === undefined ? null : remoteTerminalOf(files)).toBeNull();
+    expect(broken === undefined ? null : remoteTerminalOf(broken)).toBeNull();
+    expect(byName === undefined ? null : remoteTerminalOf(byName)).toBeNull();
   });
 });

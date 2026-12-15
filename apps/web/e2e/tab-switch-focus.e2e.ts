@@ -2,7 +2,7 @@
 // so the first key typed after it lands there with no click (#1704). Each test types straight after the switch, with
 // nothing focusing the new terminal for it.
 import type { Locator, Page } from "@playwright/test";
-import { AGENT_SHELL } from "./agents.ts";
+import { startIdleShell } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
 import { seedSpaces } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
@@ -22,12 +22,8 @@ const tabOf = (page: Page, name: Name) => strip(page).getByRole("tab").filter({ 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
 const combobox = (page: Page) => palette(page).getByRole("combobox");
 
-function startShell(name: string): string {
-  const out = hcOn("host", ["run", "--bg", "--name", name, "--label", `space=${SPACE}`, "--", ...AGENT_SHELL]);
-  const started: unknown = JSON.parse(out);
-  if (typeof started !== "object" || started === null || !("address" in started)) throw new Error(out);
-  return String(started.address);
-}
+/** An agent at its prompt in this file's space: the palette opens agents only, never a bare shell (#3410). */
+const startShell = (name: string): string => startIdleShell("host", name, SPACE);
 
 /** Three tabs in one space, one shell each, the first selected and its terminal holding the keyboard. */
 async function threeTabs(page: Page): Promise<Record<Name, string>> {
@@ -82,7 +78,8 @@ for (const [index, { action, to }] of CHORDS.entries()) {
 test("opening an agent from the palette puts the keyboard in its terminal", async ({ page }) => {
   const addresses = await threeTabs(page);
   await page.keyboard.press(await shortcut(page, "app.palette"));
-  await combobox(page).fill("tsf-three");
+  // The agent goes by its one-pane tab's name (#3060).
+  await combobox(page).fill("three");
   await page.keyboard.press("Enter");
   await expect(palette(page)).toBeHidden();
   await expect(tabOf(page, "three")).toHaveAttribute("aria-selected", "true");

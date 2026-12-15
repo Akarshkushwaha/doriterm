@@ -21,6 +21,7 @@ function pidOf(address: string): number | null {
 }
 
 test("a kept terminal whose program is lost keeps its tab and attaches to the restarted shell", async ({ page }) => {
+  const socket = await routeHcSocket(page);
   await page.goto("/");
   await openNewTerminal(page);
   const terminal = await openNewTerminal(page);
@@ -28,20 +29,31 @@ test("a kept terminal whose program is lost keeps its tab and attaches to the re
   const tabs = page.getByRole("tablist", { name: "Tabs" }).getByRole("tab");
   const tabsBefore = await tabs.count();
   hc(["keep", address]);
-  const pid = (): unknown => JSON.parse(hc(["get", address, "--json"])).pid;
-  const shellPid = pid();
+  const shellPid = pidOf(address);
+  if (shellPid === null) throw new Error(`${address} has no program`);
+  await terminal.evaluate((element) => element.setAttribute("data-before-restart", ""));
 
   // SIGKILL leaves no exit code, so the core counts the shell as lost and restarts it in place.
   await terminal.getByRole("textbox").focus();
+  // Let the core see the kill before the page sees its echo. The old prompt still satisfies both text checks.
+  socket.delay(400);
   await page.keyboard.type("kill -9 $$");
   await page.keyboard.press("Enter");
-  await expect.poll(pid, { timeout: 30_000 }).not.toBe(shellPid);
+  await expect
+    .poll(
+      () => {
+        const pid = pidOf(address);
+        return pid !== null && pid !== shellPid;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 
   await expect(tabs).toHaveCount(tabsBefore);
-  // The restarted shell's view is a new one: the lost shell's screen, with the kill, is gone from it.
-  const restarted = page.locator(`[data-terminal="${address}"]`);
-  await expect(restarted).not.toContainText("kill -9", { timeout: 15_000 });
+  // The address survives a restart. Only the new PID's view can take input for the replacement shell.
+  const restarted = page.locator(`[data-terminal="${address}"]:not([data-before-restart])`);
   await expect(restarted).toContainText("$", { timeout: 15_000 });
+  await expect(restarted).not.toContainText("kill -9", { timeout: 15_000 });
   await restarted.getByRole("textbox").focus();
   await page.keyboard.type("echo back-$((2+3))");
   await page.keyboard.press("Enter");
@@ -63,7 +75,7 @@ test("keys typed offline for a kept program that is lost and restarted meanwhile
   await terminal.getByRole("textbox").focus();
 
   await socket.drop(true);
-  await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeVisible({ timeout: 20_000 });
   const misdelivered = test.info().outputPath("misdelivered.txt");
   await page.keyboard.type(`echo misdeliv-$((5*5)) > '${misdelivered}'`);
   await page.keyboard.press("Enter");
@@ -76,7 +88,8 @@ test("keys typed offline for a kept program that is lost and restarted meanwhile
   // first by the 10 s bound on what waits for a link that is down, when the restart and the reconnect take longer (#2266).
   const notSent =
     /Typed input was not sent because (the program restarted|this terminal could not be reached for 10 s)/;
-  await expect(page.getByText(notSent)).toBeVisible({ timeout: 20_000 });
+  // Said on that terminal, small and outside it, with the whole sentence in its detail (unsent-notice.ts).
+  await expect(page.locator("[data-unsent-input]")).toHaveAttribute("title", notSent, { timeout: 20_000 });
 
   const restarted = page.locator(`[data-terminal="${address}"]:not([data-before-restart])`);
   await expect(restarted).toContainText("$", { timeout: 20_000 });
@@ -112,7 +125,7 @@ test("a reconnect inside a kept program's restart shows it restarting, not an er
   await terminal.evaluate((element) => element.setAttribute("data-before-restart", ""));
 
   await socket.drop(true);
-  await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeVisible({ timeout: 20_000 });
   process.kill(shellPid, "SIGKILL");
   // Lost, waiting for its new shell: the reconnect lands in this window.
   await expect.poll(() => pidOf(address), { timeout: 15_000 }).toBeNull();
@@ -136,8 +149,8 @@ test("when the restarted program's view arrives before the old view's reattach, 
     const seen = new WeakSet<Element>();
     Object.assign(window, { notSent: 0 });
     new MutationObserver(() => {
-      for (const heading of document.querySelectorAll("h2")) {
-        if (heading.textContent !== title || seen.has(heading)) continue;
+      for (const heading of document.querySelectorAll("[data-unsent-input]")) {
+        if (!(heading.getAttribute("title") ?? "").startsWith(title) || seen.has(heading)) continue;
         seen.add(heading);
         Object.assign(window, { notSent: Number(Reflect.get(window, "notSent")) + 1 });
       }
@@ -154,7 +167,7 @@ test("when the restarted program's view arrives before the old view's reattach, 
   await terminal.getByRole("textbox").focus();
 
   await socket.drop(true);
-  await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeVisible({ timeout: 20_000 });
   const misdelivered = test.info().outputPath("misdelivered.txt");
   // One input event, the way wterm takes a commit: typing it key by key took most of the test's time on a loaded host.
   await page.keyboard.insertText(`echo misdeliv-$((5*5)) > '${misdelivered}'`);
@@ -170,7 +183,9 @@ test("when the restarted program's view arrives before the old view's reattach, 
   const restarted = page.locator(`[data-terminal="${address}"]:not([data-before-restart])`);
   await expect(restarted).toHaveCount(1, { timeout: 20_000 });
   await expect(page.locator(`[data-terminal="${address}"][data-before-restart]`)).toHaveCount(0);
-  await expect(page.getByText(NOT_SENT)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("[data-unsent-input]")).toHaveAttribute("title", new RegExp(`^${NOT_SENT}`), {
+    timeout: 15_000,
+  });
   release();
 
   await expect(restarted).toContainText("$", { timeout: 15_000 });
@@ -231,21 +246,24 @@ test("a view that goes away with keys queued says they were not sent, even if th
   const reconnecting = page.getByRole("status").filter({ hasText: "Reconnecting" });
 
   await socket.drop(true);
-  await expect(reconnecting).toBeVisible();
+  // The first refused dial proves the link is down. Waiting for the delayed indicator puts the next
+  // dial on the 10 s backoff, long enough for the input to expire before the view unmounts.
+  await expect.poll(socket.refused, { timeout: 20_000 }).toBeGreaterThan(0);
   const queued = test.info().outputPath("queued.txt");
-  await page.keyboard.type(`echo queued > '${queued}'`);
+  // Commit the path in one input event so its length does not eat into the hold time.
+  await page.keyboard.insertText(`echo queued > '${queued}'`);
   await page.keyboard.press("Enter");
   // The reattach, and the question the view asks the core on its way out, both stay unanswered.
   socket.hold("terminal.attach", "terminal.get");
   const from = socket.sent().length;
   socket.restore();
-  await expect(reconnecting).toBeHidden({ timeout: 15_000 });
   const asked = (method: string) =>
     socket
       .sent()
       .slice(from)
       .some((frame) => frame.includes(`"method":"${method}"`));
   await expect.poll(() => asked("terminal.attach"), { timeout: 10_000 }).toBe(true);
+  await expect(reconnecting).toBeHidden({ timeout: 15_000 });
   // Crossing the phone breakpoint unmounts the desktop view while its reattach is in flight.
   await page.setViewportSize({ width: 390, height: 800 });
   await expect.poll(() => asked("terminal.get"), { timeout: 10_000 }).toBe(true);

@@ -16,6 +16,7 @@ import { filterMachineGroups, filterSpaces } from "./sidebar-filter.ts";
 import { FilterButton } from "./sidebar-filter-field.tsx";
 import { machineGroups } from "./sidebar-model.ts";
 import { useCollapsed, useSpaceColors } from "./sidebar-prefs.ts";
+import { RAIL_GROUP_GAP } from "./sidebar-split.tsx";
 import { useMachineReorder } from "./use-machine-reorder.tsx";
 import { useSpaceSelection } from "./space-selection.ts";
 import { useMachinesContext } from "./use-machines.ts";
@@ -72,7 +73,7 @@ export function SpacesGroup({ onOpen, rail = false, query = "", filterable = fal
 /** Holds the spaces' place, labeled, until the first machine.list answer: one row, where the first machine row goes. */
 function SpacesLoading({ rail }: { readonly rail: boolean }) {
   return (
-    <SidebarSection title="Spaces" className={rail ? "[&>header]:sr-only" : "pt-2"}>
+    <SidebarSection title="Spaces" className={rail ? "[&>header]:sr-only" : "[&>header]:items-center"}>
       <div
         role="status"
         aria-label="Loading machines and spaces"
@@ -212,7 +213,8 @@ function SpacesLists({
             ),
           }
         : {})}
-      className={rail || phone ? "[&>header]:sr-only" : "pt-2"}
+      // A pane's title, unlike a group heading inside a list, sits centred on its buttons' line, under no section above.
+      className={rail || phone ? "[&>header]:sr-only" : "[&>header]:items-center"}
     >
       {/* While the link is down the connection notice says it once; the failed list would only repeat it (#545). */}
       {machines.listError === undefined || linkDown !== null ? null : (
@@ -223,7 +225,7 @@ function SpacesLists({
           {listOf(shownSpaces, false)}
         </section>
       ) : (
-        <div ref={list} className="relative flex flex-col gap-6">
+        <div ref={list} className={cn("relative flex flex-col", rail ? RAIL_GROUP_GAP : "gap-6")}>
           {overlay}
           {grouped.map(({ machine, spaces: own, tabs }, index) => (
             <MachineGroup
@@ -247,7 +249,12 @@ function SpacesLists({
                       onClick={() => newSpaceOn(machine)}
                     />
                   )}
-                  {machine.local || rail ? null : <MachineNotice name={machine.name} />}
+                  {/* On the desktop, the space on screen already shows this machine's offline pane, which says it and
+                      offers Reconnect; the header keeps its quiet offline state and the callout waits until another
+                      machine's space is shown (#3195). The phone's list is its own screen, so it keeps the callout. */}
+                  {machine.local || rail || (!phone && own.some((space) => space.id === selected)) ? null : (
+                    <MachineNotice name={machine.name} />
+                  )}
                 </>
               )}
             </MachineGroup>

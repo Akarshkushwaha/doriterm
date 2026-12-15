@@ -4,18 +4,19 @@ import { ACTION_BY_ID } from "../keys/actions.ts";
 import type { Keymap } from "../keys/defaults.ts";
 import { triggersFor } from "../keys/keymap.ts";
 import { triggerKeys, type Platform } from "../keys/trigger.ts";
-import type { AgentStatus } from "@doriface/ui";
+import type { SectionId } from "../settings/settings-sections.tsx";
+import { statusRank } from "@doriface/ui";
 import { agentStatus } from "./attention.ts";
 import { type ListedSpace, machineOf, spaceOfAddress, terminalTitle } from "./model.ts";
+import { jumpOf } from "./palette-jumps.ts";
 import { agentWhere } from "./palette-where.ts";
 import type { ShellAction } from "./shell-actions.ts";
+import { agentSessions } from "./sidebar-model.ts";
 
 const AGENT = "agent:";
-/** The palette leads with the agent that needs you, as the sidebar sections do. */
-const URGENCY: Readonly<Record<AgentStatus, number>> = { blocked: 0, done: 1, working: 2, idle: 3, unknown: 4 };
 const HOST = "host:";
 /** The palette's General group: the app's own help and settings, after the hosts. */
-const GENERAL: ReadonlySet<string> = new Set(["app.help", "app.settings"]);
+const GENERAL: ReadonlySet<string> = new Set(["app.help", "app.devices", "app.settings"]);
 
 export interface PaletteSource {
   readonly terminals: readonly Terminal[];
@@ -25,14 +26,19 @@ export interface PaletteSource {
   readonly platform: Platform;
   /** The app actions this shell handles now, from availableActions. */
   readonly actions: readonly ShellAction[];
+  /** The spaces and Settings sections the palette jumps to, after everything else (palette-jumps). */
+  readonly jumps?: readonly Command[];
   /** The name the sidebar lists a terminal's space under, by address; the palette names the same space. */
   readonly spaceOf?: (address: string) => string | undefined;
+  /** The Files group as the palette found it: the space's files, or the row saying a newer core finds them. */
+  readonly files?: readonly Command[];
 }
 
 export type PaletteChoice =
   | { readonly kind: "agent"; readonly address: string }
   | { readonly kind: "action"; readonly id: string }
-  | { readonly kind: "settings" };
+  | { readonly kind: "settings"; readonly section?: SectionId }
+  | { readonly kind: "space"; readonly key: string };
 
 function command(source: PaletteSource, { id, unavailable }: ShellAction, group: string): Command {
   const label = ACTION_BY_ID.get(id)?.label ?? id;
@@ -42,11 +48,15 @@ function command(source: PaletteSource, { id, unavailable }: ShellAction, group:
   return unavailable === undefined ? row : Object.assign(row, { disabled: true, hint: unavailable });
 }
 
-/** Agents (live terminals with their state), then Actions, Hosts and General, as DESIGN.md brief (c) lists them. */
+/**
+ * Agents (the live terminals the sidebar's Agents list lists, with their state; a bare shell is none, #3410), then
+ * Actions, Hosts and General, as DESIGN.md brief (c) lists them.
+ */
 export function paletteCommands(source: PaletteSource): Command[] {
-  const agents = source.terminals
+  const agents = agentSessions(source.terminals)
     .filter((terminal) => terminal.state === "live")
-    .toSorted((a, b) => URGENCY[agentStatus(a)] - URGENCY[agentStatus(b)])
+    // The palette leads with the agent that needs you, in the sidebar sections' order.
+    .toSorted((a, b) => statusRank(agentStatus(a)) - statusRank(agentStatus(b)))
     .map((terminal): Command => {
       const machine = machineOf(terminal.address);
       const id = `${AGENT}${terminal.address}`;
@@ -60,10 +70,12 @@ export function paletteCommands(source: PaletteSource): Command[] {
       return machine === undefined ? row : Object.assign(row, { hint: machine });
     });
   return [
+    ...(source.files ?? []),
     ...agents,
     ...source.actions.filter((action) => !GENERAL.has(action.id)).map((action) => command(source, action, "Actions")),
     { id: `${HOST}${source.host}`, label: source.host, group: "Hosts", hint: source.route },
     ...source.actions.filter((action) => GENERAL.has(action.id)).map((action) => command(source, action, "General")),
+    ...(source.jumps ?? []),
   ];
 }
 
@@ -74,6 +86,8 @@ export function spaceNameOf(spaces: readonly ListedSpace[]): (address: string) =
 
 /** What running a palette row does. */
 export function choiceOf(id: string): PaletteChoice {
+  const jump = jumpOf(id);
+  if (jump !== null) return jump;
   if (id.startsWith(AGENT)) return { kind: "agent", address: id.slice(AGENT.length) };
   if (id.startsWith(HOST)) return { kind: "settings" };
   return { kind: "action", id };

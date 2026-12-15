@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { AGENT_SHELL } from "./agents.ts";
+import { startIdleShell } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
 import { pressShortcut } from "./platform-keys.ts";
 import { seedSpaces } from "./layout-doc.ts";
@@ -16,12 +16,8 @@ const dialog = (page: Page) => page.getByRole("dialog", { name: "Command palette
 const states = (page: Page) => dialog(page).getByRole("group", { name: "Show agents" });
 const option = (page: Page, name: string) => dialog(page).getByRole("option").filter({ hasText: name });
 
-function startShell(name: string): string {
-  const out = hcOn("host", ["run", "--bg", "--name", name, "--label", `space=${SPACE}`, "--", ...AGENT_SHELL]);
-  const started: unknown = JSON.parse(out);
-  if (typeof started !== "object" || started === null || !("address" in started)) throw new Error(out);
-  return String(started.address);
-}
+/** An agent at its prompt in this file's space: the palette lists agents only, never a bare shell (#3410). */
+const startShell = (name: string): string => startIdleShell("host", name, SPACE);
 
 /** hc refuses to type into a blocked terminal unless forced. */
 function report(address: string, state: string): void {
@@ -42,8 +38,9 @@ test("the palette filters its agents by state, and draws no filter while they sh
       id: "spc-pal1454",
       name: SPACE,
       tabs: [
-        { id: "tb-pal-asks", name: "asks", terminal: asks },
-        { id: "tb-pal-calm", name: "calm", terminal: calm },
+        // A one-pane tab's name is its terminal's name too (#3060): each tab is named as its shell, so the rows read it.
+        { id: "tb-pal-asks", name: "pal-asks", terminal: asks },
+        { id: "tb-pal-calm", name: "pal-calm", terminal: calm },
       ],
     },
   ]);
@@ -108,8 +105,9 @@ test("a state picked with the pointer hands typing back to the search field; one
       id: "spc-pal1479",
       name: SPACE,
       tabs: [
-        { id: "tb-pick-asks", name: "asks", terminal: asks },
-        { id: "tb-pick-calm", name: "calm", terminal: calm },
+        // A one-pane tab's name is its terminal's name too (#3060): each tab is named as its shell, so the rows read it.
+        { id: "tb-pick-asks", name: `pick-asks-${run}`, terminal: asks },
+        { id: "tb-pick-calm", name: `pick-calm-${run}`, terminal: calm },
       ],
     },
   ]);

@@ -5,6 +5,7 @@ export {
   LAYOUT_DOC,
   moveSpace,
   moveTab,
+  moveTabToSpace,
   readDocument,
   removeSpace,
   removeTab,
@@ -28,23 +29,30 @@ export {
 } from "./node.ts";
 export type { Axis, Node } from "./node.ts";
 export {
+  DEVICES_MOD,
   equalize,
+  equalizeAt,
   MIN_SHARE,
+  modBlock,
   movePane,
   nodeAt,
   paneNode,
   panesOf,
   pathTo,
   placeBeside,
+  REMOTE_TERMINAL_MOD,
+  remoteTerminalBlock,
+  remoteTerminalOf,
   removePane,
   replaceAt,
   replacePane,
   resizeAt,
+  splitEvenly,
   splitPane,
   swapPanes,
   terminalBlock,
 } from "./tree.ts";
-export type { Edge, PaneRef } from "./tree.ts";
+export type { Edge, PaneRef, RemoteTerminal } from "./tree.ts";
 export { arrangeIds, moveInOrder, movedOrder, ORDER_DOC, readOrderDocument, storedOrder } from "./order.ts";
 export { DocWriteError, LayoutDoc } from "./sync.ts";
 export type { DocCalls, DocEdit, DocState, EditShown } from "./sync.ts";

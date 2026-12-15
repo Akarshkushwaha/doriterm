@@ -12,8 +12,7 @@ export async function startRowSampler(terminal: Locator, row: number, col: numbe
       const probe = document.createElement("div");
       probe.style.cssText = "position:fixed;left:-10px;top:-10px;height:1px;pointer-events:none";
       document.body.appendChild(probe);
-      const samples: { row: string; grid: string; core: string; at: number; cells: { text: string; col: number }[] }[] =
-        [];
+      const samples: RowSample[] = [];
       const predictor = Reflect.get(window, "__predictor") as { cell(row: number, col: number): string } | undefined;
       let frame = 0;
       let on = true;
@@ -21,7 +20,15 @@ export async function startRowSampler(terminal: Locator, row: number, col: numbe
         const cell = Number.parseFloat(getComputedStyle(element).getPropertyValue("--term-cell-width"));
         const first = element.querySelector(".term-grid .term-row:not(.term-scrollback-row)")?.getBoundingClientRect();
         const rows = element.querySelectorAll(".term-grid .term-row:not(.term-scrollback-row)");
-        const chars = [...(rows[r]?.textContent ?? "").padEnd(c + n)].slice(c, c + n);
+        // A frame drawn with WebGL shows the core as it was drawn; the DOM rows catch up later (#2810).
+        const screens = Reflect.get(window, "__dorifaceTerminalScreens") as Record<string, () => string> | undefined;
+        const drawn =
+          element.querySelector("canvas.term-gpu-canvas:not([hidden])") === null
+            ? undefined
+            : screens?.[element.getAttribute("data-terminal") ?? ""]?.();
+        const screen = drawn?.split("\n");
+        const rowText = screen === undefined ? (rows[r]?.textContent ?? "") : (screen[r] ?? "");
+        const chars = [...rowText.padEnd(c + n)].slice(c, c + n);
         const cells: { text: string; col: number }[] = [];
         for (const span of element.querySelectorAll(".term-prediction-cell")) {
           const box = span.getBoundingClientRect();
@@ -30,9 +37,16 @@ export async function startRowSampler(terminal: Locator, row: number, col: numbe
           cells.push({ text: span.textContent ?? "", col: at });
           if (at >= 0 && at < n) chars[at] = span.textContent ?? "";
         }
-        const grid = [...(rows[r]?.textContent ?? "").padEnd(c + n)].slice(c, c + n).join("");
+        const grid = [...rowText.padEnd(c + n)].slice(c, c + n).join("");
         const core = Array.from({ length: n }, (_, at) => predictor?.cell(r, c + at) || " ").join("");
-        samples.push({ row: chars.join(""), grid, core, at: performance.now(), cells });
+        samples.push({
+          row: chars.join(""),
+          grid,
+          gridRows: screen?.length ?? rows.length,
+          core,
+          at: performance.now(),
+          cells,
+        });
       };
       new ResizeObserver(() => {
         if (on) sample();
@@ -59,6 +73,8 @@ export interface RowSample {
   readonly row: string;
   /** The grid row's own text, without the overlay. */
   readonly grid: string;
+  /** Live rows drawn in this frame, excluding scrollback. */
+  readonly gridRows: number;
   /** The same cells as the terminal's core holds them, written or not yet painted. */
   readonly core: string;
   readonly at: number;
