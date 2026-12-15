@@ -1227,7 +1227,7 @@ index 3bc52a7d1baf0c827e0effa4ad2388e63876f0ed..b27462731291b37ad8479560339ab4e6
      private resetInputValue;
      private sendTouchDelete;
 diff --git a/dist/input.js b/dist/input.js
-index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d866bf127 100644
+index 78a86ffd96eec03222777f40e9db6a0561684c3f..3face1eb479278e1e493ebeac7907dcbd3b08cee 100644
 --- a/dist/input.js
 +++ b/dist/input.js
 @@ -67,9 +67,58 @@ const FIXED_KEYS = {
@@ -1413,7 +1413,30 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
          this.textarea.removeEventListener("keydown", this._onKeyDown);
          this.textarea.removeEventListener("keyup", this._onKeyUp);
          this.textarea.removeEventListener("paste", this._onPaste);
-@@ -253,13 +375,48 @@ export class InputHandler {
+@@ -245,21 +367,71 @@ export class InputHandler {
+         this.element.classList.remove("focused");
+         this.textarea.remove();
+     }
++    clearReleasedModifiers(e) {
++        // A browser can miss a modifier keyup while the terminal stays focused.
++        // Keep tracking sides while the modifier is down, but trust the next
++        // keyboard event when it says that neither side remains held.
++        for (const code of this.pressedModifiers) {
++            if ((code.startsWith("Shift") && !e.shiftKey) ||
++                (code.startsWith("Control") && !e.ctrlKey) ||
++                (code.startsWith("Alt") && !e.altKey &&
++                    !(code === "AltRight" && e.getModifierState("AltGraph"))) ||
++                (code.startsWith("Meta") && !e.metaKey)) {
++                this.pressedModifiers.delete(code);
++            }
++        }
++    }
+     handleKeyDown(e) {
+         const keyId = e.code || e.key;
+         if (e.key !== "Backspace")
+             this.suppressNextTouchDeleteInput = false;
+         const physicalModifier = /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code);
++        this.clearReleasedModifiers(e);
          if (physicalModifier) {
              this.pressedModifiers.add(e.code);
          }
@@ -1464,7 +1487,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
          const bridge = this.getBridge();
          const kittyFlags = bridge?.kittyKeyboardFlags?.() ?? 0;
          const kittyOwnsModifier = physicalModifier && Boolean(kittyFlags & KITTY_REPORT_ALL);
-@@ -320,8 +477,12 @@ export class InputHandler {
+@@ -320,8 +492,12 @@ export class InputHandler {
              this.selectionActions.clearSelection();
              return;
          }
@@ -1478,7 +1501,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
              !e.altKey &&
              e.key.toLowerCase() === "c") {
              const sel = window.getSelection();
-@@ -338,13 +499,16 @@ export class InputHandler {
+@@ -338,13 +514,16 @@ export class InputHandler {
          }
          if (!delivered && (e.metaKey || e.ctrlKey) && e.key === "v") {
              this.suppressedKeyUps.add(keyId);
@@ -1496,7 +1519,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
                  this.selectionActions?.clearSelection();
                  this.onData("\x15");
              }
-@@ -371,6 +535,8 @@ export class InputHandler {
+@@ -371,6 +550,8 @@ export class InputHandler {
          if (kittyFlags !== 0) {
              const seq = encodeKittyKey(e, kittyFlags, e.repeat ? "repeat" : "press", this.pressedModifiers, bridge?.cursorKeysApp?.() ?? false);
              if (seq) {
@@ -1505,7 +1528,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
                  if (!physicalModifier)
                      this.selectionActions?.clearSelection();
                  if (nativeTouchDelete)
-@@ -385,6 +551,7 @@ export class InputHandler {
+@@ -385,6 +566,7 @@ export class InputHandler {
          }
          const seq = this.keyToSequence(e);
          if (seq) {
@@ -1513,7 +1536,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
              this.selectionActions?.clearSelection();
              if (nativeTouchDelete)
                  this.suppressNextTouchDeleteInput = true;
-@@ -395,6 +562,9 @@ export class InputHandler {
+@@ -395,8 +577,12 @@ export class InputHandler {
          }
      }
      handleKeyUp(e) {
@@ -1522,8 +1545,11 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
 +            this.koreanKeyEditTimer = setTimeout(() => this.endKoreanKeyEdit(), KEY_EDIT_LAG_MS);
          const keyId = e.code || e.key;
          this.pressedModifiers.delete(e.code);
++        this.clearReleasedModifiers(e);
          const delivered = this.deliveredKeys.delete(keyId);
-@@ -421,6 +591,9 @@ export class InputHandler {
+         if (this.suppressedKeyUps.delete(keyId))
+             return;
+@@ -421,6 +607,9 @@ export class InputHandler {
          this.recentCompositionCommit = null;
          this.suppressNextTouchDeleteInput = false;
          const text = e.clipboardData?.getData("text");
@@ -1533,7 +1559,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
          // Some mobile browsers leave clipboardData empty but insert the paste
          // into the textarea. Let that input event carry the text instead.
          if (!text)
-@@ -462,21 +635,34 @@ export class InputHandler {
+@@ -462,21 +651,34 @@ export class InputHandler {
      }
      handleCompositionStart() {
          this.tabExitArmed = false;
@@ -1574,7 +1600,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
          this.composing = false;
          this.hideComposition();
          this.resetInputValue();
-@@ -485,9 +671,58 @@ export class InputHandler {
+@@ -485,9 +687,58 @@ export class InputHandler {
              this.onData(e.data);
          }
      }
@@ -1634,7 +1660,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
          s.opacity = this.touchPrimary ? "1" : "0";
          s.width = this.touchPrimary ? "var(--term-cell-width, 1ch)" : "1px";
          s.height = this.touchPrimary ? "var(--term-row-height)" : "1px";
-@@ -502,8 +737,8 @@ export class InputHandler {
+@@ -502,8 +753,8 @@ export class InputHandler {
          if (!bridge || !cellSize || !firstRow || !bridge.getCursor) {
              this.textarea.style.left = "0px";
              this.textarea.style.top = "0px";
@@ -1645,7 +1671,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
                  this.textarea.style.height = `${cellSize?.rowHeight ?? 17}px`;
              }
              return;
-@@ -514,28 +749,176 @@ export class InputHandler {
+@@ -514,28 +765,176 @@ export class InputHandler {
          const cursor = bridge.getCursor();
          const col = Math.max(0, Math.min(cursor.col, bridge.getCols() - 1));
          const row = Math.max(0, Math.min(cursor.row, bridge.getRows() - 1));
@@ -1836,7 +1862,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
      resetInputValue() {
          this.textarea.value = this.touchPrimary ? TOUCH_INPUT_PLACEHOLDER : "";
          if (this.touchPrimary)
-@@ -556,6 +939,22 @@ export class InputHandler {
+@@ -556,6 +955,22 @@ export class InputHandler {
      }
      handleInput(event) {
          this.tabExitArmed = false;
@@ -1859,7 +1885,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
          if (this.composing) {
              this.sizeComposition();
              return;
-@@ -565,9 +964,41 @@ export class InputHandler {
+@@ -565,9 +980,41 @@ export class InputHandler {
          const value = this.touchPrimary && rawValue.startsWith(TOUCH_INPUT_PLACEHOLDER)
              ? rawValue.slice(TOUCH_INPUT_PLACEHOLDER.length)
              : rawValue;
@@ -1901,7 +1927,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
          if (this.touchPrimary && inputType === "deleteContentBackward") {
              if (this.suppressNextTouchDeleteInput) {
                  this.suppressNextTouchDeleteInput = false;
-@@ -582,7 +1013,7 @@ export class InputHandler {
+@@ -582,7 +1029,7 @@ export class InputHandler {
              return;
          // Some browsers emit the committed text again as an ordinary input
          // event immediately after compositionend, with varying inputType values.
@@ -1910,7 +1936,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
              value === recent.text &&
              performance.now() - recent.at < COMPOSITION_INPUT_DEDUP_MS)
              return;
-@@ -821,7 +1252,7 @@ export class InputHandler {
+@@ -821,7 +1268,7 @@ export class InputHandler {
                  return other;
          }
          if (e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -1919,7 +1945,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d
              if (control !== null)
                  return control;
              if (e.key === "Backspace")
-@@ -855,6 +1286,24 @@ export class InputHandler {
+@@ -855,6 +1302,24 @@ export class InputHandler {
          return null;
      }
  }
