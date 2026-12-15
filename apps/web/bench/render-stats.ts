@@ -3,6 +3,7 @@
  * intervals and their nearest-rank percentiles, the pane grid, the bytes a workload writes, and the release gate's
  * comparison of a candidate's runs with the last release's.
  */
+import type { Tree } from "../e2e/layout-doc.ts";
 
 /** A run of the bench at one pane count, as render.bench.ts writes it. */
 export interface BenchRun {
@@ -73,6 +74,21 @@ export function gridOf(panes: number): number[] {
   const columns = Math.ceil(Math.sqrt(panes * 1.6));
   const rows = Math.ceil(panes / columns);
   return Array.from({ length: rows }, (_, row) => Math.floor(panes / rows) + (row < panes % rows ? 1 : 0));
+}
+
+/** The {@link gridOf} grid as a herdr-app split tree: one column of rows, each row its panes. */
+export function gridTree(addresses: readonly string[]): Tree[] {
+  let next = 0;
+  const rows = gridOf(addresses.length).map((width, row) => ({
+    id: `bench-row-${row}`,
+    axis: "row" as const,
+    children: Array.from({ length: width }, () => {
+      const at = next;
+      next += 1;
+      return { pane: `bench-p${at}`, terminal: addresses[at] ?? "" };
+    }),
+  }));
+  return rows.length === 1 ? (rows[0]?.children ?? []) : [{ id: "bench-rows", axis: "column", children: rows }];
 }
 
 /** What one pane's program prints per phase: `chunk` and a newline every tick. */

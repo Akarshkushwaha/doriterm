@@ -61,6 +61,23 @@
   box-shadow: none;
 }
 
+/* Each terminal's scroller is a composited layer. Painted in the panes' own order, everything a pane drew after it (its
+   scrollbar, then the next panes) had to go into a layer above it: the scrollbars became pane-sized overlap layers, or
+   with none to merge into, every later chunk was tested against every earlier scroller each frame (#3682). Painted
+   above the panes' other content (z-index), the scrollers come last: what overlays a terminal sets a z-index of its own.
+   The room right of the grid is the pane's (the terminal's 12 px right padding moves to its pane), so the scrollbar
+   drawn there is not under the scroller; the grid's width, and so its columns, are what they were. Only in the
+   desktop's pane grid (pane-slot.tsx's data-pane), where many scrollers share one stacking context: the phone shows one
+   terminal, under a sticky header that must stay over it, sized from its own box. */
+[data-pane] [data-terminal-pane] {
+  padding-right: 12px;
+}
+[data-pane] [data-terminal-pane] > .wterm.wterm {
+  position: relative;
+  z-index: 1;
+  padding-right: 0;
+}
+
 /* One finger pans the scrollback; two change the terminal's font size (pinch-zoom.ts), never the page's zoom; a double
    tap does nothing. The base's `touch-action: manipulation` (#1382) would also allow horizontal panning and page zoom.
    Read-only browsing relies on the vertical pan, and the held-press drag cancels `touchmove` itself once it has picked

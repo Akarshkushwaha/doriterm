@@ -219,7 +219,8 @@ export function TerminalLinks({
               key={`${line.left}:${line.top}`}
               aria-hidden
               data-link-underline
-              className="pointer-events-none absolute h-px bg-current text-foreground"
+              // z-1: over the terminal's scroller, which is painted above the pane's other content (styles.css).
+              className="pointer-events-none absolute z-1 h-px bg-current text-foreground"
               style={{ left: line.left, top: line.top, width: line.width }}
             />
           ))}

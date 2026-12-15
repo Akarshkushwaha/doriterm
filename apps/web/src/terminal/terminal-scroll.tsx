@@ -38,7 +38,10 @@ interface ScrollView {
   readonly cols: number;
   readonly padTop: number;
   readonly padBottom: number;
-  /** The scrollbar's lane width: from the text's end to the pane's right edge, at least {@link LANE_MIN}. */
+  /**
+   * The scrollbar's lane width: the pane's room right of the scroller where the pane holds one (the desktop's pane grid,
+   * #3682); elsewhere from the text's end to the scroller's right edge, at least {@link LANE_MIN}.
+   */
   readonly lane: number;
 }
 
@@ -67,11 +70,19 @@ function readGeometry(wt: WTerm, styleKey: string): CachedGeometry | null {
   const rowHeight = row?.getBoundingClientRect().height ?? 0;
   if (rowHeight <= 0) return null;
   const style = getComputedStyle(element);
-  // wterm sets the cell width it lays the grid out with; the text ends `cols` cells past the content box's left.
+  // In the desktop's pane grid the pane holds the room right of the scroller (styles.css): the bar is drawn there, not
+  // over the scroller, which is painted above it. Elsewhere the bar is drawn over the scroller's right padding, from
+  // where the text ends: wterm sets the cell width it lays the grid out with, and the text ends `cols` cells past the
+  // content box's left.
+  const gutter = (element.parentElement?.clientWidth ?? 0) - element.offsetLeft - element.offsetWidth;
   const cell = px(element.style.getPropertyValue("--term-cell-width"));
   const textEnd = px(style.borderLeftWidth) + px(style.paddingLeft) + wt.cols * cell;
   const lane =
-    cell > 0 ? scrollbarLane(element.offsetWidth, textEnd, LANE_MIN) : Math.max(px(style.paddingRight), LANE_MIN);
+    gutter > 0
+      ? gutter
+      : cell > 0
+        ? scrollbarLane(element.offsetWidth, textEnd, LANE_MIN)
+        : Math.max(px(style.paddingRight), LANE_MIN);
   return {
     wt,
     cols: wt.cols,
@@ -281,9 +292,10 @@ interface OverlayProps {
 }
 
 /**
- * Herdr-app's pane scrollbar (`src/terminal.rs`): an overlay in the room past the grid's text, from its last column to
- * the pane's edge (the last 8 px when there is less), over the grid's rows only, so scrollback appearing never resizes the grid or reflows its text. Hidden on the
- * alternate screen, under five columns and when nothing scrolls. The lane is wider than the thumb, for the pointer.
+ * Herdr-app's pane scrollbar (`src/terminal.rs`), over the grid's rows only, so scrollback appearing never resizes the
+ * grid or reflows its text: in the desktop's pane grid, in the pane's room right of the scroller (the terminal's 12 px
+ * right padding, moved to the pane); elsewhere over the room past the grid's text, the last 8 px when there is less. Hidden on the alternate screen, under five columns and when nothing scrolls. The lane is wider than the
+ * thumb, for the pointer.
  */
 export function TerminalScrollbar({ wt, scroll }: OverlayProps) {
   const { view } = useScrollState(scroll);
@@ -329,9 +341,10 @@ export function TerminalScrollbar({ wt, scroll }: OverlayProps) {
       aria-hidden
       data-terminal-scrollbar
       data-dragging={dragging ? "" : undefined}
-      // No layer of its own (will-change): #3645 gave it one so that what the pane paints after the bar is not squashed
-      // into the bar's overlap layer, but one forced layer per pane cut the 50-pane render bench's drawn bytes per second
-      // by a fifth and held v0.1.48 at its release gate (#3676). Keeping that layer small without a forced one is #3682.
+      // No layer of its own (will-change): one forced layer per pane cut the 50-pane render bench's drawn bytes per second
+      // by a fifth (#3676). In the desktop's pane grid none is needed: the bar is drawn in the pane's room right of the
+      // scroller, and the scrollers are painted after the panes' other content (styles.css), so it overlaps no composited
+      // layer drawn before it and is painted with the page (#3682).
       className="group absolute right-0 touch-none select-none"
       style={{ top: view.padTop, width: lane, height: track }}
       onPointerDown={onPointerDown}
@@ -370,7 +383,8 @@ export function JumpToBottom({ wt, scroll, clearance }: OverlayProps & { readonl
       data-jump-to-bottom
       data-unread={unread ? "" : undefined}
       className={cn(
-        "absolute grid size-8 place-items-center rounded-full pointer-coarse:size-11 border border-border bg-popover text-popover-foreground shadow-overlay",
+        // z-1: over the terminal's scroller, which is painted above the pane's other content (styles.css, #3682).
+        "absolute z-1 grid size-8 place-items-center rounded-full pointer-coarse:size-11 border border-border bg-popover text-popover-foreground shadow-overlay",
         // It floats over the terminal's text: every state keeps an opaque fill, and pressed lays the tint over it.
         "outline-none hover:bg-raised active:bg-raised active:bg-[linear-gradient(var(--selected),var(--selected))]",
         "focus-visible:outline-2 focus-visible:outline-ring",
