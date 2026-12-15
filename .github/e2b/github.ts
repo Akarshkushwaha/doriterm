@@ -26,6 +26,8 @@ export type GitHub = ReturnType<typeof github>;
 export function github(token: TokenSource, fetchImpl: typeof fetch = fetch) {
   const cache = new Map<string, { etag: string; body: unknown }>();
   let budget: Budget | undefined;
+  /** Answers that counted against the rate limit, and 304s that did not. */
+  const counted = { paid: 0, free: 0 };
 
   /** `conflict: true` answers undefined for a 409 instead of throwing. */
   async function call<T>(path: string, init: { method?: string; body?: unknown; conflict?: boolean } = {}): Promise<T> {
@@ -49,11 +51,13 @@ export function github(token: TokenSource, fetchImpl: typeof fetch = fetch) {
       budget = { limit, remaining, resetAt: reset * 1000 };
     }
     if (cached !== undefined && response.status === 304) {
+      counted.free++;
       // Most recently used last, so the oldest entry is the first one dropped.
       cache.delete(path);
       cache.set(path, cached);
       return cached.body as T;
     }
+    counted.paid++;
     if (init.conflict === true && response.status === 409) return undefined as T;
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
     if (response.status === 204 || response.status === 202) return undefined as T;
@@ -98,5 +102,7 @@ export function github(token: TokenSource, fetchImpl: typeof fetch = fetch) {
     deleteRunner: (id: number) => call<void>(`/orgs/${ORG}/actions/runners/${id}`, { method: "DELETE" }),
     /** What the last answer said about the rate limit, if any answer carried it. */
     budget: (): Budget | undefined => budget,
+    /** How many answers so far counted against the rate limit (paid) and how many were 304s (free). */
+    reads: (): { paid: number; free: number } => ({ ...counted }),
   };
 }
