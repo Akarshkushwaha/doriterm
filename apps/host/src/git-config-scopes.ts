@@ -1,4 +1,4 @@
-import { GIT_TIMED_OUT, type RunGit } from "./git-run.ts";
+import { GIT_TIMED_OUT, type GitAnswer, type ReadGit } from "./git-run.ts";
 
 export type GitVersion = readonly [major: number, minor: number];
 
@@ -43,27 +43,37 @@ export function parseScopedConfig(text: string): ScopedEntry[] {
 
 /** `--show-scope` arrived in git 2.26; before it, each scope is read on its own. */
 const SHOW_SCOPE: GitVersion = [2, 26];
+/** `config --worktree` arrived in git 2.20; an older git has no worktree config to read. */
+const WORKTREE_SCOPE: GitVersion = [2, 20];
+
+/** `git config --get-regexp` matched (0) or matched nothing (1); anything else is a read that failed. */
+const answered = (got: GitAnswer): boolean => got.code === 0 || got.code === 1;
 
 /**
  * A repository's filter-related config with the scope each entry came from, following includes (`--local` alone
- * would not). Exit 1 (nothing matched) and an unreadable config are no entries: `status` fails on the latter by itself.
+ * would not), or undefined when the repository's own config could not be read: then which programs it names is not
+ * known, and the caller reads nothing.
  */
 export async function filterConfig(
   repo: string,
-  run: RunGit,
+  read: ReadGit,
   version: GitVersion | undefined,
-): Promise<ScopedEntry[] | typeof GIT_TIMED_OUT> {
+): Promise<ScopedEntry[] | undefined | typeof GIT_TIMED_OUT> {
   if (atLeast(version, SHOW_SCOPE)) {
-    const text = await run(repo, ["config", "--null", "--includes", "--show-scope", "--get-regexp", FILTER_KEYS]);
-    if (text === GIT_TIMED_OUT) return text;
-    return text === undefined ? [] : parseScopedConfig(text);
+    const got = await read(repo, ["config", "--null", "--includes", "--show-scope", "--get-regexp", FILTER_KEYS]);
+    if (got === GIT_TIMED_OUT) return got;
+    return answered(got) ? parseScopedConfig(got.out) : undefined;
   }
   const entries: ScopedEntry[] = [];
   for (const scope of ["system", "global", "local", "worktree"]) {
+    if (scope === "worktree" && version !== undefined && !atLeast(version, WORKTREE_SCOPE)) continue;
     // oxlint-disable-next-line no-await-in-loop -- one scope after another keeps git's own order of precedence
-    const text = await run(repo, ["config", "--null", "--includes", `--${scope}`, "--get-regexp", FILTER_KEYS]);
-    if (text === GIT_TIMED_OUT) return text;
-    for (const record of (text ?? "").split("\0")) if (record !== "") entries.push(entryOf(record, scope));
+    const got = await read(repo, ["config", "--null", "--includes", `--${scope}`, "--get-regexp", FILTER_KEYS]);
+    if (got === GIT_TIMED_OUT) return got;
+    // The user's own files failing to read hides only their commands; the repository's own failing hides its programs.
+    if (!answered(got) && (scope === "local" || scope === "worktree")) return undefined;
+    if (answered(got))
+      for (const record of got.out.split("\0")) if (record !== "") entries.push(entryOf(record, scope));
   }
   return entries;
 }

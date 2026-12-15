@@ -11,7 +11,7 @@ import {
   type Terminal,
 } from "@doriface/protocol";
 import { guardFor } from "./git-guard.ts";
-import { GIT_TIMED_OUT, GIT_TIMEOUT_MS, type GitEnv, gitRunner, type RunGit, runGit } from "./git-run.ts";
+import { GIT_TIMED_OUT, GIT_TIMEOUT_MS, type GitEnv, gitReader, type RunGit, runGit } from "./git-run.ts";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./mesh/hc-machines.ts";
 
 export { GIT_TIMED_OUT, gitRunner, type RunGit, runGit } from "./git-run.ts";
@@ -117,8 +117,12 @@ export async function readGitFacts(
   commonDirs: GitCommonDirs = new Map(),
   env: GitEnv = process.env,
 ): Promise<GitFacts | undefined | typeof GIT_TIMED_OUT> {
-  const guard = await guardFor(dir, gitRunner(GIT_TIMEOUT_MS, env), env);
-  if (guard === undefined || guard === GIT_TIMED_OUT) return guard;
+  const guard = await guardFor(dir, gitReader(GIT_TIMEOUT_MS, env), env);
+  if (guard === GIT_TIMED_OUT) return guard;
+  if (guard === undefined) {
+    commonDirs.delete(dir);
+    return undefined;
+  }
   const flags = [
     ...(guard.noRenames ? ["--no-renames"] : []),
     ...(guard.ignoreSubmodulesDirty ? ["--ignore-submodules=dirty"] : []),

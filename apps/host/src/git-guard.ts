@@ -1,5 +1,6 @@
 import { atLeast, filterConfig, type GitVersion, type ScopedEntry } from "./git-config-scopes.ts";
-import { GIT_TIMED_OUT, type GitConfigOverride, type GitEnv, type RunGit } from "./git-run.ts";
+import { existsSync } from "node:fs";
+import { GIT_TIMED_OUT, type GitConfigOverride, type GitEnv, type ReadGit } from "./git-run.ts";
 import { populatedSubmodules } from "./git-submodules.ts";
 
 /** How a read of one directory runs `git status` so that no program its repositories' own config names starts. */
@@ -93,12 +94,12 @@ export function overridesFor(entries: readonly ScopedEntry[], env: GitEnv): GitC
 const versions = new Map<string, Promise<GitVersion | undefined>>();
 
 /** The git on `env`'s PATH, as `git version` names it; asked once per PATH. */
-function gitVersion(run: RunGit, dir: string, env: GitEnv): Promise<GitVersion | undefined> {
+function gitVersion(read: ReadGit, dir: string, env: GitEnv): Promise<GitVersion | undefined> {
   const path = env["PATH"] ?? "";
   const known = versions.get(path);
   if (known !== undefined) return known;
-  const asked = run(dir, ["version"]).then((text) => {
-    const found = typeof text === "string" ? /git version (\d+)\.(\d+)/.exec(text) : null;
+  const asked = read(dir, ["version"]).then((got) => {
+    const found = got !== GIT_TIMED_OUT && got.code === 0 ? /git version (\d+)\.(\d+)/.exec(got.out) : null;
     // An answer that names no version is asked again next time rather than kept.
     if (found === null) versions.delete(path);
     return found === null ? undefined : ([Number(found[1]), Number(found[2])] as const);
@@ -109,25 +110,28 @@ function gitVersion(run: RunGit, dir: string, env: GitEnv): Promise<GitVersion |
 
 /**
  * The guard for reading `dir`: overrides for its repository and every populated submodule below it, `GIT_TIMED_OUT`
- * when a read was too slow, or undefined when no override can reach git (a git too old to carry such a key).
+ * when a read was too slow, or undefined when a read is not safe: the repository's own config or index could not be
+ * read, git could not name the work tree of a directory that exists, or no override can reach git (a git too old to
+ * carry such a key). A directory that is gone needs no guard: git cannot enter it, so its status fails by itself.
  */
 export async function guardFor(
   dir: string,
-  run: RunGit,
+  read: ReadGit,
   env: GitEnv,
 ): Promise<GitGuard | undefined | typeof GIT_TIMED_OUT> {
-  const version = await gitVersion(run, dir, env);
+  const version = await gitVersion(read, dir, env);
   const noRenames = version === undefined || atLeast(version, NO_RENAMES);
-  const top = await run(dir, ["rev-parse", "--show-toplevel"]);
+  const top = await read(dir, ["rev-parse", "--show-toplevel"]);
   if (top === GIT_TIMED_OUT) return top;
-  if (top === undefined || top.trim() === "") return { overrides: [], ignoreSubmodulesDirty: false, noRenames };
-  const submodules = await populatedSubmodules(top.trim(), run);
-  if (submodules === GIT_TIMED_OUT) return submodules;
+  const topDir = top.code === 0 ? top.out.trim() : "";
+  if (topDir === "") return existsSync(dir) ? undefined : { overrides: [], ignoreSubmodulesDirty: false, noRenames };
+  const submodules = await populatedSubmodules(topDir, read);
+  if (submodules === GIT_TIMED_OUT || submodules === undefined) return submodules;
   const entries: ScopedEntry[] = [];
-  for (const repo of [top.trim(), ...submodules.repos]) {
+  for (const repo of [topDir, ...submodules.repos]) {
     // oxlint-disable-next-line no-await-in-loop -- each repository's config is read on its own
-    const config = await filterConfig(repo, run, version);
-    if (config === GIT_TIMED_OUT) return config;
+    const config = await filterConfig(repo, read, version);
+    if (config === GIT_TIMED_OUT || config === undefined) return config;
     entries.push(...config);
   }
   const overrides = overridesFor(entries, env);

@@ -38,34 +38,61 @@ function placeOverrides(config: readonly GitConfigOverride[], env: GitEnv): { ar
   return { args, env: count === 0 ? {} : { ...extra, GIT_CONFIG_COUNT: String(count) } };
 }
 
+/** What git printed and its exit code, for a caller that tells "nothing matched" (1) from a failure. */
+export interface GitAnswer {
+  readonly code: number;
+  readonly out: string;
+}
+
+/** Runs `git` in a directory and returns its answer, or `GIT_TIMED_OUT` when it was killed for being too slow. */
+export type ReadGit = (dir: string, args: readonly string[]) => Promise<GitAnswer | typeof GIT_TIMED_OUT>;
+
 /**
- * A `RunGit` that kills `git` after `timeoutMs`. Reads only: no optional locks (status would otherwise refresh the
- * index and take its lock under the user's feet), no fsmonitor, which a repository's own config can point at a program
- * of its choosing, and no transport, so nothing a read does can reach out to a remote.
+ * Starts git with `config` and kills it after `timeoutMs`. Reads only: no optional locks (status would otherwise
+ * refresh the index and take its lock under the user's feet), no fsmonitor, which a repository's own config can point
+ * at a program of its choosing, and no transport, so nothing a read does can reach out to a remote.
  */
+async function answer(
+  timeoutMs: number,
+  env: GitEnv,
+  dir: string,
+  args: readonly string[],
+  config: readonly GitConfigOverride[],
+): Promise<GitAnswer | typeof GIT_TIMED_OUT> {
+  const placed = placeOverrides(config, env);
+  const base = ["git", "-C", dir, "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never"];
+  const child = Bun.spawn([...base, ...placed.args, ...args], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+    env: { ...env, ...placed.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
+  });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    child.kill();
+  }, timeoutMs);
+  try {
+    const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+    return timedOut ? GIT_TIMED_OUT : { code, out };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A `ReadGit` that kills git after `timeoutMs`, starting it with `env`. */
+export const gitReader =
+  (timeoutMs: number = GIT_TIMEOUT_MS, env: GitEnv = process.env): ReadGit =>
+  (dir, args) =>
+    answer(timeoutMs, env, dir, args, []);
+
+/** A `RunGit` that kills git after `timeoutMs`, starting it with `env`; any non-zero exit is undefined. */
 export const gitRunner =
   (timeoutMs: number = GIT_TIMEOUT_MS, env: GitEnv = process.env): RunGit =>
   async (dir, args, config = []) => {
-    const placed = placeOverrides(config, env);
-    const base = ["git", "-C", dir, "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "protocol.allow=never"];
-    const child = Bun.spawn([...base, ...placed.args, ...args], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-      env: { ...env, ...placed.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
-    });
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill();
-    }, timeoutMs);
-    try {
-      const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-      if (timedOut) return GIT_TIMED_OUT;
-      return code === 0 ? out : undefined;
-    } finally {
-      clearTimeout(timer);
-    }
+    const got = await answer(timeoutMs, env, dir, args, config);
+    if (got === GIT_TIMED_OUT) return got;
+    return got.code === 0 ? got.out : undefined;
   };
 
 export const runGit: RunGit = gitRunner();

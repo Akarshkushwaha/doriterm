@@ -40,6 +40,20 @@ describe("the automatic git read runs no program a repository's own config names
     expect(fx.ran()).toBe("");
   });
 
+  test("git-crypt configured by a path that is not on PATH does not run that path", async () => {
+    fx = gitFixture("gh-crypt-missing");
+    const elsewhere = join(fx.root, "elsewhere");
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, "git-crypt"), `#!/bin/sh\necho configured-path >> ${fx.marker}\nexec cat\n`, {
+      mode: 0o755,
+    });
+    const dir = fx.repo("r", "* filter=git-crypt\n");
+    fx.git(dir, "config", "filter.git-crypt.clean", `"${join(elsewhere, "git-crypt")}" clean`);
+    fx.statDirty(join(dir, "f"));
+    expect(await read(dir)).toMatchObject({ branch: "main" });
+    expect(fx.ran()).toBe("");
+  });
+
   test("a filter a populated submodule's own config names does not run", async () => {
     fx = gitFixture("gh-sub");
     const sub = fx.repo("sub", "* filter=x\n");
