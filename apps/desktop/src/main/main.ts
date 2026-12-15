@@ -3,11 +3,13 @@
 import "./launch-trace.ts";
 import {
   app,
+  autoUpdater as squirrel,
   BrowserWindow,
   clipboard,
   dialog,
   Menu,
   nativeTheme,
+  net,
   Notification,
   safeStorage,
   screen,
@@ -67,6 +69,7 @@ import { applyMacTitlebar } from "./titlebar.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
 import { UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
+import { verifyDownloadedUpdate } from "./update-verify.ts";
 import { registerCoreUpdateIpc } from "./desktop-update-ipc.ts";
 import { registerUpdateIpc } from "./ipc-update.ts";
 import { registerBrowserIpc } from "./ipc-browser.ts";
@@ -300,12 +303,16 @@ function ready(): void {
   app.on("will-quit", () => dictation?.stopAll());
   // A checkout has no release feed (app-update.yml) to update from, and neither has the macOS electron-builder --dir
   // build the e2e specs launch; only a packaged app that carries the feed looks for an update.
+  const feedOrigin = updateOrigin();
   const updates =
     app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml"))
       ? new UpdateWatch(electronUpdater.autoUpdater, {
           currentVersion: app.getVersion(),
           channel: savedUpdateChannel(),
-          origin: updateOrigin(),
+          origin: feedOrigin,
+          verify: (update) => verifyDownloadedUpdate({ origin: feedOrigin, update, fetcher: (url) => net.fetch(url) }),
+          // electron-updater has already pointed Squirrel.Mac at the downloaded file; this starts its fetch.
+          ...(platform === "darwin" ? { stage: () => squirrel.checkForUpdates() } : {}),
           onReady: () => liveWindow()?.webContents.send(Channel.updateReady),
           onStatus: (status) => liveWindow()?.webContents.send(Channel.updateStatus, status),
           report: (attributes) => {
@@ -314,6 +321,7 @@ function ready(): void {
           log: (line) => console.log(line),
         })
       : undefined;
+  if (updates !== undefined && platform !== "darwin") app.on("quit", (_event, exitCode) => updates.quitting(exitCode));
   if (updates !== undefined) {
     checkForUpdates = () => {
       updates.check();

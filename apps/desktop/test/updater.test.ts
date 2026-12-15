@@ -1,13 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import type { UpdateStatus } from "../src/shared/update.ts";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { releasePublicKey, signRelease } from "@doriface/crypto";
 import { isBelow, STALL_MS, type Updater, UpdateWatch } from "../src/main/updater.ts";
+import { verifyDownloadedUpdate } from "../src/main/update-verify.ts";
 
 /** electron-updater's autoUpdater as far as the watch uses it: its events are fired by hand. */
 function fakeUpdater(check: () => Promise<unknown> = async () => null) {
   const listeners = new Map<string, ((value: never) => void)[]>();
-  const calls = { checks: 0, downloads: 0, installs: 0, feeds: [] as string[] };
+  const calls = { checks: 0, downloads: 0, installs: 0, feeds: [] as string[], installArgs: [] as unknown[][] };
   const updater: Updater = {
     autoDownload: true,
+    // electron-updater's default.
+    autoInstallOnAppQuit: true,
     on(event: string, listener: (value: never) => void) {
       listeners.set(event, [...(listeners.get(event) ?? []), listener]);
       return updater;
@@ -23,8 +30,9 @@ function fakeUpdater(check: () => Promise<unknown> = async () => null) {
       calls.downloads += 1;
       return [];
     },
-    quitAndInstall() {
+    quitAndInstall(...args: unknown[]) {
       calls.installs += 1;
+      calls.installArgs.push(args);
     },
   };
   const emit = (event: string, value?: unknown): void => {
@@ -47,10 +55,24 @@ function manualTimer() {
   return { start, fire, live: () => pending.filter((entry) => entry.live).map((entry) => entry.ms) };
 }
 
-function watch(version = "0.1.16", check?: () => Promise<unknown>) {
+interface Downloaded {
+  readonly version: string;
+  readonly file: string;
+}
+
+function watch(
+  version = "0.1.16",
+  check?: () => Promise<unknown>,
+  verify: (update: Downloaded) => Promise<void> = async () => undefined,
+  stage?: () => void,
+) {
   const fake = fakeUpdater(check);
   const timer = manualTimer();
   const statuses: UpdateStatus[] = [];
+  const verified: Downloaded[] = [];
+  // Resolves once the watch enters `state`: the verification of a download settles on its own schedule.
+  const waiting: { state: string; resolve: () => void }[] = [];
+  const entered = (state: UpdateStatus["state"]) => new Promise<void>((resolve) => waiting.push({ state, resolve }));
   const ready: unknown[] = [];
   const logged: string[] = [];
   const reports: string[] = [];
@@ -58,16 +80,26 @@ function watch(version = "0.1.16", check?: () => Promise<unknown>) {
     currentVersion: version,
     channel: "stable",
     onReady: (staged) => ready.push(staged),
-    onStatus: (status) => statuses.push(status),
+    onStatus: (status) => {
+      statuses.push(status);
+      for (const wait of waiting.filter((entry) => entry.state === status.state)) wait.resolve();
+    },
     log: (line) => logged.push(line),
     report: (attributes) => reports.push(Object.values(attributes).join(" ")),
     timer: timer.start,
+    verify: async (update) => {
+      verified.push(update);
+      await verify(update);
+    },
+    ...(stage === undefined ? {} : { stage }),
   });
-  return { ...fake, timer, statuses, ready, logged, reports, updates };
+  return { ...fake, timer, statuses, ready, logged, reports, updates, verified, entered };
 }
 
+const DOWNLOADED = { version: "0.1.17", downloadedFile: "/cache/pending/Doriterm-0.1.17-x86_64.AppImage" };
+
 describe("UpdateWatch", () => {
-  test("it reads get.doriterm.com's stable feed, downloads what is offered and stages it for Restart to update", () => {
+  test("it reads get.doriterm.com's stable feed, downloads what is offered and stages it for Restart to update", async () => {
     const w = watch();
     w.updates.start();
     expect(w.updater.autoDownload).toBe(false);
@@ -76,7 +108,9 @@ describe("UpdateWatch", () => {
     expect(w.updates.install()).toBe(false);
     w.emit("update-available", { version: "0.1.17", minimumVersion: "0.1.10" });
     w.emit("download-progress", { percent: 41.6 });
-    w.emit("update-downloaded", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await ready;
     expect(w.calls.downloads).toBe(1);
     expect(w.statuses).toEqual([
       { state: "checking" },
@@ -149,7 +183,7 @@ describe("UpdateWatch", () => {
     expect(w.statuses.at(-1)).toEqual({ state: "failed", reason: "download", message: "sha512 checksum mismatch" });
   });
 
-  test("telemetry hears each step once as it is entered, on the channel it ran on, and never a version or message", () => {
+  test("telemetry hears each step once as it is entered, on the channel it ran on, and never a version or message", async () => {
     const w = watch();
     w.updates.start();
     w.emit("update-not-available");
@@ -157,7 +191,9 @@ describe("UpdateWatch", () => {
     w.emit("update-available", { version: "0.1.17" });
     w.emit("download-progress", { percent: 10 });
     w.emit("download-progress", { percent: 90 });
-    w.emit("update-downloaded", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await ready;
     w.updates.install();
     expect(w.reports).toEqual(["stable up_to_date", "beta available", "beta downloaded", "beta installed"]);
     const failing = watch("0.1.9");
@@ -169,6 +205,109 @@ describe("UpdateWatch", () => {
     broken.emit("update-available", { version: "0.1.17" });
     broken.emit("error", new Error("sha512 checksum mismatch"));
     expect(broken.reports).toEqual(["stable available", "stable failed download"]);
+  });
+
+  test("a download that does not match the release's signed checksums is a download failure, never staged or installed on quit", async () => {
+    const w = watch("0.1.16", undefined, async () => {
+      throw new Error("sha256 checksum mismatch for Doriterm-0.1.17-x86_64.AppImage");
+    });
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const failed = w.entered("failed");
+    w.emit("update-downloaded", DOWNLOADED);
+    expect(w.statuses.at(-1)?.state).not.toBe("ready");
+    expect(w.updater.autoInstallOnAppQuit).toBe(false);
+    await failed;
+    expect(w.verified).toEqual([{ version: "0.1.17", file: DOWNLOADED.downloadedFile }]);
+    expect(w.statuses.at(-1)).toEqual({
+      state: "failed",
+      reason: "download",
+      message: "sha256 checksum mismatch for Doriterm-0.1.17-x86_64.AppImage",
+    });
+    expect(w.ready).toEqual([]);
+    expect(w.updater.autoInstallOnAppQuit).toBe(false);
+    w.updates.quitting(0);
+    expect([w.updates.install(), w.calls.installs]).toEqual([false, 0]);
+  });
+
+  test("a download that matches them is ready as before, and installs when the app quits normally", async () => {
+    const w = watch();
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await ready;
+    expect(w.ready).toEqual([{ version: "0.1.17" }]);
+    w.updates.quitting(1);
+    expect(w.calls.installs).toBe(0);
+    w.updates.quitting(0);
+    expect(w.calls.installArgs).toEqual([[true, false]]);
+  });
+
+  test("on a Mac a verified download is handed to Squirrel then, as electron-updater would at download time", async () => {
+    let staged = 0;
+    const w = watch("0.1.16", undefined, undefined, () => (staged += 1));
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    expect(staged).toBe(0);
+    await ready;
+    expect([staged, w.updater.autoInstallOnAppQuit]).toEqual([1, true]);
+  });
+
+  test("with no signed checksum list, a list whose signature does not verify, or no file, the download fails and is never staged or installed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dd-updater-"));
+    const sums = `${new Bun.CryptoHasher("sha256").update("build").digest("hex")}  Doriterm-0.1.17-x86_64.AppImage\n`;
+    const served: Record<string, Record<string, string>> = {
+      none: {},
+      forged: { "SHA256SUMS.txt": sums, "SHA256SUMS.txt.sig": signRelease(Buffer.from(sums), new Uint8Array(32)) },
+    };
+    try {
+      for (const [name, files] of Object.entries(served)) {
+        const file = join(dir, "Doriterm-0.1.17-x86_64.AppImage");
+        writeFileSync(file, "build");
+        let staged = 0;
+        const verify = (update: Downloaded) =>
+          verifyDownloadedUpdate({
+            origin: "https://get.doriterm.com",
+            update,
+            trustedKeys: [releasePublicKey(new Uint8Array(32).fill(4))],
+            fetcher: async (url) => {
+              const body = files[url.split("/").at(-1) ?? ""];
+              return body === undefined ? new Response("missing", { status: 404 }) : new Response(body);
+            },
+          });
+        const w = watch("0.1.16", undefined, verify, () => (staged += 1));
+        w.updates.start();
+        w.emit("update-available", { version: "0.1.17" });
+        const failed = w.entered("failed");
+        w.emit("update-downloaded", { version: "0.1.17", downloadedFile: file });
+        expect([name, w.statuses.at(-1)?.state]).not.toEqual([name, "ready"]);
+        // oxlint-disable-next-line no-await-in-loop -- the cases share one download path, so they run one after another
+        await failed;
+        w.updates.quitting(0);
+        expect([
+          name,
+          w.statuses.at(-1)?.state,
+          w.ready,
+          staged,
+          w.updater.autoInstallOnAppQuit,
+          w.calls.installs,
+        ]).toEqual([name, "failed", [], 0, false, 0]);
+        expect(existsSync(file)).toBe(false);
+      }
+      const nameless = watch();
+      nameless.updates.start();
+      nameless.emit("update-available", { version: "0.1.17" });
+      nameless.emit("update-downloaded", { version: "0.1.17" });
+      expect([nameless.statuses.at(-1), nameless.verified]).toEqual([
+        { state: "failed", reason: "download", message: "the download of 0.1.17 names no file" },
+        [],
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("choosing beta points the feed at the beta channel and checks it at once", () => {

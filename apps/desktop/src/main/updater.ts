@@ -1,5 +1,6 @@
 import type { UpdateReady } from "../shared/bridge.ts";
 import type { UpdateChannel, UpdateFailure, UpdateStatus } from "../shared/update.ts";
+import type { DownloadedUpdate } from "./update-verify.ts";
 
 /** The update host the packaged app reads its feed from (#1969); `/desktop/<channel>/latest*.yml` under it. */
 export const UPDATE_ORIGIN = "https://get.doriterm.com";
@@ -23,15 +24,20 @@ export interface AvailableUpdate {
 /** The part of electron-updater's autoUpdater the watch uses. */
 export interface Updater {
   autoDownload: boolean;
+  /** Read by electron-updater the moment a download finishes, before the watch can have checked it. */
+  autoInstallOnAppQuit: boolean;
   on(event: "update-available", listener: (info: AvailableUpdate) => void): unknown;
   on(event: "update-not-available", listener: () => void): unknown;
   on(event: "download-progress", listener: (progress: { readonly percent: number }) => void): unknown;
-  on(event: "update-downloaded", listener: (info: { readonly version: string }) => void): unknown;
+  on(
+    event: "update-downloaded",
+    listener: (info: { readonly version: string; readonly downloadedFile: string }) => void,
+  ): unknown;
   on(event: "error", listener: (error: Error) => void): unknown;
   setFeedURL(options: { readonly provider: "generic"; readonly url: string }): void;
   checkForUpdates(): Promise<unknown>;
   downloadUpdate(): Promise<unknown>;
-  quitAndInstall(): void;
+  quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 }
 
 /** Where an update got to, as telemetry's `update_result` names it (schema v3 `omo.outcome`). */
@@ -74,6 +80,13 @@ export interface WatchOptions {
   /** Hears each step an update reached, once per entry into it: never its version or its error's words. */
   readonly report?: (attributes: UpdateResultAttributes) => void;
   readonly timer?: StartTimer;
+  /** Resolves only for a download that matches its release's signed checksums (update-verify.ts). */
+  readonly verify: (update: DownloadedUpdate) => Promise<void>;
+  /**
+   * macOS: hands a verified download to Squirrel.Mac, which then installs it on quit or on Restart to update. Elsewhere
+   * the app calls `quitting` as it quits.
+   */
+  readonly stage?: () => void;
 }
 
 const core = (version: string): number[] => (version.split("-")[0] ?? "").split(".").map(Number);
@@ -88,13 +101,16 @@ export function isBelow(version: string, floor: string): boolean {
 /**
  * Checks the channel's feed and downloads a newer release in the background. electron-updater's staged rollout decides
  * whether this install is offered it (the feed's stagingPercentage against the id it keeps in userData); the watch adds
- * the self-update floor, a stall timer, and a status the page shows as one line per state. Once a release is staged it
- * is ready: Restart to update quits into it, and unrestarted it installs when the app next quits.
+ * the self-update floor, a stall timer, and a status the page shows as one line per state. A finished download is ready
+ * only once it matches its release's signed checksums: Restart to update quits into it, and unrestarted it installs when
+ * the app next quits. electron-updater would arrange that install when the download finishes, before any check, so its
+ * own switch stays off and the watch arranges it after the check instead.
  */
 export class UpdateWatch {
   #status: UpdateStatus = { state: "idle" };
   #channel: UpdateChannel;
   #cancelStall: () => void = () => undefined;
+  #installing = false;
   readonly #updater: Updater;
   readonly #options: WatchOptions;
   readonly #timer: StartTimer;
@@ -162,6 +178,7 @@ export class UpdateWatch {
   start(): void {
     const updater = this.#updater;
     updater.autoDownload = false;
+    updater.autoInstallOnAppQuit = false;
     updater.on("update-not-available", () => this.#set({ state: "current" }));
     updater.on("update-available", (info) => this.#available(info));
     updater.on("download-progress", (progress) => {
@@ -169,11 +186,7 @@ export class UpdateWatch {
       this.#armStall(this.#status.version);
       this.#set({ ...this.#status, percent: Math.round(progress.percent) });
     });
-    updater.on("update-downloaded", (info) => {
-      this.#cancelStall();
-      this.#set({ state: "ready", version: info.version });
-      this.#options.onReady({ version: info.version });
-    });
+    updater.on("update-downloaded", (info) => void this.#downloaded(info.version, info.downloadedFile));
     updater.on("error", (error) => {
       if (this.#status.state === "downloading") this.#fail("download", error.message);
       else if (this.#status.state === "checking") this.#fail("check", error.message);
@@ -181,6 +194,23 @@ export class UpdateWatch {
     });
     this.#feed();
     this.check();
+  }
+
+  async #downloaded(version: string, file: string | undefined): Promise<void> {
+    this.#cancelStall();
+    if (typeof file !== "string" || file === "")
+      return this.#fail("download", `the download of ${version} names no file`);
+    try {
+      await this.#options.verify({ version, file });
+    } catch (error) {
+      return this.#fail("download", error instanceof Error ? error.message : String(error));
+    }
+    if (this.#options.stage !== undefined) {
+      this.#updater.autoInstallOnAppQuit = true;
+      this.#options.stage();
+    }
+    this.#set({ state: "ready", version });
+    this.#options.onReady({ version });
   }
 
   #available(info: AvailableUpdate): void {
@@ -226,8 +256,19 @@ export class UpdateWatch {
   /** Quits and installs the staged update; false when none is staged. */
   install(): boolean {
     if (this.#status.state !== "ready") return false;
+    this.#installing = true;
     this.#report("installed");
     this.#updater.quitAndInstall();
     return true;
+  }
+
+  /**
+   * The app is quitting with `exitCode`: a verified update not yet installed installs now, silently and without
+   * relaunching, as electron-updater's own quit handler would (only on a normal exit).
+   */
+  quitting(exitCode: number): void {
+    if (this.#status.state !== "ready" || this.#installing || exitCode !== 0) return;
+    this.#installing = true;
+    this.#updater.quitAndInstall(true, false);
   }
 }
