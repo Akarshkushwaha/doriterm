@@ -8,9 +8,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PAIRING_WEB_ORIGIN } from "../src/config/deep-link.ts";
+import { type DrivenApp, launchApp } from "./app-driver.ts";
 import { keepAppLog } from "./app-log.ts";
 import { scratchHcSession } from "./hc-session.ts";
-import { appDir, launchOptions, pressNewTab } from "./launch.ts";
+import { appDir, pressNewTab } from "./launch.ts";
 
 test.skip(
   process.env["DORIFACE_HOSTED_RELAY_SMOKE"] !== "1",
@@ -22,7 +23,7 @@ const BROWSER_APP = join(appDir, "e2e", "browser-window.cjs");
 
 let hc: ReturnType<typeof scratchHcSession> | undefined;
 let profile: string | undefined;
-let app: ElectronApplication | undefined;
+let app: DrivenApp | undefined;
 let log: Promise<Error | undefined> | undefined;
 let phone: ElectronApplication | undefined;
 let phoneProfile: string | undefined;
@@ -53,7 +54,7 @@ test("a fresh browser pairs with the desktop app through the hosted relay and ty
       DORIFACE_RELAY_TRAFFIC: "test",
     }).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
-  app = await electron.launch(await launchOptions([`--user-data-dir=${profile}`], { env }));
+  app = await launchApp([`--user-data-dir=${profile}`], { env });
   // Keep the host relay lines in the failure artifact, including output during shutdown.
   log = keepAppLog(app.process(), test.info().outputPath("desktop-main.log"));
   const page = await app.firstWindow();

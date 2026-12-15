@@ -816,10 +816,12 @@ jobs:
             exit 1
           fi
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Driven over Chromium's DevTools protocol, which needs no Node inspector in the downloaded binary.
       - name: The AppImage launches and attaches a terminal
         working-directory: apps/desktop
         env:
           DORIFACE_E2E_EXECUTABLE: ${{ env.APPIMAGE }}
+          DORIFACE_E2E_DRIVER: cdp
           DEBUG: pw:browser
         run: xvfb-run --auto-servernum bun run test:e2e e2e/launch.e2e.ts e2e/terminal.e2e.ts
       # docs/getting-started.md through the hosted relay (#672): this AppImage's host dials relay-doriface.omo.dev, and a
@@ -830,6 +832,7 @@ jobs:
         working-directory: apps/desktop
         env:
           DORIFACE_E2E_EXECUTABLE: ${{ env.APPIMAGE }}
+          DORIFACE_E2E_DRIVER: cdp
           DORIFACE_HOSTED_RELAY_SMOKE: "1"
           DORIFACE_RELAY_TRAFFIC: test
         run: xvfb-run --auto-servernum bun run test:e2e e2e/hosted-relay-pair.e2e.ts
