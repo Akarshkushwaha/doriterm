@@ -75,15 +75,13 @@ const host = Bun.spawn(
     hc,
     "--session",
     session,
-    "--token",
-    E2E_TOKEN,
     "--no-relay",
     // The notifications specs run their own push service here (the layout host too: a connection moves there); nothing
     // listens on it otherwise.
     "--push-test-origin",
     E2E_PUSH_ORIGIN,
   ],
-  { env: { ...env, HOME: hostHome }, stdout: "inherit", stderr: "inherit" },
+  { env: { ...env, HOME: hostHome, DORIFACE_HOST_TOKEN: E2E_TOKEN }, stdout: "inherit", stderr: "inherit" },
 );
 
 async function stopCore(): Promise<void> {

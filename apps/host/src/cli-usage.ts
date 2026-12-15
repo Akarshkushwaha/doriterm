@@ -20,7 +20,7 @@ export const USAGE = `usage: doriface-host [options]
   --hc <path>           the herdr-core binary (default hc)
   --install-hc          install (or update) herdr-core into ~/.local/bin from a release Doriterm signed (signature-verified), then exit
   --session <name>      the hc session to reach (hc connect --session; a profile's default is doriterm-<profile>)
-  --token <token>       the client token (default $DORIFACE_HOST_TOKEN, else 32 random bytes)
+  --token <token>       the client token; visible to other local users in the process list, so prefer $DORIFACE_HOST_TOKEN (default: that, else 32 random bytes)
   --print-token         print the token on stdout once listening
   --unsafe-listen       allow a non-loopback --listen (plaintext: anyone who can reach it gets a shell)
   --lan-listen <h:p>    for tests: also serve the end-to-end encrypted /v1/e2ee (only) here; no shipped client dials it (#2070)
