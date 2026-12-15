@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { releasePublicKey, signRelease } from "@doriface/crypto";
 import {
   compareHcVersions,
   HC_VERSION_FLOOR,
@@ -7,6 +8,7 @@ import {
   meetsHcFloor,
   parseHcManifest,
 } from "./hc-install.ts";
+import { signedRelease } from "./hc-release.ts";
 
 const SHA = "a".repeat(64);
 
@@ -69,5 +71,40 @@ describe("the release manifest", () => {
     expect(refused(manifest({ "linux-x86_64": { url: "not a url", sha256: SHA } }))).toContain("not one");
     expect(refused(JSON.stringify({ targets: {} }))).toBe("the release manifest names no version");
     expect(refused("<html>")).toBe("the release manifest is not JSON");
+  });
+});
+
+const signed = (version: string): string =>
+  JSON.stringify({ version, targets: { "linux-x86_64": { url: `https://r.example/${version}.tar.gz`, sha256: SHA } } });
+
+describe("a pinned version", () => {
+  const key = new Uint8Array(32).fill(5);
+  // A release server holding the genuine, signed manifest of 0.1.18 under its own path and under 0.1.20's too.
+  const files = new Map<string, string>();
+  for (const path of ["/core/0.1.18", "/core/0.1.20"]) {
+    files.set(`${path}/manifest.json`, signed("0.1.18"));
+    files.set(`${path}/manifest.json.sig`, signRelease(new TextEncoder().encode(signed("0.1.18")), key));
+  }
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: (request) => {
+      const body = files.get(new URL(request.url).pathname);
+      return body === undefined ? new Response("not found", { status: 404 }) : new Response(body);
+    },
+  });
+  afterAll(() => server.stop(true));
+  const query = (pinned: string) =>
+    signedRelease({
+      releases: `http://127.0.0.1:${String(server.port)}`,
+      pinned,
+      target: "linux-x86_64",
+      trustedKeys: [releasePublicKey(key)],
+      phase: () => undefined,
+    });
+
+  test("installs only when the signed manifest states that version, so another release's cannot stand in for it", async () => {
+    await expect(query("0.1.20")).rejects.toThrow("the signed release differs from the version requested");
+    expect(await query("0.1.18")).toMatchObject({ version: "0.1.18", url: "https://r.example/0.1.18.tar.gz" });
   });
 });
