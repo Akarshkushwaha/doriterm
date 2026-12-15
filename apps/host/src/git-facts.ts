@@ -10,10 +10,13 @@ import {
   parseGitFacts,
   type Terminal,
 } from "@doriface/protocol";
+import { guardFor } from "./git-guard.ts";
+import { GIT_TIMED_OUT, GIT_TIMEOUT_MS, type GitEnv, gitRunner, type RunGit, runGit } from "./git-run.ts";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./mesh/hc-machines.ts";
 
+export { GIT_TIMED_OUT, gitRunner, type RunGit, runGit } from "./git-run.ts";
+
 const TICK_MS = 5_000;
-const GIT_TIMEOUT_MS = 5_000;
 /** At most this many directories are read per tick, and this many at once. */
 const MAX_DIRS = 64;
 const PARALLEL = 4;
@@ -25,45 +28,6 @@ const PARALLEL = 4;
  * huge tree), and facts that old should not keep showing as current.
  */
 export const KEEP_TIMED_OUT_TICKS = 3;
-
-/** What `RunGit` returns for a `git` that was killed at the timeout, unlike one that exited non-zero. */
-export const GIT_TIMED_OUT: unique symbol = Symbol("git timed out");
-
-/**
- * Runs `git` in a directory and returns what it printed, `GIT_TIMED_OUT` when it was killed for being too slow, or
- * undefined when it exited non-zero (not a repository, the directory is gone).
- */
-export type RunGit = (dir: string, args: readonly string[]) => Promise<string | undefined | typeof GIT_TIMED_OUT>;
-
-/**
- * A `RunGit` that kills `git` after `timeoutMs`. Reads only: no optional locks (status would otherwise refresh the
- * index and take its lock under the user's feet), and no fsmonitor, which a repository's own config can point at a
- * program of its choosing.
- */
-export const gitRunner =
-  (timeoutMs: number = GIT_TIMEOUT_MS): RunGit =>
-  async (dir, args) => {
-    const child = Bun.spawn(["git", "-C", dir, "--no-optional-locks", "-c", "core.fsmonitor=false", ...args], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
-    });
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill();
-    }, timeoutMs);
-    try {
-      const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-      if (timedOut) return GIT_TIMED_OUT;
-      return code === 0 ? out : undefined;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
-export const runGit: RunGit = gitRunner();
 
 /** What `git status --porcelain=v2 --branch` says about the branch and the work tree. */
 export function parseStatus(text: string): Omit<GitFacts, "onDefault"> {
@@ -143,14 +107,27 @@ async function readOriginHead(
 
 /**
  * A directory's git facts, undefined when it is not in a repository, or `GIT_TIMED_OUT` when a read was too slow.
- * `commonDirs` carries where each directory's repository keeps its refs from one call to the next.
+ * `commonDirs` carries where each directory's repository keeps its refs from one call to the next. `env` is the
+ * environment `run` starts git with: the guard reads the repositories' filter config, and finds git-crypt, through it.
+ * `status` runs with the guard's overrides, so no program a repository's own config names starts.
  */
 export async function readGitFacts(
   dir: string,
   run: RunGit = runGit,
   commonDirs: GitCommonDirs = new Map(),
+  env: GitEnv = process.env,
 ): Promise<GitFacts | undefined | typeof GIT_TIMED_OUT> {
-  const status = await run(dir, ["status", "--porcelain=v2", "--branch", "--untracked-files=normal"]);
+  const guard = await guardFor(dir, gitRunner(GIT_TIMEOUT_MS, env), env);
+  if (guard === undefined || guard === GIT_TIMED_OUT) return guard;
+  const flags = [
+    ...(guard.noRenames ? ["--no-renames"] : []),
+    ...(guard.ignoreSubmodulesDirty ? ["--ignore-submodules=dirty"] : []),
+  ];
+  const status = await run(
+    dir,
+    ["status", "--porcelain=v2", "--branch", "--untracked-files=normal", ...flags],
+    guard.overrides,
+  );
   if (status === undefined || status === GIT_TIMED_OUT) {
     // Not a repository (any more): one made there later is asked where its refs are afresh.
     if (status === undefined) commonDirs.delete(dir);
