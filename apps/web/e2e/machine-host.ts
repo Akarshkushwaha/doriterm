@@ -53,10 +53,11 @@ export async function startMachineHost(
   const home = join(root, "home");
   mkdirSync(home, { recursive: true });
   const cli = join(import.meta.dir, "../../host/src/cli.ts");
-  const host = Bun.spawn(
-    ["bun", cli, "--listen", "127.0.0.1:0", "--hc", hc, "--session", session, "--token", E2E_TOKEN, "--no-relay"],
-    { env: { ...env, HOME: home }, stdout: "ignore", stderr: "pipe" },
-  );
+  const host = Bun.spawn(["bun", cli, "--listen", "127.0.0.1:0", "--hc", hc, "--session", session, "--no-relay"], {
+    env: { ...env, HOME: home, DORIFACE_HOST_TOKEN: E2E_TOKEN },
+    stdout: "ignore",
+    stderr: "pipe",
+  });
   const stop = async (): Promise<void> => {
     host.kill("SIGTERM");
     await host.exited;
