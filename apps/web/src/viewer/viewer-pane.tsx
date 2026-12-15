@@ -4,7 +4,8 @@ import { ExternalLink, FileWarning, FolderOpen } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { ImageView } from "./image-view.tsx";
 import { PdfView } from "./pdf-view.tsx";
-import { readFile, readViewerFile, tooLargeMessage, type FileRead } from "./read-file.ts";
+import { readRootOf } from "./markdown-links.ts";
+import { readContainedFile, readViewerFile, tooLargeMessage, type FileRead } from "./read-file.ts";
 import { TextView } from "./text-view.tsx";
 import { type SystemOpen, useSystemOpen } from "./use-system-open.ts";
 import type { ViewerControl } from "./viewer-control.ts";
@@ -92,14 +93,15 @@ type BodyProps = {
 
 function Body({ connection, on, kind, path, where, size, data, control, system }: BodyProps) {
   const blob = useBlobUrl(kind === "image" ? data : null, imageType(path));
+  const root = control.state?.root;
   const readImage = useCallback(
     async (image: string): Promise<string | null> => {
-      const read = await readFile(connection, image, on);
+      const read = await readContainedFile(connection, image, on, readRootOf(path, root));
       return read.kind === "read"
         ? URL.createObjectURL(new Blob([new Uint8Array(read.data)], { type: imageType(image) }))
         : null;
     },
-    [connection, on],
+    [connection, on, path, root],
   );
   if (kind === "image")
     return blob === null ? null : <ImageView path={path} where={where} url={blob} size={size} control={control} />;

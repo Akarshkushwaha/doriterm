@@ -1,8 +1,15 @@
 import { expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileBytesArgv, parseFileBytes } from "./file-bytes.ts";
+import {
+  BYTES_SCRIPT,
+  containedBytesArgv,
+  fileBytesArgv,
+  OUTSIDE_ROOT_EXIT,
+  parseFileBytes,
+  type ReadRoot,
+} from "./file-bytes.ts";
 
 const run = (argv: readonly string[], env?: Record<string, string>) => {
   const done = Bun.spawnSync([...argv], env === undefined ? {} : { env: { ...process.env, ...env } });
@@ -46,5 +53,110 @@ test("permission failures are not reported as missing files", () => {
   } finally {
     chmodSync(dir, 0o700);
     rmSync(dir, { recursive: true });
+  }
+});
+
+test("the shared byte script stays exactly as the host's file_read_bytes runs it", () => {
+  expect(BYTES_SCRIPT).toBe(
+    'st() { l=; [ "$1" = -L ] && { l=-L; shift; }; if stat -c %s / >/dev/null 2>&1; then stat $l -c \'%F\t%s\t%Y\' -- "$1"; else stat $l -f \'%HT\t%z\t%m\' -- "$1"; fi; }; export LC_ALL=C; case "$1" in "~/"*) set -- "$HOME/${1#"~/"}" "$2" "$3";; esac; info=$(st -L "$1" 2>&1) || { case "$info" in *"No such file or directory") exit 3;; *) printf \'%s\\n\' "$info" >&2; exit 5;; esac; }; [ -f "$1" ] || exit 4; [ -r "$1" ] || { printf \'Permission denied\\n\' >&2; exit 5; }; printf \'%s\\n\' "$info"; tail -c +$(($2 + 1)) -- "$1" | head -c $3',
+  );
+});
+
+const put = (path: string, body: string) => {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, body);
+};
+const text = (out: Uint8Array) => new TextDecoder().decode(parseFileBytes(out).data);
+
+/** A machine's home with a repository, notes kept outside any repository, and a private file. */
+function contained() {
+  const base = mkdtempSync(join(tmpdir(), "contained-bytes-"));
+  const home = join(base, "home");
+  mkdirSync(join(home, "projects/repo/.git"), { recursive: true });
+  put(join(home, "projects/repo/docs/README.md"), "# readme");
+  put(join(home, "projects/repo/docs/img.png"), "img");
+  put(join(home, "projects/repo/docs/sub/x.png"), "sub");
+  put(join(home, "projects/repo/assets/logo.png"), "logo");
+  put(join(home, ".ssh/id"), "private");
+  put(join(home, ".ssh/key.png"), "private");
+  symlinkSync("../../../.ssh/id", join(home, "projects/repo/docs/evil.png"));
+  symlinkSync("../assets/logo.png", join(home, "projects/repo/docs/alias.png"));
+  symlinkSync("projects", join(home, "link"));
+  put(join(home, "notes/a.md"), "# notes");
+  put(join(home, "notes/pic.png"), "pic");
+  put(join(home, "notes/daily/a.md"), "# day");
+  put(join(home, "notes/assets/x.png"), "x");
+  put(join(base, "shared/notes/a.md"), "# shared");
+  put(join(base, "shared/img/p.png"), "p");
+  const read = (root: ReadRoot, path: string) => run(containedBytesArgv(root, path, 0, 100), { HOME: home });
+  return { base, home, read, done: () => rmSync(base, { recursive: true }) };
+}
+
+const README = { kind: "project", file: "~/projects/repo/docs/README.md" } as const;
+
+test("a Markdown image outside its project is not read, through a path, a parent climb or a link", () => {
+  const { base, read, done } = contained();
+  try {
+    for (const path of [
+      "~/.ssh/id",
+      "~/projects/repo/docs/../../../.ssh/id",
+      "~/projects/repo/docs/evil.png",
+      "/etc/passwd",
+      join(base, "home/.ssh/id"),
+    ]) {
+      const { code, out } = read(README, path);
+      expect({ path, code }).toEqual({ path, code: OUTSIDE_ROOT_EXIT });
+      expect(out.length).toBe(0);
+    }
+    expect(read({ kind: "folder", folder: "~/projects/repo" }, "~/.ssh/id").code).toBe(OUTSIDE_ROOT_EXIT);
+  } finally {
+    done();
+  }
+});
+
+test("a Markdown image inside its project reads the file's bytes, through subfolders, parents and in-project links", () => {
+  const { read, done } = contained();
+  try {
+    for (const [path, body] of [
+      ["~/projects/repo/docs/img.png", "img"],
+      ["~/projects/repo/docs/sub/x.png", "sub"],
+      ["~/projects/repo/docs/../assets/logo.png", "logo"],
+      ["~/projects/repo/docs/alias.png", "logo"],
+    ] as const) {
+      const { code, out } = read(README, path);
+      expect({ path, code }).toEqual({ path, code: 0 });
+      expect(text(out)).toBe(body);
+    }
+    const viaLink = read(
+      { kind: "project", file: "~/link/repo/docs/README.md" },
+      "~/link/repo/docs/../assets/logo.png",
+    );
+    expect(viaLink.code).toBe(0);
+    expect(text(viaLink.out)).toBe("logo");
+    const fromFolder = read({ kind: "folder", folder: "~/projects/repo" }, "~/projects/repo/assets/logo.png");
+    expect(fromFolder.code).toBe(0);
+  } finally {
+    done();
+  }
+});
+
+test("notes kept outside any repository read images from their own top folder and no further", () => {
+  const { base, read, done } = contained();
+  try {
+    const pic = read({ kind: "project", file: "~/notes/a.md" }, "~/notes/pic.png");
+    expect(pic.code).toBe(0);
+    expect(text(pic.out)).toBe("pic");
+    const daily = { kind: "project", file: "~/notes/daily/a.md" } as const;
+    const parent = read(daily, "~/notes/daily/../assets/x.png");
+    expect(parent.code).toBe(0);
+    expect(text(parent.out)).toBe("x");
+    expect(read(daily, "~/notes/daily/../../.ssh/key.png").code).toBe(OUTSIDE_ROOT_EXIT);
+    const shared = { kind: "project", file: join(base, "shared/notes/a.md") } as const;
+    const sibling = read(shared, join(base, "shared/notes/../img/p.png"));
+    expect(sibling.code).toBe(0);
+    expect(text(sibling.out)).toBe("p");
+    expect(read(shared, join(base, "home/notes/pic.png")).code).toBe(OUTSIDE_ROOT_EXIT);
+  } finally {
+    done();
   }
 });
