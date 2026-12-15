@@ -39,7 +39,7 @@ export type Sandboxes = {
 export type Swept = { sandboxes: number; runners: number; leftSandboxes: number; leftRunners: number };
 export type GitHubPort = Pick<
   GitHub,
-  "run" | "jobs" | "jitConfig" | "runners" | "deleteRunner" | "cancelRun" | "budget"
+  "run" | "jobs" | "jitConfig" | "runners" | "deleteRunner" | "cancelRun" | "budget" | "reads"
 >;
 
 export type Deps = {
@@ -58,8 +58,8 @@ export class SandboxStartError extends Error {}
 export const CREATE_ATTEMPTS = 3;
 /** The fastest a run is read again. */
 export const ROUND_MIN_MS = 2_000;
-/** Each open run adds this much to the spacing of rounds: one read each, 40 reads a minute at most. */
-export const ROUND_MS_PER_RUN = 1_500;
+/** Each open run adds this much to the spacing of rounds; the rate limit, not this, is what bounds the reads. */
+export const ROUND_MS_PER_RUN = 500;
 /** A run whose read failed waits this long before its next read, doubling up to READ_RETRY_MAX_MS. */
 export const READ_RETRY_MS = 2_000;
 export const READ_RETRY_MAX_MS = 60_000;
@@ -71,18 +71,24 @@ export const RECLAIM_MS = 120_000;
 // E2B's published rates for the template's 8 vCPU and 8 GiB, per second of a running sandbox.
 const USD_PER_SECOND = 8 * 0.000014 + 8 * 0.0000045;
 
+/** The least share of a round's reads assumed to count against the rate limit, however many came back 304. */
+export const MIN_PAID_SHARE = 0.05;
+
 /**
  * How long to wait before the next round over `open` runs: one read per run, never faster than ROUND_MIN_MS or
  * ROUND_MS_PER_RUN per run, and slower when the rate limit left before its reset would not cover BUDGET_SHARE of it.
+ * `paidShare` is the share of reads that recently counted against the limit: an unchanged run answers 304 for free
+ * (doriterm#3870), so a burst of open runs, most of them waiting, need not slow every run's reads down.
  */
-export function roundSpacing(open: number, budget: Budget | undefined, now: number): number {
+export function roundSpacing(open: number, budget: Budget | undefined, now: number, paidShare = 1): number {
   const base = Math.max(ROUND_MIN_MS, open * ROUND_MS_PER_RUN);
   if (budget === undefined || open === 0) return base;
   const untilReset = Math.max(budget.resetAt - now, 1_000);
   const affordable = budget.remaining * BUDGET_SHARE;
   if (affordable < 1) return Math.max(base, untilReset);
-  // Reads that fit before the reset, spread evenly: `open` reads a round.
-  return Math.max(base, Math.ceil((untilReset * open) / affordable));
+  // Paid reads that fit before the reset, spread evenly: `open` reads a round, `paidShare` of them paid.
+  const paid = open * Math.min(1, Math.max(MIN_PAID_SHARE, paidShare));
+  return Math.max(base, Math.ceil((untilReset * paid) / affordable));
 }
 
 type Served = { readonly job: string; readonly sandboxId: string; readonly startedAt: number; endedAt?: number };
@@ -110,6 +116,7 @@ export function dispatcher(deps: Deps) {
   const { gh, sandboxes, groupId } = deps;
   const open = new Map<string, Serving>();
   let unserved = 0;
+  let paidShare = 1;
 
   const add = (runId: string, sha?: string): boolean => {
     if (open.has(runId)) return false;
@@ -266,7 +273,13 @@ export function dispatcher(deps: Deps) {
     add,
     /** Reads every open run once, all at the same time. */
     round: async (): Promise<void> => {
+      const before = gh.reads();
       await Promise.all([...open.values()].map(read));
+      const after = gh.reads();
+      const paid = after.paid - before.paid;
+      const total = paid + after.free - before.free;
+      // A moving share, so one round of changed lists neither jolts the spacing nor is forgotten at once.
+      if (total > 0) paidShare = 0.7 * paidShare + (0.3 * paid) / total;
     },
     /** Reads one run now, without waiting for the next round (a run just found). */
     readNow: async (runId: string): Promise<void> => {
@@ -274,7 +287,9 @@ export function dispatcher(deps: Deps) {
       if (state !== undefined) await read(state);
     },
     /** How long to wait before the next round. */
-    spacing: () => roundSpacing(open.size, gh.budget(), clock.now()),
+    spacing: () => roundSpacing(open.size, gh.budget(), clock.now(), paidShare),
+    /** The recent share of reads that counted against the rate limit. */
+    paidShare: (): number => paidShare,
     /** Waits for every sandbox start in flight. */
     settle: async (): Promise<void> => {
       // oxlint-disable-next-line no-await-in-loop -- a start that settles can be followed by another one
