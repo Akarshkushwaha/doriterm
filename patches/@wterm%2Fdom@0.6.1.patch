@@ -82,7 +82,7 @@ index 67c54bff1d5dac142e242fe8b673f20f24fe0042..9b90df2be0a663d02da2882e326c8eb1
  //# sourceMappingURL=gpu-renderer.d.ts.map
 \ No newline at end of file
 diff --git a/dist/gpu-renderer.js b/dist/gpu-renderer.js
-index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c96a2359af 100644
+index b754b373bfbe44d76ab13c4e9a7e53000e9537da..9d1688bc1c2ec3cec29258ac43e8dcd9179fbd83 100644
 --- a/dist/gpu-renderer.js
 +++ b/dist/gpu-renderer.js
 @@ -17,8 +17,34 @@ const DECO_CURSOR_HOLLOW = 32;
@@ -243,7 +243,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
    color = c;
  }`;
  /** Returns the procedural block mask for U+2580–U+259F, or 0 for glyphs. */
-@@ -153,22 +222,41 @@ function cubeColor(index) {
+@@ -153,22 +222,40 @@ function cubeColor(index) {
  class GlyphAtlas {
      constructor(gl, font, dpr, charWidth, rowHeight) {
          this.gl = gl;
@@ -253,13 +253,13 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          this.dpr = dpr;
          this.slots = new Map();
          this.nextSlot = 2;
-         this.dirty = true;
+-        this.dirty = true;
 +        /**
-+         * The rows of the canvas drawn since the texture last took them, [dirtyTop, dirtyBottom): bind() uploads only
-+         * those, rather than the whole canvas for each glyph a frame adds.
++         * The parts of the canvas drawn since the texture last took them, as { x, y, w, h }: one rectangle for each slot
++         * row's new glyphs. bind() uploads only those, rather than the canvas or a band of its full width for each glyph a
++         * frame adds (#3664). A texture is made zeroed, as a cleared canvas is, so a new or cleared one needs no upload.
 +         */
-+        this.dirtyTop = 0;
-+        this.dirtyBottom = ATLAS_MIN_HEIGHT;
++        this.dirtyRects = [];
          /** Bumped when the atlas is cleared; grids rebuild their slot references. */
          this.generation = 0;
 +        this.charWidth = charWidth;
@@ -288,14 +288,16 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-@@ -178,64 +266,141 @@ class GlyphAtlas {
+@@ -178,64 +265,152 @@ class GlyphAtlas {
          // Slots 0 and 1 stay empty: blank cells sample nothing.
          this.slots.clear();
          this.nextSlot = 2;
 -        this.ctx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
 -        this.dirty = true;
 +        this.ctx.clearRect(0, 0, ATLAS_SIZE, this.height);
-+        this._markDirty(0, this.height);
++        // The texture keeps the old glyphs until new ones are drawn over their slots: no grid samples a slot of the old
++        // generation, and each new glyph uploads its own slot.
++        this.dirtyRects.length = 0;
          this.generation++;
      }
      /** Packed slot coordinate, with bit 31 set for color (emoji) glyphs. */
@@ -351,13 +353,20 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          const packed = color ? (coord | 0x80000000) >>> 0 : coord;
          this.slots.set(key, packed);
 -        this.dirty = true;
-+        this._markDirty(y, y + this.slotH);
++        this._markDirty(x, y, this.slotW * span + 2 * this.pad);
          return packed;
      }
-+    _markDirty(top, bottom) {
-+        this.dirtyTop = this.dirty ? Math.min(this.dirtyTop, top) : top;
-+        this.dirtyBottom = this.dirty ? Math.max(this.dirtyBottom, bottom) : bottom;
-+        this.dirty = true;
++    /** Queues the slot drawn at (x, y), `w` wide, for the next bind(), joined to the slot row's rectangle when it has one. */
++    _markDirty(x, y, w) {
++        // Slots are taken in order, so a slot row's new glyphs are side by side: one rectangle spans them.
++        const row = this.dirtyRects.find((rect) => rect.y === y);
++        if (row) {
++            const right = Math.max(row.x + row.w, x + w);
++            row.x = Math.min(row.x, x);
++            row.w = right - row.x;
++        }
++        else
++            this.dirtyRects.push({ x, y, w, h: this.slotH });
 +    }
 +    /** Doubles the atlas's height, keeping every slot drawn so far where it is. */
 +    _grow() {
@@ -373,9 +382,9 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
 +        const gl = this.gl;
 +        gl.bindTexture(gl.TEXTURE_2D, this.texture);
 +        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS_SIZE, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-+        // The new texture holds nothing yet: every row is taken again.
-+        this.dirty = false;
-+        this._markDirty(0, height);
++        // The new texture holds nothing yet: the rows the slots taken so far fill are uploaded again.
++        const used = Math.ceil(this.nextSlot / this.slotsPerRow) * this.slotH;
++        this.dirtyRects = [{ x: 0, y: 0, w: ATLAS_SIZE, h: used }];
 +    }
 +    /**
 +     * Where the page's line layout puts the baseline of `font` (a CSS font shorthand) in a row, in CSS px. Each engine
@@ -412,17 +421,22 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          const gl = this.gl;
          gl.activeTexture(gl.TEXTURE0 + unit);
          gl.bindTexture(gl.TEXTURE_2D, this.texture);
-         if (this.dirty) {
+-        if (this.dirty) {
 -            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas);
-+            const top = Math.max(0, this.dirtyTop);
-+            const bottom = Math.min(this.height, this.dirtyBottom);
-+            if (bottom > top) {
-+                gl.pixelStorei(gl.UNPACK_SKIP_ROWS, top);
-+                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, top, ATLAS_SIZE, bottom - top, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas);
-+                gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-+            }
-             this.dirty = false;
-         }
+-            this.dirty = false;
+-        }
++        for (const rect of this.dirtyRects)
++            this._upload(rect);
++        this.dirtyRects.length = 0;
++    }
++    /** Copies one rectangle of the canvas to the same place in the bound texture: the unpack skips pick it out of the canvas. */
++    _upload({ x, y, w, h }) {
++        const gl = this.gl;
++        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x);
++        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
++        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas);
++        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
++        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
      }
  }
 +/** Lost contexts the page recovers from; past this a GPU that keeps dropping its context is left for DOM text. */
@@ -446,7 +460,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          if (GpuContext.shared === undefined) {
              try {
                  GpuContext.shared = GpuContext.create();
-@@ -244,14 +409,17 @@ class GpuContext {
+@@ -244,14 +419,17 @@ class GpuContext {
                  GpuContext.shared = null;
              }
          }
@@ -467,7 +481,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          if (typeof canvas.transferToImageBitmap !== "function")
              return null;
          const gl = canvas.getContext("webgl2", {
-@@ -270,15 +438,32 @@ class GpuContext {
+@@ -270,15 +448,32 @@ class GpuContext {
          this.shelfX = 0;
          this.shelfY = 0;
          this.shelfH = 0;
@@ -500,7 +514,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          });
          this.program = link(gl, VERTEX, FRAGMENT);
          for (const name of [
-@@ -286,6 +471,8 @@ class GpuContext {
+@@ -286,6 +481,8 @@ class GpuContext {
              "viewSize",
              "slotSize",
              "atlasSize",
@@ -509,7 +523,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
              "atlas",
              "cursorColor",
          ])
-@@ -304,65 +491,205 @@ class GpuContext {
+@@ -304,65 +501,205 @@ class GpuContext {
      tile(w, h) {
          if (w > TILE_SIZE || h > TILE_SIZE)
              return null;
@@ -740,7 +754,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
  }
  function link(gl, vs, fs) {
      const compile = (type, src) => {
-@@ -386,6 +713,33 @@ function link(gl, vs, fs) {
+@@ -386,6 +723,33 @@ function link(gl, vs, fs) {
   * draw, handed to this terminal's canvas as an ImageBitmap without a copy.
   */
  export class GpuGrid {
@@ -774,7 +788,16 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
      static create() {
          const ctx = GpuContext.get();
          if (!ctx)
-@@ -411,11 +765,31 @@ export class GpuGrid {
+@@ -405,17 +769,40 @@ export class GpuGrid {
+         this.atlas = null;
+         this.atlasGeneration = -1;
+         this.data = new Uint32Array(0);
++        /** Rows whose instances the GPU buffer holds out of date (_upload), or every row when uploadAll is set. */
++        this.uploadRows = new Uint8Array(0);
++        this.uploadAll = true;
+         this.cols = 0;
+         this.rows = 0;
+         this.dpr = 1;
          this.metrics = null;
          this.palette = null;
          this.cursor = null;
@@ -806,7 +829,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          const gl = ctx.gl;
          this.vao = gl.createVertexArray();
          gl.bindVertexArray(this.vao);
-@@ -442,6 +816,8 @@ export class GpuGrid {
+@@ -442,6 +829,8 @@ export class GpuGrid {
              this.palette.fg !== palette.fg ||
              this.palette.bg !== palette.bg ||
              this.palette.cursor !== palette.cursor ||
@@ -815,7 +838,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
              this.palette.ansi.some((c, i) => c !== palette.ansi[i]);
          const atlasChanged = atlas !== this.atlas || atlas.generation !== this.atlasGeneration;
          const sizeChanged = cols !== this.cols ||
-@@ -452,6 +828,11 @@ export class GpuGrid {
+@@ -452,6 +841,11 @@ export class GpuGrid {
                      metrics.rowHeight !== this.metrics?.rowHeight));
          this.palette = palette;
          this.metrics = metrics;
@@ -827,8 +850,11 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          this.atlas = atlas;
          this.atlasGeneration = atlas.generation;
          if (sizeChanged) {
-@@ -461,13 +842,18 @@ export class GpuGrid {
+@@ -459,15 +853,23 @@ export class GpuGrid {
+             this.rows = rows;
+             this.dpr = dpr;
              this.data = new Uint32Array(cols * rows * STRIDE);
++            this.uploadRows = new Uint8Array(rows);
              const w = cols * metrics.charWidth;
              const h = rows * metrics.rowHeight;
 -            this.canvas.style.width = `${w}px`;
@@ -843,21 +869,24 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          }
 -        return sizeChanged || paletteChanged || atlasChanged;
 +        const changed = sizeChanged || paletteChanged || atlasChanged;
-+        if (changed)
++        if (changed) {
 +            this.drawn = false;
++            this.uploadAll = true;
++        }
 +        return changed;
      }
      rgb(index, rgb, fallback) {
          if (rgb !== undefined)
-@@ -480,6 +866,7 @@ export class GpuGrid {
+@@ -480,6 +882,8 @@ export class GpuGrid {
      }
      /** Rewrites one row's instances from the core. */
      updateRow(core, row) {
 +        this.drawn = false;
++        this._staleRow(row);
          const p = this.palette;
          const atlas = this.atlas;
          const data = this.data;
-@@ -488,6 +875,11 @@ export class GpuGrid {
+@@ -488,6 +892,11 @@ export class GpuGrid {
              const cell = core.getCell(row, col);
              data[o] = col | (row << 16);
              if (cell.width === 0) {
@@ -869,7 +898,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
                  data[o + 5] = 0;
                  continue;
              }
-@@ -515,7 +907,8 @@ export class GpuGrid {
+@@ -515,7 +924,8 @@ export class GpuGrid {
                  deco |= DECO_STRIKE;
              let slot = 0;
              if (!mask && text) {
@@ -879,7 +908,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
                  slot = packed & 0x7fffffff;
                  if (packed & 0x80000000)
                      deco |= DECO_COLOR_GLYPH;
-@@ -543,28 +936,82 @@ export class GpuGrid {
+@@ -543,28 +953,118 @@ export class GpuGrid {
              Math.round(rows * rowHeight * dpr) <= TILE_SIZE);
      }
      setCursor(cursor) {
@@ -890,17 +919,53 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
 +            was.col !== cursor.col ||
 +            was.shape !== cursor.shape ||
 +            was.visible !== cursor.visible ||
-+            was.focused !== cursor.focused)
++            was.focused !== cursor.focused) {
 +            this.drawn = false;
++            // The buffer holds the cursor drawn into its cell: the row it leaves and the row it enters are uploaded again.
++            this._staleRow(was?.row);
++            this._staleRow(cursor?.row);
++        }
          this.cursor = cursor;
      }
 +    /** The selected cells, drawn as Ghostty draws a selection: a block in the selection background, its text in the selection foreground. */
 +    setSelection(runs) {
 +        const was = this.selection;
 +        if (runs.length !== was.length ||
-+            runs.some((run, i) => run.row !== was[i].row || run.from !== was[i].from || run.to !== was[i].to))
++            runs.some((run, i) => run.row !== was[i].row || run.from !== was[i].from || run.to !== was[i].to)) {
 +            this.drawn = false;
++            for (const run of [...was, ...runs])
++                this._staleRow(run.row);
++        }
 +        this.selection = runs;
++    }
++    /** Marks a row whose instances in the GPU buffer no longer match what draw() would put there. */
++    _staleRow(row) {
++        if (row !== undefined && row >= 0 && row < this.rows)
++            this.uploadRows[row] = 1;
++    }
++    /**
++     * Uploads the instances of the rows marked stale since the last upload, one bufferSubData for each run of them, rather
++     * than the whole grid for a frame where a spinner's one row changed (#3664). A grid sized anew, or whose palette or
++     * atlas changed, uploads every row.
++     */
++    _upload(gl, data) {
++        const words = this.cols * STRIDE;
++        if (this.uploadAll)
++            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
++        else {
++            const stale = this.uploadRows;
++            for (let row = 0; row < this.rows; row++) {
++                if (!stale[row])
++                    continue;
++                let end = row + 1;
++                while (end < this.rows && stale[end])
++                    end++;
++                gl.bufferSubData(gl.ARRAY_BUFFER, row * words * 4, data, row * words, (end - row) * words);
++                row = end;
++            }
++        }
++        this.uploadAll = false;
++        this.uploadRows.fill(0);
 +    }
 +    /** The instances with the selection drawn over them: a copy, so the core's cells stay as they are. */
 +    _selected() {
@@ -968,7 +1033,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          const cur = this.palette.cursor;
          gl.uniform4f(ctx.uniforms.cursorColor, ((cur >> 16) & 255) / 255, ((cur >> 8) & 255) / 255, (cur & 255) / 255, 1);
          gl.bindVertexArray(this.vao);
-@@ -573,39 +1020,89 @@ export class GpuGrid {
+@@ -573,39 +1073,89 @@ export class GpuGrid {
          const o = c?.visible && c.row < this.rows && c.col < this.cols
              ? (c.row * this.cols + c.col) * STRIDE
              : -1;
@@ -999,7 +1064,7 @@ index b754b373bfbe44d76ab13c4e9a7e53000e9537da..5385d0a28b69396e73ee8bb25a3f94c9
          }
 -        else {
 -            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data);
-+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
++        this._upload(gl, data);
 +        if (saved)
 +            this.data.set(saved, o);
 +        // Backgrounds, then glyphs over them, then the cursor's lines: a glyph that overhangs its cell is drawn over its
