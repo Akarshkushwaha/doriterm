@@ -2,6 +2,64 @@
 
 ## Unreleased
 
+## v0.1.71 - 2026-12-15
+
+### Workspace
+
+- The host reads a space's git facts (branch, changes, ahead and behind) without starting any filter program a
+  repository's own configuration names; git-lfs and git-crypt keep working, and filters from your own git config run as
+  before. A file under a filter only the repository itself defines can show as changed until your next git command. (#3916)
+
+### Machine mesh
+
+- Removing a machine from a mesh always works, even when the mesh log is already full. (#3912)
+
+### Phone
+
+- On Android, a phone restored from a backup or set up by device-to-device transfer starts as a fresh install and is
+  paired again from a host or desktop, or joins through a mesh invite, as a new phone does; settings kept in the app's
+  web storage start at their defaults on that phone. (#3910)
+
+### Web app
+
+- A Markdown preview shows images from inside the file's project, or for a file outside any repository its
+  top folder, and no others. (#3900)
+
+### Desktop window
+
+- Ctrl/Cmd+Click in Files opens only known document types in their default app. Launchers, shortcuts, installers,
+  disk images, macro-enabled Office files and any type not on the document list are shown in their folder instead, and
+  a link is judged by the file it points at. (#3908)
+
+### Desktop updates
+
+- A downloaded update is installed only after it matches its release's signed checksum list, on every OS. (#3918)
+
+### Host install
+
+- The installer checks the release's signature itself, with the release key it carries, before anything it downloaded
+  runs. (#3904)
+
+### Documentation
+
+- `doriface-host --help` and the architecture overview recommend passing a known token through `DORIFACE_HOST_TOKEN`
+  rather than `--token`, whose value other local users can read in the process list. (#3906)
+
+### Host
+
+- The host answers `/healthz` and `/v1/suite` only when the request's Host is an IP address, `localhost`, the name it
+  listens on or this computer's own name (403 otherwise), and opens `/v1/e2ee` from a browser page only for the
+  desktop app, a loopback page or the Doriterm web app. (#3909)
+
+### Desktop
+
+- On macOS, the name of a space in the collapsed sidebar now opens to the right of its avatar instead of covering the
+  window's close and minimize buttons. (#3926)
+
+### Relay
+
+- Relay usage counted since the last save is no longer lost when the host stops cleanly. (#3884)
+
 ## v0.1.70 - 2026-12-15
 
 ### Terminal
