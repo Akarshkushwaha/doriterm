@@ -9,6 +9,7 @@
 - On hosts that track output positions, a reconnected terminal can pick up at the last byte it received, even after you just opened the tab. (#3303)
 - Korean typed on an Android tablet's hardware keyboard reaches the terminal as whole syllables, not one jamo at a time.
   (#3715)
+- If the browser misses a key release, the next keystroke clears stuck Shift, Ctrl, Alt or Meta keys. (#3876)
 
 ### Machine mesh
 
