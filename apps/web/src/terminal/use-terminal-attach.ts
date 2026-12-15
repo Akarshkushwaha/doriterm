@@ -55,7 +55,7 @@ interface AttachSources {
   readonly isFocused: RefObject<boolean>;
   /** The view in use takes keyboard focus once it is ready, unless a modal is open over it. */
   readonly focusWhenFree: (ready: WTerm) => void;
-  readonly onEnd: ((address: string, end: TerminalEnd, exitCode: number | null) => void) | undefined;
+  readonly onEnd: ((address: string, end: TerminalEnd) => void) | undefined;
   readonly onEnded: (() => void) | undefined;
   /** Called as each stream (first attach or reattach) starts, before what was typed meanwhile is written to it. */
   readonly onStream?: RefObject<(() => void) | null>;
@@ -106,7 +106,7 @@ export interface Attachment {
   readonly unopened: string | null;
   readonly clearUnopened: () => void;
   /** The view's onEnd as it is now: an end acts on the tabs as they are by then. */
-  readonly onEndNow: RefObject<((address: string, end: TerminalEnd, exitCode: number | null) => void) | undefined>;
+  readonly onEndNow: RefObject<((address: string, end: TerminalEnd) => void) | undefined>;
 }
 
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
@@ -192,7 +192,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
       // The line dropped again: the next connection attaches anew.
       if (connection.closed || unmounted.current) return undefined;
       const then: Record<Settled, () => void> = {
-        finished: () => onEndNow.current?.(address, "finished", null),
+        finished: () => onEndNow.current?.(address, "finished"),
         ended: () => {
           setEnded(true);
           onEnded?.();
@@ -210,7 +210,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   };
   // Waiting for a restart that will not come: the program ended (killed during the grace, or the core gave up on it).
   useEffect(() => {
-    if (restarting && !live) onEndNow.current?.(address, "finished", null);
+    if (restarting && !live) onEndNow.current?.(address, "finished");
   }, [restarting, live, address]);
 
   const attach = (ready: WTerm): void => {
@@ -459,7 +459,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             pacer.streamClosed();
           }
           const end = terminalEnd(close);
-          onEndNow.current?.(address, end, close.exit_code);
+          onEndNow.current?.(address, end);
           if (end === "lost") settle(null);
         });
         writeQueued(pending.current, attached);

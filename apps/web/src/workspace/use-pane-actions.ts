@@ -14,7 +14,7 @@ export interface PaneActionTargets {
   readonly layout: Layout;
   readonly onSplit: (axis: Axis, target: PaneTarget) => void;
   readonly onClose: (address: string) => void;
-  readonly onEnd: (address: string, end: TerminalEnd, exitCode: number | null) => void;
+  readonly onEnd: (address: string, end: TerminalEnd, started: boolean) => void;
   readonly onEnded: (address: string, pid: number | null) => void;
 }
 
@@ -81,7 +81,7 @@ export function usePaneActions(props: PaneActionTargets): PaneActions {
       latest.current.layout.toggleZoom();
     },
     close: (address) => latest.current.onClose(address),
-    end: (address, end, exitCode) => latest.current.onEnd(address, end, exitCode),
+    end: (address, end, started) => latest.current.onEnd(address, end, started),
     ended: (address, pid) => latest.current.onEnded(address, pid),
   }));
   return actions;

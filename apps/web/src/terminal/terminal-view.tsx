@@ -34,6 +34,7 @@ import {
   regainingFocus,
   useTerminalPort,
 } from "./terminal-port.ts";
+import type { TerminalEnd } from "./terminal-end.ts";
 import type { TerminalViewProps } from "./terminal-view-props.ts";
 import { Unopened } from "./unopened.tsx";
 import { JumpToBottom, TerminalScrollbar, useTerminalScroll } from "./terminal-scroll.tsx";
@@ -82,7 +83,14 @@ export function TerminalView(props: TerminalViewProps) {
   const pane = useRef<HTMLDivElement | null>(null);
   const answer = useHeldGrid(wt, pane, below);
   const stream = useRef<TerminalStream | null>(null);
-  const { config, hostSize, inputStarts } = useTerminalSizing(wt, address, stream);
+  const { config, hostSize, inputStarts: sizeFromHere } = useTerminalSizing(wt, address, stream);
+  // The person typed into this view: its program was up and taking input, so it had started (#3844).
+  const started = useRef(false);
+  const inputStarts = useCallback((): void => {
+    started.current = true;
+    sizeFromHere();
+  }, [sizeFromHere]);
+  const endWith = useCallback((ended: string, end: TerminalEnd): void => onEnd?.(ended, end, started.current), [onEnd]);
   const veil = useGridHold(
     wt,
     pane,
@@ -249,7 +257,7 @@ export function TerminalView(props: TerminalViewProps) {
     output,
     isFocused,
     focusWhenFree,
-    onEnd,
+    onEnd: endWith,
     onEnded,
     onStream: streamStarted,
     holdPaint,
@@ -271,7 +279,7 @@ export function TerminalView(props: TerminalViewProps) {
       <Ended
         closeLabel={closeLabel}
         className={className}
-        onClose={() => attachment.onEndNow.current?.(address, "closed", null)}
+        onClose={() => attachment.onEndNow.current?.(address, "closed")}
       />
     );
   }

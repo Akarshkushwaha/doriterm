@@ -25,7 +25,7 @@ export interface PaneProps extends PaneFrameActions {
   /** True when the tab holds more than one pane: unfocused-split-opacity dims only those, and each gets a header. */
   readonly split: boolean;
   readonly onFocus: () => void;
-  readonly onEnd: (address: string, end: TerminalEnd, exitCode: number | null) => void;
+  readonly onEnd: (address: string, end: TerminalEnd, started: boolean) => void;
   /** The view showed that its program had already ended when it attached: there is no terminal left to type into. */
   readonly onEnded: (address: string, pid: number | null) => void;
   /** The view's input path, for input from outside the pane (dictation); null once the view unmounts. */

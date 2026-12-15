@@ -95,7 +95,7 @@ export interface DesktopShellProps {
   readonly onClosePane: (address: string) => void;
   /** The terminal whose close waits for its tab to be placed: its tab shows the close as taken (#2913). */
   readonly closeWaiting?: string | null;
-  readonly onEnd: (address: string, end: TerminalEnd, exitCode: number | null) => void;
+  readonly onEnd: (address: string, end: TerminalEnd, started: boolean) => void;
   readonly onPalette: () => void;
   /** Lists the space's files (+ File, Open file) or its changed files (+ Diff) to open one as a pane. */
   readonly onQuickOpen: (mode: "files" | "changes") => void;

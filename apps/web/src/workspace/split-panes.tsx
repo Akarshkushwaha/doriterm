@@ -35,7 +35,7 @@ export interface SplitPanesProps {
   readonly layout: Layout;
   /** Each tab's title as the strip shows it, so its panel is named the same (an unnamed tab takes its pane's title). */
   readonly titles: ReadonlyMap<string, string>;
-  readonly onEnd: (address: string, end: TerminalEnd, exitCode: number | null) => void;
+  readonly onEnd: (address: string, end: TerminalEnd, started: boolean) => void;
   readonly onSplit: (axis: Axis, target: PaneTarget) => void;
   readonly onClose: (address: string) => void;
   readonly onEnded: (address: string, pid: number | null) => void;
