@@ -67,14 +67,18 @@ the host downgrades, so the remedy for them is the next release.
 
 herdr's release server publishes no signature, so Doriterm signs the herdr-core releases it trusts, and a host installs a
 herdr-core only through a manifest signed with the release key (#2945). `core-mirror.yml` (Actions, Run workflow, on
-`dev`) takes a herdr-core version and a target. Dispatch it after reading that version's release notes:
+`dev`) takes a herdr-core version and a target. Read that version's release notes, then land a reviewed pull request that
+adds the version's sha256 for every target to `.github/core-pins.json` (from herdr's manifest, checked against the
+archives you downloaded); a version with no pins is never mirrored. Then dispatch it, to staging first:
 
 1. It downloads herdr's `core/<version>/manifest.json` and every archive it names (each must sit under that release's
    own directory).
 2. It checks the macOS archives' `herdr-core` against herdr's codesign requirement, and their `Herdr Core.app` too in
    releases that ship one (herdr bundles the core since 0.1.22; 0.1.17 ships the bare binary only). Nothing downloaded
    is ever run.
-3. It checks every archive against herdr's sha256.
+3. It checks every archive against herdr's sha256 and the sha256 pinned in `.github/core-pins.json`. A production run also
+   requires each archive to be the one named in the manifest staging signed for that version, so production mirrors
+   only what staging did.
 4. It uploads them to `core/v<version>/`, created once.
 5. It writes and signs `core/v<version>/manifest.json`, whose URLs name the origin.
 6. It moves `core/latest` forward only.

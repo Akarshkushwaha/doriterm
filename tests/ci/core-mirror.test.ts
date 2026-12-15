@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { releasePublicKey, verifyRelease } from "../../packages/crypto/src/release.ts";
@@ -9,6 +9,7 @@ import {
   type CoreMirrorPlan,
   HERDR_RELEASES,
   mirrorCore,
+  pinsFor,
 } from "../../.github/scripts/core-mirror.ts";
 import { sha256Hex } from "../../.github/scripts/r2-store.ts";
 import { MemoryBucket } from "./support/release-bucket.ts";
@@ -39,6 +40,15 @@ function upstream(
   return { dir, manifest: JSON.stringify(manifest) };
 }
 
+/** The digests a reviewed change pinned for a release: by default exactly its archives' own. */
+const pinsOf = (release: { dir: string }): Record<string, string> =>
+  Object.fromEntries(
+    CORE_TARGETS.map((target) => [
+      target,
+      sha256Hex(new Uint8Array(readFileSync(join(release.dir, coreArchiveName(target))))),
+    ]),
+  );
+
 const plan = (
   version: string,
   release = upstream(version),
@@ -51,6 +61,7 @@ const plan = (
   dir: release.dir,
   secretKey,
   trustedKeys,
+  pins: pinsOf(release),
 });
 
 const signedText = async (bucket: MemoryBucket, path: string, keys = trusted) => {
@@ -114,6 +125,63 @@ test.each([
   await expect(mirrorCore(bucket, plan("0.1.22", release, secret), quiet)).rejects.toThrow(message);
   expect(bucket.puts).toEqual([]);
   expect((await bucket.worker("/core/latest.json")).status).toBe(404);
+});
+
+test("an archive that matches herdr's manifest but not the digest pinned in the repository is refused", async () => {
+  const bucket = new MemoryBucket();
+  const release = upstream("0.1.22");
+  const pins = { ...pinsOf(release), "linux-aarch64": sha256Hex(new TextEncoder().encode("reviewed build")) };
+  await expect(mirrorCore(bucket, { ...plan("0.1.22", release), pins }, quiet)).rejects.toThrow(
+    "herdr-core-linux-aarch64.tar.gz: sha256 ",
+  );
+  expect(bucket.puts).toEqual([]);
+});
+
+test("a version the repository pinned no digests for, or only some targets of, is refused", async () => {
+  const bucket = new MemoryBucket();
+  const release = upstream("0.1.22");
+  await expect(mirrorCore(bucket, { ...plan("0.1.22", release), pins: undefined }, quiet)).rejects.toThrow(
+    "no digests are pinned for herdr-core 0.1.22",
+  );
+  const { "windows-x86_64": _, ...partial } = pinsOf(release);
+  await expect(mirrorCore(bucket, { ...plan("0.1.22", release), pins: partial }, quiet)).rejects.toThrow(
+    "windows-x86_64: no digest is pinned",
+  );
+  expect(bucket.puts).toEqual([]);
+});
+
+test("production mirrors only the bytes staging signed", async () => {
+  const staging = new MemoryBucket();
+  const release = upstream("0.1.22");
+  const STAGING = "https://staging.get.doriterm.com";
+  await mirrorCore(staging, { ...plan("0.1.22", release), origin: STAGING }, quiet);
+  const staged = {
+    manifest: await (await staging.worker("/core/0.1.22/manifest.json")).text(),
+    signature: await (await staging.worker("/core/0.1.22/manifest.json.sig")).text(),
+  };
+
+  // Different bytes, pinned and matching herdr's manifest, that staging never signed.
+  const other = upstream("0.1.22");
+  writeFileSync(join(other.dir, coreArchiveName("linux-x86_64")), "not what staging saw");
+  const swapped = JSON.parse(other.manifest);
+  swapped.targets["linux-x86_64"].sha256 = sha256Hex(new TextEncoder().encode("not what staging saw"));
+  const differs = { ...plan("0.1.22", { dir: other.dir, manifest: JSON.stringify(swapped) }), staged };
+  const production = new MemoryBucket();
+  await expect(mirrorCore(production, differs, quiet)).rejects.toThrow("herdr-core-linux-x86_64.tar.gz: sha256 ");
+  const forged = { ...plan("0.1.22", release), staged: { ...staged, signature: `${"A".repeat(86)}==\n` } };
+  await expect(mirrorCore(production, forged, quiet)).rejects.toThrow("staging's manifest for 0.1.22 is not signed");
+  expect(production.puts).toEqual([]);
+
+  await mirrorCore(production, { ...plan("0.1.22", release), staged }, quiet);
+  const mirrored = await (await production.worker("/core/0.1.22/manifest.json")).text();
+  expect(mirrored).toBe(staged.manifest.replaceAll(STAGING, ORIGIN));
+});
+
+test("the repository's core-pins.json pins every target of each version it names", () => {
+  const text = readFileSync(join(import.meta.dir, "..", "..", ".github", "core-pins.json"), "utf8");
+  for (const version of Object.keys(JSON.parse(text))) {
+    expect([version, Object.keys(pinsFor(text, version) ?? {})]).toEqual([version, [...CORE_TARGETS]]);
+  }
 });
 
 test("a latest.json a host cached before core/latest moved still verifies, as the new one does: each names its own signature", async () => {
