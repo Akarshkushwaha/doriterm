@@ -28,9 +28,12 @@ export function useHostRoundTrip(connection: HcConnection | null): number | unde
       return;
     }
     let cancelled = false;
+    // A re-show starts a probe while an older one may still be out; only the latest probe may set the value.
+    let latest = 0;
     const measure = async (): Promise<void> => {
+      const probe = ++latest;
       const measured = await measureRoundTrip(connection);
-      if (!cancelled) setSample({ connection, ms: measured });
+      if (!cancelled && probe === latest) setSample({ connection, ms: measured });
     };
     const stop = pollWhileVisible(() => void measure(), EVERY_MS);
     return () => {

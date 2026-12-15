@@ -108,6 +108,29 @@ test("only a live session is measured: one being carried on over a new socket sh
   expect(measuredConnection({ phase: "connecting", attempt: 1, stale: connection })).toBeNull();
 });
 
+test("an older probe that fails after a newer one answered does not clear the newer round trip", async () => {
+  shown.length = 0;
+  const replies: { resolve: () => void; reject: (error: Error) => void }[] = [];
+  const connection = {
+    call: () => new Promise<void>((resolve, reject) => void replies.push({ resolve, reject })),
+  } as unknown as HcConnection;
+  await act(async () => root.render(<Probe connection={connection} />));
+  page.visibilityState = "hidden";
+  await act(async () => {
+    page.dispatchEvent(new Event("visibilitychange"));
+  });
+  page.visibilityState = "visible";
+  await act(async () => {
+    page.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(replies).toHaveLength(2);
+
+  await act(async () => replies[1]?.resolve());
+  expect(shown.at(-1)).toBeNumber();
+  await act(async () => replies[0]?.reject(new Error("lost")));
+  expect(shown.at(-1)).toBeNumber();
+});
+
 test("a hidden page waits to measure until shown, even when the connection changes", async () => {
   page.visibilityState = "hidden";
   const first = connectionAnsweredBy();
