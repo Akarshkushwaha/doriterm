@@ -82,7 +82,7 @@ if (pinnedStorage !== undefined) app.setPath("userData", pinnedStorage);
 const devSetting = app.isPackaged ? undefined : process.env["DORIFACE_DESKTOP_DEV_URL"];
 const devUrl = devSetting === undefined || devSetting === "" ? undefined : loopbackDevUrl(devSetting);
 const origin = devUrl === undefined ? APP_ORIGIN : new URL(devUrl).origin;
-const csp = contentSecurityPolicy({ devServer: devUrl });
+const csp = contentSecurityPolicy({ devServer: devUrl, sentryDsn: desktopSentryBuild(app.getVersion()).dsn });
 // The on-device system recognizer; the page is told whether this build carries it through its preload.
 const speech =
   platform === "darwin" || platform === "win32"
