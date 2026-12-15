@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { guardFor } from "./git-guard.ts";
-import type { GitAnswer, ReadGit } from "./git-run.ts";
+import { GIT_TIMED_OUT, type GitAnswer, type ReadGit } from "./git-run.ts";
 import { populatedSubmodules } from "./git-submodules.ts";
 
 let dir: string;
@@ -68,6 +68,36 @@ describe("a read the guard cannot complete reads nothing", () => {
     // Its own PATH: the version is remembered per PATH, and the tests above answered one for theirs.
     expect(await guardFor(dir, read, { PATH: "/nonexistent/unknown-version" })).toBeUndefined();
   });
+});
+
+/** A git that times out on `step`, answering the rest like a repository with its own filter, recording what it was asked. */
+const slow = (step: string) => {
+  const answers: Record<string, GitAnswer | ((args: readonly string[]) => GitAnswer)> = {
+    version: ok("git version 2.43.0\n"),
+    "rev-parse": ok(`${dir}\n`),
+    "ls-files": ok(""),
+    config: ownFilter("x"),
+  };
+  const asked: string[] = [];
+  const read: ReadGit = async (_dir, args) => {
+    asked.push(args[0] ?? "");
+    if (args[0] === step) return GIT_TIMED_OUT;
+    const answer = answers[args[0] ?? ""] ?? failed;
+    return typeof answer === "function" ? answer(args) : answer;
+  };
+  return { read, asked };
+};
+
+describe("a guard read that times out yields no guard, and status is never run", () => {
+  for (const step of ["rev-parse", "ls-files", "config"]) {
+    test(`git timing out on ${step}`, async () => {
+      dir = mkdtempSync(join(tmpdir(), "guard-"));
+      const { read, asked } = slow(step);
+      expect(await guardFor(dir, read, env)).toBe(GIT_TIMED_OUT);
+      expect(asked).toContain(step);
+      expect(asked).not.toContain("status");
+    });
+  }
 });
 
 describe("missing inputs", () => {
