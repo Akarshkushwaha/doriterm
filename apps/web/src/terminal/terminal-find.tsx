@@ -109,7 +109,8 @@ export function TerminalFind({ wt, address, scroll, written, opened, onClose }: 
               key={mark.key}
               aria-hidden
               data-find-match={mark.current ? "current" : ""}
-              className={`pointer-events-none absolute ${mark.current ? FIND_CURRENT_CLASS : FIND_MATCH_CLASS}`}
+              // z-1: over the terminal's scroller, which is painted above the pane's other content (styles.css).
+              className={`pointer-events-none absolute z-1 ${mark.current ? FIND_CURRENT_CLASS : FIND_MATCH_CLASS}`}
               style={{ left: mark.left, top: mark.top, width: mark.width, height: mark.height }}
             />
           ))}

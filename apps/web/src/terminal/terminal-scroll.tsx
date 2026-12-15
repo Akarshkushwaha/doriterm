@@ -328,8 +328,9 @@ export function TerminalScrollbar({ wt, scroll }: OverlayProps) {
       data-terminal-scrollbar
       data-dragging={dragging ? "" : undefined}
       // No layer of its own (will-change): one forced layer per pane cut the 50-pane render bench's drawn bytes per second
-      // by a fifth (#3676). None is needed: the bar's rail and thumb are drawn in the pane's room right of the scroller,
-      // so they overlap no composited layer and are painted with the page (#3682).
+      // by a fifth (#3676). None is needed: the bar is drawn in the pane's room right of the scroller, and the scrollers
+      // are painted after the panes' other content (styles.css), so it overlaps no composited layer drawn before it and
+      // is painted with the page (#3682).
       className="group absolute right-0 touch-none select-none"
       style={{ top: view.padTop, width: lane, height: track }}
       onPointerDown={onPointerDown}
@@ -368,7 +369,8 @@ export function JumpToBottom({ wt, scroll, clearance }: OverlayProps & { readonl
       data-jump-to-bottom
       data-unread={unread ? "" : undefined}
       className={cn(
-        "absolute grid size-8 place-items-center rounded-full pointer-coarse:size-11 border border-border bg-popover text-popover-foreground shadow-overlay",
+        // z-1: over the terminal's scroller, which is painted above the pane's other content (styles.css, #3682).
+        "absolute z-1 grid size-8 place-items-center rounded-full pointer-coarse:size-11 border border-border bg-popover text-popover-foreground shadow-overlay",
         // It floats over the terminal's text: every state keeps an opaque fill, and pressed lays the tint over it.
         "outline-none hover:bg-raised active:bg-raised active:bg-[linear-gradient(var(--selected),var(--selected))]",
         "focus-visible:outline-2 focus-visible:outline-ring",

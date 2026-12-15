@@ -299,9 +299,6 @@ export function TerminalView(props: TerminalViewProps) {
         aria-busy={attachment.opening}
         data-held-grid={answer.held ? "" : undefined}
       >
-        {/* Before the terminal, so it is painted with the page under the composited scroller, beside it in the pane's
-            padding: drawn after, it needed a layer of its own that the panes drawn after it were merged into (#3682). */}
-        {wt === null ? null : <TerminalScrollbar wt={wt} scroll={scroll} />}
         <Terminal
           ref={handle}
           core={core}
@@ -349,6 +346,7 @@ export function TerminalView(props: TerminalViewProps) {
         <ResizeVeil veil={veil} />
         {wt === null ? null : (
           <>
+            <TerminalScrollbar wt={wt} scroll={scroll} />
             <TerminalLinks wt={wt} address={address} connection={connection} />
             {finding === null ? null : (
               <TerminalFind
