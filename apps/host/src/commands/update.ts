@@ -72,6 +72,8 @@ export async function updateCommand(args: readonly string[], out: (text: string)
         currentVersion: HOST_VERSION,
         binary,
         updaterId: updaterId(stateDir),
+        // The record is shared with the service; this command prints only the outcome, as it always has.
+        stateDir,
       }),
     );
     out(`${describeOutcome(outcome)}\n`);

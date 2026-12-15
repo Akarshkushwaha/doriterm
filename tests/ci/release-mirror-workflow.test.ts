@@ -111,9 +111,26 @@ test("the R2 key pair and the signing key reach only the mirror job, the channel
 test("channel operations run only on dev, and the dispatch inputs reach the shell as environment, never inline", () => {
   const job = channel.jobs["channel"];
   expect(job?.if).toBe("github.ref == 'refs/heads/dev'");
-  expect(job?.environment).toBe("${{ inputs.target == 'production' && 'release-mirror' || 'release-mirror-staging' }}");
+  expect(job?.environment).toBe("${{ matrix.target == 'production' && 'release-mirror' || 'release-mirror-staging' }}");
   for (const run of runs(job)) expect(run).not.toContain("${{");
   expect(at(job, '--op "$OPERATION" --version "$VERSION" --percent "$PERCENT"')).toBeGreaterThan(0);
+});
+
+test("every week a scheduled run signs each channel's host manifest again on both targets; a dispatch runs what it names", () => {
+  type Matrixed = Job & { strategy?: { matrix?: Record<string, string> } };
+  const job: Matrixed | undefined = channel.jobs["channel"];
+  expect(channel.on["schedule"]).toEqual([{ cron: "23 4 * * 1" }]);
+  const operation = (event: string) =>
+    evaluate(job?.env?.["OPERATION"] ?? "", {
+      contexts: { github: { event_name: event }, inputs: { operation: "promote" } },
+    });
+  expect([operation("schedule"), operation("workflow_dispatch")]).toEqual(["resign", "promote"]);
+  expect(job?.strategy?.matrix?.["target"]).toBe(
+    `\${{ github.event_name == 'schedule' && fromJSON('["staging","production"]') || fromJSON(format('["{0}"]', inputs.target)) }}`,
+  );
+  expect(job?.strategy?.matrix?.["channel"]).toBe(
+    `\${{ github.event_name == 'schedule' && fromJSON('["stable","beta"]') || fromJSON(format('["{0}"]', inputs.channel)) }}`,
+  );
 });
 
 test("the mirror takes only the tags a host takes: no number with a leading zero (#2297)", () => {
