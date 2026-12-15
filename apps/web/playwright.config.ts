@@ -3,6 +3,7 @@ import { availableParallelism } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
 import { join } from "node:path";
 import { E2E_LAYOUT_PORT, E2E_WEB_PORT } from "./e2e/config.ts";
+import { declinedTelemetry } from "./e2e/telemetry-choice.ts";
 
 /** This run's build, apart from any other run's in the same checkout. */
 const WEB_OUT = join(RUN_DIR, `doriface-web-e2e-${E2E_WEB_PORT}-dist`);
@@ -43,6 +44,8 @@ if (process.env["TEST_WORKER_INDEX"] === undefined) process.once("SIGTERM", () =
 
 export default defineConfig({
   testDir: "e2e",
+  // Resolve the UI entry outside node_modules in both discovery and worker processes (#3859).
+  tsconfig: "./tsconfig.playwright.json",
   testMatch: "**/*.e2e.ts",
   // Each run its own results, so two runs in one checkout do not clear each other's.
   outputDir: process.env["E2E_OUTPUT_DIR"] ?? "test-results",
@@ -64,6 +67,7 @@ export default defineConfig({
   // between Playwright releases would move them silently. e2eProjects() carries the same pin into every engine.
   use: {
     baseURL: `http://127.0.0.1:${E2E_WEB_PORT}`,
+    storageState: declinedTelemetry(`http://127.0.0.1:${E2E_WEB_PORT}`),
     trace: "retain-on-failure",
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 1,

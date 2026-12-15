@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { startShell } from "./agents.ts";
+import { atRest } from "./at-rest.ts";
 import { getCoreDoc, setCoreDoc } from "./core-doc.ts";
 import { expect, test } from "./fixtures.ts";
 import { LAYOUT_DOC, savedTab } from "./layout-doc.ts";
@@ -162,7 +163,10 @@ async function splitTab(page: Page, kind: Kind): Promise<{ readonly subject: Loc
   const heading = subject.locator("header h2");
   if (kind.title === null) await expect(heading).toBeVisible({ timeout: 15_000 });
   else await expect(heading).toHaveText(kind.title, { timeout: 15_000 });
-  return { subject, sibling: siblingOf(page, left) };
+  // The sibling terminal can draw after the subject's header: wait for it, so a count of the tab's terminals is whole.
+  const sibling = siblingOf(page, left);
+  await expect(sibling).toBeVisible({ timeout: 15_000 });
+  return { subject, sibling };
 }
 
 /** Tabs [terminal] and [subject alone], the terminal's in view; its address and the subject's own terminal, if any. */
@@ -192,6 +196,7 @@ for (const kind of KINDS) {
       await expect(sibling).toBeHidden();
       await subject.getByRole("button", { name: "Show every pane" }).click();
       await expect(sibling).toBeVisible();
+      await atRest(page);
 
       const [title, target] = [await subject.locator("header h2").boundingBox(), await sibling.boundingBox()];
       if (title === null || target === null) throw new Error("no header or target box");

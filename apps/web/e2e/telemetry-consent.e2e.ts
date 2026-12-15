@@ -1,14 +1,18 @@
 import { devices } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { UNDECIDED_TELEMETRY } from "./telemetry-choice.ts";
 
-test.use({ serviceWorkers: "block" });
+test.use({ serviceWorkers: "block", storageState: UNDECIDED_TELEMETRY });
 
 const COLLECTOR_ORIGIN = "https://t.omo.dev";
 
 test.describe("telemetry first-run consent and Settings > Privacy (#3471)", () => {
-  test("default feature flag OFF hides consent modal, makes zero external requests, and renders Settings > Privacy cleanly", async ({
+  test("a build with the feature flag OFF hides consent modal, makes zero external requests, and renders Settings > Privacy cleanly", async ({
     page,
   }) => {
+    await page.addInitScript(() => {
+      Reflect.set(globalThis, "__DORITERM_TELEMETRY_ENABLED__", false);
+    });
     const externalRequests: string[] = [];
     await page.route("**/*", (route) => {
       const url = new URL(route.request().url());
@@ -107,6 +111,14 @@ test.describe("telemetry first-run consent and Settings > Privacy (#3471)", () =
     await page.goto("/");
     const modal = page.getByRole("alertdialog", { name: "Diagnostics and usage analytics" });
     await expect(modal).toBeVisible();
+    // Both choices start off: nothing is shared until the person turns it on.
+    const modalUsage = modal.getByRole("switch", { name: "Usage analytics" });
+    const modalCrash = modal.getByRole("switch", { name: "Crash reports" });
+    await expect(modalUsage).toHaveAttribute("aria-checked", "false");
+    await expect(modalCrash).toHaveAttribute("aria-checked", "false");
+    await expect(modal.getByRole("button", { name: "Continue without sending" })).toBeVisible();
+    await modalUsage.click();
+    await modalCrash.click();
     await modal.getByRole("button", { name: "Allow selected" }).click();
     await expect(modal).toHaveCount(0);
 

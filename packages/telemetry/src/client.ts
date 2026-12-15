@@ -42,6 +42,8 @@ export interface TelemetryClientOptions {
   readonly env: TelemetryEnv;
   readonly installIdStore: InstallIdStore;
   readonly queue: TelemetryQueue;
+  /** In a browser, a flush commits its queue edits under the same short lock as other tabs' writes, never over HTTP. */
+  readonly withQueueWrite?: <T>(write: () => T) => Promise<T>;
   readonly preferencesStore: PreferencesStore;
   readonly hashInstallId: (installId: string) => string | Promise<string>;
   readonly endpoint?: string | undefined;
@@ -64,6 +66,8 @@ export class TelemetryClient {
   readonly #random: () => number;
   readonly #now: () => number;
   #cachedKey: { readonly installHash: string; readonly key: string } | undefined;
+  #flushing: Promise<FlushResult> | undefined;
+  #flushAgain = false;
 
   constructor(options: TelemetryClientOptions) {
     this.#options = options;
@@ -142,10 +146,29 @@ export class TelemetryClient {
     return { kind: "queued", id: uid };
   }
 
-  async flush(signal?: AbortSignal): Promise<FlushResult> {
+  /**
+   * Sends the next batch. A flush asked for while one is in flight joins it, since two flushes reading the same queued
+   * batch would send each record twice; that batch was read before the request, so one more flush runs after it.
+   */
+  flush(signal?: AbortSignal): Promise<FlushResult> {
+    if (this.#flushing !== undefined) {
+      this.#flushAgain = true;
+      return this.#flushing;
+    }
+    this.#flushing = this.#flushOnce(signal).finally(() => {
+      this.#flushing = undefined;
+      if (!this.#flushAgain) return;
+      this.#flushAgain = false;
+      void this.flush(signal);
+    });
+    return this.#flushing;
+  }
+
+  async #flushOnce(signal?: AbortSignal): Promise<FlushResult> {
     const gate = this.#currentGate();
     if (!gate.analyticsAllowed) {
-      const purged = gate.reason === "opted_out" || gate.reason === "env_disabled" ? this.#purgeQueue() : 0;
+      const purged =
+        gate.reason === "opted_out" || gate.reason === "env_disabled" ? await this.#purgeUnlessAllowed() : 0;
       return { kind: "disabled", reason: gate.reason, purged };
     }
 
@@ -165,7 +188,7 @@ export class TelemetryClient {
       sdkLanguage: this.#sdkLanguage,
     });
     if (!validateResource(resource).ok) {
-      this.#options.queue.remove(batch.map((r) => r.id));
+      await this.#removeBatch(batch);
       return { kind: "deferred", remaining: this.#options.queue.size() };
     }
 
@@ -193,14 +216,14 @@ export class TelemetryClient {
 
     switch (outcome.kind) {
       case "accepted":
-        this.#options.queue.remove(batch.map((r) => r.id));
+        await this.#removeBatch(batch);
         return { kind: "flushed", sent: batch.length, remaining: this.#options.queue.size() };
       case "rejected":
         if (outcome.status === 401) this.#cachedKey = undefined;
-        else this.#options.queue.remove(batch.map((r) => r.id));
+        else await this.#removeBatch(batch);
         return { kind: "deferred", remaining: this.#options.queue.size() };
       case "withdrawn":
-        return { kind: "withdrawn", purged: this.#purgeQueue() };
+        return { kind: "withdrawn", purged: await this.#purgeUnlessAllowed() };
       case "retry_later":
       case "aborted":
         return { kind: "deferred", remaining: this.#options.queue.size() };
@@ -227,6 +250,21 @@ export class TelemetryClient {
       env: this.#options.env,
       preferences: this.#options.preferencesStore.read(),
       featureEnabled: isFeatureEnabled(this.#options.env, this.#options.featureEnabled),
+    });
+  }
+
+  #queueWrite<T>(write: () => T): T | Promise<T> {
+    return this.#options.withQueueWrite === undefined ? write() : this.#options.withQueueWrite(write);
+  }
+
+  #removeBatch(batch: readonly { readonly id: string }[]): void | Promise<void> {
+    return this.#queueWrite(() => this.#options.queue.remove(batch.map((record) => record.id)));
+  }
+
+  #purgeUnlessAllowed(): number | Promise<number> {
+    return this.#queueWrite(() => {
+      // Consent can change while the browser waits for the other tab's write. Leave the new choice's records alone.
+      return this.#currentGate().analyticsAllowed ? 0 : this.#purgeQueue();
     });
   }
 

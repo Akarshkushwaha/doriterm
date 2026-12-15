@@ -36,6 +36,11 @@
     "oxlint": "1.96.0",
     "typescript": "7.0.2"
   },
+  "overrides": {
+    "@xmldom/xmldom": "0.8.15",
+    "node-gyp": "13.2.0",
+    "tar": "8.1.8"
+  },
   "engines": {
     "bun": ">=1.4.5"
   },

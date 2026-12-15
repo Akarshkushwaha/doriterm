@@ -62,6 +62,7 @@ import {
 } from "./telemetry.ts";
 import { loadSpeech, speechAddonPath } from "./speech.ts";
 import { registerAppScheme, serveApp } from "./protocol.ts";
+import { launchUntilReady } from "./startup.ts";
 import { applyMacTitlebar } from "./titlebar.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
@@ -258,6 +259,12 @@ function ready(): void {
     env: process.env,
   });
   let telemetryFlush: ReturnType<typeof setTimeout> | undefined;
+  const flushTelemetrySoon = (): void => {
+    telemetryFlush ??= setTimeout(() => {
+      telemetryFlush = undefined;
+      void telemetry.flush();
+    }, TELEMETRY_FLUSH_DELAY_MS);
+  };
   const crashes = startDesktopCrashReporting({
     status: telemetry.status(),
     env: process.env,
@@ -300,6 +307,9 @@ function ready(): void {
           origin: updateOrigin(),
           onReady: () => liveWindow()?.webContents.send(Channel.updateReady),
           onStatus: (status) => liveWindow()?.webContents.send(Channel.updateStatus, status),
+          report: (attributes) => {
+            if (telemetry.track("omo.doriterm_update_result", attributes).kind === "queued") flushTelemetrySoon();
+          },
           log: (line) => console.log(line),
         })
       : undefined;
@@ -316,12 +326,7 @@ function ready(): void {
     savePreferences: (preferences) => syncDesktopTelemetry(telemetryFile, preferences, localHost.runningEndpoint()),
     onStatus: (status) => crashes.apply(status),
     forgetHost: () => forgetHostTelemetry(localHost.runningEndpoint()),
-    flushSoon: () => {
-      telemetryFlush ??= setTimeout(() => {
-        telemetryFlush = undefined;
-        void telemetry.flush();
-      }, TELEMETRY_FLUSH_DELAY_MS);
-    },
+    flushSoon: flushTelemetrySoon,
   });
   registerUpdateIpc({
     origin,
@@ -455,10 +460,7 @@ function ready(): void {
 }
 
 registerAppScheme();
-app.enableSandbox();
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
+launchUntilReady(app, platform, () => {
   app.on("web-contents-created", (_event, contents) => {
     if (!isPanePage(contents)) hardenContents(contents, origin, navigate);
     const id = contents.id;
@@ -480,11 +482,9 @@ if (!app.requestSingleInstanceLock()) {
     if (next === "quit") app.quit();
     else if (next === "hide") app.dock?.hide();
   });
-  app
-    .whenReady()
-    .then(ready)
-    .catch((error: unknown) => {
-      console.error(`Doriterm failed to start: ${String(error)}`);
-      app.exit(1);
-    });
-}
+})
+  ?.then(ready)
+  .catch((error: unknown) => {
+    console.error(`Doriterm failed to start: ${String(error)}`);
+    app.exit(1);
+  });

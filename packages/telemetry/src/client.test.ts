@@ -215,3 +215,82 @@ describe("TelemetryClient lifecycle, zero-send, opt-out purge, and forget", () =
     expect(afterRotate).not.toBe(secondId);
   });
 });
+
+describe("closed-schema enforcement before the queue", () => {
+  test("an out-of-enum value, an unknown attribute or an out-of-range count is refused and never queued", async () => {
+    let calls = 0;
+    const { client, queue, installIds } = makeClient({
+      preferences: { consent: "accepted", analyticsEnabled: true, crashReportingEnabled: false },
+      featureEnabled: true,
+      fetch: async () => {
+        calls += 1;
+        return new Response("{}", { status: 200 });
+      },
+    });
+    const refused = [
+      client.track("omo.doriterm_feature_used", { "omo.feature": "secret_feature" }),
+      client.track("omo.doriterm_feature_used", { "omo.feature": "dictation", "omo.path": "/home/me" }),
+      client.track("omo.doriterm_daily_active", { "omo.day_utc": "2026-12-09", "omo.paired_hosts_count": 1001 }),
+    ];
+    expect(refused.map((result) => result.kind)).toEqual(["invalid", "invalid", "invalid"]);
+    expect(queue.size()).toBe(0);
+    expect(installIds.read()).toBeUndefined();
+    await client.flush();
+    expect(calls).toBe(0);
+  });
+});
+
+describe("flush while a flush is in flight", () => {
+  test("a second flush joins the first, so a queued record is posted once", async () => {
+    const posted: string[] = [];
+    let answer: ((response: Response) => void) | undefined;
+    const { client } = makeClient({
+      preferences: { consent: "accepted", analyticsEnabled: true, crashReportingEnabled: false },
+      featureEnabled: true,
+      fetch: async (url) => {
+        const path = new URL(String(url)).pathname;
+        if (path === "/v1/register") return new Response(JSON.stringify({ key: "k" }), { status: 200 });
+        posted.push(path);
+        return new Promise<Response>((resolve) => {
+          answer = resolve;
+        });
+      },
+    });
+    client.track("omo.doriterm_feature_used", { "omo.feature": "dictation" });
+    const first = client.flush();
+    const second = client.flush();
+    expect(second).toBe(first);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    answer?.(new Response("{}", { status: 200 }));
+    expect(await first).toEqual({ kind: "flushed", sent: 1, remaining: 0 });
+    expect(posted).toEqual(["/v1/logs"]);
+  });
+});
+
+test("a record queued while a flush is in flight goes out in one more flush after it", async () => {
+  const posted: number[] = [];
+  const answers: ((response: Response) => void)[] = [];
+  const { client, queue } = makeClient({
+    preferences: { consent: "accepted", analyticsEnabled: true, crashReportingEnabled: false },
+    featureEnabled: true,
+    fetch: async (url, init) => {
+      if (new URL(String(url)).pathname === "/v1/register")
+        return new Response(JSON.stringify({ key: "k" }), { status: 200 });
+      posted.push(String(init?.body ?? "").split('"logRecords"').length - 1);
+      return new Promise<Response>((resolve) => answers.push(resolve));
+    },
+  });
+  client.track("omo.doriterm_feature_used", { "omo.feature": "dictation" });
+  const first = client.flush();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  client.track("omo.doriterm_feature_used", { "omo.feature": "keys_bar" });
+  expect(client.flush()).toBe(first);
+  answers.shift()?.(new Response("{}", { status: 200 }));
+  await first;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(posted).toHaveLength(2);
+  answers.shift()?.(new Response("{}", { status: 200 }));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(queue.size()).toBe(0);
+});

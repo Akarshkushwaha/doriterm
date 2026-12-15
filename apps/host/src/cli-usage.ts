@@ -5,10 +5,12 @@ export const USAGE = `usage: doriface-host [options]
        doriface-host pair [options]
        doriface-host devices list|revoke <id>
        doriface-host mcp on|off|status [--state-dir <dir>]
+       doriface-host mcp join <paired-hostId> [--state-dir <dir>]
        doriface-host fingerprint
        doriface-host connect <hostId | pairing link | code>
        doriface-host mesh pair | mesh join <mesh link | code> | mesh join --from-file <file>
        doriface-host mesh status [--json] | mesh revoke [--compromised] <member> | mesh rename <member> <name> | mesh leave
+       doriface-host relay usage [--json]   (what this computer passed through the relay, counted here only)
        doriface-host update [--channel stable|beta] | verify-release <SHA256SUMS.txt> <SHA256SUMS.txt.sig>
        doriface-host skill install [--dir <dir>]... | skill status [--json] | skill uninstall
        doriface-host telemetry status|enable|disable|forget [--json] [--state-dir <dir>]
@@ -33,6 +35,7 @@ export const USAGE = `usage: doriface-host [options]
                         service manager to restart it; off (the default) leaves updates to you
   --push-test-origin <origin>  for tests: also post web push notices to this push service origin (port 0: any port)
   --no-resume           bring no program back after a restart, and give terminals no OSC 7577 token
+  --require-pq          refuse every X25519 handshake: devices connect only with the hybrid key exchange
   --version             print this host's version
   -h, --help            show this help
 

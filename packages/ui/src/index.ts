@@ -93,6 +93,7 @@ export {
   rowShiftOf,
 } from "./components/list-drop-geometry.ts";
 export { skipMenuHandler, skipTouchMenu } from "./components/menu.tsx";
+export { menuReturnsFocus } from "./components/menu-focus.ts";
 export {
   ContextMenu,
   Menu,
@@ -177,3 +178,11 @@ export { VOICE_ERROR_COPY, type VoiceError } from "./components/voice-copy.ts";
 export { VoiceServerConsent, type VoiceServerConsentProps } from "./components/voice-server-consent.tsx";
 export { VoiceStrip, type VoiceState, type VoiceStripProps } from "./components/voice-strip.tsx";
 export * from "./theme/index.ts";
+export { scrollsByPixels } from "./lib/wheel-device.ts";
+export {
+  enclosingSource,
+  TransitionOrigin,
+  type TransitionOrigins,
+  type TransitionSource,
+  useSurfaceRef,
+} from "./lib/transition-source.ts";

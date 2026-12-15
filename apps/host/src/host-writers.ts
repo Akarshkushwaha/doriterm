@@ -1,5 +1,5 @@
 import { DEFAULT_RELAY_URL } from "@doriface/crypto";
-import type { MeshStatus } from "@doriface/protocol";
+import type { MeshStatus, MeshUplink } from "@doriface/protocol";
 import type { e2eeDeps } from "./host-e2ee.ts";
 import type { HostOptions } from "./host-types.ts";
 import { type GitFactsPublisher, publishGitFacts } from "./git-facts.ts";
@@ -9,6 +9,7 @@ import { HC_STOP_GRACE_MS, type HcTarget } from "./mesh/hc-machines.ts";
 import { type MeshOfferService, serveMeshOffers } from "./mesh/offer-doc.ts";
 import { publishMeshStatusOnCore, type MeshStatusPublisher } from "./mesh/status-publisher.ts";
 import { pairingArtifact } from "./pair-link.ts";
+import { type RelayUsage, relayUsageDoc } from "./relay/relay-usage.ts";
 import { skillHooks } from "./skill/skill-host.ts";
 import type { PendingPairing } from "./state/pairing.ts";
 
@@ -20,6 +21,9 @@ export interface WriterParts {
   readonly e2ee: E2ee | undefined;
   readonly meshStatus: (() => MeshStatus | undefined) | undefined;
   readonly refreshMeshLines: () => Promise<void>;
+  /** What this host passed through its relay, written beside its mesh status, in a mesh or not; none without an uplink. */
+  readonly usage?: RelayUsage | undefined;
+  readonly uplinkStatus: () => MeshUplink | undefined;
   readonly started: (name: string, stop: () => unknown, kill?: () => readonly string[]) => void;
 }
 
@@ -61,7 +65,16 @@ const pids = (killed: readonly number[] | undefined): string[] => (killed ?? [])
  * core when none runs and a host that no one uses must not start one (#306), so they start only once the core is up:
  * with the first pipe a client opens, or with the mesh, whose reconciler keeps this core's machine list.
  */
-export function coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines, started }: WriterParts) {
+export function coreWriters({
+  core,
+  options,
+  e2ee,
+  meshStatus,
+  refreshMeshLines,
+  usage,
+  uplinkStatus,
+  started,
+}: WriterParts) {
   let info: HostInfoPublisher | undefined;
   let git: GitFactsPublisher | undefined;
   let meshDoc: MeshStatusPublisher | undefined;
@@ -125,6 +138,7 @@ export function coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines,
             undefined,
             refreshMeshLines,
             e2ee.soloJoins,
+            () => relayUsageDoc(e2ee.identity.hostId, usage, e2ee, uplinkStatus()),
           );
     if (e2ee === undefined) return;
     const pending = e2ee.hostMesh.pending;
@@ -157,6 +171,7 @@ export function coreWriters({ core, options, e2ee, meshStatus, refreshMeshLines,
     },
     started: (): boolean => info !== undefined,
     skillChanged: skill?.changed,
+    meshOffersReady: () => offers?.ready ?? Promise.resolve(),
     hostInfoSettled: () => info?.settled ?? Promise.resolve(),
     gitFactsSettled: () => git?.settled() ?? Promise.resolve(),
     meshStatusSettled: () => meshDoc?.settled() ?? Promise.resolve(),

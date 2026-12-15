@@ -2,11 +2,14 @@ import type { TerminalStream } from "@doriface/client";
 import { cn } from "@doriface/ui";
 import { Terminal, type TerminalHandle, type WTerm } from "@wterm/react";
 import { TERMINAL_RENDERER } from "./renderer-choice.ts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHeldGrid } from "./use-held-grid.ts";
-import { useGridHold } from "./grid-hold.ts";
+import { localTerminal, useGridHold } from "./grid-hold.ts";
+import { answersFromAnotherMachine } from "../approval/answerer.ts";
+import { ResizeVeil } from "./resize-veil.tsx";
 import { DIVIDER_DRAG } from "../layout/pane-resizing.ts";
 import { WINDOW_RESIZE } from "../layout/window-resize.ts";
+import { LAYOUT_MOVE } from "../workspace/layout-motion.ts";
 import { handBack } from "./hand-back.ts";
 import { useScreenAwake } from "../device/keep-awake.ts";
 import { rendererOptions } from "../ghostty/render-options.ts";
@@ -18,6 +21,7 @@ import { useDarkScheme } from "./use-dark-scheme.ts";
 import { useTerminalPalette } from "./use-terminal-palette.ts";
 import { useBehaviors, type PendingPaste } from "./use-behaviors.ts";
 import { useFocusAfterSelect } from "./use-focus-after-select.ts";
+import { useProgramWheel } from "./program-wheel.ts";
 import { useTouchWheel } from "./touch-wheel.ts";
 import { useWheelScroll } from "./use-wheel-scroll.ts";
 import { useSelectionCells } from "./use-selection-cells.ts";
@@ -55,11 +59,12 @@ import { type PaintHold, useTerminalAttach } from "./use-terminal-attach.ts";
 import { useKeyboardClaim } from "./use-keyboard-claim.ts";
 import { useSizeReclaim } from "./use-size-reclaim.ts";
 import { usePtySize } from "./use-pty-size.ts";
+import { usePtyFitScale } from "./pty-fit-scale.ts";
 import { useCursor } from "./use-cursor.ts";
 import { useTerminalSizing } from "./use-terminal-sizing.ts";
 
 /** What moves a terminal's box while its grid and host size wait (grid-hold.ts). */
-const MOVES = [DIVIDER_DRAG, WINDOW_RESIZE] as const;
+const MOVES = [DIVIDER_DRAG, WINDOW_RESIZE, LAYOUT_MOVE] as const;
 
 /** One libghostty terminal attached to one hc channel; output credit returns once it is written. */
 export function TerminalView(props: TerminalViewProps) {
@@ -78,7 +83,14 @@ export function TerminalView(props: TerminalViewProps) {
   const answer = useHeldGrid(wt, pane, below);
   const stream = useRef<TerminalStream | null>(null);
   const { config, hostSize, inputStarts } = useTerminalSizing(wt, address, stream);
-  useGridHold(wt, pane, hostSize, stream, MOVES);
+  const veil = useGridHold(
+    wt,
+    pane,
+    hostSize,
+    stream,
+    MOVES,
+    !localTerminal(answersFromAnotherMachine(connection), address),
+  );
   const options = useMemo(() => rendererOptions(config), [config]);
   const dark = useDarkScheme();
   useScreenAwake();
@@ -114,6 +126,10 @@ export function TerminalView(props: TerminalViewProps) {
     [output],
   );
   useEffect(() => () => pacer.drop(), [pacer]);
+  // The program answers the size its pty takes, not each refit of the grid: a pinch refits it at every step and sends one
+  // size at its end, and a view drawing at another viewer's size answers to that one. The pacer reads the output that
+  // follows against that size (resize-answer.ts).
+  useEffect(() => hostSize.onSent(({ cols }) => pacer.resized(cols)), [hostSize, pacer]);
   const { core, error } = useTerminalCore();
 
   const { isFocused, focusWhenFree } = useKeyboardClaim(handle, focused, claimed, softKeyboard);
@@ -158,8 +174,9 @@ export function TerminalView(props: TerminalViewProps) {
   useEffect(() => {
     if (wt !== null && softKeyboard) quietKeyboard(wt.element);
   }, [wt, softKeyboard]);
-  useSizeReclaim(softKeyboard, wt, stream, hostSize);
+  useSizeReclaim(softKeyboard || hostSize.touch, wt, stream, hostSize);
   usePtySize(connection, address, wt, stream, hostSize, pacer);
+  usePtyFitScale(wt, hostSize);
   useBehaviors(wt, stream, options, onUnsafePaste, pasteFiles);
   useTerminalFont(wt, config);
   // The real predictor reads every input and write of this view (#1595); a spec's stand-in replaces it when installed.
@@ -184,14 +201,11 @@ export function TerminalView(props: TerminalViewProps) {
   }, [wt, seam, linkReady]);
   useEffect(() => predictor?.refresh(), [predictor, predictMode]);
   // A reattach replay holds the paint until it has settled (D5), and a synchronized update until it has come in (#2040);
-  // the paint is held while either holds it, and the prop carries that through the view's renders.
-  const [paintHeld, setPaintHeld] = useState(false);
+  // tracked in a ref and applied imperatively so 20-60 Hz BSU/ESU toggles never re-render TerminalView (#3611).
   const paintHolds = useRef<Record<PaintHold, boolean>>({ replay: false, update: false });
   const holdPaint = useCallback((hold: PaintHold, held: boolean): boolean => {
     paintHolds.current = { ...paintHolds.current, [hold]: held };
-    const paused = paintHolds.current.replay || paintHolds.current.update;
-    setPaintHeld(paused);
-    return paused;
+    return paintHolds.current.replay || paintHolds.current.update;
   }, []);
   const paintHeldNow = useCallback((): boolean => paintHolds.current.replay || paintHolds.current.update, []);
   const predictedCursor = usePredictionOverlay(wt, seam ?? predictor, paintHeldNow);
@@ -208,14 +222,19 @@ export function TerminalView(props: TerminalViewProps) {
     };
   }, [wt]);
   const shown = usePaneVisibility(wt, pacer);
+  // @wterm/react's <Terminal> runs setRenderingPaused(false) inside a dependency-less useLayoutEffect on every parent
+  // render; restore any active hold or hidden-pane pause in the same commit before paint (#3611).
+  useLayoutEffect(() => {
+    if (wt !== null && (!shown || paintHeldNow())) wt.setRenderingPaused(true);
+  });
   useTerminalActions(wt, input, focused, shown, openFind);
   useFocusAfterSelect(wt, options.trimCopy);
   useTouchWheel(wt);
   useWheelScroll(wt, options.scrollMultiplier, browsing);
+  useProgramWheel(wt, options.scrollMultiplier, browsing);
   useShiftDragSelect(wt);
   useSelectionCells(wt);
   useBrowseMode(wt, browsing);
-  useSharedScreen(address, wt, pacer);
   const attachment = useTerminalAttach({
     connection,
     address,
@@ -236,6 +255,8 @@ export function TerminalView(props: TerminalViewProps) {
     holdPaint,
     hostSize,
   });
+  // Shared once the core's screen is in the grid: a blank grid before the attach would read as no dialog on screen.
+  useSharedScreen(address, attachment.painted, pacer);
 
   if (error !== null) return <p className="p-4 text-prose text-destructive">{error}</p>;
   if (attachment.restarting) {
@@ -279,7 +300,6 @@ export function TerminalView(props: TerminalViewProps) {
           core={core}
           autoResize
           renderer={TERMINAL_RENDERER}
-          renderingPaused={paintHeld}
           {...(options.cursorBlink === undefined ? {} : { cursorBlink: options.cursorBlink })}
           aria-label={label}
           data-slot="terminal-viewport"
@@ -297,7 +317,6 @@ export function TerminalView(props: TerminalViewProps) {
           onResize={(cols, rows) => {
             // The core reflows its rows to the new width, with no output: the cells a find read have moved.
             written.current += 1;
-            pacer.resized(cols);
             hostSize.resize(stream.current, cols, rows);
           }}
           onFocus={(event) => {
@@ -320,6 +339,7 @@ export function TerminalView(props: TerminalViewProps) {
           text="Opening…"
           className="absolute inset-0 z-10 bg-term-bg"
         />
+        <ResizeVeil veil={veil} />
         {wt === null ? null : (
           <>
             <TerminalScrollbar wt={wt} scroll={scroll} />
