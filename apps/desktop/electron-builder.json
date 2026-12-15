@@ -12,6 +12,14 @@
     { "from": "dist/host/${os}-${arch}", "to": "bin" }
   ],
   "asar": true,
+  "electronFuses": {
+    "runAsNode": false,
+    "enableNodeCliInspectArguments": false,
+    "onlyLoadAppFromAsar": true,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "grantFileProtocolExtraPrivileges": false,
+    "resetAdHocDarwinSignature": true
+  },
   "npmRebuild": false,
   "forceCodeSigning": false,
   "afterSign": "./scripts/notarize-mac.mjs",

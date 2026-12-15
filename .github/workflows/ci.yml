@@ -929,12 +929,16 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       # The e2e build trusts the e2e release key in place of the shipped ones (scripts/build.ts), so the hc-install spec
-      # can sign its fixture manifest; this packaged app only runs the specs and is never shipped.
+      # can sign its fixture manifest; this packaged app only runs the specs and is never shipped. Its fuse wire is the
+      # release one except the inspector fuse, which Playwright's electron.launch attaches through.
       - name: Package (electron-builder --dir)
         working-directory: apps/desktop
         env:
           DORITERM_E2E_RELEASE_KEYS: "1"
-        run: bun run pack
+        run: bun run pack:e2e
+      - name: The packaged app carries the e2e fuse wire
+        working-directory: apps/desktop
+        run: bun scripts/check-fuses.ts --profile e2e dist/release/linux-unpacked/Doriterm
       # Installing and packing must not rewrite tracked files: a declared bin that is not committed executable gets chmodded.
       - name: The tree is clean after install and pack
         run: |
@@ -1020,7 +1024,28 @@ jobs:
         working-directory: apps/desktop
         env:
           DORITERM_E2E_RELEASE_KEYS: "1"
-        run: bun run pack
+        run: bun run pack:e2e
+      - name: The packaged app carries the e2e fuse wire
+        if: needs.macos-scope.outputs.desktop == 'true'
+        working-directory: apps/desktop
+        run: bun scripts/check-fuses.ts --profile e2e "$(find dist/release -maxdepth 2 -name Doriterm.app -print -quit)"
+      # Fuses are written into each platform's binary on its own: the same build packed with the release wire, unsigned
+      # and never shipped, is read back here and kept for a day so a pull request's macOS wire can be checked.
+      - name: The release fuse wire on the macOS package
+        if: needs.macos-scope.outputs.desktop == 'true'
+        working-directory: apps/desktop
+        run: |
+          bun x electron-builder --dir -c.directories.output=dist/release-wire
+          app="$(find dist/release-wire -maxdepth 2 -name Doriterm.app -print -quit)"
+          bun scripts/check-fuses.ts --profile release "$app"
+          tar -czf "$RUNNER_TEMP/doriterm-mac-release-wire.tar.gz" -C "$(dirname "$app")" Doriterm.app
+      - if: needs.macos-scope.outputs.desktop == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-macos-release-wire
+          path: ${{ runner.temp }}/doriterm-mac-release-wire.tar.gz
+          if-no-files-found: error
+          retention-days: 1
       # The dictation addon (apps/desktop/native, #726) was just built by pack: it is universal and loads without a prompt.
       # The slice check is scripts/universal-addon.ts, whose test runs on every pull request (#1116).
       - name: Dictation addon
