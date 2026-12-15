@@ -146,7 +146,8 @@ curl -fsSL https://get.doriterm.com | sh
 ```
 
 It downloads `doriface-host` into `~/.local/bin`, checks it against the release's `SHA256SUMS.txt` and that file's
-signature, installs herdr-core when `hc` is missing, and runs the host as a user service at the highest priority a user
+signature (the script checks the signature itself, against the release key it carries, with openssl, python3 or perl
+from the machine, before anything it downloaded runs), installs herdr-core when `hc` is missing, and runs the host as a user service at the highest priority a user
 service can have (systemd `--user` on Linux, an `Interactive` LaunchAgent on macOS). It then prints a QR code, a link and
 an 8-character code to pair your first device. `sh -s -- --help` lists the options; `--uninstall` removes the service and
 the binary and keeps the host's keys and paired devices.
