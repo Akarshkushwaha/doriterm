@@ -198,6 +198,14 @@ jobs:
         run: |
           bun x electron-builder --${{ matrix.os }} ${{ matrix.targets }} --${{ matrix.arch }} --publish never \
             "-c.extraMetadata.version=$VERSION"
+      # The installers are made from this unpacked directory: a wrong fuse wire stops the release before anything is uploaded.
+      - name: The packaged binary carries the release fuse wire
+        if: matrix.os != 'mac'
+        working-directory: apps/desktop
+        run: |
+          bin=$(find dist/release -maxdepth 2 \( -path '*-unpacked/Doriterm' -o -path '*-unpacked/Doriterm.exe' \) -print -quit)
+          test -n "$bin"
+          bun scripts/check-fuses.ts --profile release "$bin"
       # What electron-builder packages on the signing Mac, per architecture: the web client, the app, that architecture's
       # host and the dictation addon, as built here. Only the host differs: the bundles are JavaScript, the addon is built
       # universal (build-speech.ts) and bun build --compile cross-compiles the x64 host from the one x64 runtime Bun ships
@@ -468,6 +476,9 @@ jobs:
           spctl -a -vv -t open --context context:primary-signature "${dmgs[0]}" 2>&1 | tee "$RUNNER_TEMP/spctl-dmg.txt"
           grep -q "source=Notarized Developer ID" "$RUNNER_TEMP/spctl-dmg.txt"
           bash "$GITHUB_WORKSPACE/.github/scripts/macos-stapler.sh" validate "${dmgs[0]}"
+      - name: The signed app carries the release fuse wire
+        working-directory: apps/desktop
+        run: bun scripts/check-fuses.ts --profile release "$(ls -d dist/release/mac*/Doriterm.app)"
       - name: The standalone host is signed and notarized
         run: bash .github/scripts/macos-assess-binary.sh "$RUNNER_TEMP/out/doriface-host-mac-${{ matrix.arch }}"
       # The zip's .blockmap lets electron-updater download only the blocks that changed since the installed version. The

@@ -1,5 +1,7 @@
-// Run with the packaged Electron executable and ELECTRON_RUN_AS_NODE=1. This proves that the shipped addon loads
-// into Electron and recognizes a local WAV; it does not prove microphone privacy, capture, or terminal insertion.
+// Run with the workspace's unpackaged Electron (node_modules/electron/dist/electron.exe, the same build electron-builder
+// packages) and ELECTRON_RUN_AS_NODE=1, given the packaged addon's path as the first argument: the packaged app's fuses
+// keep it from running as Node. This proves that the shipped addon loads into Electron and recognizes a local WAV; it
+// does not prove microphone privacy, capture, or terminal insertion.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";

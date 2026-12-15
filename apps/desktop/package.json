@@ -15,6 +15,7 @@
     "start": "bun run build:web && bun run build && electron .",
     "dev": "bun scripts/dev.ts",
     "pack": "bun run build:web && bun run build && bun run build:host && electron-builder --dir",
+    "pack:e2e": "bun run build:web && bun run build && bun run build:host && electron-builder --dir -c.electronFuses.enableNodeCliInspectArguments=true",
     "dist": "bun run build:web && bun run build && bun run build:host all && electron-builder",
     "test:e2e": "playwright test"
   },
@@ -26,6 +27,7 @@
     "@doriface/sentry": "workspace:*",
     "@doriface/telemetry": "workspace:*",
     "@doriface/vault": "workspace:*",
+    "@electron/fuses": "1.8.0",
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.2",
     "@types/ws": "8.18.1",
