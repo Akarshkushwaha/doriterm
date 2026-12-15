@@ -105,6 +105,7 @@ describe("missing inputs", () => {
     dir = mkdtempSync(join(tmpdir(), "guard-"));
     const { read } = scripted({ version: ok("git version 2.43.0\n"), "rev-parse": failed });
     expect(await guardFor(join(dir, "gone"), read, env)).toEqual({
+      top: "",
       overrides: [],
       ignoreSubmodulesDirty: false,
       noRenames: true,

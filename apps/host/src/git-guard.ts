@@ -5,6 +5,8 @@ import { populatedSubmodules } from "./git-submodules.ts";
 
 /** How a read of one directory runs `git status` so that no program its repositories' own config names starts. */
 export interface GitGuard {
+  /** The repository's work tree (`rev-parse --show-toplevel`); empty for a directory that is gone. */
+  readonly top: string;
   readonly overrides: readonly GitConfigOverride[];
   /** Leave changes inside submodules out (`--ignore-submodules=dirty`): too many to cover, or a git too old to. */
   readonly ignoreSubmodulesDirty: boolean;
@@ -124,7 +126,8 @@ export async function guardFor(
   const top = await read(dir, ["rev-parse", "--show-toplevel"]);
   if (top === GIT_TIMED_OUT) return top;
   const topDir = top.code === 0 ? top.out.trim() : "";
-  if (topDir === "") return existsSync(dir) ? undefined : { overrides: [], ignoreSubmodulesDirty: false, noRenames };
+  if (topDir === "")
+    return existsSync(dir) ? undefined : { top: "", overrides: [], ignoreSubmodulesDirty: false, noRenames };
   const submodules = await populatedSubmodules(topDir, read);
   if (submodules === GIT_TIMED_OUT || submodules === undefined) return submodules;
   const entries: ScopedEntry[] = [];
@@ -137,5 +140,5 @@ export async function guardFor(
   const overrides = overridesFor(entries, env);
   if (overrides.some(([key]) => key.includes("=")) && !atLeast(version, CONFIG_COUNT)) return undefined;
   const oldGit = !atLeast(version, SUBMODULE_C_PROPAGATES) && submodules.repos.length > 0;
-  return { overrides, ignoreSubmodulesDirty: submodules.capped || oldGit, noRenames };
+  return { top: topDir, overrides, ignoreSubmodulesDirty: submodules.capped || oldGit, noRenames };
 }
