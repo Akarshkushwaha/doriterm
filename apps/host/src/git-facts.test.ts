@@ -8,7 +8,7 @@ import {
   collectGitFacts,
   dirsOf,
   GIT_TIMED_OUT,
-  type GitCommonDirs,
+  type GitPlaces,
   type GitFactsMemory,
   gitRunner,
   KEEP_TIMED_OUT_TICKS,
@@ -110,12 +110,12 @@ describe("readGitFacts on real repositories", () => {
       asked.push(args[0] ?? "");
       return runGit(dir, args);
     };
-    const commonDirs: GitCommonDirs = new Map();
-    expect(await readGitFacts(clone, counted, commonDirs)).toMatchObject({ onDefault: true });
+    const places: GitPlaces = new Map();
+    expect(await readGitFacts(clone, counted, places)).toMatchObject({ onDefault: true });
     expect(asked).toEqual(["status", "rev-parse"]);
     asked.length = 0;
     git(clone, "remote", "set-head", "origin", "next");
-    expect(await readGitFacts(clone, counted, commonDirs)).toMatchObject({ onDefault: false });
+    expect(await readGitFacts(clone, counted, places)).toMatchObject({ onDefault: false });
     expect(asked).toEqual(["status"]);
   });
 

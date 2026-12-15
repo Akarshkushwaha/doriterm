@@ -3085,13 +3085,14 @@ index f4a9d5d31b37ba4c6f97ebd4f9dd1016a3377d34..db129fca2ec92d756a9faeee36e8608a
      destroy(): void;
  }
 diff --git a/dist/wterm.js b/dist/wterm.js
-index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a75efd7a82 100644
+index 581372e9dc3fe2213fac13e8de8d4dd975fad059..02dbed08dae9392bd01573b1840ab083178f7b5e 100644
 --- a/dist/wterm.js
 +++ b/dist/wterm.js
-@@ -13,7 +13,18 @@ import { SearchController, } from "./search.js";
+@@ -13,7 +13,28 @@ import { SearchController, } from "./search.js";
  import { registerWebMCPTerminal, } from "./webmcp.js";
  const SYNCHRONIZED_OUTPUT_TIMEOUT_MS = 1000;
  const PROGRAMMATIC_SCROLL_TOLERANCE = 1;
+-const TEXT_SYNC_IDLE_MS = 150;
 +/**
 + * How many frames after the reader's own input on the terminal (a wheel, a scroll key, a touch or a pointer let go) a
 + * scroll is still theirs, and after each scroll of theirs: the scroll an input makes arrives as a scroll event a frame or
@@ -3101,13 +3102,23 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
 +const READER_SCROLL_FRAMES = 5;
 +/** Keys whose default action scrolls the element that has the focus. */
 +const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
- const TEXT_SYNC_IDLE_MS = 150;
-+/** Under output that never goes quiet, the DOM text still catches up this often: find and screen readers read it. */
-+const TEXT_SYNC_MAX_MS = 1000;
++/**
++ * How long output must stay quiet before the DOM text catches up with the GPU-painted rows. An agent's stream pauses
++ * for a few hundred milliseconds between bursts; at 150 ms each pause rebuilt every changed row mid-stream (doriterm#3664).
++ */
++const TEXT_SYNC_IDLE_MS = 400;
++/**
++ * Under output that never goes quiet (a spinner, a long stream), the focused terminal's DOM text still catches up this
++ * often. Each catch-up rebuilds every row the output changed, and on Windows any UI Automation client (a screen reader,
++ * or a mouse or clipboard utility) makes the browser serialize those nodes again: once a second, a Korean stream turned
++ * that into thousands of nodes a second and stuttered the whole machine (doriterm#3664). Text is current once output
++ * goes quiet (TEXT_SYNC_IDLE_MS), when a pointer or wheel touches the terminal, and when the focus enters it.
++ */
++const TEXT_SYNC_MAX_MS = 5000;
  function findQueryPrefix(data, from) {
      if (typeof data === "string")
          return data.indexOf("\x1b[1", from);
-@@ -35,25 +46,61 @@ function trailingQueryState(data) {
+@@ -35,25 +56,61 @@ function trailingQueryState(data) {
  }
  const pendingRenders = new Set();
  let renderFrameId = null;
@@ -3174,7 +3185,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              const rgb = parseCssColor(getComputedStyle(probe).color);
              if (rgb === null)
                  return null;
-@@ -67,7 +114,7 @@ function readCssThemeColors(element) {
+@@ -67,7 +124,7 @@ function readCssThemeColors(element) {
          };
      }
      finally {
@@ -3183,7 +3194,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      }
  }
  /** 0xRRGGBB for a computed CSS color, or null when it cannot be read. */
-@@ -108,20 +155,47 @@ export class WTerm {
+@@ -108,20 +165,49 @@ export class WTerm {
          this._synchronizedOutputTimer = null;
          this._synchronizedOutputState = "idle";
          this._synchronizedOutputGeneration = 0;
@@ -3211,6 +3222,8 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
 +         * (setSelectedCells), so the glyphs under the pointer never change rasterizer when a drag starts or ends.
 +         */
 +        this._onPress = () => this._syncText();
++        /** A reader (or a screen reader's focus) arriving at a terminal whose output never went quiet finds its text current. */
++        this._onFocusIn = () => this._syncText();
          this._shouldScrollToBottom = false;
          this._pinnedToBottom = true;
 +        // The user moved the view off the bottom (a scroll of their own, a search reveal, a
@@ -3236,7 +3249,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          this._rowHeight = 0;
          this._charWidth = 0;
          this._windowSizeQueryState = 0;
-@@ -163,6 +237,8 @@ export class WTerm {
+@@ -163,6 +249,8 @@ export class WTerm {
              }
          };
          this._lastContainerRect = null;
@@ -3245,7 +3258,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          /** Reserves the part of the element the keyboard covers, below the grid. */
          this._keyboardSpacer = null;
          this._keyboardInset = 0;
-@@ -184,8 +260,12 @@ export class WTerm {
+@@ -184,8 +272,13 @@ export class WTerm {
          this.wasmUrl = options.wasmUrl;
          this._rendererOption = options.renderer ?? "dom";
          if (this._rendererOption === "webgl") {
@@ -3256,11 +3269,12 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
 +            // long-press selects from the DOM text: bring it current at the first contact.
 +            element.addEventListener("pointerdown", this._onPress, true);
 +            element.addEventListener("touchstart", this._onPress, { capture: true, passive: true });
++            element.addEventListener("focusin", this._onFocusIn, true);
 +            element.addEventListener("wheel", this._onHistoryWheel, {
                  capture: true,
                  passive: true,
              });
-@@ -203,10 +283,13 @@ export class WTerm {
+@@ -203,10 +296,13 @@ export class WTerm {
          this._renderingPaused = options.renderingPaused ?? false;
          this._webmcp = webmcpOptions(options.webmcp);
          this.onData = options.onData || null;
@@ -3274,7 +3288,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          this.onShellIntegration = options.onShellIntegration || null;
          this.onClipboardWrite = options.onClipboardWrite || null;
          this.onResize = options.onResize || null;
-@@ -217,6 +300,7 @@ export class WTerm {
+@@ -217,6 +313,7 @@ export class WTerm {
                  const match = this._search.matches[this.getSearchState().activeIndex];
                  if (match) {
                      this._shouldScrollToBottom = false;
@@ -3282,7 +3296,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
                      this._pendingResizeScrollTop = null;
                      this._setScrollTop((match.start.row + 0.5) * this._rowHeight -
                          this.element.clientHeight / 2);
-@@ -263,6 +347,10 @@ export class WTerm {
+@@ -263,6 +360,10 @@ export class WTerm {
                  this._rectangleDrag.cancel();
                  this._cancelScheduledRender();
                  this._outputAnnouncements.invalidate();
@@ -3293,7 +3307,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              }
          };
          this.element.ownerDocument.addEventListener("visibilitychange", this._onVisibilityChange);
-@@ -323,9 +411,58 @@ export class WTerm {
+@@ -323,9 +424,58 @@ export class WTerm {
          this._onAfterPrint = () => this._setPrintMode(false);
          this.element.ownerDocument.defaultView?.addEventListener("beforeprint", this._onBeforePrint);
          this.element.ownerDocument.defaultView?.addEventListener("afterprint", this._onAfterPrint);
@@ -3352,7 +3366,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              const atBottom = this._isScrolledToBottom();
              if (this._shouldScrollToBottom && atBottom) {
                  this._programmaticScrollTop = null;
-@@ -338,7 +475,20 @@ export class WTerm {
+@@ -338,7 +488,20 @@ export class WTerm {
                  return;
              }
              this._programmaticScrollTop = null;
@@ -3373,7 +3387,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              this._scheduleRender();
          };
          this.element.addEventListener("scroll", this._onScroll, { passive: true });
-@@ -377,7 +527,7 @@ export class WTerm {
+@@ -377,7 +540,7 @@ export class WTerm {
              this.bridge.setUpdateListener?.(this._onCoreUpdate);
              const initialCols = this.cols;
              const initialRows = this.rows;
@@ -3382,7 +3396,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              if (this.autoResize) {
                  const size = this._measureGridSize();
                  if (size) {
-@@ -408,8 +558,14 @@ export class WTerm {
+@@ -408,8 +571,14 @@ export class WTerm {
                  maxImageHeight: this.maxImageHeight,
                  renderer: this._rendererOption,
              });
@@ -3398,7 +3412,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
                  ? { charWidth: this._charWidth, rowHeight: this._rowHeight }
                  : null, () => {
                  this._rectangleDrag.cancel();
-@@ -439,11 +595,11 @@ export class WTerm {
+@@ -439,11 +608,11 @@ export class WTerm {
                      this._historySelection.clear();
                  },
              });
@@ -3411,7 +3425,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              this._initialRender();
              this._registerWebMCP();
              if (this.cols !== initialCols || this.rows !== initialRows)
-@@ -455,14 +611,79 @@ export class WTerm {
+@@ -455,14 +624,79 @@ export class WTerm {
          }
          return this;
      }
@@ -3491,7 +3505,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      _setScrollTop(value, frame) {
          if (!frame) {
              const before = this.element.scrollTop;
-@@ -475,7 +696,8 @@ export class WTerm {
+@@ -475,7 +709,8 @@ export class WTerm {
          }
          const maxScrollTop = frame.maxScrollTop;
          const target = Math.max(0, Math.min(value, maxScrollTop));
@@ -3501,7 +3515,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          if (target !== frame.viewportScrollTop || frame.restoreScroll) {
              this._programmaticScrollTop = target;
          }
-@@ -498,6 +720,39 @@ export class WTerm {
+@@ -498,6 +733,39 @@ export class WTerm {
              throw new Error("This terminal core cannot change its scrollback");
          this.bridge.setScrollbackLines(this._scrollbackLines);
      }
@@ -3541,7 +3555,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      /**
       * Apply host colors without writing terminal input or restarting the session.
       * Pass `null` to drop them and answer color queries from the page's CSS again.
-@@ -554,7 +809,7 @@ export class WTerm {
+@@ -554,7 +822,7 @@ export class WTerm {
          this.renderer?.beforeMutation(this.bridge);
          if (this.debug)
              this.debug.traceWrite(data);
@@ -3550,7 +3564,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          // Answer theme color queries with the colors the page shows right now.
          // The scanner carries sequence state across writes. A reply that reports
          // the new scheme on its own is enough, so only then does the update skip
-@@ -597,7 +852,7 @@ export class WTerm {
+@@ -597,7 +865,7 @@ export class WTerm {
              listener();
          for (const query of windowSizeQueries) {
              try {
@@ -3559,7 +3573,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              }
              catch (error) {
                  recordDeliveryError(error);
-@@ -714,6 +969,8 @@ export class WTerm {
+@@ -714,6 +982,8 @@ export class WTerm {
      fit() {
          if (!this.bridge || this._destroyed)
              return;
@@ -3568,7 +3582,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          const size = this._measureGridSize();
          if (size && (size.cols !== this.cols || size.rows !== this.rows))
              this.resize(size.cols, size.rows);
-@@ -741,7 +998,10 @@ export class WTerm {
+@@ -741,7 +1011,10 @@ export class WTerm {
              scrollbarHeight;
          if (width <= 0 || height <= 0)
              return null;
@@ -3580,7 +3594,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          const rows = Math.max(1, Math.floor(height / measured.rowHeight));
          return { cols, rows };
      }
-@@ -753,9 +1013,30 @@ export class WTerm {
+@@ -753,9 +1026,30 @@ export class WTerm {
          this._rectangleDrag.cancel();
          this._historySelection.invalidate();
          this.renderer?.beforeMutation(this.bridge);
@@ -3613,7 +3627,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          this._outputAnnouncements.invalidate();
          this.cols = this.bridge.getCols();
          this.rows = this.bridge.getRows();
-@@ -772,6 +1053,19 @@ export class WTerm {
+@@ -772,6 +1066,19 @@ export class WTerm {
          if (this.onResize)
              this.onResize(this.cols, this.rows);
      }
@@ -3633,7 +3647,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      /** Search retained history and the active screen, using plain text. */
      search(query, options = {}) {
          if (this._destroyed)
-@@ -819,6 +1113,7 @@ export class WTerm {
+@@ -819,6 +1126,7 @@ export class WTerm {
              return false;
          const before = this.element.scrollTop;
          this._shouldScrollToBottom = false;
@@ -3641,7 +3655,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          this._searchReveal = false;
          this._pendingResizeScrollTop = target * this._rowHeight;
          this._doRender();
-@@ -890,6 +1185,11 @@ export class WTerm {
+@@ -890,6 +1198,11 @@ export class WTerm {
              },
          };
      }
@@ -3653,7 +3667,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      _deliverInput(data, preserveScroll = false) {
          if (!preserveScroll) {
              this._outputAnnouncements.input();
-@@ -904,7 +1204,13 @@ export class WTerm {
+@@ -904,7 +1217,13 @@ export class WTerm {
      }
      /** Pause pane painting without buffering output or stopping terminal effects. */
      setRenderingPaused(paused) {
@@ -3668,7 +3682,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              return;
          this._renderingPaused = paused;
          this._onVisibilityChange();
-@@ -914,6 +1220,22 @@ export class WTerm {
+@@ -914,6 +1233,22 @@ export class WTerm {
              !this._renderingPaused &&
              this.element.ownerDocument.visibilityState !== "hidden");
      }
@@ -3691,7 +3705,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      /** Capture retained history and the active screen without changing selection. */
      readText(options = {}) {
          if (this._destroyed || !this.renderer || !this.bridge)
-@@ -1070,12 +1392,24 @@ export class WTerm {
+@@ -1070,12 +1405,24 @@ export class WTerm {
      }
      /** Brings the DOM text current once GPU-painted output goes quiet. */
      _scheduleTextSync() {
@@ -3718,7 +3732,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      }
      _syncText() {
          if (!this.renderer?.textStale || this._destroyed)
-@@ -1102,6 +1436,12 @@ export class WTerm {
+@@ -1102,6 +1449,12 @@ export class WTerm {
              renderFrameId = null;
          }
      }
@@ -3731,7 +3745,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      static _flushRenders() {
          renderFrameId = null;
          const frames = new Map();
-@@ -1148,14 +1488,20 @@ export class WTerm {
+@@ -1148,14 +1501,20 @@ export class WTerm {
              this._synchronizedOutputState = "idle";
              return false;
          }
@@ -3754,7 +3768,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          }
          if (this._synchronizedOutputState !== "idle") {
              return this._synchronizedOutputState === "held";
-@@ -1165,9 +1511,10 @@ export class WTerm {
+@@ -1165,9 +1524,10 @@ export class WTerm {
          this._armSynchronizedOutputFallback(generation);
          return true;
      }
@@ -3766,7 +3780,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          this._synchronizedOutputTimer = setTimeout(() => {
              if (this._synchronizedOutputState !== "held" ||
                  this._synchronizedOutputGeneration !== generation) {
-@@ -1178,7 +1525,7 @@ export class WTerm {
+@@ -1178,7 +1538,7 @@ export class WTerm {
              this._setupRendererIfNeeded();
              this._cancelScheduledRender();
              this._doRender();
@@ -3775,7 +3789,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      }
      _cancelSynchronizedOutputFallback() {
          if (this._synchronizedOutputTimer == null)
-@@ -1243,8 +1590,9 @@ export class WTerm {
+@@ -1243,8 +1603,9 @@ export class WTerm {
          const rowHeight = this._rowHeight || 17;
          const viewportScrollTop = this.element.scrollTop;
          const clientHeight = this.element.clientHeight;
@@ -3787,7 +3801,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          const style = getComputedStyle(this.element);
          const padding = (parseFloat(style.paddingTop) || 0) +
              (parseFloat(style.paddingBottom) || 0);
-@@ -1325,6 +1673,8 @@ export class WTerm {
+@@ -1325,6 +1686,8 @@ export class WTerm {
              !this._canRender() ||
              this._synchronizedOutputState === "held")
              return;
@@ -3796,7 +3810,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          this.input?.syncInputPosition();
          if (this._searchReveal) {
              this._searchReveal = false;
-@@ -1364,8 +1714,7 @@ export class WTerm {
+@@ -1364,8 +1727,7 @@ export class WTerm {
          let hasError = false;
          while ((response = this.bridge.getResponse()) !== null) {
              try {
@@ -3806,7 +3820,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
              }
              catch (error) {
                  if (!hasError) {
-@@ -1471,21 +1820,27 @@ export class WTerm {
+@@ -1471,21 +1833,27 @@ export class WTerm {
          }
          this.element.style.height = `${gridHeight + extra}px`;
      }
@@ -3848,7 +3862,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          const row = document.createElement("div");
          row.className = "term-row";
          row.style.visibility = "hidden";
-@@ -1500,15 +1855,23 @@ export class WTerm {
+@@ -1500,15 +1868,23 @@ export class WTerm {
          block.style.letterSpacing = "0";
          block.textContent = "\u2580";
          row.appendChild(block);
@@ -3873,7 +3887,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          this._charWidth = charWidth;
          this._rowHeight = rowHeight;
          this.element.style.setProperty("--term-cell-width", `${charWidth}px`);
-@@ -1516,7 +1879,37 @@ export class WTerm {
+@@ -1516,7 +1892,37 @@ export class WTerm {
          this.element.style.setProperty("--term-block-spacing", Math.abs(drift) > 0.01 ? `${drift}px` : "0px");
          if (changed && this.renderer)
              this._scheduleRender();
@@ -3912,7 +3926,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      }
      _setupResizeObserver() {
          // This probe survives grid rebuilds and changes size when a web font loads
-@@ -1526,20 +1919,12 @@ export class WTerm {
+@@ -1526,20 +1932,12 @@ export class WTerm {
          probe.setAttribute("aria-hidden", "true");
          probe.textContent = "W";
          this.element.appendChild(probe);
@@ -3939,7 +3953,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          // A software keyboard shrinks the visual viewport without resizing the
          // element, so rows behind it would stay in the grid and hide the cursor.
          const viewport = this.element.ownerDocument.defaultView?.visualViewport;
-@@ -1549,6 +1934,20 @@ export class WTerm {
+@@ -1549,6 +1947,20 @@ export class WTerm {
              viewport.addEventListener("scroll", this._onVisualViewportChange);
          }
      }
@@ -3960,7 +3974,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      /**
       * Height of the element's content box not hidden by a software keyboard: the
       * band between the visual viewport's bottom and the layout viewport's bottom.
-@@ -1587,24 +1986,31 @@ export class WTerm {
+@@ -1587,24 +1999,31 @@ export class WTerm {
          }
          this._keyboardSpacer.style.height = `${px}px`;
      }
@@ -3999,7 +4013,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
      }
      destroy() {
          this._destroyed = true;
-@@ -1625,10 +2031,15 @@ export class WTerm {
+@@ -1625,10 +2044,16 @@ export class WTerm {
          if (this._textSyncTimer !== null)
              clearTimeout(this._textSyncTimer);
          this._textSyncTimer = null;
@@ -4010,6 +4024,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
 +        this.element.removeEventListener("mousedown", this._onPress, true);
 +        this.element.removeEventListener("pointerdown", this._onPress, true);
 +        this.element.removeEventListener("touchstart", this._onPress, true);
++        this.element.removeEventListener("focusin", this._onFocusIn, true);
 +        this.element.removeEventListener("wheel", this._onHistoryWheel, true);
 +        for (const target of this._fitTargets) {
 +            fitObserver?.unobserve(target);
@@ -4019,7 +4034,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..0d93efec34774cac9d8ab249bcdbd0a7
          if (this._visualViewportFrame)
              cancelAnimationFrame(this._visualViewportFrame);
          this._visualViewport?.removeEventListener("resize", this._onVisualViewportChange);
-@@ -1641,6 +2052,16 @@ export class WTerm {
+@@ -1641,6 +2066,16 @@ export class WTerm {
          this.element.removeEventListener("click", this._onClickFocus);
          this.element.removeEventListener("click", this._onMouseSelect);
          this.element.removeEventListener("scroll", this._onScroll);

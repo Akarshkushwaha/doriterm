@@ -12,6 +12,7 @@ import {
 } from "@doriface/protocol";
 import { guardFor } from "./git-guard.ts";
 import { GIT_TIMED_OUT, GIT_TIMEOUT_MS, type GitEnv, gitReader, type RunGit, runGit } from "./git-run.ts";
+import { type GitPlace, GitWatches } from "./git-watch.ts";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./mesh/hc-machines.ts";
 
 export { GIT_TIMED_OUT, gitRunner, type RunGit, runGit } from "./git-run.ts";
@@ -51,11 +52,12 @@ export function parseStatus(text: string): Omit<GitFacts, "onDefault"> {
 }
 
 /**
- * Each directory's repository's common git directory (`git rev-parse --git-common-dir`, where the refs its worktrees
- * share live), or null when git did not name one. Asked once per directory, so a tick reads origin's HEAD from its file
- * instead of starting a second `git` in every directory every tick (#3664).
+ * Each directory's repository: its work tree, and its common git directory (`git rev-parse --git-common-dir`, where the
+ * refs its worktrees share live) or null when git did not name one. The common directory is asked once per work tree,
+ * so a tick reads origin's HEAD from its file instead of starting a second `git` in every directory every tick (#3664),
+ * and the two are what a tick watches to tell whether the directory needs reading again.
  */
-export type GitCommonDirs = Map<string, string | null>;
+export type GitPlaces = Map<string, Exclude<GitPlace, "no repository">>;
 
 /** Read from the file, the answer is git's to give: the ref is not a plain symbolic ref to an origin branch. */
 const ASK_GIT: unique symbol = Symbol("ask git");
@@ -87,19 +89,20 @@ async function originHeadFromFile(commonDir: string): Promise<string | undefined
   }
 }
 
-/** origin's HEAD as `git symbolic-ref --short` names it, from its file once `commonDirs` knows where that is. */
+/** origin's HEAD as `git symbolic-ref --short` names it, from its file once `places` knows where that is. */
 async function readOriginHead(
   dir: string,
+  top: string,
   run: RunGit,
-  commonDirs: GitCommonDirs,
+  places: GitPlaces,
 ): Promise<string | undefined | typeof GIT_TIMED_OUT> {
-  if (!commonDirs.has(dir)) {
+  if (places.get(dir)?.top !== top) {
     const named = await run(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
     if (named === GIT_TIMED_OUT) return named;
-    const commonDir = named?.trim();
-    commonDirs.set(dir, commonDir === undefined || commonDir === "" ? null : commonDir);
+    const common = named?.trim();
+    places.set(dir, { top, common: common === undefined || common === "" ? null : common });
   }
-  const commonDir = commonDirs.get(dir);
+  const commonDir = places.get(dir)?.common;
   const fromFile = commonDir === null || commonDir === undefined ? ASK_GIT : await originHeadFromFile(commonDir);
   if (fromFile !== ASK_GIT) return fromFile;
   return run(dir, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
@@ -107,20 +110,20 @@ async function readOriginHead(
 
 /**
  * A directory's git facts, undefined when it is not in a repository, or `GIT_TIMED_OUT` when a read was too slow.
- * `commonDirs` carries where each directory's repository keeps its refs from one call to the next. `env` is the
+ * `places` carries where each directory's repository is from one call to the next. `env` is the
  * environment `run` starts git with: the guard reads the repositories' filter config, and finds git-crypt, through it.
  * `status` runs with the guard's overrides, so no program a repository's own config names starts.
  */
 export async function readGitFacts(
   dir: string,
   run: RunGit = runGit,
-  commonDirs: GitCommonDirs = new Map(),
+  places: GitPlaces = new Map(),
   env: GitEnv = process.env,
 ): Promise<GitFacts | undefined | typeof GIT_TIMED_OUT> {
   const guard = await guardFor(dir, gitReader(GIT_TIMEOUT_MS, env), env);
   if (guard === GIT_TIMED_OUT) return guard;
   if (guard === undefined) {
-    commonDirs.delete(dir);
+    places.delete(dir);
     return undefined;
   }
   const flags = [
@@ -134,11 +137,11 @@ export async function readGitFacts(
   );
   if (status === undefined || status === GIT_TIMED_OUT) {
     // Not a repository (any more): one made there later is asked where its refs are afresh.
-    if (status === undefined) commonDirs.delete(dir);
+    if (status === undefined) places.delete(dir);
     return status;
   }
   const facts = parseStatus(status);
-  const head = await readOriginHead(dir, run, commonDirs);
+  const head = await readOriginHead(dir, guard.top, run, places);
   // A slow origin read is not "no origin": guessing main/master could flip onDefault for a tick.
   if (head === GIT_TIMED_OUT) return GIT_TIMED_OUT;
   const origin = head?.trim();
@@ -166,20 +169,33 @@ export type GitFactsMemory = Map<string, { readonly facts: GitFacts; readonly ti
 
 /**
  * The facts of every directory that is in a repository. A directory whose read timed out keeps its facts from `memory`
- * for up to `KEEP_TIMED_OUT_TICKS` calls in a row; one that is not a repository (any more) drops at once.
+ * for up to `KEEP_TIMED_OUT_TICKS` calls in a row; one that is not a repository (any more) drops at once. With
+ * `watches`, a directory nothing changed in since its last read keeps its facts from `memory` without starting git.
  */
 export async function collectGitFacts(
   dirs: readonly string[],
   run: RunGit = runGit,
   memory: GitFactsMemory = new Map(),
-  commonDirs: GitCommonDirs = new Map(),
+  places: GitPlaces = new Map(),
+  watches?: GitWatches,
+  now: () => number = Date.now,
 ): Promise<GitFactsDoc> {
   const found: Record<string, GitFacts> = {};
   const queue = [...dirs];
   const worker = async (): Promise<void> => {
     for (let dir = queue.shift(); dir !== undefined; dir = queue.shift()) {
+      if (watches !== undefined && !watches.take(dir, now())) {
+        const unchanged = memory.get(dir);
+        if (unchanged !== undefined) found[dir] = unchanged.facts;
+        continue;
+      }
       // oxlint-disable-next-line no-await-in-loop -- each worker reads its directories one after another
-      const facts = await readGitFacts(dir, run, commonDirs);
+      const facts = await readGitFacts(dir, run, places);
+      watches?.read(
+        dir,
+        facts === GIT_TIMED_OUT ? undefined : facts === undefined ? "no repository" : places.get(dir),
+        now(),
+      );
       const kept = memory.get(dir);
       if (facts === GIT_TIMED_OUT && kept !== undefined && kept.timeouts < KEEP_TIMED_OUT_TICKS) {
         found[dir] = kept.facts;
@@ -192,7 +208,8 @@ export async function collectGitFacts(
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
   for (const dir of memory.keys()) if (!dirs.includes(dir)) memory.delete(dir);
-  for (const dir of commonDirs.keys()) if (!dirs.includes(dir)) commonDirs.delete(dir);
+  for (const dir of places.keys()) if (!dirs.includes(dir)) places.delete(dir);
+  watches?.keep(dirs);
   const dirsInOrder = Object.fromEntries(dirs.filter((dir) => dir in found).map((dir) => [dir, found[dir]]));
   return { v: 1, dirs: dirsInOrder as Record<string, GitFacts> };
 }
@@ -252,7 +269,8 @@ export function publishGitFacts(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastError: string | undefined;
   const memory: GitFactsMemory = new Map();
-  const commonDirs: GitCommonDirs = new Map();
+  const places: GitPlaces = new Map();
+  const watches = new GitWatches();
   const tick = async (): Promise<void> => {
     if (stopped) return;
     try {
@@ -270,7 +288,10 @@ export function publishGitFacts(
         const connection = await openOnCore(current, core);
         try {
           const listed = await connection.call("terminal.list", {});
-          await writeGitFacts(connection, await collectGitFacts(dirsOf(listed.terminals), run, memory, commonDirs));
+          await writeGitFacts(
+            connection,
+            await collectGitFacts(dirsOf(listed.terminals), run, memory, places, watches),
+          );
           lastError = undefined;
         } finally {
           connection.close();
@@ -296,6 +317,7 @@ export function publishGitFacts(
     stop() {
       stopped = true;
       clearTimeout(timer);
+      watches.close();
       child?.close();
       return exited;
     },
