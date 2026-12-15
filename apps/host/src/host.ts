@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { homedir, hostname as machineName } from "node:os";
 import { fingerprintOf } from "@doriface/crypto";
 import { controlIsLive } from "./control.ts";
 import { lanUrlsFor } from "./lan-urls.ts";
@@ -17,6 +17,7 @@ import { type Host, HOST_VERSION, type HostOptions } from "./host-types.ts";
 import { listenError, StartupError } from "./startup-error.ts";
 import { type StartedPart, stopStarted } from "./stop-started.ts";
 import { assertListenAllowed, formatHost } from "./listen.ts";
+import { ownHostNames } from "./request-guard.ts";
 import { HostUplink } from "./relay/host-uplink.ts";
 import { openRelayPasses } from "./relay/relay-passes.ts";
 import { RelaySessionWire } from "./relay/session-wire.ts";
@@ -168,6 +169,10 @@ async function serve(
     token: options.token,
     hostVersion: HOST_VERSION,
     hcVersion,
+    hostNames: ownHostNames(
+      [options.listen.hostname, ...(options.lanListen === undefined ? [] : [options.lanListen.hostname])],
+      machineName(),
+    ),
     log: options.log,
     directIdleMs: options.directIdleMs,
     resumeGraceMs: options.resumeGraceMs,

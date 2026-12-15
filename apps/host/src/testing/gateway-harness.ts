@@ -65,6 +65,7 @@ export function gatewayOn(founder: Machine, member: Machine, setup: GatewaySetup
   const sessions = new LiveSessions(devices, log, mesh, mcp);
   const deps = { identity: founder.identity, devices, pairing: new PairingStore(setup.dir), mesh, log };
   const gateway = createGateway({
+    hostNames: new Set(),
     token: "t".repeat(32),
     hostVersion: "0",
     hcVersion: "0",
