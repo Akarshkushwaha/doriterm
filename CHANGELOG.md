@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## v0.1.72 - 2026-12-15
+
+### Terminal
+
+- Streaming Korean or other new characters, or a spinner ticking in one row, sends the GPU only the new glyphs and
+  the rows that changed, instead of a whole band of the glyph atlas and every row of the terminal on each frame. (#3936)
+- With many panes open, terminal scrollbars no longer make the browser composite a pane-sized layer each, so busy
+  panes draw with less work. The bar is drawn in the pane's right margin; a press on the last sliver of text room left
+  of it now goes to the terminal. (#3937)
+
+### Reliability
+
+- The desktop performance probe measures each render bench pane count from the same starting state, so the 15-pane
+  bench no longer comes up blank when the 1-pane bench ran first in the same launch. (#3938)
+
 ## v0.1.71 - 2026-12-15
 
 ### Workspace
