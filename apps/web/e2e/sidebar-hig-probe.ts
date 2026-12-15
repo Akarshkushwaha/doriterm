@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { FrameKind } from "../../../packages/protocol/src/frame.ts";
 import { expect } from "./fixtures.ts";
 
-export const MAC_INSET_CSS = ":root { --titlebar-inset-start: 78px; --sidebar-rail-width: 76px; }";
+export const MAC_INSET_CSS =
+  ":root { --titlebar-inset-start: 78px; --sidebar-rail-width: 76px; --sidebar-rail-width-medium: 76px; }";
 export const resizesIn = (frames: readonly Buffer[]): number =>
   frames.filter((frame) => frame[4] === FrameKind.Resize).length;
 

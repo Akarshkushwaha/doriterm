@@ -47,9 +47,10 @@ export const MAC_RAIL_WIDTH = 76;
 
 /**
  * The web app reads --titlebar-inset-start to keep what it draws in the top-left corner out from under the window
- * buttons. Full screen hides the buttons, so the shell removes this sheet there.
+ * buttons. Full screen hides the buttons, so the shell removes this sheet there. A medium-width window swaps in
+ * --sidebar-rail-width-medium (64 px), which would put the rail's edge through the green button, so it is pinned too.
  */
-export const MAC_INSET_CSS = `:root { --titlebar-inset-start: ${TITLEBAR_INSET_START}px; --sidebar-rail-width: ${MAC_RAIL_WIDTH}px; }`;
+export const MAC_INSET_CSS = `:root { --titlebar-inset-start: ${TITLEBAR_INSET_START}px; --sidebar-rail-width: ${MAC_RAIL_WIDTH}px; --sidebar-rail-width-medium: ${MAC_RAIL_WIDTH}px; }`;
 
 export function secureWebPreferences(
   preload: string,
