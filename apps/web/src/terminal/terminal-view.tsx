@@ -291,11 +291,10 @@ export function TerminalView(props: TerminalViewProps) {
       <div
         ref={pane}
         // The terminal's background: a grid a divider drag holds narrower than its pane (grid-hold.ts) shows no gap beside it.
-        // The right padding is wterm's 12 px, moved off the scroller (styles.css): the scrollbar is drawn in it (#3682).
-        className={cn(
-          "relative flex min-h-0 min-w-0 flex-1 flex-col bg-term-bg pr-[12px]",
-          answer.held && "overflow-hidden",
-        )}
+        className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col bg-term-bg", answer.held && "overflow-hidden")}
+        // In the desktop's pane grid the terminal's right padding is this box's, and the scrollbar is drawn in it
+        // (styles.css, #3682).
+        data-terminal-pane
         aria-busy={attachment.opening}
         data-held-grid={answer.held ? "" : undefined}
       >

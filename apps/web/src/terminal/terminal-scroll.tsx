@@ -15,6 +15,7 @@ import {
   maxScrollTop,
   type ScrollBox,
   scrollbarGrabAt,
+  scrollbarLane,
   scrollbarRowAt,
   scrollbarThumb,
   scrollRows,
@@ -23,9 +24,10 @@ import {
   scrollTopFor,
 } from "./scrollbar.ts";
 
-/** Herdr's thumb and rail: 4 px on a 1 px rail, 2 px in from the edge. */
+/** Herdr's thumb and rail: 4 px on a 1 px rail, 2 px in from the edge, in a lane at least 8 px wide. */
 const THUMB_WIDTH = 4;
 const THUMB_INSET = 2;
+const LANE_MIN = 8;
 /** Herdr hides the bar below five columns. */
 const MIN_COLS = 5;
 
@@ -36,7 +38,10 @@ interface ScrollView {
   readonly cols: number;
   readonly padTop: number;
   readonly padBottom: number;
-  /** The scrollbar's lane width: the pane's room right of the scroller, from its edge to the pane's (#3682). */
+  /**
+   * The scrollbar's lane width: the pane's room right of the scroller where the pane holds one (the desktop's pane grid,
+   * #3682); elsewhere from the text's end to the scroller's right edge, at least {@link LANE_MIN}.
+   */
   readonly lane: number;
 }
 
@@ -65,10 +70,19 @@ function readGeometry(wt: WTerm, styleKey: string): CachedGeometry | null {
   const rowHeight = row?.getBoundingClientRect().height ?? 0;
   if (rowHeight <= 0) return null;
   const style = getComputedStyle(element);
-  // The pane holds the room right of the scroller (terminal-view.tsx): the bar is drawn there, not over the scroller.
-  // A grid a divider drag holds wider than its pane (grid-hold.ts) leaves it none for the drag.
-  const pane = element.parentElement?.clientWidth ?? 0;
-  const lane = Math.max(pane - element.offsetLeft - element.offsetWidth, 0);
+  // In the desktop's pane grid the pane holds the room right of the scroller (styles.css): the bar is drawn there, not
+  // over the scroller, which is painted above it. Elsewhere the bar is drawn over the scroller's right padding, from
+  // where the text ends: wterm sets the cell width it lays the grid out with, and the text ends `cols` cells past the
+  // content box's left.
+  const gutter = (element.parentElement?.clientWidth ?? 0) - element.offsetLeft - element.offsetWidth;
+  const cell = px(element.style.getPropertyValue("--term-cell-width"));
+  const textEnd = px(style.borderLeftWidth) + px(style.paddingLeft) + wt.cols * cell;
+  const lane =
+    gutter > 0
+      ? gutter
+      : cell > 0
+        ? scrollbarLane(element.offsetWidth, textEnd, LANE_MIN)
+        : Math.max(px(style.paddingRight), LANE_MIN);
   return {
     wt,
     cols: wt.cols,
@@ -278,9 +292,9 @@ interface OverlayProps {
 }
 
 /**
- * Herdr-app's pane scrollbar (`src/terminal.rs`), in the pane's room right of the terminal's scroller (its 12 px right
- * padding, moved off the scroller), over the grid's rows only, so scrollback appearing never resizes the grid or reflows
- * its text. Hidden on the alternate screen, under five columns and when nothing scrolls. The lane is wider than the
+ * Herdr-app's pane scrollbar (`src/terminal.rs`), over the grid's rows only, so scrollback appearing never resizes the
+ * grid or reflows its text: in the desktop's pane grid, in the pane's room right of the scroller (the terminal's 12 px
+ * right padding, moved to the pane); elsewhere over the room past the grid's text, the last 8 px when there is less. Hidden on the alternate screen, under five columns and when nothing scrolls. The lane is wider than the
  * thumb, for the pointer.
  */
 export function TerminalScrollbar({ wt, scroll }: OverlayProps) {
@@ -328,9 +342,9 @@ export function TerminalScrollbar({ wt, scroll }: OverlayProps) {
       data-terminal-scrollbar
       data-dragging={dragging ? "" : undefined}
       // No layer of its own (will-change): one forced layer per pane cut the 50-pane render bench's drawn bytes per second
-      // by a fifth (#3676). None is needed: the bar is drawn in the pane's room right of the scroller, and the scrollers
-      // are painted after the panes' other content (styles.css), so it overlaps no composited layer drawn before it and
-      // is painted with the page (#3682).
+      // by a fifth (#3676). In the desktop's pane grid none is needed: the bar is drawn in the pane's room right of the
+      // scroller, and the scrollers are painted after the panes' other content (styles.css), so it overlaps no composited
+      // layer drawn before it and is painted with the page (#3682).
       className="group absolute right-0 touch-none select-none"
       style={{ top: view.padTop, width: lane, height: track }}
       onPointerDown={onPointerDown}

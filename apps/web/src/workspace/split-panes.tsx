@@ -184,7 +184,9 @@ export function SplitPanes(props: SplitPanesProps) {
               role="tabpanel"
               aria-label={titles.get(tab.key) ?? (tab.name === "" ? "Tab" : tab.name)}
               hidden={!selected}
-              className="absolute inset-0"
+              // Its own stacking context: the terminals' scrollers are painted above the panes' other content
+              // (styles.css, #3682), and never above the page's menus and popovers.
+              className="absolute inset-0 isolate"
             >
               {tab.panes.map((pane) => {
                 const placed = panes.get(pane.id);
