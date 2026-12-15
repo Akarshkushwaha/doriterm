@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { hashOf } from "../src/records/codec.ts";
-import { MAX_OPEN_RECORDS, MAX_RECORDS, type RevokeReason, type Signed } from "../src/records/types.ts";
-import { A, aB, B, reason, record, stored } from "./fixtures/door-set.ts";
+import {
+  MAX_OPEN_RECORDS,
+  MAX_RECORDS,
+  MAX_STORED_RECORDS,
+  type RevokeReason,
+  type Signed,
+} from "../src/records/types.ts";
+import { A, aB, B, C, reason, record, stored } from "./fixtures/door-set.ts";
 
 /** `stored` followed by fillers up to `size` records: the door indexes stored records by hash without parsing them again. */
 const logOf = (size: number): readonly Signed[] => [
@@ -54,7 +60,8 @@ describe("the last 256 slots of the mesh log take only removals", () => {
     expect(reason(alsoSelf, logOf(MAX_OPEN_RECORDS))).toBeUndefined();
   });
 
-  test("a full log refuses a removal too", () => {
-    expect(reason(revoke("revoke"), logOf(MAX_RECORDS))).toBe("mesh log full");
+  test("a full log refuses a removal of a never-admitted key, and anything at MAX_STORED_RECORDS", () => {
+    expect(reason(revoke("revoke", C.pub), logOf(MAX_RECORDS))).toBe("mesh log full");
+    expect(reason(revoke("revoke"), logOf(MAX_STORED_RECORDS))).toBe("mesh log full");
   });
 });

@@ -7,6 +7,7 @@ import {
   MAX_OPEN_RECORDS,
   MAX_PREV,
   MAX_RECORDS,
+  MAX_STORED_RECORDS,
   missingFor,
   parseRecord,
   type RecordBody,
@@ -105,9 +106,11 @@ function foldable(deps: MergeDeps, n: number, heads: readonly string[]): readonl
   return heads.slice(0, count);
 }
 
+const removing = (deps: MergeDeps, draft?: RecordDraft): boolean => isRemoval(bodyOf(deps, 0, [], draft));
+
 /** How many records the log may hold before `draft` is signed: a removal may take the slots an ack or rename may not. */
 const capFor = (deps: MergeDeps, draft?: RecordDraft): number =>
-  isRemoval(bodyOf(deps, 0, [], draft)) ? MAX_RECORDS : MAX_OPEN_RECORDS;
+  removing(deps, draft) ? MAX_STORED_RECORDS : MAX_OPEN_RECORDS;
 
 /**
  * Signs acks over subsets of the heads until they all fit one record's `prev` (section 5.2): at most 64 hashes, and
@@ -117,6 +120,8 @@ const capFor = (deps: MergeDeps, draft?: RecordDraft): number =>
 function fitHeads(deps: MergeDeps, tx: MeshTx, draft?: RecordDraft): boolean {
   const fitsOne = (heads: readonly string[]): boolean =>
     heads.length <= MAX_PREV && fits(bodyOf(deps, Number.MAX_SAFE_INTEGER, heads, draft));
+  // Past MAX_RECORDS a removal names only its own chain and its subjects' admissions, so no head needs folding.
+  if (tx.records.length >= MAX_RECORDS && removing(deps, draft)) return tx.records.length < MAX_STORED_RECORDS;
   while (!fitsOne(headsOf(tx.records))) {
     if (tx.records.length >= MAX_OPEN_RECORDS) return false;
     tx.sign(deps.identity, (n, prev) =>
@@ -206,7 +211,7 @@ export function appendOwn(deps: MergeDeps, draft: RecordDraft): MergeResult {
   return deps.store.transact((tx) => {
     checkFloor(tx.records, selfOf(deps), deps.counterFloor);
     const before = tx.records.length;
-    if (!fitHeads(deps, tx, draft)) throw new Error(`mesh log full (${capFor(deps, draft)})`);
+    if (!fitHeads(deps, tx, draft)) throw new Error(`mesh log full (${Math.min(capFor(deps, draft), MAX_RECORDS)})`);
     tx.sign(deps.identity, (n, prev) => bodyOf(deps, n, prev, draft));
     const view = meshViewOf(tx.records, tx.view());
     const added = tx.records.slice(before);
