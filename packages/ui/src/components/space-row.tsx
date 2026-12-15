@@ -5,6 +5,7 @@ import { ROW_FEEL } from "../lib/row-feel.ts";
 import { useRowFloors } from "./row-floors.ts";
 import { SpaceAvatar, type AvatarColor } from "./space-avatar.tsx";
 import { StatusIndicator, type AgentStatus } from "./status.tsx";
+import { Tooltip } from "./tooltip.tsx";
 
 /** A space's git state, given only when it is unusual (another branch, detached, ahead or behind, uncommitted). */
 export interface SpaceGit {
@@ -96,12 +97,12 @@ export function SpaceRow({
       // keeps its name on the same column as a folder-led row's.
       <SpaceAvatar name={space.name} color={space.color} {...(rail ? {} : { className: "-mr-0.5" })} />
     );
-  return (
+  const button = (
     <button
       ref={row}
       type="button"
       aria-current={selected ? "true" : undefined}
-      {...(rail ? { "aria-label": space.name, title: space.name } : {})}
+      {...(rail ? { "aria-label": space.name } : {})}
       onClick={() => onSelect?.(space.id)}
       className={cn(
         "flex h-(--row) w-full min-w-0 items-center gap-2.5 rounded-md text-left text-sm text-foreground outline-none",
@@ -154,5 +155,14 @@ export function SpaceRow({
         </>
       )}
     </button>
+  );
+  // On the rail the name shows in our own tooltip to the right of the avatar. A native title tooltip is an OS window
+  // at the pointer: on macOS it covered the window buttons above the rail's first avatar.
+  return rail ? (
+    <Tooltip label={space.name} side="right">
+      {button}
+    </Tooltip>
+  ) : (
+    button
   );
 }
