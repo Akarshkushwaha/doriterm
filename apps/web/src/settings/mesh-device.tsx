@@ -1,31 +1,34 @@
 import { Button, SettingRow, TechnicalDetails } from "@doriface/ui";
 import { Monitor, Server } from "lucide-react";
 import type { MemberEntry } from "../connection/mesh-connections.ts";
+import type { ConnectionState } from "../connection/store.ts";
 import { formatAge } from "../workspace/model.ts";
 import { AgentSkill } from "./agent-skill-line.tsx";
+import { measuredConnection, useHostRoundTrip } from "./use-host-round-trip.ts";
 
 export function MeshDevice({
   name,
   mesh,
   fingerprint,
   installed,
-  online,
+  entries,
   onLeave,
 }: {
   readonly name: string;
   readonly mesh: string;
   readonly fingerprint: string;
   readonly installed: boolean;
-  readonly online: number;
+  readonly entries: readonly MemberEntry[];
   readonly onLeave: () => void;
 }) {
+  const online = entries.filter(({ state }) => state.phase === "open" && state.resuming !== true).length;
   return (
     <SettingRow
       title={name}
       description={
         <>
           <span className="block">{installed ? "Home-screen app" : "Browser"}</span>
-          <span className="block">{`Member of ${mesh} · ${online} machines online`}</span>
+          <span className="block">{`Member of ${mesh} · ${online} ${online === 1 ? "machine" : "machines"} online`}</span>
           <details className="mt-1">
             <summary className="cursor-pointer">Details</summary>
             <span className="font-mono [overflow-wrap:anywhere]">{fingerprint}</span>
@@ -50,7 +53,8 @@ export function sortedMachines(entries: readonly MemberEntry[]): readonly Member
 function stateOf(entry: MemberEntry): string {
   switch (entry.state.phase) {
     case "open":
-      return "Online";
+      // A session being carried on over a new socket is not online yet: the row says what the status bar says (#2421).
+      return entry.state.resuming === true ? "Reconnecting" : "Online";
     case "connecting":
       return "Connecting";
     case "failed":
@@ -59,6 +63,11 @@ function stateOf(entry: MemberEntry): string {
     case "unconfigured":
       return "Offline";
   }
+}
+
+function MachineRoundTrip({ state }: { readonly state: ConnectionState }) {
+  const roundTrip = useHostRoundTrip(measuredConnection(state));
+  return roundTrip === undefined ? null : <span className="block tabular-nums">{roundTrip} ms round trip</span>;
 }
 
 /** Every machine has one row; the local marker is supplied only by the shell's own-computer identity. */
@@ -104,6 +113,7 @@ export function MeshMachineList({
                       <span className="block [overflow-wrap:anywhere]">{`Mesh ${entry.target.meshId}`}</span>
                     ) : null}
                     <span>{`${stateOf(entry)} · Relay`}</span>
+                    <MachineRoundTrip state={entry.state} />
                     {entry.state.phase !== "open" && entry.lastSeen !== undefined ? (
                       <span className="block">{`Last seen ${formatAge(entry.lastSeen, Date.now())} ago`}</span>
                     ) : null}

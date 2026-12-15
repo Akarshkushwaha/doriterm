@@ -92,23 +92,23 @@ async function serve(
       ? undefined
       : e2eeDeps(stateDir, identity, options.pairingSlots ?? uplink, options, proofs, usage, hostTelemetry?.events);
   if (e2ee !== undefined) started("mesh sync", () => e2ee.sync.stop());
-  if (e2ee !== undefined && stateDir !== undefined)
-    started(
-      "revocation watch",
-      watchRevocations(
-        stateDir,
-        () => {
-          e2ee.sessions.closeRevoked();
-          // A failed write must not end the watch: the next change to the authorization file tries again.
-          try {
-            e2ee.restore.prune();
-          } catch (error) {
-            options.log(`restore: cannot prune holder state: ${String(error)}`);
-          }
-        },
-        options.log,
-      ),
+  let stopRevocations: (() => void) | undefined;
+  if (e2ee !== undefined && stateDir !== undefined) {
+    stopRevocations = watchRevocations(
+      stateDir,
+      () => {
+        e2ee.sessions.closeRevoked();
+        // A failed write must not end the watch: the next change to the authorization file tries again.
+        try {
+          e2ee.restore.prune();
+        } catch (error) {
+          options.log(`restore: cannot prune holder state: ${String(error)}`);
+        }
+      },
+      options.log,
     );
+    started("revocation watch", stopRevocations);
+  }
   const push = await hostPushOf(options, e2ee);
   if (push !== undefined) {
     started(
@@ -283,10 +283,12 @@ async function serve(
     hostInfoSettled: writers.hostInfoSettled,
     gitFactsSettled: writers.gitFactsSettled,
     meshStatusSettled: writers.meshStatusSettled,
+    meshOffersReady: writers.meshOffersReady,
     events: hostTelemetry?.events,
     stop() {
       // First: a state change from now on must start nothing (a writer's hc connect would bring the core back).
       stopWatch?.();
+      stopRevocations?.();
       stopTelemetry?.();
       const pushStopped = push?.stop();
       e2ee?.slots.stop();
