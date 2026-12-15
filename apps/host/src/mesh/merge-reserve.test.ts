@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { hashOf, MAX_OPEN_RECORDS, type Signed } from "@doriface/mesh";
+import { hashOf, MAX_OPEN_RECORDS, MAX_RECORDS, parseRecord, type Signed } from "@doriface/mesh";
 import { appendOwn, mergeBatch } from "./merge.ts";
 import { meshOf, type Peer, peer, Signer, storeOf } from "./testing/mesh-peers.ts";
 
-const [a, b, c] = [peer("a"), peer("b"), peer("c")];
+const [a, b, c, d, e] = [peer("a"), peer("b"), peer("c"), peer("d"), peer("e")];
 
 const headOf = (records: readonly Signed[]): string => {
   const last = records.at(-1);
@@ -53,5 +53,25 @@ describe("removals keep their slots when the open log is full", () => {
     expect(result.added).toEqual([removal]);
     expect(result.ack).toBeUndefined();
     expect(deps.store.read()?.records).toHaveLength(MAX_OPEN_RECORDS);
+  });
+});
+
+describe("a removal of a member fits a log already holding MAX_RECORDS records", () => {
+  test("this host signs it over its own latest record and the subject's admission, and applies it", () => {
+    const { records: open, meshId } = meshOf([a, b, c, d]);
+    const records: Signed[] = [...open];
+    const byA = new Signer(a, records);
+    while (records.length < MAX_OPEN_RECORDS - 1) records.push(byA.ack([headOf(records)]));
+    const ownLatest = headOf(records);
+    const byB = new Signer(b, records);
+    const admitE = byB.admit(e, [ownLatest]);
+    records.push(admitE);
+    while (records.length < MAX_RECORDS) records.push(byB.revoke([headOf(records)], d));
+    const deps = { store: storeOf(a, records), identity: a.machine.identity, meshId };
+    const removal = appendOwn(deps, { type: "revoke", signPubs: [e.signPub], reason: "revoke" });
+    expect(removal.added).toHaveLength(1);
+    expect(parseRecord(removal.added[0] as Signed)?.prev).toEqual([ownLatest, hashOf(admitE)]);
+    expect(isMember(removal.view.members, e)).toBe(false);
+    expect(deps.store.read()?.records).toHaveLength(MAX_RECORDS + 1);
   });
 });

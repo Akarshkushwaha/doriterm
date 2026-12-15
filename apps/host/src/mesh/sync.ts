@@ -1,5 +1,5 @@
 import { CloseCode } from "@doriface/crypto";
-import { hashOf, MAX_RECORDS, type Signed } from "@doriface/mesh";
+import { hashOf, MAX_STORED_RECORDS, type Signed } from "@doriface/mesh";
 import { headsOf } from "../state/mesh-tx.ts";
 import { countersOf, missingSince, signerFirst } from "./anti-entropy.ts";
 import type { Clock } from "./clock.ts";
@@ -46,7 +46,7 @@ export interface SyncHost {
  * One sync session (section 5.2): both sides say their heads, each sends what the other's heads do not cover, in
  * lines of at most 256 KiB ending with `done`, and asks once per session (`want`) for the past of a dangling record.
  * After any change it sends what the peer is still missing, so an ack goes back on the session that brought the batch.
- * What it holds for the peer is bounded: past MAX_RECORDS records before `done`, or claimed heads, it closes 4400.
+ * What it holds for the peer is bounded: past MAX_STORED_RECORDS records before `done`, or claimed heads, it closes 4400.
  */
 export class SyncSession {
   readonly peer: string;
@@ -59,12 +59,12 @@ export class SyncSession {
   readonly #lingerMs: number;
   readonly #log: (line: string) => void;
   readonly #peerHeads = new Set<string>();
-  /** Every head the peer's `hello` lines named: a mesh holds at most MAX_RECORDS records, so no more heads exist. */
+  /** Every head the peer's `hello` lines named: a mesh holds at most MAX_STORED_RECORDS records, so no more heads exist. */
   readonly #claimed = new Set<string>();
   readonly #sent = new Set<string>();
   readonly #wanted = new Set<string>();
   #incoming: Signed[] = [];
-  /** Records received since the last `done`, merged or not: at most MAX_RECORDS. */
+  /** Records received since the last `done`, merged or not: at most MAX_STORED_RECORDS. */
   #received = 0;
   #saidHello = false;
   #idle: () => void = () => undefined;
@@ -189,8 +189,8 @@ export class SyncSession {
       case "hello":
         return this.#heard(line.mesh, line.heads, line.n, line.reads);
       case "records":
-        if (this.#received + line.records.length > MAX_RECORDS) {
-          return this.close(CloseCode.CryptoFailure, `more than ${MAX_RECORDS} records before done`);
+        if (this.#received + line.records.length > MAX_STORED_RECORDS) {
+          return this.close(CloseCode.CryptoFailure, `more than ${MAX_STORED_RECORDS} records before done`);
         }
         this.#incoming.push(...line.records);
         this.#received += line.records.length;
@@ -233,8 +233,8 @@ export class SyncSession {
       return this.#ended();
     }
     for (const head of heads) this.#claimed.add(head);
-    if (this.#claimed.size > MAX_RECORDS) {
-      return this.close(CloseCode.CryptoFailure, `a peer claimed more than ${MAX_RECORDS} heads`);
+    if (this.#claimed.size > MAX_STORED_RECORDS) {
+      return this.close(CloseCode.CryptoFailure, `a peer claimed more than ${MAX_STORED_RECORDS} heads`);
     }
     for (const head of heads) this.#peerHeads.add(head);
     if (this.#host.heard(this.peer, heads, n, reads)) this.#owesAnswer();

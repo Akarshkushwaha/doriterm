@@ -12,7 +12,8 @@ import {
   verifies,
   verifyCard,
 } from "./records/codec.ts";
-import { MAX_OPEN_RECORDS, MAX_RECORDS, type RecordBody, type Signed } from "./records/types.ts";
+import { admitsOverflow, isRemoval } from "./overflow.ts";
+import { MAX_OPEN_RECORDS, MAX_RECORDS, MAX_STORED_RECORDS, type RecordBody, type Signed } from "./records/types.ts";
 import { verifyReadmit } from "./records/readmit.ts";
 import { validReadmitRecord } from "./view/engine.ts";
 
@@ -50,6 +51,9 @@ const hold = (reason: HoldReason): DoorResult => ({ ok: false, held: true, reaso
 /** What the door needs from the stored set, built once per stored array and extended as the array grows. */
 interface StoredIndex {
   readonly hashes: Set<string>;
+  readonly byHash: Map<string, Signed>;
+  /** Each signer's records stored past MAX_RECORDS. */
+  readonly overflowUse: Map<string, number>;
   readonly signers: Set<string>;
   readonly machines: Set<string>;
   /** Each inviter's used card nonces: an admit (or a derived readmit card) uses its inviter's nonce once. */
@@ -71,10 +75,13 @@ function useNonce(index: StoredIndex, inviter: string, nonce: string): void {
   else used.add(nonce);
 }
 
-function add(index: StoredIndex, record: Signed): void {
-  index.hashes.add(hashOf(record));
+function add(index: StoredIndex, record: Signed, position: number): void {
+  const hash = hashOf(record);
+  index.hashes.add(hash);
+  index.byHash.set(hash, record);
   const body = parseRecord(record);
   if (body === undefined) return;
+  if (position >= MAX_RECORDS) index.overflowUse.set(body.by, (index.overflowUse.get(body.by) ?? 0) + 1);
   if (body.type === "found") index.meshId = meshIdOf(record);
   if (body.type === "readmit") {
     index.signers.add(body.subject.signPub);
@@ -106,6 +113,8 @@ function indexOf(stored: readonly Signed[]): StoredIndex {
   if (index === undefined || !reused) {
     index = {
       hashes: new Set(),
+      byHash: new Map(),
+      overflowUse: new Map(),
       signers: new Set(),
       machines: new Set(),
       inviterNonces: new Map(),
@@ -119,7 +128,7 @@ function indexOf(stored: readonly Signed[]): StoredIndex {
   }
   for (let i = index.count; i < stored.length; i++) {
     const record = stored[i];
-    if (record !== undefined) add(index, record);
+    if (record !== undefined) add(index, record, i);
   }
   index.count = stored.length;
   index.first = stored[0];
@@ -137,6 +146,8 @@ export function shareIndex(source: readonly Signed[], copy: readonly Signed[]): 
   indexes.set(copy, {
     ...index,
     hashes: new Set(index.hashes),
+    byHash: new Map(index.byHash),
+    overflowUse: new Map(index.overflowUse),
     signers: new Set(index.signers),
     machines: new Set(index.machines),
     inviterNonces: new Map([...index.inviterNonces].map(([inviter, used]) => [inviter, new Set(used)])),
@@ -173,14 +184,6 @@ function cardCheck(
   }
 }
 
-/** Whether `body` removes other members: the only record the slots from MAX_OPEN_RECORDS to MAX_RECORDS take. */
-export const isRemoval = (body: RecordBody): boolean =>
-  body.type === "revoke" &&
-  body.subject !== undefined &&
-  "reason" in body.subject &&
-  body.subject.reason !== "leave" &&
-  body.subject.signPubs.some((key) => key !== body.by);
-
 /** The size and the signature's shape are checked before the body is parsed, so an oversize record costs nothing. */
 export function door(record: Signed, stored: readonly Signed[]): DoorResult {
   if (!isSigned(record)) return refuse("malformed");
@@ -191,8 +194,9 @@ export function door(record: Signed, stored: readonly Signed[]): DoorResult {
   if (!verifies("record", record, body.by)) return refuse("bad signature");
   const set = indexOf(stored);
   if (set.hashes.has(hashOf(record))) return refuse("already stored");
-  if (set.hashes.size >= MAX_RECORDS) return refuse("mesh log full");
-  if (set.hashes.size >= MAX_OPEN_RECORDS && !isRemoval(body)) return refuse("mesh log full");
+  const size = set.hashes.size;
+  if (size >= MAX_STORED_RECORDS) return refuse("mesh log full");
+  if (size >= MAX_OPEN_RECORDS && !isRemoval(body)) return refuse("mesh log full");
   if (body.type === "found") {
     if (set.meshId !== undefined) return refuse("a second found");
     return body.mesh === "-" ? cardCheck(body, "-", set.inviterNonces) : refuse("another mesh");
@@ -201,6 +205,7 @@ export function door(record: Signed, stored: readonly Signed[]): DoorResult {
   if (!set.signers.has(body.by)) return hold("unknown signer");
   if (!set.machines.has(body.by)) return refuse("client record author");
   if (body.prev.some((hash) => !set.hashes.has(hash))) return hold("dangling");
+  if (size >= MAX_RECORDS && !admitsOverflow(body, set.byHash, set.overflowUse)) return refuse("mesh log full");
   if (body.type === "readmit") {
     if (!verifyReadmit(body.mesh, body.subject)) return refuse("bad readmission proof");
     // An identical replacement from another holder carries the same nonce for the same new key (M10).
