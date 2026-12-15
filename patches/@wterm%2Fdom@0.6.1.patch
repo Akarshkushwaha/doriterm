@@ -1227,7 +1227,7 @@ index 3bc52a7d1baf0c827e0effa4ad2388e63876f0ed..b27462731291b37ad8479560339ab4e6
      private resetInputValue;
      private sendTouchDelete;
 diff --git a/dist/input.js b/dist/input.js
-index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735eac38378ff 100644
+index 78a86ffd96eec03222777f40e9db6a0561684c3f..b3fc5bff0ddd82653afcd4b74dc8ca1d866bf127 100644
 --- a/dist/input.js
 +++ b/dist/input.js
 @@ -67,9 +67,58 @@ const FIXED_KEYS = {
@@ -1533,7 +1533,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
          // Some mobile browsers leave clipboardData empty but insert the paste
          // into the textarea. Let that input event carry the text instead.
          if (!text)
-@@ -462,8 +635,13 @@ export class InputHandler {
+@@ -462,21 +635,34 @@ export class InputHandler {
      }
      handleCompositionStart() {
          this.tabExitArmed = false;
@@ -1546,8 +1546,9 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
 +        this.punctuatedSyllable = this.recentCompositionCommit?.text.match(PUNCTUATED_SYLLABLE)?.[1];
          this.recentCompositionCommit = null;
          this.suppressNextTouchDeleteInput = false;
-         if (this.touchPrimary && this.textarea.value === TOUCH_INPUT_PLACEHOLDER) {
-@@ -472,11 +650,22 @@ export class InputHandler {
+-        if (this.touchPrimary && this.textarea.value === TOUCH_INPUT_PLACEHOLDER) {
+-            this.textarea.value = "";
+-        }
          this.positionTextarea();
          const s = this.textarea.style;
          s.opacity = "1";
@@ -1573,7 +1574,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
          this.composing = false;
          this.hideComposition();
          this.resetInputValue();
-@@ -485,9 +674,58 @@ export class InputHandler {
+@@ -485,9 +671,58 @@ export class InputHandler {
              this.onData(e.data);
          }
      }
@@ -1633,7 +1634,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
          s.opacity = this.touchPrimary ? "1" : "0";
          s.width = this.touchPrimary ? "var(--term-cell-width, 1ch)" : "1px";
          s.height = this.touchPrimary ? "var(--term-row-height)" : "1px";
-@@ -502,8 +740,8 @@ export class InputHandler {
+@@ -502,8 +737,8 @@ export class InputHandler {
          if (!bridge || !cellSize || !firstRow || !bridge.getCursor) {
              this.textarea.style.left = "0px";
              this.textarea.style.top = "0px";
@@ -1644,7 +1645,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
                  this.textarea.style.height = `${cellSize?.rowHeight ?? 17}px`;
              }
              return;
-@@ -514,28 +752,176 @@ export class InputHandler {
+@@ -514,28 +749,176 @@ export class InputHandler {
          const cursor = bridge.getCursor();
          const col = Math.max(0, Math.min(cursor.col, bridge.getCols() - 1));
          const row = Math.max(0, Math.min(cursor.row, bridge.getRows() - 1));
@@ -1835,7 +1836,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
      resetInputValue() {
          this.textarea.value = this.touchPrimary ? TOUCH_INPUT_PLACEHOLDER : "";
          if (this.touchPrimary)
-@@ -556,6 +942,22 @@ export class InputHandler {
+@@ -556,6 +939,22 @@ export class InputHandler {
      }
      handleInput(event) {
          this.tabExitArmed = false;
@@ -1858,7 +1859,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
          if (this.composing) {
              this.sizeComposition();
              return;
-@@ -565,9 +967,41 @@ export class InputHandler {
+@@ -565,9 +964,41 @@ export class InputHandler {
          const value = this.touchPrimary && rawValue.startsWith(TOUCH_INPUT_PLACEHOLDER)
              ? rawValue.slice(TOUCH_INPUT_PLACEHOLDER.length)
              : rawValue;
@@ -1900,7 +1901,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
          if (this.touchPrimary && inputType === "deleteContentBackward") {
              if (this.suppressNextTouchDeleteInput) {
                  this.suppressNextTouchDeleteInput = false;
-@@ -582,7 +1016,7 @@ export class InputHandler {
+@@ -582,7 +1013,7 @@ export class InputHandler {
              return;
          // Some browsers emit the committed text again as an ordinary input
          // event immediately after compositionend, with varying inputType values.
@@ -1909,7 +1910,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
              value === recent.text &&
              performance.now() - recent.at < COMPOSITION_INPUT_DEDUP_MS)
              return;
-@@ -821,7 +1255,7 @@ export class InputHandler {
+@@ -821,7 +1252,7 @@ export class InputHandler {
                  return other;
          }
          if (e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -1918,7 +1919,7 @@ index 78a86ffd96eec03222777f40e9db6a0561684c3f..e6e5bc55024355b02f2fbeeba2e735ea
              if (control !== null)
                  return control;
              if (e.key === "Backspace")
-@@ -855,6 +1289,24 @@ export class InputHandler {
+@@ -855,6 +1286,24 @@ export class InputHandler {
          return null;
      }
  }
