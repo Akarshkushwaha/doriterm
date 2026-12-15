@@ -52,8 +52,10 @@ interface StoredIndex {
   readonly hashes: Set<string>;
   readonly signers: Set<string>;
   readonly machines: Set<string>;
-  /** Every admitted card's nonce, with the signPub of the card it admitted (a readmit's derived card included). */
-  readonly nonces: Map<string, string>;
+  /** Each inviter's used card nonces: an admit (or a derived readmit card) uses its inviter's nonce once. */
+  readonly inviterNonces: Map<string, Set<string>>;
+  /** Every readmit's nonce, with the new signPub it admitted (contract M10: identical replacements agree). */
+  readonly readmitNonces: Map<string, string>;
   meshId: string | undefined;
   /** The array elements already indexed, to tell an append (index only the new tail) from a different set. */
   count: number;
@@ -63,6 +65,12 @@ interface StoredIndex {
 
 const indexes = new WeakMap<readonly Signed[], StoredIndex>();
 
+function useNonce(index: StoredIndex, inviter: string, nonce: string): void {
+  const used = index.inviterNonces.get(inviter);
+  if (used === undefined) index.inviterNonces.set(inviter, new Set([nonce]));
+  else used.add(nonce);
+}
+
 function add(index: StoredIndex, record: Signed): void {
   index.hashes.add(hashOf(record));
   const body = parseRecord(record);
@@ -70,13 +78,14 @@ function add(index: StoredIndex, record: Signed): void {
   if (body.type === "found") index.meshId = meshIdOf(record);
   if (body.type === "readmit") {
     index.signers.add(body.subject.signPub);
-    index.nonces.set(body.subject.nonce, body.subject.signPub);
+    index.readmitNonces.set(body.subject.nonce, body.subject.signPub);
+    useNonce(index, body.by, body.subject.nonce);
     return;
   }
   const raw = cardOf(body);
   const card = raw === undefined ? undefined : verifyCard(raw);
   if (card === undefined) return;
-  index.nonces.set(card.nonce, card.signPub);
+  useNonce(index, card.inviter, card.nonce);
   if (body.type !== "rekey") {
     index.signers.add(card.signPub);
     if (card.kind !== "client") index.machines.add(card.signPub);
@@ -99,7 +108,8 @@ function indexOf(stored: readonly Signed[]): StoredIndex {
       hashes: new Set(),
       signers: new Set(),
       machines: new Set(),
-      nonces: new Map(),
+      inviterNonces: new Map(),
+      readmitNonces: new Map(),
       meshId: undefined,
       count: 0,
       first: undefined,
@@ -129,7 +139,8 @@ export function shareIndex(source: readonly Signed[], copy: readonly Signed[]): 
     hashes: new Set(index.hashes),
     signers: new Set(index.signers),
     machines: new Set(index.machines),
-    nonces: new Map(index.nonces),
+    inviterNonces: new Map([...index.inviterNonces].map(([inviter, used]) => [inviter, new Set(used)])),
+    readmitNonces: new Map(index.readmitNonces),
   });
 }
 
@@ -142,7 +153,11 @@ export function missingFor(record: Signed, stored: readonly Signed[]): readonly 
   return (parseRecord(record)?.prev ?? []).filter((hash) => !hashes.has(hash));
 }
 
-function cardCheck(body: RecordBody, meshId: string, nonces: ReadonlyMap<string, string>): DoorResult {
+function cardCheck(
+  body: RecordBody,
+  meshId: string,
+  inviterNonces: ReadonlyMap<string, ReadonlySet<string>>,
+): DoorResult {
   if (body.type !== "found" && body.type !== "admit" && body.type !== "rekey") return OK;
   const raw = cardOf(body);
   const card = raw === undefined ? undefined : verifyCard(raw);
@@ -152,7 +167,7 @@ function cardCheck(body: RecordBody, meshId: string, nonces: ReadonlyMap<string,
       return card.signPub === body.by && card.inviter === "-" && card.kind !== "client" ? OK : refuse("bad card");
     case "admit":
       if (card.inviter !== body.by) return refuse("card inviter mismatch");
-      return nonces.has(card.nonce) ? refuse("card nonce reused") : OK;
+      return inviterNonces.get(card.inviter)?.has(card.nonce) === true ? refuse("card nonce reused") : OK;
     case "rekey":
       return card.signPub === body.by && card.inviter === body.by ? OK : refuse("rekey of another member");
   }
@@ -180,7 +195,7 @@ export function door(record: Signed, stored: readonly Signed[]): DoorResult {
   if (set.hashes.size >= MAX_OPEN_RECORDS && !isRemoval(body)) return refuse("mesh log full");
   if (body.type === "found") {
     if (set.meshId !== undefined) return refuse("a second found");
-    return body.mesh === "-" ? cardCheck(body, "-", set.nonces) : refuse("another mesh");
+    return body.mesh === "-" ? cardCheck(body, "-", set.inviterNonces) : refuse("another mesh");
   }
   if (set.meshId === undefined || body.mesh !== set.meshId) return refuse("another mesh");
   if (!set.signers.has(body.by)) return hold("unknown signer");
@@ -189,9 +204,11 @@ export function door(record: Signed, stored: readonly Signed[]): DoorResult {
   if (body.type === "readmit") {
     if (!verifyReadmit(body.mesh, body.subject)) return refuse("bad readmission proof");
     // An identical replacement from another holder carries the same nonce for the same new key (M10).
-    const prior = set.nonces.get(body.subject.nonce);
+    const prior = set.readmitNonces.get(body.subject.nonce);
     if (prior !== undefined && prior !== body.subject.signPub) return refuse("card nonce reused");
+    if (prior === undefined && set.inviterNonces.get(body.by)?.has(body.subject.nonce) === true)
+      return refuse("card nonce reused");
     return validReadmitRecord(record, stored) ? OK : refuse("invalid readmission");
   }
-  return cardCheck(body, body.mesh, set.nonces);
+  return cardCheck(body, body.mesh, set.inviterNonces);
 }
