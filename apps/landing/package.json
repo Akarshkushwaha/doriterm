@@ -8,7 +8,8 @@
     "test:e2e": "playwright test",
     "test:fleet": "playwright test e2e/fleet.e2e.ts",
     "dev": "vite",
-    "build": "vite build",
+    "build": "bun scripts/skill-site.ts && vite build",
+    "postbuild": "bun scripts/check-skill-build.ts",
     "preview": "vite preview"
   },
   "dependencies": {
