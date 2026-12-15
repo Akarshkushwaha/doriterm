@@ -30,6 +30,8 @@ export const CORE_TARGETS = [
   "windows-x86_64",
 ] as const;
 export const HERDR_RELEASES = "https://releases.herdr.dev";
+/** The origin hosts install from; a run for it mirrors only what staging signed (core-mirror.yml). */
+export const PRODUCTION_ORIGIN = "https://get.doriterm.com";
 
 type CoreTarget = (typeof CORE_TARGETS)[number];
 
@@ -191,6 +193,11 @@ function assertVouched(plan: CoreMirrorPlan, core: UpstreamCore, hashes: readonl
   if (unpinned.length > 0) throw new Error(`${unpinned.join(", ")}: no digest is pinned; nothing uploaded`);
   const notPinned = differing(core, hashes, "the pinned", (target) => pins[target]);
   if (notPinned.length > 0) throw new Error(`${notPinned.join("; ")}; nothing uploaded`);
+  if (staged === undefined && plan.origin === PRODUCTION_ORIGIN) {
+    throw new Error(
+      `a run for ${PRODUCTION_ORIGIN} needs the manifest staging signed (--staged-origin); nothing uploaded`,
+    );
+  }
   if (staged === undefined) return;
   if (!verifyRelease(new TextEncoder().encode(staged.manifest), staged.signature, plan.trustedKeys)) {
     throw new Error(`staging's manifest for ${version} is not signed by a trusted key; nothing uploaded`);

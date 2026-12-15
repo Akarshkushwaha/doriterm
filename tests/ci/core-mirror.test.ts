@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { releasePublicKey, verifyRelease } from "../../packages/crypto/src/release.ts";
+import { releasePublicKey, signRelease, verifyRelease } from "../../packages/crypto/src/release.ts";
 import {
   CORE_TARGETS,
   coreArchiveName,
@@ -10,6 +10,8 @@ import {
   HERDR_RELEASES,
   mirrorCore,
   pinsFor,
+  PRODUCTION_ORIGIN,
+  type StagedCore,
 } from "../../.github/scripts/core-mirror.ts";
 import { sha256Hex } from "../../.github/scripts/r2-store.ts";
 import { MemoryBucket } from "./support/release-bucket.ts";
@@ -17,7 +19,8 @@ import { MemoryBucket } from "./support/release-bucket.ts";
 const key = crypto.getRandomValues(new Uint8Array(32));
 const rotated = crypto.getRandomValues(new Uint8Array(32));
 const trusted = [releasePublicKey(key)];
-const ORIGIN = "https://get.doriterm.com";
+// The staging origin: a run for production must also carry what staging signed (the case below).
+const ORIGIN = "https://staging.get.doriterm.com";
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 const quiet = () => undefined;
@@ -150,11 +153,17 @@ test("a version the repository pinned no digests for, or only some targets of, i
   expect(bucket.puts).toEqual([]);
 });
 
-test("production mirrors only the bytes staging signed", async () => {
+/** `base` as a run for production, carrying what staging signed when `given`. */
+const toProduction = (base: CoreMirrorPlan, given?: StagedCore): CoreMirrorPlan => ({
+  ...base,
+  origin: PRODUCTION_ORIGIN,
+  ...(given === undefined ? {} : { staged: given }),
+});
+
+test("production mirrors only the bytes staging signed, and never without them", async () => {
   const staging = new MemoryBucket();
   const release = upstream("0.1.22");
-  const STAGING = "https://staging.get.doriterm.com";
-  await mirrorCore(staging, { ...plan("0.1.22", release), origin: STAGING }, quiet);
+  await mirrorCore(staging, plan("0.1.22", release), quiet);
   const staged = {
     manifest: await (await staging.worker("/core/0.1.22/manifest.json")).text(),
     signature: await (await staging.worker("/core/0.1.22/manifest.json.sig")).text(),
@@ -165,16 +174,39 @@ test("production mirrors only the bytes staging signed", async () => {
   writeFileSync(join(other.dir, coreArchiveName("linux-x86_64")), "not what staging saw");
   const swapped = JSON.parse(other.manifest);
   swapped.targets["linux-x86_64"].sha256 = sha256Hex(new TextEncoder().encode("not what staging saw"));
-  const differs = { ...plan("0.1.22", { dir: other.dir, manifest: JSON.stringify(swapped) }), staged };
   const production = new MemoryBucket();
-  await expect(mirrorCore(production, differs, quiet)).rejects.toThrow("herdr-core-linux-x86_64.tar.gz: sha256 ");
-  const forged = { ...plan("0.1.22", release), staged: { ...staged, signature: `${"A".repeat(86)}==\n` } };
-  await expect(mirrorCore(production, forged, quiet)).rejects.toThrow("staging's manifest for 0.1.22 is not signed");
+  const refused = (base: CoreMirrorPlan, given: StagedCore | undefined, message: string) =>
+    expect(mirrorCore(production, toProduction(base, given), quiet)).rejects.toThrow(message);
+  const differs = plan("0.1.22", { dir: other.dir, manifest: JSON.stringify(swapped) });
+  await refused(differs, staged, "herdr-core-linux-x86_64.tar.gz: sha256 ");
+  await refused(plan("0.1.22", release), undefined, "needs the manifest staging signed");
+  const forged = { ...staged, signature: `${"A".repeat(86)}==\n` };
+  await refused(plan("0.1.22", release), forged, "staging's manifest for 0.1.22 is not signed");
+  await refused(
+    plan("0.1.22", release),
+    { manifest: "<html>", signature: signRelease(new TextEncoder().encode("<html>"), key) },
+    "JSON",
+  );
+  const partial = JSON.parse(staged.manifest);
+  delete partial.targets["windows-x86_64"];
+  const unsigned = {
+    manifest: JSON.stringify(partial),
+    signature: signRelease(new TextEncoder().encode(JSON.stringify(partial)), key),
+  };
+  await refused(plan("0.1.22", release), unsigned, "herdr-core-windows-x86_64.zip: sha256 ");
   expect(production.puts).toEqual([]);
 
-  await mirrorCore(production, { ...plan("0.1.22", release), staged }, quiet);
+  await mirrorCore(production, toProduction(plan("0.1.22", release), staged), quiet);
   const mirrored = await (await production.worker("/core/0.1.22/manifest.json")).text();
-  expect(mirrored).toBe(staged.manifest.replaceAll(STAGING, ORIGIN));
+  expect(mirrored).toBe(staged.manifest.replaceAll(ORIGIN, PRODUCTION_ORIGIN));
+});
+
+test("a core-pins.json entry that is not a set of sha256 digests stops the run", () => {
+  expect(() => pinsFor(JSON.stringify({ "0.1.22": { "linux-x86_64": "not a digest" } }), "0.1.22")).toThrow(
+    "0.1.22 linux-x86_64 is not a sha256",
+  );
+  expect(() => pinsFor(JSON.stringify({ "0.1.22": "3054ec39" }), "0.1.22")).toThrow("0.1.22 holds no digests");
+  expect(() => pinsFor("{", "0.1.22")).toThrow();
 });
 
 test("the repository's core-pins.json pins every target of each version it names", () => {
