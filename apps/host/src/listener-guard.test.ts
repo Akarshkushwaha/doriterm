@@ -128,6 +128,26 @@ for (const listener of listeners) {
   });
 }
 
+// No Host at all, or one with userinfo, a path or a query, never reaches these routes (the URL built from it names
+// another path); request-guard.test.ts covers hostAllowed refusing those forms itself.
+describe("a Host or Origin that cannot be read is refused, not let through", () => {
+  test.each(["[::1", "256.1.1.1", "[::1]:x"])("a token-free read with Host %p", async (header) => {
+    expect(statusOf(await rawHead("127.0.0.1", host.port, get("/healthz", header)))).toBe(403);
+  });
+
+  test.each(["null", "not a url", "app://doriface.other", "https://"])(
+    "an end-to-end upgrade with Origin %p",
+    async (origin) => {
+      const head = await rawHead(
+        "127.0.0.1",
+        host.port,
+        upgrade("/v1/e2ee", `127.0.0.1:${host.port}`, [`Origin: ${origin}`]),
+      );
+      expect(statusOf(head)).toBe(403);
+    },
+  );
+});
+
 test("the token-gated pipe still refuses another page's upgrade by its token, as before", async () => {
   const head = await rawHead(
     "127.0.0.1",
