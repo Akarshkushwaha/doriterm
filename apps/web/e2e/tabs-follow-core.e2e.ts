@@ -101,17 +101,45 @@ test("a program that fails at launch in the tab in view keeps its pane for the j
   const terminal = await openNewTerminal(page);
   const address = (await terminal.getAttribute("data-terminal")) ?? "";
   try {
-    hcOn("host", ["send", address, "exit"]);
-    await expect.poll(() => stateOn("host", address), { timeout: 15_000 }).toBe("finished");
-    const record = JSON.parse(hcOn("host", ["get", address, "--json"])) as { created_ms: number; finished_ms: number };
-    // It ended well inside its grace, so a drop at the end of the stream would come before the grace is over.
-    expect(record.finished_ms - record.created_ms).toBeLessThan(JUST_BORN_MS - 2_000);
+    hcOn("host", ["send", address, "exit 3"]);
+    const record = await endedRecord(address);
+    expect(record.exit_code).toBe(3);
     await expect.poll(() => spacesShowing(address), { timeout: 20_000 }).toEqual([]);
     expect(Date.now()).toBeGreaterThanOrEqual(record.created_ms + JUST_BORN_MS);
   } finally {
     removeTerminal("host", address);
   }
 });
+
+test("a shell closed cleanly in its first seconds loses its tab at once, not when its just-born grace is over (#3844)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const terminal = await openNewTerminal(page);
+  const address = (await terminal.getAttribute("data-terminal")) ?? "";
+  try {
+    hcOn("host", ["send", address, "exit"]);
+    const record = await endedRecord(address);
+    expect(record.exit_code).toBe(0);
+    await expect.poll(() => spacesShowing(address), { timeout: 20_000 }).toEqual([]);
+    expect(Date.now()).toBeLessThan(record.created_ms + JUST_BORN_MS);
+  } finally {
+    removeTerminal("host", address);
+  }
+});
+
+/** The core's record of a terminal once it has finished, checked to have ended well inside its just-born grace. */
+async function endedRecord(address: string): Promise<{ created_ms: number; finished_ms: number; exit_code: number }> {
+  await expect.poll(() => stateOn("host", address), { timeout: 15_000 }).toBe("finished");
+  const record = JSON.parse(hcOn("host", ["get", address, "--json"])) as {
+    created_ms: number;
+    finished_ms: number;
+    exit_code: number;
+  };
+  // It ended well inside its grace, so a drop held for the grace and one at the end of the stream are told apart.
+  expect(record.finished_ms - record.created_ms).toBeLessThan(JUST_BORN_MS - 2_000);
+  return record;
+}
 
 test("a terminal removed outside the app while its tab is out of view loses its tab", async ({ page }) => {
   await open(page);

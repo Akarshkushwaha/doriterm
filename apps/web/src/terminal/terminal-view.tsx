@@ -271,7 +271,7 @@ export function TerminalView(props: TerminalViewProps) {
       <Ended
         closeLabel={closeLabel}
         className={className}
-        onClose={() => attachment.onEndNow.current?.(address, "closed")}
+        onClose={() => attachment.onEndNow.current?.(address, "closed", null)}
       />
     );
   }

@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import type { LayoutTab } from "./layout-model.ts";
 import type { MachineView } from "@doriface/protocol";
 import {
   absentPanes,
   absentRemotePanes,
+  afterGrace,
   endedForGood,
   graceLeft,
   JUST_BORN_MS,
@@ -92,7 +93,12 @@ test("while the feed still names a machine machine.list no longer does, no added
 });
 
 const NOW = 1_000_000;
-const born = (address: string, created: number) => ({ address, state: "finished", created_ms: created });
+const born = (address: string, created: number, exit: number | null = 1) => ({
+  address,
+  state: "finished",
+  created_ms: created,
+  exit_code: exit,
+});
 const listed = (address: string, state: string) => ({ address, state, created_ms: 0 });
 
 test("a pane whose terminal the feed lists as finished is asked about like an absent one, in view or not (Q, 2026-11-15)", () => {
@@ -115,6 +121,37 @@ test("a terminal that ended within its first seconds keeps its pane for the just
   const later = settledPanes([born("t1", NOW - 1_000)], NOW - 1_000 + JUST_BORN_MS);
   expect(absentPanes(tabs, later.settled)).toEqual(["t1", "t2"]);
   expect(later.wake).toBeUndefined();
+});
+
+test("a program that exited cleanly in its first seconds started, so its pane is asked about at once (#3844)", () => {
+  const tabs = [tab("a", ["t1"]), tab("b", ["t2"]), tab("c", ["t3"])];
+  const ended = settledPanes([born("t1", NOW - 20, 0), born("t2", NOW - 20, 3), born("t3", NOW - 20, null)], NOW);
+  expect(absentPanes(tabs, ended.settled)).toEqual(["t1"]);
+  expect(ended.wake).toBe(NOW - 20 + JUST_BORN_MS);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+test("an attached view's clean exit takes its pane at once, at any age (#3844)", () => {
+  jest.useFakeTimers();
+  const ran: string[] = [];
+  afterGrace(Date.now() - 20, 0, () => ran.push("new"));
+  afterGrace(Date.now() - 60_000, 0, () => ran.push("old"));
+  afterGrace(undefined, 0, () => ran.push("unlisted"));
+  expect(ran).toEqual(["new", "old", "unlisted"]);
+});
+
+test("a program that failed at launch keeps its pane until its just-born grace is over, so its failure shows", () => {
+  jest.useFakeTimers();
+  const ran: string[] = [];
+  afterGrace(Date.now() - 20, 127, () => ran.push("exit 127"));
+  afterGrace(Date.now() - 20, null, () => ran.push("signal"));
+  jest.advanceTimersByTime(JUST_BORN_MS - 21);
+  expect(ran).toEqual([]);
+  jest.advanceTimersByTime(1);
+  expect(ran).toEqual(["exit 127", "signal"]);
 });
 
 test("an added machine's finished terminal waits like an absent one, and the rename check still reads the whole feed (#2122)", () => {

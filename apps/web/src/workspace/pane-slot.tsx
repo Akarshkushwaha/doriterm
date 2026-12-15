@@ -18,7 +18,7 @@ export interface PaneActions extends PanelActions {
   readonly split: (axis: Axis, tab: string, pane: string) => void;
   readonly zoom: (tab: string, pane: string) => void;
   readonly close: (address: string) => void;
-  readonly end: (address: string, end: TerminalEnd) => void;
+  readonly end: (address: string, end: TerminalEnd, exitCode: number | null) => void;
   readonly ended: (address: string, pid: number | null) => void;
 }
 

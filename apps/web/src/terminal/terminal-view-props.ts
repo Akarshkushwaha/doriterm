@@ -42,8 +42,8 @@ export interface TerminalViewProps {
   readonly browsing?: boolean;
   /** The view's port for keys pressed outside it (the phone's keys bar); null once it unmounts. */
   readonly onPort?: (port: TerminalPort | null) => void;
-  /** Every time the stream ends, with why; see TerminalEnd. */
-  readonly onEnd?: (address: string, end: TerminalEnd) => void;
+  /** Every time the stream ends, with why (see TerminalEnd) and the program's exit code when the core sent one. */
+  readonly onEnd?: (address: string, end: TerminalEnd, exitCode: number | null) => void;
   /** The action of a view whose program had ended before it attached, which reports it `finished` (default Close tab). */
   readonly closeLabel?: string;
   /** Once the view shows that its program had ended before it attached: there is no terminal left to type into. */

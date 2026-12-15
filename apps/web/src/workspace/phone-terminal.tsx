@@ -219,11 +219,11 @@ export function PhoneTerminal(props: PhoneTerminalProps) {
                     }
                   : {})}
                 // An End of this session leaves the screen only once it has removed the terminal (see afterEnd), and
-                // a program that ended in its first seconds stays for the just-born grace, so its failure shows
-                // (afterGrace).
-                onEnd={(address, end) =>
+                // a program that ended other than cleanly in its first seconds stays for the just-born grace, so its
+                // failure shows (afterGrace).
+                onEnd={(address, end, exitCode) =>
                   closesTab(end)
-                    ? afterGrace(session.created_ms, () => afterEnd(address, () => onEnded(address)))
+                    ? afterGrace(session.created_ms, exitCode, () => afterEnd(address, () => onEnded(address)))
                     : undefined
                 }
                 // The header already has Back; this one closes the ended session.

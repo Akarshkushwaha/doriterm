@@ -15,35 +15,47 @@ export const endedForGood = (terminal: Pick<Terminal, "state">): boolean => term
 
 /**
  * How long a terminal that ended keeps its pane from when it started, as herdr-app's `just_born` waits before it asks
- * about a pane: a program that fails at launch shows its pane, and how it ended, for that long.
+ * about a pane: a program that fails at launch shows its pane, and how it ended, for that long. A clean exit is not
+ * held (exitedCleanly).
  */
 export const JUST_BORN_MS = 5_000;
+
+/**
+ * Whether a program that ended exited with code 0, as a shell does on an EOF or `exit` at its prompt: it started and
+ * ended as it was asked to, so it has no launch failure to show and its pane goes at once, at any age (#3844). A
+ * non-zero exit, a signal or an unknown end may be a failure at launch, and keeps the just-born grace.
+ */
+export const exitedCleanly = (exitCode: number | null | undefined): boolean => exitCode === 0;
 
 /** How long a terminal started at `createdMs` still has of its just-born grace at `now`: 0 once it is over. */
 export const graceLeft = (createdMs: number, now: number): number => Math.max(0, createdMs + JUST_BORN_MS - now);
 
 /**
- * Runs `then`, which takes a pane whose program ended away, once the terminal is past its just-born grace: at once for
- * one that started JUST_BORN_MS ago or more, so a program that fails at launch shows how it ended for that long, as
- * herdr-app keeps a just-born terminal's pane. A terminal the feed has not listed has no start to wait from.
+ * Runs `then`, which takes a pane whose program ended (with `exitCode`) away, once the terminal is past its just-born
+ * grace: at once for a clean exit or for one that started JUST_BORN_MS ago or more, so a program that fails at launch
+ * shows how it ended for that long, as herdr-app keeps a just-born terminal's pane. A terminal the feed has not listed
+ * has no start to wait from.
  */
-export function afterGrace(createdMs: number | undefined, then: () => void): void {
-  const wait = createdMs === undefined ? 0 : graceLeft(createdMs, Date.now());
+export function afterGrace(createdMs: number | undefined, exitCode: number | null, then: () => void): void {
+  const wait = createdMs === undefined || exitedCleanly(exitCode) ? 0 : graceLeft(createdMs, Date.now());
   if (wait === 0) then();
   else setTimeout(then, wait);
 }
 
 /**
- * The terminals no pane is asked about at `now`: the live ones, and one that ended within JUST_BORN_MS of its start
- * until that grace is over (`wake`: the earliest such end, when to look again). Every other pane whose terminal is
+ * The terminals no pane is asked about at `now`: the live ones, and one that ended other than cleanly within
+ * JUST_BORN_MS of its start until that grace is over (`wake`: the earliest such end, when to look again). Every other pane whose terminal is
  * over goes, in view or not, as herdr-app's `checked_closed` removes it: the tabs mirror the core's terminals (Q,
  * 2026-11-15), superseding the in-view "This session ended" pane of #164 and #1593.
  */
 export function settledPanes(
-  terminals: readonly Pick<Terminal, "address" | "state" | "created_ms">[],
+  terminals: readonly Pick<Terminal, "address" | "state" | "created_ms" | "exit_code">[],
   now: number,
 ): { readonly settled: Set<string>; readonly wake: number | undefined } {
-  const young = terminals.filter((terminal) => terminal.state !== "live" && graceLeft(terminal.created_ms, now) > 0);
+  const young = terminals.filter(
+    (terminal) =>
+      terminal.state !== "live" && !exitedCleanly(terminal.exit_code) && graceLeft(terminal.created_ms, now) > 0,
+  );
   return {
     settled: new Set(
       terminals.flatMap((terminal) =>

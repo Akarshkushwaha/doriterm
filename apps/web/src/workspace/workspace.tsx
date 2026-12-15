@@ -337,14 +337,15 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
     closePane,
     holding,
   } = useTabClosing(layout, terminals, setAsk, runs.opening, told);
-  const onEnd = (address: string, end: TerminalEnd): void => {
+  const onEnd = (address: string, end: TerminalEnd, exitCode: number | null): void => {
     // An End of this session drops its pane only once it has removed the terminal (see afterEnd), and a program that
-    // ended in its first seconds keeps its pane for the just-born grace, so its failure shows (afterGrace).
+    // ended other than cleanly in its first seconds keeps its pane for the just-born grace, so its failure shows
+    // (afterGrace); a shell closed with an EOF or `exit` goes at once (#3844).
     if (!closesTab(end)) return;
     // The person closed the view that said it ended: its pane goes now, whatever an earlier drop met (#2986).
     if (end === "closed") return dropClosed(address);
     const created = terminals.find((terminal) => terminal.address === address)?.created_ms;
-    afterGrace(created, () => afterEnd(address, () => dropEnded(address)));
+    afterGrace(created, exitCode, () => afterEnd(address, () => dropEnded(address)));
   };
   const closing = layout.tabs.find((tab) => tab.key === closingTab);
   // The tabs a close-to-the-right or close-others takes, as one tab of all their panes for the one question it asks.
