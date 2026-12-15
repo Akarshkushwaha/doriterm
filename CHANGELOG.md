@@ -30,6 +30,8 @@
 - Ctrl/Cmd+Click in Files opens only known document types in their default app. Launchers, shortcuts, installers,
   disk images, macro-enabled Office files and any type not on the document list are shown in their folder instead, and
   a link is judged by the file it points at. (#3908)
+- The installed desktop app always starts as itself: it loads only the app it shipped with and no longer runs as Node or
+  opens a Node debugger when the command line or environment asks it to. (#3922)
 
 ### Desktop updates
 
@@ -39,6 +41,7 @@
 
 - The installer checks the release's signature itself, with the release key it carries, before anything it downloaded
   runs. (#3904)
+- A host never takes an update manifest older than one it has already verified on its channel. (#3920)
 
 ### Documentation
 
