@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { evaluate, type Value } from "./gh-expression.ts";
+import { cspSentryOrigin } from "../../apps/web/src/build/csp-sentry-origin.ts";
+import { cspAdmits } from "../../apps/desktop/test/csp-source.ts";
 
 type Step = {
   id?: string;
@@ -376,7 +379,7 @@ test("app.doriterm.com and the omo.dev host each serve the build with the SPA fa
   }
 });
 
-test("every page runs only this origin's scripts and connects only to this origin, the relay, Soniox's real-time hosts, the telemetry collector and Sentry's ingest", async () => {
+test("every page runs only this origin's scripts and connects only to this origin, the relay, Soniox's real-time hosts and the telemetry collector", async () => {
   const headersFile = readFileSync(join(ROOT, "apps", "web", "public", "_headers"), "utf8");
   const policy = /^\/\*\n(?:  .*\n)*?  Content-Security-Policy: (.+)$/m.exec(headersFile)?.[1] ?? "";
   const directives = new Map(
@@ -395,7 +398,6 @@ test("every page runs only this origin's scripts and connects only to this origi
     "wss://relay-doriface.omo.dev:2053",
     "wss://*.soniox.com",
     "https://t.omo.dev",
-    "https://*.ingest.us.sentry.io",
   ]);
   expect(directives.get("style-src")).toEqual(["'self'", `'sha256-${await baseUiScrollbarStyleHash()}'`]);
   // A viewer shows the bytes it read from a machine as a blob: URL (an image, a Markdown file's pictures), as the desktop app's policy allows.
@@ -534,4 +536,56 @@ test("deploy-web.yml has no pull_request trigger, and no job of the pull request
   const report = prWorkflow.jobs["staging-report"] as Job & { permissions?: Record<string, string> };
   expect(report.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.["ref"]).toBe("dev");
   expect((staging as Job & { permissions?: Record<string, string> }).permissions).toEqual({ contents: "read" });
+});
+
+/** Runs the build plugin that writes a Sentry DSN's ingest origin into dist/_headers, as `vite build` would. */
+function buildHeaders(headers: string | null, dsn: string | undefined): string {
+  const root = mkdtempSync(join(tmpdir(), "csp-sentry-origin-"));
+  const file = join(root, "_headers");
+  if (headers === null) copyFileSync(join(ROOT, "apps", "web", "public", "_headers"), file);
+  else writeFileSync(file, headers);
+  const plugin = cspSentryOrigin({ VITE_SENTRY_DSN: dsn });
+  const hook = (name: string): Function => {
+    const found: unknown = Reflect.get(plugin, name);
+    if (typeof found !== "function") throw new Error(`no ${name} hook`);
+    return found;
+  };
+  try {
+    Reflect.apply(hook("configResolved"), undefined, [{ root, build: { outDir: "." } }]);
+    Reflect.apply(hook("closeBundle"), undefined, []);
+    return readFileSync(file, "utf8");
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+}
+
+const connectSrc = (headers: string): string[] =>
+  /^\/\*\n(?:  .*\n)*?  Content-Security-Policy: .*connect-src ([^;]*);/m.exec(headers)?.[1]?.split(" ") ?? [];
+
+test("a build with a Sentry DSN admits that DSN's ingest origin and no other Sentry host", () => {
+  const sources = connectSrc(buildHeaders(null, "https://k@o1.ingest.us.sentry.io/3"));
+  expect(sources.at(-1)).toBe("https://o1.ingest.us.sentry.io");
+  expect(sources.filter((source) => source.includes("*.ingest"))).toEqual([]);
+  expect(cspAdmits(sources, "https://o1.ingest.us.sentry.io/api/3/envelope/")).toBe(true);
+  expect(cspAdmits(sources, "https://o999.ingest.us.sentry.io/x")).toBe(false);
+  for (const url of [
+    "wss://relay-doriface.omo.dev/v1/client",
+    "wss://relay-doriface.omo.dev:8443/v1/client",
+    "wss://relay-doriface.omo.dev:2053/v1/client",
+    "https://relay-doriface.omo.dev/v1/pair/abc",
+    "wss://stt-rt.soniox.com/transcribe-websocket",
+    "wss://stt-rt.eu.soniox.com/transcribe-websocket",
+    "https://t.omo.dev/v1/logs",
+  ])
+    expect({ url, admitted: cspAdmits(sources, url) }).toEqual({ url, admitted: true });
+});
+
+test("a build without a Sentry DSN ships _headers exactly as written", () => {
+  const source = readFileSync(join(ROOT, "apps", "web", "public", "_headers"), "utf8");
+  expect(buildHeaders(null, undefined)).toBe(source);
+  expect(buildHeaders(null, "")).toBe(source);
+});
+
+test("a build with a Sentry DSN fails when _headers has no page policy to carry its origin", () => {
+  expect(() => buildHeaders("/*\n  X-Frame-Options: DENY\n", "https://k@o1.ingest.us.sentry.io/3")).toThrow();
 });

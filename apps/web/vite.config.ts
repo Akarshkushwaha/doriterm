@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA, type ManifestOptions } from "vite-plugin-pwa";
 import { BUILTIN_PALETTES, resolveTheme } from "../../packages/ui/src/theme/index.ts";
+import { cspSentryOrigin } from "./src/build/csp-sentry-origin.ts";
 import { CODE_CHUNKS, isCodeChunk } from "./src/pwa/code-chunks.ts";
 
 /** The theme a fresh install opens in (DEFAULT_APPEARANCE: dark mode, the Nord pick, #3121). */
@@ -94,6 +95,7 @@ export default defineConfig({
     react(),
     themeColor,
     buildInfo,
+    cspSentryOrigin(process.env),
     tailwindcss(),
     VitePWA({
       // A new worker waits for Reload to update in Settings (src/sw.ts takes SKIP_WAITING from updateSW).
