@@ -9,9 +9,9 @@
 // list is unchanged, and every BACKSTOP_MS its in-progress, waiting and requested runs too (a run whose first job
 // started elsewhere). A new run is not always listed as queued at once: run 49492980015 first appeared there 49 s after
 // it was created, while its Deploy web sibling was found in 5 s (doriterm#3870), and the poller before this one listed
-// pending, waiting and requested runs too. Listing a run only adds it; a job still gets a runner once it is queued. A run it finds
-// is read at once, so the jobs at the start of a run get their runners within seconds instead of the next round's
-// turn; the open runs are then read in rounds spaced by dispatcher.ts. Runs created before SINCE are left alone (a
+// pending, waiting and requested runs too. Listing a run only adds it; a job still gets a runner once it is queued.
+// A run it finds is read at once, so the jobs at the start of a run get their runners within seconds instead of the
+// next round's turn; the open runs are then read in rounds spaced by dispatcher.ts. Runs created before SINCE are left alone (a
 // restart picks up the last hours with SINCE; a job whose runner is registered already answers 409 and is left alone).
 // Env: APP_ID, APP_PRIVATE_KEY, RUNNER_GROUP_ID, E2B_API_KEY, SINCE (an ISO time).
 import type { Budget, GitHub, ListedRun, RunStatus } from "./github.ts";
