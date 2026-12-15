@@ -87,6 +87,7 @@ test("/healthz and the pages run the Worker before the assets on staging, and ev
     "/healthz",
     "/",
     "/docs/*",
+    "/skill/*",
     "/privacy/*",
     "/telemetry/*",
   ]);
