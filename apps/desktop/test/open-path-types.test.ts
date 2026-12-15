@@ -34,6 +34,25 @@ async function open(path: string, { platform = "darwin", links = {}, mimeType = 
   return { answer, opened, revealed, mimeAsked };
 }
 
+/** Dependencies that open `.pdf` files unless a test replaces a part with a missing or failing one. */
+function failing(overrides: Partial<OpenPathDeps>) {
+  const opened: string[] = [];
+  const revealed: string[] = [];
+  const deps: OpenPathDeps = {
+    platform: "darwin",
+    stat: async () => FILE,
+    resolve: async (path) => path,
+    mimeType: async () => null,
+    openPath: async (path) => {
+      opened.push(path);
+      return "";
+    },
+    showItemInFolder: (path) => void revealed.push(path),
+    ...overrides,
+  };
+  return { deps, opened, revealed };
+}
+
 /** Launchers, shortcuts, installers, disk images and macro-enabled documents: never handed to the OS on any platform. */
 const KNOWN_LAUNCHERS = [
   [".app", ".command", ".sh", ".bash", ".zsh", ".fish", ".csh", ".ksh", ".tool", ".terminal", ".workflow", ".scpt"],
@@ -112,6 +131,41 @@ describe("Open in default app hands the OS only document types (#3411)", () => {
     expect((await open("/r/index.php", { platform: "win32" })).answer).toEqual({ revealed: true });
     expect((await open("/r/index.php", { platform: "darwin" })).answer).toEqual({ opened: true });
     expect((await open("/r/index.php", { platform: "linux" })).answer).toEqual({ opened: true });
+  });
+
+  test("a path whose target cannot be resolved is missing, and nothing is opened or shown", async () => {
+    const { deps, opened, revealed } = failing({ resolve: async () => null });
+    expect(await openLocalPath("/r/notes.pdf", "open", deps)).toEqual({ refused: "missing" });
+    expect([opened, revealed]).toEqual([[], []]);
+  });
+
+  test("a link whose target is gone by the time it is read is missing, and nothing is opened", async () => {
+    const { deps, opened } = failing({
+      resolve: async () => "/r/gone.pdf",
+      stat: async (path) => (path === "/r/latest.pdf" ? FILE : null),
+    });
+    expect(await openLocalPath("/r/latest.pdf", "open", deps)).toEqual({ refused: "missing" });
+    expect(opened).toEqual([]);
+  });
+
+  test("a platform this app does not name gets the strict document list", async () => {
+    for (const platform of ["freebsd", "openbsd", "aix", "sunos"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one recorded opener per case
+      const { answer, opened } = await open("/r/index.php", { platform });
+      expect({ platform, answer, opened }).toEqual({ platform, answer: { revealed: true }, opened: [] });
+    }
+  });
+
+  test("a link lookup that fails opens nothing", async () => {
+    const { deps, opened, revealed } = failing({ resolve: () => Promise.reject(new Error("EACCES")) });
+    await expect(openLocalPath("/r/notes.pdf", "open", deps)).rejects.toThrow("EACCES");
+    expect([opened, revealed]).toEqual([[], []]);
+  });
+
+  test("a content-type query that fails opens nothing on Linux", async () => {
+    const { deps, opened } = failing({ platform: "linux", mimeType: () => Promise.reject(new Error("xdg-mime")) });
+    await expect(openLocalPath("/r/launcher", "open", deps)).rejects.toThrow("xdg-mime");
+    expect(opened).toEqual([]);
   });
 
   test("one document of every kind opens on every platform, path as is", async () => {
