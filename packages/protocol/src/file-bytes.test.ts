@@ -140,6 +140,48 @@ test("a Markdown image inside its project reads the file's bytes, through subfol
   }
 });
 
+/** A contained read on a machine whose home is `home`: unset when undefined. */
+function readWithHome(home: string | undefined, root: ReadRoot, path: string) {
+  const { HOME: _, ...rest } = process.env;
+  const done = Bun.spawnSync([...containedBytesArgv(root, path, 0, 100)], {
+    env: home === undefined ? rest : { ...rest, HOME: home },
+  });
+  return { code: done.exitCode, out: new Uint8Array(done.stdout) };
+}
+
+/** With no usable home, a repository's images still read and notes read only from their own folder. */
+function expectHeldWithout(home: string | undefined) {
+  const { base, done } = contained();
+  const at = (path: string) => join(base, "home", path);
+  try {
+    const notes = { kind: "project", file: at("notes/a.md") } as const;
+    expect(readWithHome(home, notes, at("notes/pic.png")).code).toBe(0);
+    expect(readWithHome(home, notes, at(".ssh/key.png")).code).toBe(OUTSIDE_ROOT_EXIT);
+    expect(readWithHome(home, notes, at("notes/../.ssh/key.png")).code).toBe(OUTSIDE_ROOT_EXIT);
+    const readme = { kind: "project", file: at("projects/repo/docs/README.md") } as const;
+    const logo = readWithHome(home, readme, at("projects/repo/docs/../assets/logo.png"));
+    expect(logo.code).toBe(0);
+    expect(text(logo.out)).toBe("logo");
+    expect(readWithHome(home, readme, at(".ssh/id")).code).toBe(OUTSIDE_ROOT_EXIT);
+  } finally {
+    done();
+  }
+}
+
+test.each([
+  ["unset", undefined],
+  ["empty", ""],
+])("with the machine's home %s, notes read images only from their own folder", (_, home) => {
+  expectHeldWithout(home);
+});
+
+test.each([
+  ["a folder that does not exist", "/nonexistent-home-folder"],
+  ["the filesystem root", "/"],
+])("with the machine's home at %s, notes read images only from their own folder", (_, home) => {
+  expectHeldWithout(home);
+});
+
 test("notes kept outside any repository read images from their own top folder and no further", () => {
   const { base, read, done } = contained();
   try {
