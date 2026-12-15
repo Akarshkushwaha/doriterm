@@ -57,7 +57,7 @@ interface Started {
 async function startAndProbe(
   token: string,
   flags: readonly string[],
-  extraEnv: Readonly<Record<string, string>>,
+  extraEnv: Readonly<Record<string, string | undefined>>,
   readArgs: ReadArgs = psArgs,
 ): Promise<Started> {
   const session = createHcSession("dh-argv");
@@ -87,9 +87,13 @@ async function startAndProbe(
   try {
     const { url } = await started;
     const args = await readArgs(proc.pid);
-    const client = await openWsClient(url, token);
-    const opened = client.socket.readyState === WebSocket.OPEN;
-    client.socket.close();
+    const opened = await openWsClient(url, token).then(
+      (client) => {
+        client.socket.close();
+        return true;
+      },
+      () => false,
+    );
     return { args, opened };
   } finally {
     proc.kill("SIGTERM");
@@ -102,6 +106,63 @@ async function startAndProbe(
     rmSync(stateDir, { recursive: true, force: true });
   }
 }
+
+/** Runs the host CLI where it must refuse to start, and resolves with its exit code and everything it logged. */
+async function refusedStart(flags: readonly string[], extraEnv: Readonly<Record<string, string>>) {
+  const stateDir = mkdtempSync(join(tmpdir(), "dh-argv-"));
+  try {
+    const proc = Bun.spawn(
+      [
+        process.execPath,
+        CLI,
+        "--listen",
+        "127.0.0.1:0",
+        "--no-relay",
+        "--hc",
+        "/nonexistent/hc",
+        "--state-dir",
+        stateDir,
+        ...flags,
+      ],
+      {
+        env: { ...process.env, HOME: stateDir, DORITERM_DISABLE_TELEMETRY: "1", ...extraEnv },
+        stdout: "ignore",
+        stderr: "pipe",
+      },
+    );
+    const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+    return { code, stderr };
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+}
+
+describe.skipIf(process.platform === "win32")("a host given no usable token", () => {
+  test("with no token at all, or an empty one, it makes its own: a pipe with any other token is refused", async () => {
+    // An empty token is presented too: a host that kept the empty one would let it through.
+    for (const [given, presented] of [
+      [undefined, generateToken()],
+      ["", ""],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one host at a time
+      const started = await startAndProbe(presented, [], { DORIFACE_HOST_TOKEN: given });
+      expect(started.opened).toBe(false);
+    }
+  });
+
+  test("a token that is not one stops the host before it listens, from the environment or --token", async () => {
+    for (const [flags, env] of [
+      [[], { DORIFACE_HOST_TOKEN: "short" }],
+      [["--token=short"], {}],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one host at a time
+      const refused = await refusedStart(flags, env);
+      expect(refused.code).not.toBe(0);
+      expect(refused.stderr).toContain("the token must be");
+      expect(refused.stderr).not.toContain("listening on");
+    }
+  });
+});
 
 describe.skipIf(process.platform === "win32")("the owner token and the process list", () => {
   test("a host given its token through DORIFACE_HOST_TOKEN shows no token in its command line, and the pipe opens", async () => {
