@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import {
   BUDGET_SHARE,
+  MIN_PAID_SHARE,
   CREATE_ATTEMPTS,
   dispatcher,
   READ_RETRY_MS,
@@ -80,6 +81,13 @@ function fakeGitHub(clock: VirtualClock) {
   const deleted: number[] = [];
   const faults: ((what: string) => Error | undefined)[] = [];
   let budget: Budget | undefined;
+  /** Reads that answer as unchanged (304, free); every other read counts against the rate limit. */
+  let unchanged: ((what: string) => boolean) | undefined;
+  const counted = { paid: 0, free: 0 };
+  const count = (what: string) => {
+    if (unchanged?.(what) === true) counted.free++;
+    else counted.paid++;
+  };
   const fault = (what: string) => {
     for (const f of faults) {
       const error = f(what);
@@ -99,6 +107,9 @@ function fakeGitHub(clock: VirtualClock) {
     cancelled,
     deleted,
     faults,
+    setUnchanged: (value: ((what: string) => boolean) | undefined) => {
+      unchanged = value;
+    },
     setBudget: (value: Budget | undefined) => {
       budget = value;
     },
@@ -106,12 +117,14 @@ function fakeGitHub(clock: VirtualClock) {
       run: async (runId: string) => {
         reads.push(`run ${runId}`);
         fault(`run ${runId}`);
+        count(`run ${runId}`);
         const { id, status, head_sha } = runOf(runId);
         return { id, status, head_sha };
       },
       jobs: async (runId: string) => {
         reads.push(`jobs ${runId}`);
         fault(`jobs ${runId}`);
+        count(`jobs ${runId}`);
         return structuredClone(runOf(runId).jobs);
       },
       devRuns: async (status: RunStatus): Promise<ListedRun[]> => {
@@ -149,6 +162,7 @@ function fakeGitHub(clock: VirtualClock) {
         cancelled.push(runId);
       },
       budget: () => budget,
+      reads: () => ({ ...counted }),
     },
   };
 }
@@ -355,14 +369,46 @@ test("rounds are spaced by the open runs and slowed by a rate limit that runs sh
   expect(roundSpacing(1, undefined, 0)).toBe(ROUND_MIN_MS);
   expect(roundSpacing(4, undefined, 0)).toBe(4 * ROUND_MS_PER_RUN);
   const now = 1_000_000;
-  // Plenty left: the base spacing.
-  expect(roundSpacing(4, { limit: 5000, remaining: 4900, resetAt: now + 3_600_000 }, now)).toBe(4 * ROUND_MS_PER_RUN);
+  // Plenty left: the base spacing while most reads come back unchanged; were every read paid, the hour's half would bind.
+  const fresh = { limit: 5000, remaining: 4900, resetAt: now + 3_600_000 };
+  expect(roundSpacing(4, fresh, now, 0.2)).toBe(ROUND_MIN_MS);
+  expect(roundSpacing(4, fresh, now)).toBe(Math.ceil((3_600_000 * 4) / (4900 * BUDGET_SHARE)));
   // 100 left with 10 min to go: 4 reads a round within half of it means a round every 48 s.
   expect(roundSpacing(4, { limit: 5000, remaining: 100, resetAt: now + 600_000 }, now)).toBe(
     Math.ceil((600_000 * 4) / (100 * BUDGET_SHARE)),
   );
   // Nothing left: wait for the reset.
   expect(roundSpacing(4, { limit: 5000, remaining: 0, resetAt: now + 90_000 }, now)).toBe(90_000);
+  // A tenth of the reads paid: ten times the rounds fit in the same budget, never below the base.
+  const short = { limit: 5000, remaining: 100, resetAt: now + 600_000 };
+  expect(roundSpacing(4, short, now, 0.1)).toBe(Math.ceil((600_000 * 4 * 0.1) / (100 * BUDGET_SHARE)));
+  expect(roundSpacing(4, short, now, 0)).toBe(Math.ceil((600_000 * 4 * MIN_PAID_SHARE) / (100 * BUDGET_SHARE)));
+});
+
+test("a burst of open runs whose reads come back unchanged (304) keeps the base pace; changed ones slow it", async () => {
+  const { github, dispatch } = setup();
+  for (let id = 1; id <= 12; id++) {
+    github.runs.set(String(id), { id, status: "in_progress", head_sha: "x", jobs: [job(id, "check", "in_progress")] });
+    dispatch.add(String(id), "x");
+  }
+  // 4500 left with 30 min to go: 12 paid reads a round fit every 9.6 s, more than the 6 s base.
+  github.setBudget({ limit: 5000, remaining: 4500, resetAt: 1_800_000 });
+  expect(dispatch.spacing()).toBe(9_600);
+  github.setUnchanged((what) => what.startsWith("jobs "));
+  for (let i = 0; i < 10; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- rounds on the virtual clock
+    await dispatch.round();
+  }
+  expect(dispatch.paidShare()).toBeLessThan(0.05);
+  expect(dispatch.spacing()).toBe(12 * ROUND_MS_PER_RUN);
+  // Every read changed again: the share climbs back and the spacing with it.
+  github.setUnchanged(undefined);
+  for (let i = 0; i < 10; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- rounds on the virtual clock
+    await dispatch.round();
+  }
+  expect(dispatch.paidShare()).toBeGreaterThan(0.95);
+  expect(dispatch.spacing()).toBeGreaterThan(9_000);
 });
 
 test("looking for runs keeps its pace while the rate limit holds and slows when it runs short", () => {
@@ -493,6 +539,8 @@ test("GitHub reads are conditional: an unchanged answer (304) returns the last b
   // A runner name taken already answers undefined, not an error, and a POST is never conditional.
   expect(await gh.jitConfig("e2b-doriterm-1-check", 13, RUNNER_LABELS)).toBeUndefined();
   expect(calls.at(-1)?.ifNoneMatch).toBeNull();
+  // The 304 is the one free answer; the spacing of rounds reads these counts.
+  expect(gh.reads()).toEqual({ paid: 3, free: 1 });
 });
 
 test("a released job of an overlapping dev push gets its runner within one round, not a minute later", async () => {
@@ -516,6 +564,6 @@ test("a released job of an overlapping dev push gets its runner within one round
     // oxlint-disable-next-line no-await-in-loop -- as above
     await clock.advance(p.spacing());
   }
-  // Three open runs space rounds 4.5 s apart, so the job waits at most one round.
-  expect(served - promotedAt).toBeLessThanOrEqual(3 * ROUND_MS_PER_RUN + DISCOVER_MS);
+  // Three open runs space rounds ROUND_MIN_MS apart, so the job waits at most one round and one turn.
+  expect(served - promotedAt).toBeLessThanOrEqual(Math.max(ROUND_MIN_MS, 3 * ROUND_MS_PER_RUN) + DISCOVER_MS);
 });
