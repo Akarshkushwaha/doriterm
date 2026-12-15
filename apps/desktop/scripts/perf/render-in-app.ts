@@ -138,6 +138,12 @@ export async function benchInApp(page: Page, setup: BenchSetup, build: string, p
       ),
     );
     await page.reload();
+    // The selected tab is this screen's own view (localStorage, layout/view.ts), not the core's document: a view saved
+    // with another tab of these ids selected would hide the bench, whose panes then never attach (#1187, #3675).
+    const tabs = page.getByRole("tablist", { name: "Tabs" });
+    const tab = (name: string) => tabs.getByRole("tab", { name });
+    await tab("bench").click();
+    await tabs.getByRole("tab", { name: "bench", selected: true }).waitFor({ timeout: 30_000 });
     await allShow(page, addresses, "bench-ready-");
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Performance.enable");
@@ -155,7 +161,6 @@ export async function benchInApp(page: Page, setup: BenchSetup, build: string, p
     const kept = await metrics(cdp);
     const frames = frameStats(probe.frames);
 
-    const tab = (name: string) => page.getByRole("tablist", { name: "Tabs" }).getByRole("tab", { name });
     await tab("idle").click();
     const hiddenBefore = await metrics(cdp);
     writeFileSync(join(dir, "go2"), "");
@@ -192,20 +197,23 @@ export async function benchInApp(page: Page, setup: BenchSetup, build: string, p
       unpaced: { drawnBytesPerSec: bytes / ((drawn - flood) / 1000) },
     };
   } finally {
-    // The terminals go first, each on its own: a machine out of resources (Windows' desktop heap with every pane's
-    // console host live) fails the next process start, and a failed layout write must not leave them running.
+    // The app's layout goes back on screen first: a page still showing the bench when its terminals end drops their
+    // panes, selects and saves the idle tab and adds a tab of its own, all of which the next pane count inherited
+    // (#3675). Then the terminals, each on its own, whether or not the layout went back: a machine out of resources
+    // (Windows' desktop heap with every pane's console host live) fails the next process start.
     const failures: unknown[] = [];
+    try {
+      writeLayout(setup.core, setup.restore);
+      await page.reload();
+    } catch (error) {
+      failures.push(error);
+    }
     for (const address of started) {
       try {
         killTerminal(setup.core, address);
       } catch (error) {
         failures.push(error);
       }
-    }
-    try {
-      writeLayout(setup.core, setup.restore);
-    } catch (error) {
-      failures.push(error);
     }
     rmSync(dir, { recursive: true, force: true });
     if (failures.length > 0)
