@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+## v0.1.70 - 2026-12-15
+
+### Terminal
+
+- On hosts that track output positions, a reconnected terminal can pick up at the last byte it received, even after you just opened the tab. (#3303)
+- Korean typed on an Android tablet's hardware keyboard reaches the terminal as whole syllables, not one jamo at a time.
+  (#3715)
+
+### Machine mesh
+
+- A browser that joined a mesh names the machine it is attached to by its mesh name everywhere, so one machine no longer shows two names, and it keeps that name after the browser re-attaches through another machine. (#1902)
+
+### Settings
+
+- Each online machine in a browser's mesh shows its measured round trip. The value disappears when its connection closes or is replaced. (#1601)
+
+### Host
+
+- Stopping the host no longer leaves the revocation watch running: a devices.json change after the stop resolved
+  no longer runs closeRevoked against the stopped host's closed stores. (#3873)
+
+### Desktop
+
+- In Settings → This device, you can check for a signed herdr-core update and confirm the restart. Doriterm checks that your terminals are still listed after the update. (#2739)
+
 ## v0.1.69 - 2026-12-15
 
 ### Settings
