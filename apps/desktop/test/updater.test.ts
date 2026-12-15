@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { UpdateStatus } from "../src/shared/update.ts";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { releasePublicKey, signRelease } from "@doriface/crypto";
 import { isBelow, STALL_MS, type Updater, UpdateWatch } from "../src/main/updater.ts";
+import { verifyDownloadedUpdate } from "../src/main/update-verify.ts";
 
 /** electron-updater's autoUpdater as far as the watch uses it: its events are fired by hand. */
 function fakeUpdater(check: () => Promise<unknown> = async () => null) {
@@ -249,6 +254,60 @@ describe("UpdateWatch", () => {
     expect(staged).toBe(0);
     await ready;
     expect([staged, w.updater.autoInstallOnAppQuit]).toEqual([1, true]);
+  });
+
+  test("with no signed checksum list, a list whose signature does not verify, or no file, the download fails and is never staged or installed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dd-updater-"));
+    const sums = `${new Bun.CryptoHasher("sha256").update("build").digest("hex")}  Doriterm-0.1.17-x86_64.AppImage\n`;
+    const served: Record<string, Record<string, string>> = {
+      none: {},
+      forged: { "SHA256SUMS.txt": sums, "SHA256SUMS.txt.sig": signRelease(Buffer.from(sums), new Uint8Array(32)) },
+    };
+    try {
+      for (const [name, files] of Object.entries(served)) {
+        const file = join(dir, "Doriterm-0.1.17-x86_64.AppImage");
+        writeFileSync(file, "build");
+        let staged = 0;
+        const verify = (update: Downloaded) =>
+          verifyDownloadedUpdate({
+            origin: "https://get.doriterm.com",
+            update,
+            trustedKeys: [releasePublicKey(new Uint8Array(32).fill(4))],
+            fetcher: async (url) => {
+              const body = files[url.split("/").at(-1) ?? ""];
+              return body === undefined ? new Response("missing", { status: 404 }) : new Response(body);
+            },
+          });
+        const w = watch("0.1.16", undefined, verify, () => (staged += 1));
+        w.updates.start();
+        w.emit("update-available", { version: "0.1.17" });
+        const failed = w.entered("failed");
+        w.emit("update-downloaded", { version: "0.1.17", downloadedFile: file });
+        expect([name, w.statuses.at(-1)?.state]).not.toEqual([name, "ready"]);
+        // oxlint-disable-next-line no-await-in-loop -- the cases share one download path, so they run one after another
+        await failed;
+        w.updates.quitting(0);
+        expect([
+          name,
+          w.statuses.at(-1)?.state,
+          w.ready,
+          staged,
+          w.updater.autoInstallOnAppQuit,
+          w.calls.installs,
+        ]).toEqual([name, "failed", [], 0, false, 0]);
+        expect(existsSync(file)).toBe(false);
+      }
+      const nameless = watch();
+      nameless.updates.start();
+      nameless.emit("update-available", { version: "0.1.17" });
+      nameless.emit("update-downloaded", { version: "0.1.17" });
+      expect([nameless.statuses.at(-1), nameless.verified]).toEqual([
+        { state: "failed", reason: "download", message: "the download of 0.1.17 names no file" },
+        [],
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("choosing beta points the feed at the beta channel and checks it at once", () => {

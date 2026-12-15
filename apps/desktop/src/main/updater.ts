@@ -196,8 +196,10 @@ export class UpdateWatch {
     this.check();
   }
 
-  async #downloaded(version: string, file: string): Promise<void> {
+  async #downloaded(version: string, file: string | undefined): Promise<void> {
     this.#cancelStall();
+    if (typeof file !== "string" || file === "")
+      return this.#fail("download", `the download of ${version} names no file`);
     try {
       await this.#options.verify({ version, file });
     } catch (error) {
