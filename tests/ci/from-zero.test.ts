@@ -262,6 +262,7 @@ test("the release smoke pairs through the hosted relay with the AppImage it is a
   expect(step?.["working-directory"]).toBe("apps/desktop");
   expect(step?.env).toEqual({
     DORIFACE_E2E_EXECUTABLE: "${{ env.APPIMAGE }}",
+    DORIFACE_E2E_DRIVER: "cdp",
     DORIFACE_HOSTED_RELAY_SMOKE: "1",
     DORIFACE_RELAY_TRAFFIC: "test",
   });
@@ -275,6 +276,7 @@ test("the From zero workflow checks the user guide through the hosted relay with
   const smoke = steps.find((step) => step.run?.includes(HOSTED_SPEC));
   expect(smoke?.env?.["DORIFACE_HOSTED_RELAY_SMOKE"]).toBe("1");
   expect(smoke?.env?.["DORIFACE_RELAY_TRAFFIC"]).toBe("test");
+  expect(smoke?.env?.["DORIFACE_E2E_DRIVER"]).toBe("cdp");
   expect(smoke?.env?.["DORIFACE_E2E_EXECUTABLE"]).toBe(
     "${{ github.workspace }}/apps/desktop/dist/release/linux-unpacked/" + executableName(),
   );
