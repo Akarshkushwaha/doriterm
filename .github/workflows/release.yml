@@ -814,8 +814,7 @@ jobs:
       # The AppImage carries its own statically linked FUSE 2 runtime, so it needs no libfuse.so.2: stock Ubuntu 24.04
       # ships FUSE 3 only, and a missing libfuse.so.2 is the "dlopen(): error loading libfuse.so.2" users hit. This step
       # fails when the library is present, so the launch below can never pass on a machine that hides the dependency.
-      # Ubuntu's AppArmor also blocks the user namespaces Chromium's sandbox needs, and the app keeps its sandbox on.
-      - name: No FUSE 2 on this runner, and the Chromium sandbox
+      - name: No FUSE 2 on this runner
         run: |
           if ldconfig -p | grep -q 'libfuse\.so\.2'; then
             echo "::error title=libfuse.so.2 is installed::the AppImage launch would not prove it carries its own runtime"
@@ -826,7 +825,33 @@ jobs:
             echo "::error title=No /dev/fuse::the AppImage runtime mounts its payload through the kernel's FUSE"
             exit 1
           fi
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Stock Ubuntu 24.04's AppArmor blocks unprivileged user namespaces, so AppRun's probe starts the app with
+      # --no-sandbox, as before: the app still opens there.
+      - name: The AppImage starts on stock Ubuntu 24.04, sandbox off by the probe
+        working-directory: apps/desktop
+        env:
+          DORIFACE_E2E_EXECUTABLE: ${{ env.APPIMAGE }}
+          DORIFACE_E2E_DRIVER: cdp
+          DORIFACE_E2E_EXPECT_SANDBOX: "off"
+        run: xvfb-run --auto-servernum bun run test:e2e e2e/linux-sandbox.e2e.ts
+      # Desktop integration tools install this entry, and doriface: links open through it: it must leave the sandbox
+      # decision to AppRun's probe.
+      - name: The desktop entry carries no sandbox override
+        run: |
+          cd "$RUNNER_TEMP"
+          "$APPIMAGE" --appimage-extract '*.desktop' >/dev/null
+          grep -x 'Exec=AppRun %U' squashfs-root/*.desktop
+      # AppRun probes user namespaces on every launch path (direct, desktop entry, deep link, post-update relaunch).
+      # Relaxing the restriction here makes the launches below take the sandboxed branch, as on Fedora, Debian or Arch.
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The AppImage's renderers run under the OS sandbox where user namespaces work
+        working-directory: apps/desktop
+        env:
+          DORIFACE_E2E_EXECUTABLE: ${{ env.APPIMAGE }}
+          DORIFACE_E2E_DRIVER: cdp
+          DORIFACE_E2E_EXPECT_SANDBOX: "on"
+        run: xvfb-run --auto-servernum bun run test:e2e e2e/linux-sandbox.e2e.ts
       # Driven over Chromium's DevTools protocol, which needs no Node inspector in the downloaded binary.
       - name: The AppImage launches and attaches a terminal
         working-directory: apps/desktop
@@ -857,7 +882,7 @@ jobs:
             echo "| --- | --- |"
             echo "| Job status | ${{ job.status }} |"
             echo "| File | Doriterm-$VERSION-x86_64.AppImage |"
-            echo "| Checks | launch.e2e.ts, terminal.e2e.ts and hosted-relay-pair.e2e.ts (pairs through relay-doriface.omo.dev) against the downloaded file |"
+            echo "| Checks | linux-sandbox.e2e.ts (sandbox off on stock 24.04, on once user namespaces work), the desktop entry's Exec line, launch.e2e.ts, terminal.e2e.ts and hosted-relay-pair.e2e.ts (pairs through relay-doriface.omo.dev) against the downloaded file |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   smoke-mac:

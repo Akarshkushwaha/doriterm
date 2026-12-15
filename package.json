@@ -48,6 +48,7 @@
   "patchedDependencies": {
     "@wterm/dom@0.6.1": "patches/@wterm%2Fdom@0.6.1.patch",
     "@wterm/ghostty@0.6.1": "patches/@wterm%2Fghostty@0.6.1.patch",
-    "@pierre/diffs@1.7.2": "patches/@pierre%2Fdiffs@1.7.2.patch"
+    "@pierre/diffs@1.7.2": "patches/@pierre%2Fdiffs@1.7.2.patch",
+    "app-builder-lib@26.18.0": "patches/app-builder-lib@26.18.0.patch"
   }
 }
