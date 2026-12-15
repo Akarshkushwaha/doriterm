@@ -290,6 +290,7 @@ async function serve(
       stopWatch?.();
       stopRevocations?.();
       stopTelemetry?.();
+      usage?.stop();
       const pushStopped = push?.stop();
       e2ee?.slots.stop();
       control?.stop();
