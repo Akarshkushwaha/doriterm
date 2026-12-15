@@ -92,6 +92,40 @@ describe("check-fuses reads the wire back from a binary", () => {
     expect(await checkFuses(app, "release")).toEqual({ ok: true, lines: [`FUSES_OK release ${app}`] });
   });
 
+  test("a binary that is not there is refused, never passed", async () => {
+    await expect(checkFuses(join(scratch, "no-such-binary"), "release")).rejects.toThrow();
+  });
+
+  test("a wire shorter than the profile fails each fuse it lacks as absent", async () => {
+    const result = await checkFuses(binaryWith(RELEASE_WIRE.slice(0, 4), "short-wire"), "release");
+    expect(result).toEqual({
+      ok: false,
+      lines: [
+        "FUSE_MISMATCH enableEmbeddedAsarIntegrityValidation expected=true found=absent",
+        "FUSE_MISMATCH onlyLoadAppFromAsar expected=true found=absent",
+        "FUSE_MISMATCH grantFileProtocolExtraPrivileges expected=false found=absent",
+      ],
+    });
+  });
+
+  test("a wire of a version this checker does not read is refused", async () => {
+    const file = join(scratch, "wire-v2");
+    writeFileSync(file, Buffer.concat([noise(64), Buffer.from(SENTINEL), Buffer.from([2, 8, ...RELEASE_WIRE])]));
+    await expect(checkFuses(file, "release")).rejects.toThrow("fuse wire version 2");
+  });
+
+  test("the command fails on wrong arguments and on a file it cannot read a wire from", async () => {
+    const script = join(import.meta.dir, "..", "scripts", "check-fuses.ts");
+    const runCheck = async (args: readonly string[]): Promise<number> =>
+      Bun.spawn([process.execPath, script, ...args], { stdout: "ignore", stderr: "ignore" }).exited;
+    const notElectron = join(scratch, "plain-file");
+    writeFileSync(notElectron, noise(256));
+    expect(await runCheck([])).toBe(2);
+    expect(await runCheck(["--profile", "debug", notElectron])).toBe(2);
+    expect(await runCheck(["--profile", "release", notElectron])).not.toBe(0);
+    expect(await runCheck(["--profile", "release", binaryWith(RELEASE_WIRE, "cli-release")])).toBe(0);
+  });
+
   test("a file with no fuse wire is refused", async () => {
     const file = join(scratch, "not-electron");
     writeFileSync(file, noise(2048));
