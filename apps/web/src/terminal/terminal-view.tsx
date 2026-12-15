@@ -291,10 +291,17 @@ export function TerminalView(props: TerminalViewProps) {
       <div
         ref={pane}
         // The terminal's background: a grid a divider drag holds narrower than its pane (grid-hold.ts) shows no gap beside it.
-        className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col bg-term-bg", answer.held && "overflow-hidden")}
+        // The right padding is wterm's 12 px, moved off the scroller (styles.css): the scrollbar is drawn in it (#3682).
+        className={cn(
+          "relative flex min-h-0 min-w-0 flex-1 flex-col bg-term-bg pr-[12px]",
+          answer.held && "overflow-hidden",
+        )}
         aria-busy={attachment.opening}
         data-held-grid={answer.held ? "" : undefined}
       >
+        {/* Before the terminal, so it is painted with the page under the composited scroller, beside it in the pane's
+            padding: drawn after, it needed a layer of its own that the panes drawn after it were merged into (#3682). */}
+        {wt === null ? null : <TerminalScrollbar wt={wt} scroll={scroll} />}
         <Terminal
           ref={handle}
           core={core}
@@ -342,7 +349,6 @@ export function TerminalView(props: TerminalViewProps) {
         <ResizeVeil veil={veil} />
         {wt === null ? null : (
           <>
-            <TerminalScrollbar wt={wt} scroll={scroll} />
             <TerminalLinks wt={wt} address={address} connection={connection} />
             {finding === null ? null : (
               <TerminalFind

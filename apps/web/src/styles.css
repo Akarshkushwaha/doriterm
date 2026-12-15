@@ -61,6 +61,13 @@
   box-shadow: none;
 }
 
+/* The room right of the grid is the pane's (terminal-view.tsx gives it back as the pane's padding), not the scroller's:
+   the scrollbar drawn there then overlaps no part of the terminal's composited scroller, so it needs no layer of its own
+   and nothing is squashed into one with it (#3682). The grid's width, and so its columns, are what they were. */
+.wterm.wterm {
+  padding-right: 0;
+}
+
 /* One finger pans the scrollback; two change the terminal's font size (pinch-zoom.ts), never the page's zoom; a double
    tap does nothing. The base's `touch-action: manipulation` (#1382) would also allow horizontal panning and page zoom.
    Read-only browsing relies on the vertical pan, and the held-press drag cancels `touchmove` itself once it has picked

@@ -9,11 +9,11 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "../e2e/fixtures.ts";
-import { clearLayout, seedLayout, type Tree } from "../e2e/layout-doc.ts";
+import { clearLayout, seedLayout } from "../e2e/layout-doc.ts";
 import { setConfirmClose } from "../e2e/close-confirm.ts";
 import { hcOn } from "../e2e/machine-switch.ts";
 import { CLOSE_CLICKS, closePrompt } from "./close-prompt.ts";
-import { type BenchRun, type Workload, frameStats, gridOf, workloadBytes } from "./render-stats.ts";
+import { type BenchRun, type Workload, frameStats, gridTree, workloadBytes } from "./render-stats.ts";
 
 const PANES = (process.env["BENCH_PANES"] ?? "1,15,50").split(",").map(Number);
 const BUILD = process.env["BENCH_BUILD"] ?? "candidate";
@@ -154,21 +154,6 @@ const allChanged = async (page: Page, addresses: readonly string[], before: read
   await nextFrame(page);
 };
 
-/** The grid as a herdr-app split tree: one column of rows, each row its panes. */
-function grid(addresses: readonly string[]): Tree[] {
-  let next = 0;
-  const rows = gridOf(addresses.length).map((width, row) => ({
-    id: `bench-row-${row}`,
-    axis: "row" as const,
-    children: Array.from({ length: width }, () => {
-      const at = next;
-      next += 1;
-      return { pane: `bench-p${at}`, terminal: addresses[at] ?? "" };
-    }),
-  }));
-  return rows.length === 1 ? (rows[0]?.children ?? []) : [{ id: "bench-rows", axis: "column", children: rows }];
-}
-
 /** Ends a terminal the bench started; one that has already ended and been removed is done, not an error (#2810). */
 function killIfLive(address: string): void {
   try {
@@ -198,7 +183,7 @@ for (const panes of PANES) {
       started.push(idle);
       const addresses = started.slice(0, panes);
       seedLayout([
-        { id: "tb-bench", name: "bench", root: grid(addresses) },
+        { id: "tb-bench", name: "bench", root: gridTree(addresses) },
         { id: "tb-idle", name: "idle", root: [{ pane: "bench-idle", terminal: idle }] },
       ]);
       await addProbe(page);
