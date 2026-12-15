@@ -213,6 +213,8 @@ async function serve(args: readonly string[]): Promise<void> {
             currentVersion: HOST_VERSION,
             binary,
             updaterId: updaterId(stateDir),
+            stateDir,
+            log,
           }),
         ),
       onUpdated: () => shutdown("self-update"),

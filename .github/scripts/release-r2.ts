@@ -4,7 +4,7 @@
  *
  *   mirror  --bucket B --origin O --version V --channel stable|beta --rollout N [--minimum M] --dir D --assets A --run-id R
  *           A is `gh release view <tag> --json assets` saved to a file; D holds the downloaded files (release-mirror.ts)
- *   channel --bucket B --origin O --channel stable|beta --op head|promote|rollback|yank [--version V] [--percent N]
+ *   channel --bucket B --origin O --channel stable|beta --op head|promote|rollback|yank|resign [--version V] [--percent N]
  *   probe   --origin O --channel stable|beta --version V   waits up to five minutes for /dl to name V
  *   sign    --dir D   signs D/SHA256SUMS.txt into D/SHA256SUMS.txt.sig, for release.yml's draft before Publish (#2297)
  *   core-fetch  --version V --dir D   downloads herdr-core V's manifest (D/upstream.json) and archives (core-mirror.ts)
@@ -125,13 +125,13 @@ try {
   } else if (command === "channel") {
     const op = arg("op");
     const operation: Operation =
-      op === "head"
+      op === "head" || op === "resign"
         ? { op }
         : op === "promote"
           ? { op, version: versionArg(), percent: percent("percent") }
           : op === "rollback" || op === "yank"
             ? { op, version: versionArg() }
-            : fail(`--op must be head, promote, rollback or yank, not ${op}`);
+            : fail(`--op must be head, promote, rollback, yank or resign, not ${op}`);
     const needsKey = operation.op !== "head";
     console.log(
       await runOperation(
