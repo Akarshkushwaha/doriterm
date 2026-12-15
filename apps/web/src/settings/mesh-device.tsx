@@ -1,8 +1,10 @@
 import { Button, SettingRow, TechnicalDetails } from "@doriface/ui";
 import { Monitor, Server } from "lucide-react";
 import type { MemberEntry } from "../connection/mesh-connections.ts";
+import type { ConnectionState } from "../connection/store.ts";
 import { formatAge } from "../workspace/model.ts";
 import { AgentSkill } from "./agent-skill-line.tsx";
+import { measuredConnection, useHostRoundTrip } from "./use-host-round-trip.ts";
 
 export function MeshDevice({
   name,
@@ -63,6 +65,11 @@ function stateOf(entry: MemberEntry): string {
   }
 }
 
+function MachineRoundTrip({ state }: { readonly state: ConnectionState }) {
+  const roundTrip = useHostRoundTrip(measuredConnection(state));
+  return roundTrip === undefined ? null : <span className="block tabular-nums">{roundTrip} ms round trip</span>;
+}
+
 /** Every machine has one row; the local marker is supplied only by the shell's own-computer identity. */
 export function MeshMachineList({
   entries,
@@ -106,6 +113,7 @@ export function MeshMachineList({
                       <span className="block [overflow-wrap:anywhere]">{`Mesh ${entry.target.meshId}`}</span>
                     ) : null}
                     <span>{`${stateOf(entry)} · Relay`}</span>
+                    <MachineRoundTrip state={entry.state} />
                     {entry.state.phase !== "open" && entry.lastSeen !== undefined ? (
                       <span className="block">{`Last seen ${formatAge(entry.lastSeen, Date.now())} ago`}</span>
                     ) : null}

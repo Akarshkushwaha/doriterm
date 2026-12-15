@@ -15,6 +15,8 @@ export type JobStatus = "queued" | "in_progress" | "completed" | "waiting" | "re
 export type Job = { id: number; name: string; status: JobStatus; labels: string[]; run_attempt: number };
 export type Run = { id: number; status: string; head_sha: string };
 export type ListedRun = Run & { event: string; created_at: string; path: string };
+/** The states a run can be listed in before it has ended. */
+export type RunStatus = "queued" | "pending" | "in_progress" | "waiting" | "requested";
 export type Runner = { id: number; name: string; status: "online" | "offline"; busy: boolean };
 /** The installation's rate limit as the last answer reported it. */
 export type Budget = { limit: number; remaining: number; resetAt: number };
@@ -80,7 +82,7 @@ export function github(token: TokenSource, fetchImpl: typeof fetch = fetch) {
     run: (runId: string) => call<Run>(`/repos/${REPO}/actions/runs/${runId}`),
     jobs: (runId: string) => pages<Job>(`/repos/${REPO}/actions/runs/${runId}/jobs?filter=latest`, "jobs"),
     /** dev's runs of every workflow in one state, newest first (the dispatcher keeps the ones it serves). */
-    devRuns: (status: "queued" | "in_progress") =>
+    devRuns: (status: RunStatus) =>
       pages<ListedRun>(`/repos/${REPO}/actions/runs?branch=dev&status=${status}`, "workflow_runs"),
     cancelRun: (runId: string) => call<void>(`/repos/${REPO}/actions/runs/${runId}/cancel`, { method: "POST" }),
     /** `undefined` when a runner of this name is registered already: another dispatcher serves that job. */

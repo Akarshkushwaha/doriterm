@@ -5,27 +5,38 @@
 // --filter doriterm-ci-e2b`, and restarting the service, whose start script reads the two credentials into the
 // environment and calls main() (or runs this file with them set).
 //
-// Finding runs: every DISCOVER_MS it lists dev's queued runs, a conditional GET that costs nothing while the list is
-// unchanged, and every BACKSTOP_MS its in-progress runs too (a run whose first job started elsewhere). A run it finds
-// is read at once, so the jobs at the start of a run get their runners within seconds instead of the next round's
-// turn; the open runs are then read in rounds spaced by dispatcher.ts. Runs created before SINCE are left alone (a
+// Finding runs: every DISCOVER_MS it lists dev's queued and pending runs, conditional GETs that cost nothing while a
+// list is unchanged, and every BACKSTOP_MS its in-progress, waiting and requested runs too (a run whose first job
+// started elsewhere). A new run is not always listed as queued at once: run 49492980015 first appeared there 49 s after
+// it was created, while its Deploy web sibling was found in 5 s (doriterm#3870), and the poller before this one listed
+// pending, waiting and requested runs too. Listing a run only adds it; a job still gets a runner once it is queued.
+// A run it finds is read at once, so the jobs at the start of a run get their runners within seconds instead of the
+// next round's turn; the open runs are then read in rounds spaced by dispatcher.ts. Runs created before SINCE are left alone (a
 // restart picks up the last hours with SINCE; a job whose runner is registered already answers 409 and is left alone).
 // Env: APP_ID, APP_PRIVATE_KEY, RUNNER_GROUP_ID, E2B_API_KEY, SINCE (an ISO time).
-import type { Budget, GitHub, ListedRun } from "./github.ts";
+import type { Budget, GitHub, ListedRun, RunStatus } from "./github.ts";
 import { realClock, type Clock, type Dispatcher } from "./dispatcher.ts";
 
 export const DISCOVER_MS = 2_000;
 export const BACKSTOP_MS = 30_000;
 export const FIND_RETRY_MAX_MS = 60_000;
-/** Share of the remaining rate limit that looking for runs may plan to spend, if every list it read had changed. */
+/** The lists read every turn, and the ones read every BACKSTOP_MS. */
+export const FAST: readonly RunStatus[] = ["queued", "pending"];
+export const BACKSTOP: readonly RunStatus[] = ["in_progress", "waiting", "requested"];
+/** Below this share of the hour's limit, looking for runs slows down... */
+export const DISCOVERY_FLOOR = 0.2;
+/** ...so that it would spend at most this share of what is left even if every list it read had changed. */
 export const DISCOVERY_SHARE = 0.25;
 export const WORKFLOWS: readonly string[] = [".github/workflows/ci.yml", ".github/workflows/deploy-web.yml"];
 
-/** How long to wait before looking for runs again: DISCOVER_MS, or slower when the rate limit left runs short. */
+/**
+ * How long to wait before looking for runs again: DISCOVER_MS while more than DISCOVERY_FLOOR of the hour's limit is
+ * left (an unchanged list costs nothing), else slow enough that FAST's reads would spend at most DISCOVERY_SHARE of it.
+ */
 export function discoverySpacing(budget: Budget | undefined, now: number): number {
-  if (budget === undefined) return DISCOVER_MS;
+  if (budget === undefined || budget.remaining >= budget.limit * DISCOVERY_FLOOR) return DISCOVER_MS;
   const untilReset = Math.max(budget.resetAt - now, 1_000);
-  return Math.max(DISCOVER_MS, Math.ceil(untilReset / Math.max(1, budget.remaining * DISCOVERY_SHARE)));
+  return Math.max(DISCOVER_MS, Math.ceil((untilReset * FAST.length) / Math.max(1, budget.remaining * DISCOVERY_SHARE)));
 }
 
 export type PollerDeps = {
@@ -52,7 +63,7 @@ export function poller(deps: PollerDeps) {
   /** The runs not seen before, added to the dispatcher. */
   async function find(): Promise<string[]> {
     const backstop = clock.now() - lastBackstop >= BACKSTOP_MS;
-    const lists = await Promise.all([gh.devRuns("queued"), ...(backstop ? [gh.devRuns("in_progress")] : [])]);
+    const lists = await Promise.all([...FAST, ...(backstop ? BACKSTOP : [])].map((status) => gh.devRuns(status)));
     if (backstop) lastBackstop = clock.now();
     const found: string[] = [];
     for (const run of lists.flat()) {

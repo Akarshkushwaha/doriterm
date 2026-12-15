@@ -1,3 +1,4 @@
+import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
 import { cn, IconButton, Menu, MenuItem, NeedsYouPill, useToastManager, type WorkspaceTab } from "@doriface/ui";
 import { Columns2, PanelLeft, PanelRight, Rows2 } from "lucide-react";
@@ -107,6 +108,7 @@ registerInspectorTab(FILES_TAB);
 registerInspectorTab(WORKTREES_TAB);
 
 export function DesktopShell(props: DesktopShellProps) {
+  const attachedName = useMachineName(props.connection);
   const {
     connection,
     terminals,
@@ -177,8 +179,7 @@ export function DesktopShell(props: DesktopShellProps) {
     (address, name) => renameTerminalAndTab(sessionCalls(connection), layout, address, name),
     (address) => terminals.find((terminal) => terminal.address === address)?.labels[TITLE_LABEL] ?? "",
   );
-  const focusedMachine =
-    (focusedAddress === null ? undefined : machineOf(focusedAddress)) ?? connection.hello.core.name;
+  const focusedMachine = (focusedAddress === null ? undefined : machineOf(focusedAddress)) ?? attachedName;
   const focusedTerminal = focusedAddress === null ? undefined : byAddress.get(focusedAddress);
   const inspector = useInspector({
     layout,
