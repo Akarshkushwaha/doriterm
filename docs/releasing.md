@@ -100,7 +100,8 @@ The `release-mirror` and `release-mirror-staging` environments (used by `release
 Ed25519 seed). Both environments hold the real signing key (the mirror refuses a key the builds do not trust), so both
 must allow deployments from `dev` and release tags only, in the environment's deployment branch rules; `release.yml`'s
 sign job runs on a tag push in `release-mirror-staging` and reads only `RELEASE_SIGNING_KEY`. Rotating the
-release key: ship a release whose `RELEASE_PUBLIC_KEYS` lists the old and the new key, signed
+release key: ship a release whose `RELEASE_PUBLIC_KEYS` lists the old and the new key (and install.sh's `RELEASE_KEYS`
+with them: `apps/host/install/install-signature.test.ts` fails while the two lists differ), signed
 with the old one. Then, with the new key in the environments, re-run `core-mirror.yml` for the version
 `core/latest` names and for every version still pinned. Each re-run replaces only `core/v<version>/manifest.json.sig`
 with the new key's signature over the same manifest; a manifest or an archive is never replaced. Only then sign the
