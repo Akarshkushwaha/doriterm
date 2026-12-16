@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.80 - 2026-12-16
+
+### Workspace
+
+- When closing a space ends some of its sessions but not all, the panes of the sessions that ended disappear right away
+  instead of staying as dead panes until a reload. (#3967)
+
 ## v0.1.79 - 2026-12-16
 
 ### Machine mesh
