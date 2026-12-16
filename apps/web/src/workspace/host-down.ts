@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { hostFailure, isFinal } from "../connection/host-failure.ts";
-import { staysOnThisComputer } from "../connection/settings.ts";
+import { heldOffline } from "../connection/settings.ts";
 import { type ConnectionState, connectionStore, useConnection } from "../connection/store.ts";
 import { useOnline } from "../pwa/use-online.ts";
 import { ACTION_GRACE_MS } from "./machine-grace.ts";
@@ -73,6 +73,6 @@ export function useHostDownWhy(): string | null {
     const timer = setTimeout(() => setNow(Date.now()), left);
     return () => clearTimeout(timer);
   }, [since]);
-  if (!online && !staysOnThisComputer(connectionStore.settings)) return null;
+  if (heldOffline(online, connectionStore.settings, false)) return null;
   return hostDownWhy(state, since === null ? null : Math.max(0, Math.max(now, Date.now()) - since), lastWhy);
 }

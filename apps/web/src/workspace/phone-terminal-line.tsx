@@ -6,10 +6,9 @@ import { type ReactNode, useState } from "react";
 import { dismissHistoryGap, useHistoryGap } from "../terminal/history-gap-notice.ts";
 import { unsentInput } from "../terminal/unsent-notice.ts";
 import { GAP_DETAIL } from "./history-gap-status.tsx";
-import { useMachineLine } from "../terminal/use-machine-line.ts";
 import { useHostDownWhy, useHostNeedsPerson } from "./host-down.ts";
 import { useMachineDownWhy } from "./machine-down.tsx";
-import { type ConnectionNotice, useAwayShown, useConnectionNotice } from "./reconnect-status.tsx";
+import { type ConnectionNotice, type MachineAway, useConnectionNotice, useMachineAway } from "./reconnect-status.tsx";
 
 /** Which of the link's states the line says; also the attribute a spec finds it by. */
 type Kind = "reconnecting" | "offline" | "host-down" | "machine-away" | "history-gap" | "unsent";
@@ -153,8 +152,14 @@ function GapOr({ address, fallback }: { readonly address: string; readonly fallb
   );
 }
 
-function MachineAway({ connection, machine }: { readonly connection: HcConnection; readonly machine: string }) {
+function MachineAwayLine({ connection, away }: { readonly connection: HcConnection; readonly away: MachineAway }) {
+  const { machine } = away;
   const why = useMachineDownWhy(connection, machine) ?? `Reconnecting to ${machine}. Your typing will be sent.`;
+  // Its line needs the network even when the workspace's own link does not, so a lost network is said as Offline (#2283).
+  if (away.offline) {
+    const detail = `Offline. Reconnects to ${machine} when the network is back. Your typing will be sent.`;
+    return <LineView line={{ kind: "offline", label: "Offline", detail }} />;
+  }
   return <LineView line={{ kind: "machine-away", label: `Reconnecting to ${machine}`, detail: why }} />;
 }
 
@@ -163,9 +168,9 @@ function MachineOrGap(props: {
   readonly address: string;
   readonly fallback: ReactNode;
 }) {
-  const away = useAwayShown(useMachineLine(props.connection, props.address, true));
+  const away = useMachineAway(props.connection, props.address, true);
   if (away === null) return <GapOr address={props.address} fallback={props.fallback} />;
-  return <MachineAway connection={props.connection} machine={away} />;
+  return <MachineAwayLine connection={props.connection} away={away} />;
 }
 
 /**
