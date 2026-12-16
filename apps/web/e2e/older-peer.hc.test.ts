@@ -42,9 +42,12 @@ async function listed(hc: string, env: Record<string, string | undefined>, name:
   return machines.find((machine) => machine.name === name);
 }
 
-/** The machine's row once its line is up and its version is known: each read waits on hc, so the loop never sleeps. */
+/**
+ * The machine's row once its line is up and its version is known: each read waits on hc, so the loop never sleeps. It
+ * gives up inside bun's 5 s test bound with the row it last read, which says more than the bound's own timeout.
+ */
 async function connectedRow(hc: string, env: Record<string, string | undefined>, name: string): Promise<Listed> {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + 4_000;
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- each read waits on hc; the next one only if the line is not up yet
     const row = await listed(hc, env, name);
@@ -74,5 +77,4 @@ test.skipIf(OLDER === undefined && process.env["CI"] === undefined)(
       `${spec.name}'s herdr-core is ${own}, and Doriterm needs ${HC_VERSION_FLOOR} or newer. Run doriface-host --install-hc on that computer.`,
     );
   },
-  60_000,
 );
