@@ -152,9 +152,11 @@ for (const type of ["foreground", "title"] as const) {
       const suffix = ` · ${pathParts(cwd).at(-1) ?? cwd}`;
       await page.evaluate((text) => Reflect.set(window, "__markerSuffix", text), suffix);
     }
-    socket.holdFromHost('"method":"event"');
-    // The roster's ten-second machine read draws the workspace again whether or not anything changed; one landing in a
-    // frame this test counts would be charged to the event. It is not sent until the events are counted.
+    // Nothing from the host reaches the page while the events are counted: only the events this test sends
+    // (sendFromHost goes past every hold). Any answer or event landing in a counted frame can draw the whole workspace
+    // again (over 360 components) and be charged to the event; naming each source in turn (git facts, the machine read,
+    // events) still let one through in a whole-suite run. The roster's ten-second machine read is not sent either.
+    const releaseHost = socket.holdFromHost(() => true);
     const release = socket.hold("machine.list");
     for (let i = 0; i < 6; i += 1) {
       const marker = `render-proof-${i}`;
@@ -186,6 +188,7 @@ for (const type of ["foreground", "title"] as const) {
     }));
     release();
     releaseFacts();
+    releaseHost();
     console.log(`${type} render evidence ${JSON.stringify(evidence)}`);
     expect(evidence.painted).toEqual(Array.from({ length: 6 }, () => true));
     expect(evidence.runs.length).toBeGreaterThanOrEqual(6);
