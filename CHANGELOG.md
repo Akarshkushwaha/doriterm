@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v0.1.73 - 2026-12-16
+
+### Terminal
+
+- On Windows, a terminal streaming Korean or other wide text no longer makes the whole machine stutter when a mouse,
+  clipboard or accessibility utility is running: the hidden text that screen readers and selection read is rebuilt
+  after output pauses, not every second while it streams. (#3941)
+- The app host no longer starts git in every terminal's folder every 5 seconds on Windows and macOS: it reads a
+  folder's branch and changes again only after something in it changed. (#3941)
+
 ## v0.1.72 - 2026-12-15
 
 ### Terminal
