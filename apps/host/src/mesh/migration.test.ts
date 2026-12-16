@@ -35,8 +35,13 @@ function reservations(refused: number | undefined) {
   return { log, reserve };
 }
 
-/** `refused` counts the reservations taken, from 1, and names the one the dial budget refuses. */
-function setup(refused?: number) {
+/**
+ * `refused` counts the reservations taken, from 1, and names the one the dial budget refuses. `reached` is the core
+ * the line's hello came from: the card's core unless a test says otherwise.
+ */
+function setup(options: { refused?: number; reached?: string | undefined } = {}) {
+  const { refused } = options;
+  const reached = "reached" in options ? options.reached : OLD.id;
   const clock = new FakeClock();
   const machines = new FakeMachines(clock);
   machines.seed(OLD);
@@ -51,6 +56,7 @@ function setup(refused?: number) {
     clock,
     log: () => undefined,
     reserve: pairs.reserve,
+    reachedCore: (hostId) => (hostId === b.hostId ? reached : undefined),
   });
   const calls = () => machines.calls.map((call) => call.replace(/^\d+ /, ""));
   const listed = async () => (await machines.list()).map((m) => [m.name, m.target, m.via ?? false, m.session]);
@@ -68,7 +74,7 @@ describe("replacing an earlier entry for a member's core never leaves the machin
   });
 
   test("a dial budget with no room removes nothing; another due event waits, the budget's due retries it (#1433, #1470)", async () => {
-    const { clock, machines, pairs, reconciler, calls, listed } = setup(3);
+    const { clock, machines, pairs, reconciler, calls, listed } = setup({ refused: 3 });
     await reconciler.reconcile(view);
     expect(pairs.log).toEqual(["reserved", "dropped", "reserved", "dropped", "refused"]);
     expect(calls()).toEqual(["add b", `add ${fallback}`]);
@@ -85,6 +91,30 @@ describe("replacing an earlier entry for a member's core never leaves the machin
     await reconciler.idle();
     expect(calls().slice(2)).toEqual(["add b", `add ${fallback}`, "rm b", "add b"]);
     expect((await listed()).map(([name]) => name)).toEqual(["b"]);
+  });
+
+  test("a line that reaches a core other than the card's, both listed, removes neither entry and names both (#1735)", async () => {
+    const { machines, reconciler, calls, listed } = setup({ reached: "core-other" });
+    machines.seed({ name: "other", target: "me@other", via: false, id: "core-other", session: "work" });
+    await reconciler.reconcile(view);
+    expect(calls()).toEqual(["add b", `add ${fallback}`]);
+    expect(await listed()).toEqual([
+      ["b", "me@box", false, "work"],
+      ["other", "me@other", false, "work"],
+    ]);
+    expect(reconciler.status.get(b.hostId)).toEqual({
+      state: "stuck",
+      reason: "core mismatch: b's line reached core core-other, its card names core core-b",
+    });
+  });
+
+  test("a line whose hello named no core removes nothing: the entry to replace is not guessed from the card", async () => {
+    const { reconciler, calls, listed } = setup({ reached: undefined });
+    await reconciler.reconcile(view);
+    expect(calls()).toEqual(["add b", `add ${fallback}`]);
+    expect(await listed()).toEqual([["b", "me@box", false, "work"]]);
+    const status = reconciler.status.get(b.hostId);
+    expect(status?.state === "stuck" && status.reason.startsWith("core unknown")).toBe(true);
   });
 
   test("a line that fails to add after the removal puts the earlier entry back as it was, and is retried", async () => {
