@@ -143,6 +143,14 @@ describe("closing a space", () => {
     const hc = hcEnds({ t2: "unreachable" });
     await expect(closeSpace(hc.calls, layouts, spaces, TERMINALS, id("api"))).rejects.toThrow("unreachable");
     expect(hc.ended).toEqual(["t1"]);
+    expect(docSpaces(here.state.doc).map((each) => each.id)).toEqual(["spc-api", "spc-web", "spc-docs"]);
+  });
+
+  test("a close whose only live session will not end writes nothing", async () => {
+    const { here, layouts, spaces, id } = setup();
+    await expect(
+      closeSpace(hcEnds({ t4: "unreachable" }).calls, layouts, spaces, TERMINALS, id("web")),
+    ).rejects.toThrow("unreachable");
     expect(here.state.writes).toBe(0);
   });
 
@@ -182,6 +190,31 @@ describe("closing a space", () => {
       }),
     ).rejects.toThrow("unreachable");
     expect(kept).toEqual(["t2"]);
+  });
+
+  test("a partly failed close takes the ended sessions' panes out in its one write, and keeps the space (#1742)", async () => {
+    const { here, there, layouts, spaces, id } = setup();
+    // t1's End goes through, t2's fails: the close fails, but t1 has ended.
+    const hc = hcEnds({ t2: "unreachable" });
+    const dropped: string[] = [];
+    const kept: string[] = [];
+    await expect(
+      closeSpace(hc.calls, layouts, spaces, TERMINALS, id("api"), {
+        closing: (addresses) => dropped.push(...addresses),
+        kept: (address) => kept.push(address),
+      }),
+    ).rejects.toThrow("unreachable");
+    // The close took every drop signal of t1, so nothing else removes its pane: the close's own write must.
+    expect(dropped).toEqual(["t1", "t2"]);
+    expect(kept).toEqual(["t2"]);
+    // One write for the whole action, so a refused write says so once.
+    expect(here.state.writes).toBe(1);
+    expect(there.state.writes).toBe(0);
+    const after = layoutSpaces([{ ...here.layout, doc: here.state.doc }, there.layout], TERMINALS);
+    const api = after.find((each) => each.id === id("api"));
+    // t1's tab is gone without a reload; t2 still runs and the finished t3 keeps its tab for the dead-pane check.
+    expect(api?.addresses).toEqual(["t2", "t3"]);
+    expect(api?.tabs).toBe(2);
   });
 
   test("a space no layout holds is refused with why", () => {
