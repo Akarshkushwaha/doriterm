@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## v0.1.77 - 2026-12-16
+
+### Reliability
+
+- Terminal output no longer stalls or vanishes when a send is queued while the connection is closing or lost; the send now reports failure instead of hanging. (#3952)
+- Dragging a sheet is no longer disturbed by a second finger or stylus touching it, and repeated interruptions can no longer leave hidden drag listeners behind. (#3953)
+
+### Performance
+
+- Removing a member from a mesh whose membership log is full no longer stalls for over a second while the mesh recomputes who is a member. (#3957)
+
+### Fixes
+
+- Android with Samsung Keyboard: the first key typed after the terminal takes focus, such as a password's first character, no longer arrives twice. (#3948)
+
 ## v0.1.76 - 2026-12-16
 
 ### Terminal
