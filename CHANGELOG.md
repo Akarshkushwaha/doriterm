@@ -8,6 +8,8 @@
 
 - Copying terminal text (copy-on-select, Ctrl/Cmd+C or the menu's Copy) lights the copied cells once and fades them, so
   you can see what was copied. (#3979)
+- A terminal opened on an added machine while its layout was still loading now closes its tab when its program ends or
+  its tab is closed, instead of leaving a tab that stays open with nothing in the sidebar. (#3993)
 
 ### Workspace
 
