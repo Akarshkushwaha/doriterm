@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v0.1.78 - 2026-12-16
+
+### Desktop window
+
+- The desktop app runs on Electron 45.7.0 (Chromium 156.0.8078.129, Node.js 24.23.0), which follows the system's
+  contrast setting and carries the upstream graphics and JavaScript engine fixes released since 45.2.1. (#3494)
+
+### Fixes
+
+- Android with Samsung Keyboard: the first character of a password typed into a no-echo prompt, such as zsh's `read -s`, no longer arrives twice when the keyboard's prediction holds it until the next key. (#3948)
+
 ## v0.1.77 - 2026-12-16
 
 ### Reliability
