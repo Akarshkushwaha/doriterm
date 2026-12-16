@@ -66,6 +66,7 @@ import { loadSpeech, speechAddonPath } from "./speech.ts";
 import { registerAppScheme, serveApp } from "./protocol.ts";
 import { launchUntilReady } from "./startup.ts";
 import { applyMacTitlebar } from "./titlebar.ts";
+import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
 import { UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
@@ -205,8 +206,11 @@ function createWindow(path: string): BrowserWindow {
   const workAreas = screen.getAllDisplays().map((display) => display.workArea);
   const placement = restorePlacement(savedPlacement(placementFile), workAreas, screen.getPrimaryDisplay().workArea);
   const background = launchBackground(readSaved(savedFile("window-background.json")), nativeTheme.shouldUseDarkColors);
-  const window = new BrowserWindow(windowOptions(platform, webPreferences, { background, placement }));
+  const material = systemMaterial(platform);
+  const window = new BrowserWindow(windowOptions(platform, webPreferences, { background, placement }, material));
   mainWindow = window;
+  windowHasMaterial = material !== undefined;
+  if (material !== undefined) applyWindowMaterial(window);
   revealWhenReady({
     show: () => window.show(),
     isVisible: () => window.isVisible(),
@@ -241,8 +245,11 @@ function createWindow(path: string): BrowserWindow {
   return window;
 }
 
+/** Whether the window shows a system material: an opaque background colour would paint over it (#3459 U7). */
+let windowHasMaterial = false;
+
 function setWindowBackground(color: string): void {
-  liveWindow()?.setBackgroundColor(color);
+  if (!windowHasMaterial) liveWindow()?.setBackgroundColor(color);
   writeSaved(savedFile("window-background.json"), { background: color });
 }
 
