@@ -25,10 +25,12 @@ export const graceLeft = (createdMs: number, now: number): number => Math.max(0,
 /**
  * Runs `then`, which takes a pane whose program ended away, once the terminal is past its just-born grace: at once for
  * one that started JUST_BORN_MS ago or more, so a program that fails at launch shows how it ended for that long, as
- * herdr-app keeps a just-born terminal's pane. A terminal the feed has not listed has no start to wait from.
+ * herdr-app keeps a just-born terminal's pane. A program that `started` (the person typed into its view, so it was up
+ * and taking input) has no launch failure to show: it goes at once, whatever it exited with (#3844). A terminal the
+ * feed has not listed has no start to wait from.
  */
-export function afterGrace(createdMs: number | undefined, then: () => void): void {
-  const wait = createdMs === undefined ? 0 : graceLeft(createdMs, Date.now());
+export function afterGrace(createdMs: number | undefined, started: boolean, then: () => void): void {
+  const wait = createdMs === undefined || started ? 0 : graceLeft(createdMs, Date.now());
   if (wait === 0) then();
   else setTimeout(then, wait);
 }
