@@ -6,10 +6,11 @@
  * for every origin in ORIGINS to name the previous commit again and opens an issue either way; it fails when the previous build is
  * not live again, so the run says so.
  *
- * Env: ORIGIN (before), ORIGINS (rolled-back), WRANGLER and WRANGLER_ENV (for `wrangler deployments status --json`), STAGE, HEAD_SHA, PREVIOUS_SHA, ROLLBACK_OUTCOME,
+ * Env: ORIGIN (before), ORIGINS (rolled-back), the job's deploy-wrangler.ts allow-list (for `wrangler deployments status --json`), STAGE, HEAD_SHA, PREVIOUS_SHA, ROLLBACK_OUTCOME,
  * SMOKE_FAIL, GITHUB_REPOSITORY, GITHUB_TOKEN, GITHUB_SERVER_URL, GITHUB_RUN_ID and GITHUB_OUTPUT.
  */
 import { env, field, type Io, liveCommit, output, poll, realIo, type Timing } from "./deploy-web-gate.ts";
+import { deployWrangler, ROOT, spawnWrangler } from "./deploy-wrangler.ts";
 
 /** Reads origin's /build.json until it names sha or the deadline passes. */
 export async function awaitLive(io: Io, origin: string, sha: string, timing: Timing): Promise<boolean> {
@@ -78,8 +79,15 @@ export async function openIssue(io: Io, repository: string, token: string, issue
 }
 
 async function before(): Promise<void> {
-  const status = await Bun.$`bunx ${env("WRANGLER")} deployments status --json --env ${env("WRANGLER_ENV")}`.text();
-  const version = activeVersion(JSON.parse(status));
+  const status = await deployWrangler(
+    ["deployments", "status", "--json"],
+    process.env,
+    ROOT,
+    { spawn: spawnWrangler, log: (line) => console.error(line) },
+    true,
+  );
+  if (status.code !== 0) throw new Error(`deploy-web-rollback.ts: wrangler deployments status exited ${status.code}`);
+  const version = activeVersion(JSON.parse(status.stdout));
   const sha = await liveCommit(realIo, env("ORIGIN"));
   output({ version, sha: sha ?? "" });
   console.log(`live before this deploy: version ${version || "none"}, commit ${sha ?? "none named"}`);

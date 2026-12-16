@@ -251,6 +251,14 @@ jobs:
     # A GitHub-hosted runner: it holds the Cloudflare token, and installs and builds nothing (#3832).
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # This job's allow-list: deploy-wrangler.ts runs each of its wrangler commands and refuses one whose configuration
+    # would reach any other worker, host or production resource (#816, #1918).
+    env:
+      DEPLOY_CONFIG: apps/web/wrangler.jsonc
+      DEPLOY_ENV: staging
+      DEPLOY_WORKER: doriface-web-staging
+      DEPLOY_HOSTS: staging.app.doriterm.com doriface-staging.omo.dev
+      PRODUCTION_WORKER: doriface-web
     # Its token stays read-only; the staging-report job below opens the issue.
     permissions:
       contents: read
@@ -295,29 +303,18 @@ jobs:
         id: before
         if: steps.fresh.outputs.deploy == 'true'
         continue-on-error: true
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ORIGIN: https://staging.app.doriterm.com
-          WRANGLER_ENV: staging
-        run: bun ../../.github/scripts/deploy-web-rollback.ts before
-      # The commit's own wrangler.jsonc is what deploys: anything but the staging worker and hosts stops here (#816).
-      - name: Staging deploys to staging only
-        if: steps.fresh.outputs.deploy == 'true'
-        env:
-          PRODUCTION_WORKER: doriface-web
-        run: >-
-          bun .github/scripts/deploy-target.ts apps/web/wrangler.jsonc staging doriface-web-staging
-          staging.app.doriterm.com doriface-staging.omo.dev
+        run: bun .github/scripts/deploy-web-rollback.ts before
       - name: Deploy staging
         id: deploy
         if: steps.fresh.outputs.deploy == 'true'
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx "$WRANGLER" deploy --env staging
+        run: bun .github/scripts/deploy-wrangler.ts deploy
       # The smoke check, one step per host, so a host that fails is named and the other is still probed; after a failed
       # deploy neither is, since each probe retries for minutes and there is nothing new to find (#929). A manual run's
       # smoke_fail names a commit no build has, so the first probe fails at once.
@@ -332,13 +329,12 @@ jobs:
       - name: Roll staging back to the version it served before
         id: rollback
         if: failure() && steps.deploy.outcome == 'success' && steps.before.outputs.version != ''
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VERSION: ${{ steps.before.outputs.version }}
           HEAD_SHA: ${{ needs.gate.outputs.sha }}
-        run: bunx "$WRANGLER" rollback "$VERSION" --env staging -y -m "Smoke check failed for $HEAD_SHA (run $GITHUB_RUN_ID)"
+        run: bun .github/scripts/deploy-wrangler.ts rollback "$VERSION" -y -m "Smoke check failed for $HEAD_SHA (run $GITHUB_RUN_ID)"
 
   staging-report:
     name: Staging rollback report
@@ -391,6 +387,13 @@ jobs:
     # A GitHub-hosted runner: it holds the Cloudflare token, and installs and builds nothing (#3832).
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # This job's allow-list: deploy-wrangler.ts runs each of its wrangler commands and refuses one whose configuration
+    # would reach any other worker, host or production resource (#816, #1918).
+    env:
+      DEPLOY_CONFIG: apps/web/wrangler.jsonc
+      DEPLOY_ENV: ""
+      DEPLOY_WORKER: doriface-web
+      DEPLOY_HOSTS: app.doriterm.com doriface.omo.dev
     permissions:
       contents: read
       issues: write
@@ -430,24 +433,18 @@ jobs:
         id: before
         if: steps.recheck.outputs.production == 'true'
         continue-on-error: true
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ORIGIN: https://app.doriterm.com
-          WRANGLER_ENV: ""
-        run: bun ../../.github/scripts/deploy-web-rollback.ts before
-      - name: Production deploys to production only
-        if: steps.recheck.outputs.production == 'true'
-        run: bun .github/scripts/deploy-target.ts apps/web/wrangler.jsonc "" doriface-web app.doriterm.com doriface.omo.dev
+        run: bun .github/scripts/deploy-web-rollback.ts before
       - name: Deploy production
         id: deploy
         if: steps.recheck.outputs.production == 'true'
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx "$WRANGLER" deploy --env ""
+        run: bun .github/scripts/deploy-wrangler.ts deploy
       # The smoke check and readback: each host must serve this build's shell, its entry script, the sw.js that precaches
       # that entry (so an installed app's next load offers this build) and the build.json naming this commit; the job
       # summary shows what is live. A host that does not fails the job and rolls production back.
@@ -464,13 +461,12 @@ jobs:
       - name: Roll production back to the version it served before
         id: rollback
         if: failure() && steps.deploy.outcome == 'success' && steps.before.outputs.version != ''
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VERSION: ${{ steps.before.outputs.version }}
           HEAD_SHA: ${{ needs.gate.outputs.sha }}
-        run: bunx "$WRANGLER" rollback "$VERSION" --env "" -y -m "Smoke check failed for $HEAD_SHA (run $GITHUB_RUN_ID)"
+        run: bun .github/scripts/deploy-wrangler.ts rollback "$VERSION" -y -m "Smoke check failed for $HEAD_SHA (run $GITHUB_RUN_ID)"
       - name: Read the previous build back and open an issue
         if: failure() && steps.deploy.outcome == 'success'
         env:

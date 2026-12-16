@@ -104,6 +104,13 @@ jobs:
     timeout-minutes: 15
     env:
       HANDED: ${{ needs.build.outputs.sha256 }}
+      # This job's allow-list: deploy-wrangler.ts runs each of its wrangler commands and refuses one whose configuration
+      # would reach any other worker, host or production resource (#816, #1918).
+      DEPLOY_CONFIG: apps/landing/wrangler.jsonc
+      DEPLOY_ENV: staging
+      DEPLOY_WORKER: doriterm-landing-staging
+      DEPLOY_HOSTS: staging.doriterm.com
+      PRODUCTION_WORKER: doriterm-landing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,17 +126,11 @@ jobs:
         run: |
           echo "$HANDED  $RUNNER_TEMP/handed/landing-dist.tar" | sha256sum --check --strict
           tar -xf "$RUNNER_TEMP/handed/landing-dist.tar" -C apps/landing
-      # The pull request's own wrangler.jsonc is what deploys: anything but the staging worker and host stops here (#816).
-      - name: Staging deploys to staging only
-        env:
-          PRODUCTION_WORKER: doriterm-landing
-        run: bun .github/scripts/deploy-target.ts apps/landing/wrangler.jsonc staging doriterm-landing-staging staging.doriterm.com
       - name: Deploy staging
-        working-directory: apps/landing
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx "$WRANGLER" deploy --env staging
+        run: bun .github/scripts/deploy-wrangler.ts deploy
       - name: Probe staging
         run: bun .github/scripts/probe-landing.ts https://staging.doriterm.com
 
@@ -144,6 +145,12 @@ jobs:
     timeout-minutes: 15
     env:
       HANDED: ${{ needs.build.outputs.sha256 }}
+      # This job's allow-list: deploy-wrangler.ts runs each of its wrangler commands and refuses one whose configuration
+      # would reach any other worker, host or production resource (#816, #1918).
+      DEPLOY_CONFIG: apps/landing/wrangler.jsonc
+      DEPLOY_ENV: ""
+      DEPLOY_WORKER: doriterm-landing
+      DEPLOY_HOSTS: terminal.dori.bot doriterm.com www.doriterm.com
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,14 +169,11 @@ jobs:
         run: |
           echo "$HANDED  $RUNNER_TEMP/handed/landing-dist.tar" | sha256sum --check --strict
           tar -xf "$RUNNER_TEMP/handed/landing-dist.tar" -C apps/landing
-      - name: Production deploys to production only
-        run: bun .github/scripts/deploy-target.ts apps/landing/wrangler.jsonc "" doriterm-landing terminal.dori.bot doriterm.com www.doriterm.com
       - name: Deploy production
-        working-directory: apps/landing
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx "$WRANGLER" deploy --env ""
+        run: bun .github/scripts/deploy-wrangler.ts deploy
       - name: Probe production
         run: bun .github/scripts/probe-landing.ts https://terminal.dori.bot
       - name: The old hosts redirect to terminal.dori.bot
