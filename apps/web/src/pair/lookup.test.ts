@@ -74,9 +74,13 @@ test("relay-client's offer TTL is the crypto package's PAIRING_TTL_MS", () => {
 });
 
 test("only the relay's 404 is a refusal; an unreachable relay and other statuses are not (#1795)", async () => {
-  globalThis.fetch = Object.assign(async () => new Response(null, { status: 404 }), { preconnect: realFetch.preconnect });
+  globalThis.fetch = Object.assign(async () => new Response(null, { status: 404 }), {
+    preconnect: realFetch.preconnect,
+  });
   expect(await lookupSlot("AB3", "wss://relay.example")).toMatchObject({ ok: false, refused: true });
-  globalThis.fetch = Object.assign(async () => new Response(null, { status: 503 }), { preconnect: realFetch.preconnect });
+  globalThis.fetch = Object.assign(async () => new Response(null, { status: 503 }), {
+    preconnect: realFetch.preconnect,
+  });
   expect(await lookupSlot("AB3", "wss://relay.example")).not.toHaveProperty("refused");
   globalThis.fetch = Object.assign(
     async () => {
@@ -88,7 +92,9 @@ test("only the relay's 404 is a refusal; an unreachable relay and other statuses
 });
 
 test("a refusal reaches Pair as its reason alone (#1795)", async () => {
-  globalThis.fetch = Object.assign(async () => new Response(null, { status: 404 }), { preconnect: realFetch.preconnect });
+  globalThis.fetch = Object.assign(async () => new Response(null, { status: 404 }), {
+    preconnect: realFetch.preconnect,
+  });
   expect(await lookupCode("AB3K9XQZ", "wss://relay.example")).toEqual({
     ok: false,
     reason: "No host is pairing with this code. It may have expired.",

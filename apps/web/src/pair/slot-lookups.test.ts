@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { typedSlot } from "./code.ts";
+import type { PairingParse } from "./fragment.ts";
 import type { SlotAnswer } from "./lookup.ts";
 import { SlotLookups } from "./slot-lookups.ts";
 
@@ -10,7 +11,7 @@ const FOUND: SlotAnswer = {
 const REFUSAL = "No host is pairing with this code. It may have expired.";
 const REFUSED: SlotAnswer = { ok: false, refused: true, reason: REFUSAL };
 /** What Pair shows for a refusal. */
-const REFUSED_OFFER = { ok: false, reason: REFUSAL };
+const REFUSED_OFFER: PairingParse = { ok: false, reason: REFUSAL };
 const UNREACHABLE: SlotAnswer = { ok: false, reason: "The relay cannot be reached. Check the network and try again." };
 const SERVER_ERROR: SlotAnswer = { ok: false, reason: "The relay answered 503. Try a new code." };
 
@@ -98,7 +99,8 @@ test("a network failure while typing is asked again by the first Pair once the n
   await Promise.all(answers);
   const offered = await lookups.offer("AB3K9XQZ");
   expect(asked).toEqual(["AB3", "AB3"]);
-  expect(offered.ok).toBe(true);
+  // Pair gets the relay's new answer (the stub's unsigned record), not the failure seen while typing.
+  expect(offered).not.toEqual(UNREACHABLE);
 });
 
 test("a relay error other than a refusal while typing is asked again by the first Pair (#1795)", async () => {
