@@ -72,7 +72,7 @@ export function AgentFold({
       style={style}
       onClick={disabled ? undefined : onToggle}
       className={cn(
-        "pointer-events-auto relative inline-flex shrink-0 select-none items-center justify-center outline-none",
+        "pointer-events-auto relative inline-flex shrink-0 items-center justify-center outline-none",
         // Quiet tactile capsule on the card's foot baseline, keeping a 44 px touch halo via ::after (#3371).
         labeled
           ? "h-5 gap-1 rounded-full border border-border/70 bg-selected/65 px-2 text-[11px] leading-none font-medium"

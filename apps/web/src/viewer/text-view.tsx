@@ -136,7 +136,7 @@ export function TextView({
           <CopyButton text={text} />
         </span>,
       )}
-      <div ref={box} className="flex min-h-0 flex-1">
+      <div ref={box} data-selectable className="flex min-h-0 flex-1">
         <Suspense fallback={<Loading path={path} />}>
           {markdown && mode === "split" ? (
             <>

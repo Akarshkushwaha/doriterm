@@ -35,7 +35,7 @@ export default function DiffView({ patch, mode, wrap = true, className }: DiffVi
     [mode, wrap],
   );
   return (
-    <Virtualizer className={cn(CODE_CLASS, "min-h-0 flex-1 overflow-auto bg-card", className)}>
+    <Virtualizer data-selectable className={cn(CODE_CLASS, "min-h-0 flex-1 overflow-auto bg-card", className)}>
       <PatchDiff patch={patch} options={options} />
     </Virtualizer>
   );

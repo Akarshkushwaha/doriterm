@@ -75,8 +75,9 @@ function PhoneInvite({ connection, open }: { readonly connection: HcConnection; 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <p className="text-prose text-foreground">Scan it, or open this link on the phone or in the browser.</p>
         <code
+          data-selectable="all"
           aria-label="Invite link"
-          className="block truncate rounded-md border border-border bg-surface px-2.5 py-2 font-mono text-sm select-all"
+          className="block truncate rounded-md border border-border bg-surface px-2.5 py-2 font-mono text-sm"
         >
           {link}
         </code>

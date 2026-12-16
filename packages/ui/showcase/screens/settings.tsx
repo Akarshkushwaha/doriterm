@@ -66,7 +66,7 @@ export function SettingsScreen({ section: initial = "connection" }: { readonly s
               aria-current={current ? "page" : undefined}
               onClick={() => setSection(entry.id)}
               className={cn(
-                "inline-flex h-(--control) w-full shrink-0 select-none items-center justify-start gap-2.5 whitespace-nowrap rounded-md px-2 text-left text-sm font-normal outline-none [&_svg]:size-3.5 [&_svg]:shrink-0",
+                "inline-flex h-(--control) w-full shrink-0 items-center justify-start gap-2.5 whitespace-nowrap rounded-md px-2 text-left text-sm font-normal outline-none [&_svg]:size-3.5 [&_svg]:shrink-0",
                 "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
                 current
                   ? "bg-selected text-foreground"

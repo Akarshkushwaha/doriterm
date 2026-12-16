@@ -93,7 +93,11 @@ export function PendingRow({ join, holder, now, answered, onAnswer }: PendingRow
             <span className="block">Update the inviting machine to compare a join code.</span>
           ) : (
             <>
-              <span aria-label="Join code" className="my-3 block font-mono text-2xl tracking-widest tabular-nums">
+              <span
+                aria-label="Join code"
+                data-selectable="all"
+                className="my-3 block font-mono text-2xl tracking-widest tabular-nums"
+              >
                 {join.code}
               </span>
               <span className="block">
@@ -247,7 +251,10 @@ export function MeshBanners({ status, disagreement, nameOf }: BannersProps) {
         <div key={notice.hostId} data-mesh-banner="notice" data-mesh-notice={notice.hostId}>
           <Notice tone="info" title={`${notice.name} joined the mesh`}>
             {`Admitted by ${nameOf(notice.admittedBy)} on ${dayOf(notice.seenAt)}. Its key is `}
-            <span className="font-mono tabular-nums">{notice.fingerprint}</span>.
+            <span data-selectable className="font-mono tabular-nums">
+              {notice.fingerprint}
+            </span>
+            .
           </Notice>
         </div>
       ))}

@@ -31,7 +31,9 @@ export function MeshDevice({
           <span className="block">{`Member of ${mesh} · ${online} ${online === 1 ? "machine" : "machines"} online`}</span>
           <details className="mt-1">
             <summary className="cursor-pointer">Details</summary>
-            <span className="font-mono [overflow-wrap:anywhere]">{fingerprint}</span>
+            <span data-selectable className="font-mono [overflow-wrap:anywhere]">
+              {fingerprint}
+            </span>
           </details>
         </>
       }

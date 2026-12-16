@@ -108,7 +108,7 @@ export function HostStartNotice({ failure, retrying, onRetry, settings = false }
         ) : null}
       </div>
       <details className="mt-2">
-        <summary className="cursor-pointer text-xs select-none">Details</summary>
+        <summary className="cursor-pointer text-xs">Details</summary>
         <pre className="mt-1 max-h-40 overflow-auto rounded-md bg-raised p-2 font-mono text-xs break-all whitespace-pre-wrap text-foreground">
           {failure.details}
         </pre>
