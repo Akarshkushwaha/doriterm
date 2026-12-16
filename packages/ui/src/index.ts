@@ -32,6 +32,7 @@ export {
   AGENT_TREE_DISCLOSURE_PX,
   AGENT_TREE_GUIDE_PX,
   agentRowLead,
+  drawnDepth,
   type AgentTreeGuide,
 } from "./components/agent-tree-guides.tsx";
 export {
