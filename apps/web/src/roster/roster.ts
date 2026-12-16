@@ -20,6 +20,7 @@ import type { RosterLink } from "./link.ts";
 import { MachineRoster, type MachinesRead } from "./machines.ts";
 import { orderDoc } from "./order-doc.ts";
 import { NO_TERMINALS, sameShape, type TerminalsState } from "./terminals-state.ts";
+import type { TerminalMap } from "../workspace/terminals.ts";
 
 /**
  * hc sends no event when a machine's line comes up, drops or wants a login; `missed` covers a line that comes back
@@ -236,7 +237,7 @@ export class Roster {
     const feed = new RosterFeed(
       this.#connection,
       {
-        terminals: (state) => this.#terminals(state),
+        terminals: (state, byAddress) => this.#terminals(state, byAddress),
         event: (event) => this.#event(event),
         gap: () => this.#gap(),
       },
@@ -250,8 +251,8 @@ export class Roster {
   // instead: it still shares unchanged entries with the next update, even after every title has changed.
   #compared: TerminalsState = NO_TERMINALS;
 
-  #terminals(state: TerminalsState): void {
-    this.live.publish(state);
+  #terminals(state: TerminalsState, byAddress: TerminalMap): void {
+    this.live.publish(state, byAddress);
     const unchanged = sameShape(this.#compared, state);
     this.#compared = state;
     if (unchanged) return;
