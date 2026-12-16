@@ -24,7 +24,7 @@ const CONTENT: readonly (readonly [string, string])[] = [
   ["apps/web/src/terminal/terminal-view.tsx", "<Terminal\n          data-selectable"],
   ["apps/web/src/viewer/text-view.tsx", "data-selectable"],
   ["apps/web/src/viewer/pdf-view.tsx", "data-selectable"],
-  ["apps/web/src/changes/diff-view.tsx", "<Virtualizer data-selectable"],
+  ["apps/web/src/changes/diff-view.tsx", '<div data-selectable className="contents">'],
   ["packages/ui/src/components/copy-block.tsx", 'data-selectable="all"'],
   ["packages/ui/src/components/fingerprint.tsx", "data-selectable"],
   ["packages/ui/src/components/approval-banner.tsx", "data-selectable"],
