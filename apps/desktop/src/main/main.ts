@@ -286,7 +286,9 @@ function ready(): void {
     log: (line) => console.log(line),
   });
   app.on("will-quit", () => void localHost.stop());
-  forwarder = new DirectForwarder({ origin });
+  // The direct path is off (#2070), so the shell resolves no machine's direct address and forwards to none. Turning it on
+  // fills this list from an address the shell resolved itself for a paired or configured machine, never from the page.
+  forwarder = new DirectForwarder({ origin, allowed: () => [] });
   app.on("will-quit", () => void forwarder?.stop());
   app.on("will-quit", () => void paneCdp.stop());
   dictation =

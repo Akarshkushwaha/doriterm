@@ -73,7 +73,10 @@ export interface DesktopBridge {
 export type ForwardedSocket = { readonly url: string } | { readonly refused: string };
 
 export interface DirectForwardBridge {
-  /** The Direct address the shell may forward to; it checks the value itself and drops every forward when it changes. */
+  /**
+   * The Direct address to forward to; the shell keeps it only when it resolved that address itself, and drops every
+   * forward when it changes.
+   */
   setTarget(directUrl: string): Promise<boolean>;
   /** One capability: one socket to the frozen target, for this window, used once. */
   forward(): Promise<ForwardedSocket>;
