@@ -39,6 +39,21 @@ PERF_VIDEO=1 bun run perf --build candidate=dist --rounds 1 --grep agents-fling
 `perf.md` in the out dir holds every run and the verdict; the run exits 1 when a gated median passes
 `max(ratio x base, base + floor)` (`gates` in budgets.json).
 
+## In CI
+
+`.github/workflows/perf.yml` (#3459 M2) runs `perf/run.ts` with a matrix from `perf/matrix.ts`:
+
+- **Pull request smoke** (`Perf smoke (phone scenarios)`): every pull request into `dev` that changes the web client runs
+  `agent-open`, `space-tab-open`, `settings-Keybindings-scroll` and `type-latin` on `chromium-phone`, 5 rounds, its base
+  commit against its head. A gated metric past its limit fails the check.
+- **Nightly full matrix** (`Perf nightly (full matrix)`, 03:41 UTC, or by hand with a `baseline` ref): every scenario
+  on `chromium-phone` and `webkit-phone`, 5 rounds, `dev` against the last published release. `render-bench.yml`
+  benches 1, 15 and 50 panes on the same nights.
+
+`bun perf/matrix.ts smoke|nightly` prints a matrix's `run.ts` arguments. It first lists the harness's tests and exits 1
+naming any scenario a matrix asks for that no longer exists, so renaming a scenario cannot silently shrink the smoke.
+Both jobs upload `perf.md` and `perf.json`, and the run summary carries the verdict.
+
 ## Bundle budget
 
 `bun perf/bundle-budget.ts [--dist DIST]` (#3495) sums the gzip size of the JS and CSS the first visit loads before the

@@ -43,6 +43,10 @@ The paced phases (visible, hidden and prompt) start one `sleep` per tick in each
 
 The same workflow runs on a pull request into `dev` that changes `apps/web`, `packages/ui`, `packages/ghostty-wasm`, `patches` or `bun.lock` (and on one that changes the workflow): the pull request's merge commit against the last published release, at 50 panes only, 5 rounds, with the same thresholds, as the check `Render bench (50 panes)`. 50 panes is where the release gate has caught every regression so far; 1 and 15 panes stay with the release. v0.1.48's regression (#3676: a `will-change` on every terminal's scrollbar, one forced composited layer per pane, drawn bytes per second down a fifth at 50 panes) reached the release gate through a merged pull request because no pull request check ran this bench. A newer push to the pull request cancels its running bench, and a draft runs none.
 
+## Nightly
+
+Every night (03:11 UTC) the workflow benches `dev` at 1, 15 and 50 panes against the last published release, with the same thresholds, and measures keystroke latency through the relay. The pane counts a pull request does not bench are measured between releases too. A red night names the drift before a release gate finds it. Beside it, `.github/workflows/perf.yml` runs the phone scenario harness's full matrix (`apps/web/perf/README.md`, #3459 M2).
+
 ## Noise floor
 
 Measured on 2026-11-06 on GitHub's `ubuntu-24.04` runner, the one the release workflow uses: the same build benched against itself (`self-a` against `self-b`, Render bench run 42196735742, branch `bench/670-noise`), 5 rounds, medians per pane count. Each limit in `apps/web/bench/thresholds.json` records the spread it was set from.
