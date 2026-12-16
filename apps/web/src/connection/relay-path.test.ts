@@ -1,7 +1,8 @@
 import { base64urlEncode, generateX25519, rawStaticKey } from "@doriface/crypto";
+import { DEFAULT_HANDSHAKE_TIMEOUT_MS, HcConnection } from "@doriface/client";
 import { startHost, type Host } from "@doriface/host";
 import { createHcSession, FakeRelay, type HcSession, RelayClientBridge } from "@doriface/host/testing";
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,7 @@ import { SuitePins } from "./suite-pins.ts";
 import { memoryStore } from "../storage/idb.ts";
 
 const CLI = join(import.meta.dir, "..", "..", "..", "host", "src", "cli.ts");
+const TOKEN = "web-relay-path-token-web-relay-path-token-web";
 const stateDir = mkdtempSync(join(tmpdir(), "dw-relay-path-"));
 const device = rawStaticKey(generateX25519());
 const deps = { loadDeviceKey: () => Promise.resolve(device), pins: new SuitePins(memoryStore()) };
@@ -47,7 +49,7 @@ beforeAll(async () => {
   hc = createHcSession("doriface-web-relay-path");
   host = await startHost({
     listen: { hostname: "127.0.0.1", port: 0 },
-    token: "web-relay-path-token-web-relay-path-token-web",
+    token: TOKEN,
     hc: hc.hc,
     session: hc.name,
     env: hc.env,
@@ -141,6 +143,27 @@ describe("the web relay path against a real doriface-host", () => {
     expect(opened.path).toBe("relay");
     expect(opened.connection.hello.framed).toBe(true);
     opened.connection.close();
+  }, 30_000);
+
+  test("the loopback and the relay opener give the same core one hello budget (#2281)", async () => {
+    const { link } = await newOffer();
+    const saved: RememberedHost[] = [];
+    await pairAndRemember(link, "budget-parity", (remembered) => saved.push(remembered), deps);
+    const remembered = saved[0];
+    if (remembered === undefined) throw new Error("the link pairing saved nothing");
+    const open = spyOn(HcConnection, "open");
+    try {
+      const loopback = await connect({ ...DEFAULT_SETTINGS, mode: "loopback", loopbackUrl: host.url, token: TOKEN });
+      loopback.connection.close();
+      const relayed = await connect({ ...DEFAULT_SETTINGS, mode: "relay", ...remembered }, undefined, deps);
+      relayed.connection.close();
+      expect([loopback.path, relayed.path]).toEqual(["loopback", "relay"]);
+      // A core that answers its hello late is held to the same deadline whichever way the page reached it.
+      const budgets = open.mock.calls.map(([, options]) => options?.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS);
+      expect(budgets).toEqual([DEFAULT_HANDSHAKE_TIMEOUT_MS, DEFAULT_HANDSHAKE_TIMEOUT_MS]);
+    } finally {
+      open.mockRestore();
+    }
   }, 30_000);
 
   test("every relay dial takes its sockets from the page's budget: a fresh connect its best-of-3, a resume one (#2933 review)", async () => {
