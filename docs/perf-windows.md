@@ -42,4 +42,5 @@ make it an A/B (`base`, `cand`):
 For example: `gh workflow run perf-windows.yml --ref <branch> -f electron_b=45.6.1 -f scales=100 -f rounds=7`.
 
 `apps/desktop/scripts/perf/report.ts` turns the artifacts into the table (medians per label, spread, gap); the run
-summary and the `windows-baseline` artifact carry it.
+summary and the `windows-baseline` artifact carry it. A bench run that failed is left out of its pane count's medians,
+so the table names it below the numbers and the report exits 1: the run goes red instead of passing on fewer rounds.
