@@ -37,7 +37,13 @@ const RestoreMemberNotices = lazy(() =>
 );
 // A device that already names a host opens on the workspace: its code loads with the app, so the first draw of it does
 // not suspend and then wait out React's 300 ms Suspense fallback throttle (#3459 S5, a desktop launch's largest step).
-if (isConfigured(connectionStore.settings)) void workspace.preload();
+// The desktop app restarts its local host on boot for a saved loopback link (bootConnection, desktop/local-host.ts), even
+// after the old URL and token were cleared, so that launch preloads too.
+if (
+  isConfigured(connectionStore.settings) ||
+  (connectionStore.settings.mode === "loopback" && desktopBridge() !== null)
+)
+  void workspace.preload();
 
 /** This computer's host did not start at launch: why, with Retry to start it again and Settings to choose another. */
 function HostStartFailed({ failure }: { readonly failure: HostStartFailure }) {
