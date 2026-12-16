@@ -90,12 +90,14 @@ export function treePids(root: number, keep: readonly number[] = []): number[] {
   );
 }
 
-/** Ends each of `pids`, which treePids listed with the processes to keep left out. */
+/**
+ * Ends each of `pids`, which treePids listed with the processes to keep left out, and nothing else: taskkill's /T would
+ * walk the tree again and end what was kept under them, the label's core and the shell its next launch restores (#3989).
+ */
 export function endProcesses(pids: readonly number[]): void {
   for (const pid of pids) {
     try {
-      if (process.platform === "win32")
-        execFileSync("taskkill", ["/F", "/T", "/PID", String(pid)], { stdio: "ignore" });
+      if (process.platform === "win32") execFileSync("taskkill", ["/F", "/PID", String(pid)], { stdio: "ignore" });
       else process.kill(pid, "SIGKILL");
     } catch {
       // That process had already exited.
