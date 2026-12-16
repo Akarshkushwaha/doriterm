@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { LinkClosedError } from "./link.ts";
 import type { SessionLink } from "./session-link.ts";
 import { ed25519Signer, generateSigningKey } from "./signer.ts";
 import { Uplink, type UplinkOptions } from "./uplink.ts";
@@ -166,6 +167,49 @@ describe("uplink BATCH (contract v1.13)", () => {
 
   test("stopping sends the frames still queued before the close", async () => {
     const started = await start({ batch: true });
+    started.socket.relay(encodeOpen(1));
+    const sent = started.sessions[0]?.send(new Uint8Array([1]));
+    started.uplink.stop();
+    await sent;
+    expect(started.socket.messages()).toEqual([encodeData(1, new Uint8Array([1]))]);
+    expect(started.socket.closed?.code).toBe(CloseCode.Normal);
+  });
+
+  // A batch holds a frame after its send() promised to carry it; a socket that stops being
+  // able to deliver before the flush must fail the send instead of losing it silently.
+  test("a socket entering CLOSING before the batch flush rejects the send instead of resolving", async () => {
+    const started = await start({ batch: true }); // windowMs 0: the flush is the push's microtask
+    started.socket.relay(encodeOpen(1));
+    const sent = started.sessions[0]?.send(new Uint8Array([1]));
+    started.socket.readyState = 2; // CLOSING: the flush will not reach the relay
+    await expect(sent).rejects.toBeInstanceOf(LinkClosedError);
+    expect(started.socket.messages()).toEqual([]);
+    started.uplink.stop();
+  });
+
+  test("a socket that closes before the batch flush rejects the queued send", async () => {
+    const started = await start({ batch: true });
+    started.socket.relay(encodeOpen(1));
+    const sent = started.sessions[0]?.send(new Uint8Array([1]));
+    started.socket.readyState = 3;
+    started.socket.dispatchEvent(new CloseEvent("close", { code: 1000, reason: "" }));
+    await expect(sent).rejects.toBeInstanceOf(LinkClosedError);
+    expect(started.socket.messages()).toEqual([]);
+    started.uplink.stop();
+  });
+
+  test("with batch off, a send resolves once the socket takes the frame and refuses once it cannot", async () => {
+    const started = await start({});
+    started.socket.relay(encodeOpen(1));
+    await started.sessions[0]?.send(new Uint8Array([1]));
+    expect(started.socket.messages()).toEqual([encodeData(1, new Uint8Array([1]))]);
+    started.socket.readyState = 3;
+    await expect(started.sessions[0]?.send(new Uint8Array([2]))).rejects.toBeInstanceOf(LinkClosedError);
+    started.uplink.stop();
+  });
+
+  test("stopping with a deferred batch window still sends the queued frame and resolves its send", async () => {
+    const started = await start({ batch: true, batchWindowMs: 10 });
     started.socket.relay(encodeOpen(1));
     const sent = started.sessions[0]?.send(new Uint8Array([1]));
     started.uplink.stop();

@@ -355,7 +355,7 @@ describe("Hard QA Gate 2: heavy burst 64 KiB coalescing + 256 KiB ACK end-to-end
 
     const route =
       (from: "host" | "client") =>
-      (frame: Uint8Array<ArrayBuffer>): boolean => {
+      (frame: Uint8Array<ArrayBuffer>): "sent" => {
         const other = from === "host" ? ends.client : ends.host;
         const decoded = decodeMux(frame);
         if (decoded.type === MuxType.Data) {
@@ -373,7 +373,7 @@ describe("Hard QA Gate 2: heavy burst 64 KiB coalescing + 256 KiB ACK end-to-end
           }
           other?.credited(decoded.bytes);
         }
-        return true;
+        return "sent";
       };
 
     const hostRelay = new SessionLink(1, undefined, {

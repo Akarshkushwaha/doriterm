@@ -15,7 +15,7 @@ function recordingLink(): { readonly link: SessionLink; readonly frames: Uint8Ar
   const frames: Uint8Array[] = [];
   return {
     link: new SessionLink(5, undefined, {
-      sendFrame: (frame) => frames.push(frame) > 0,
+      sendFrame: (frame) => (frames.push(frame), "sent"),
       release: () => {},
       answer: () => true,
     }),
@@ -31,7 +31,7 @@ function backToBack(): { readonly a: SessionLink; readonly b: SessionLink; reado
   let sentByA = 0;
   const wire =
     (from: "a" | "b") =>
-    (frame: Uint8Array<ArrayBuffer>): boolean => {
+    (frame: Uint8Array<ArrayBuffer>): "sent" => {
       const other = from === "a" ? ends.b : ends.a;
       const decoded = decodeMux(frame);
       if (decoded.type === MuxType.Data) {
@@ -39,7 +39,7 @@ function backToBack(): { readonly a: SessionLink; readonly b: SessionLink; reado
         other?.deliver(decoded.payload);
       }
       if (decoded.type === MuxType.Credit) other?.credited(decoded.bytes);
-      return true;
+      return "sent";
     };
   const a = new SessionLink(1, undefined, { sendFrame: wire("a"), release: () => {}, answer: () => true });
   const b = new SessionLink(1, undefined, { sendFrame: wire("b"), release: () => {}, answer: () => true });
@@ -60,7 +60,7 @@ describe("SessionLink", () => {
   });
 
   test("a write the uplink can no longer carry rejects instead of vanishing", async () => {
-    const link = new SessionLink(1, undefined, { sendFrame: () => false, release: () => {}, answer: () => true });
+    const link = new SessionLink(1, undefined, { sendFrame: () => "refused", release: () => {}, answer: () => true });
     await expect(link.send(new Uint8Array([1]))).rejects.toBeInstanceOf(LinkClosedError);
   });
 
@@ -72,7 +72,7 @@ describe("SessionLink", () => {
   ])("close(%p) tells the relay %p in the CLOSE frame", (code, sent) => {
     const frames: Uint8Array[] = [];
     const link = new SessionLink(7, "Q7M", {
-      sendFrame: (frame) => frames.push(frame) > 0,
+      sendFrame: (frame) => (frames.push(frame), "sent"),
       release: () => {},
       answer: () => true,
     });
@@ -85,7 +85,7 @@ describe("SessionLink", () => {
   test("a write the uplink carried resolves with the DATA frame sent", async () => {
     const frames: Uint8Array[] = [];
     const link = new SessionLink(1, undefined, {
-      sendFrame: (frame) => frames.push(frame) > 0,
+      sendFrame: (frame) => (frames.push(frame), "sent"),
       release: () => {},
       answer: () => true,
     });
@@ -163,7 +163,7 @@ describe("SessionLink", () => {
     let receivedBytes = 0;
     const wire =
       (from: "a" | "b") =>
-      (frame: Uint8Array<ArrayBuffer>): boolean => {
+      (frame: Uint8Array<ArrayBuffer>): "sent" => {
         const other = from === "a" ? ends.b : ends.a;
         const decoded = decodeMux(frame);
         if (decoded.type === MuxType.Data) other?.deliver(decoded.payload);
@@ -171,7 +171,7 @@ describe("SessionLink", () => {
           creditFrames += 1;
           other?.credited(decoded.bytes);
         }
-        return true;
+        return "sent";
       };
     const a = new SessionLink(1, undefined, { sendFrame: wire("a"), release: () => {}, answer: () => true });
     const b = new SessionLink(1, undefined, { sendFrame: wire("b"), release: () => {}, answer: () => true });
