@@ -79,7 +79,7 @@ export interface IpcDeps extends PasteInviteDeps {
   readonly noticePermission: () => NoticeAuthorization | Promise<NoticeAuthorization>;
   /** Shows one notification and answers whether the OS took it. */
   readonly showNotice: (notice: DesktopNotice) => Promise<NoticeAnswer>;
-  /** Keeps the page's saved Direct address, checked by the shell; a change drops every forward. */
+  /** Keeps the page's saved Direct address only when the shell resolved it itself; a change drops every forward. */
   readonly setDirectTarget: (directUrl: string) => boolean;
   /** One capability for `windowId`, or why the shell will not forward. */
   readonly forwardDirect: (windowId: number) => Promise<DirectForwardAnswer>;

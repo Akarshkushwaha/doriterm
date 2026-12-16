@@ -503,7 +503,10 @@ export interface DorifaceBridge
   showNotice(notice: DesktopNotice): Promise<NoticeAnswer>;
   /** Calls `listener` with the terminal of each clicked notification (null for a test one). */
   onNoticeClick(listener: (terminal: string | null) => void): void;
-  /** Tells the shell the Direct address the page saved; the shell checks it and forwards nothing else (#449). */
+  /**
+   * Tells the shell the Direct address the page saved; the shell keeps it only when it is one the shell resolved itself,
+   * and forwards to nothing else (#449).
+   */
   setDirectTarget(directUrl: string): Promise<boolean>;
   /** Asks for one forward capability, or why the shell will not forward. */
   forwardDirect(): Promise<DirectForwardAnswer>;
