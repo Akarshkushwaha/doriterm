@@ -3,9 +3,11 @@ import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { endProcesses, treePids } from "../scripts/perf/process-memory.ts";
 
+// The kept child is detached, as the label's core is: a child that is not shares its parent's job on Windows and
+// ends with it whatever quit does.
 const PARENT = `
 const { spawn } = require("node:child_process");
-const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1 << 30)"], { stdio: "ignore" });
+const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1 << 30)"], { stdio: "ignore", detached: true });
 console.log(child.pid);
 setInterval(() => {}, 1 << 30);
 `;
