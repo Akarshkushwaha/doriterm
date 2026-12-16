@@ -31,6 +31,7 @@ export interface TabOpening {
     newSpace?: boolean,
     into?: string,
     placed?: (doc: JsonObject | null, makeId: (prefix: "spc") => string) => NewSpace,
+    select?: boolean,
   ) => Promise<unknown>;
   /** Settles once its tab's write has been saved or refused (at once when nothing is written). */
   readonly openTerminal: (address: string, newSpace?: boolean, space?: string) => Promise<unknown>;
@@ -69,6 +70,7 @@ export function useTabOpening({
       newSpace = false,
       into?: string,
       placed?: (doc: JsonObject | null, makeId: (prefix: "spc") => string) => NewSpace,
+      select = true,
     ): Promise<unknown> => {
       const machine = machineOf(address) ?? null;
       const layout = layoutOf(machine);
@@ -135,7 +137,7 @@ export function useTabOpening({
           goInstead(layout.machineId, { key: asked, pane }, there, null);
           return saved;
         });
-      show(asked, pane);
+      show(asked, pane, select);
       return saving;
     },
     [active, goInstead, keepApart, keepHere, layoutOf, setLoose, show],
