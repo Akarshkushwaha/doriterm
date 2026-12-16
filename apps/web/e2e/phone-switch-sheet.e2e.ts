@@ -193,6 +193,37 @@ for (const [phoneName, device] of Object.entries(PHONES)) {
       }
     });
 
+    test("Needs you counts the rows it lists: a split tab with both panes waiting is one row and one (#1800)", async ({
+      page,
+    }) => {
+      const root = mkdtempSync(join(tmpdir(), "phone-switch-needs-"));
+      const left = startAgent("host", "left", "blocked", "split");
+      const right = startAgent("host", "right", "blocked", "split");
+      seedSpaces([
+        {
+          id: "spc-split",
+          name: "split",
+          folder: root,
+          tabs: [{ id: "tb-split", name: "", terminal: left, beside: [right] }],
+        },
+      ]);
+      try {
+        await page.goto("/?v=spaces");
+        await page
+          .getByRole("button", { name: /^split\b/ })
+          .first()
+          .click();
+        await page.getByRole("region", { name: "Tabs" }).getByRole("button").first().click();
+        await expect(page.locator(`[data-terminal="${left}"]`)).toBeVisible({ timeout: 20_000 });
+        await openSheet(page);
+        await segment(page, /^Needs you/).click();
+        await expect(sheetOf(page).locator('[data-floor="name"]')).toHaveCount(1);
+        await expect(segment(page, /^Needs you/)).toHaveText(/^Needs you\s*1$/);
+      } finally {
+        [left, right].forEach((address) => endAgent("host", address));
+      }
+    });
+
     test("two tabs that read the same name get Close buttons that say which tab", async ({ page }) => {
       const root = mkdtempSync(join(tmpdir(), "phone-switch-twins-"));
       const twins = [startAgent("host", "rev-a", "blocked", "twins"), startAgent("host", "rev-b", "done", "twins")];

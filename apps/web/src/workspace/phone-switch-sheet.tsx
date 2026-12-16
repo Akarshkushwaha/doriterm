@@ -3,8 +3,7 @@ import { Plus, X } from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { type ListedSpace, type Session, spaceOfAddress, toAgent } from "./model.ts";
 import { useShown } from "./use-shown.ts";
-import { rowDetail, switchTabRows } from "./phone-space-rows.ts";
-import { needsYouCount } from "./phone-tab-bar.tsx";
+import { needsYouRowCount, rowDetail, switchTabRows } from "./phone-space-rows.ts";
 import { useSpaceSelection } from "./space-selection.ts";
 import { useNow } from "./use-now.ts";
 
@@ -78,7 +77,7 @@ function SwitchList(props: {
   const now = useNow();
   const here = spaceOfAddress(spaces, active);
   const [shown, setShown] = useState<Shown>(here === undefined ? "all" : "space");
-  const needs = needsYouCount(terminals);
+  const needs = needsYouRowCount(spaces, terminals);
   const options = [
     ...(here === undefined
       ? []
@@ -118,7 +117,9 @@ function SwitchList(props: {
           {tabRows(here, terminals, active, false, now, onPick, onCloseTab)}
         </section>
       ) : sections.length === 0 ? (
-        <p className="px-2 py-6 text-center text-sm text-muted-foreground">Nothing needs you right now.</p>
+        <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+          {shown === "needs" ? "Nothing needs you right now." : "No spaces yet."}
+        </p>
       ) : (
         <div className="flex flex-col gap-4">{sections}</div>
       )}
