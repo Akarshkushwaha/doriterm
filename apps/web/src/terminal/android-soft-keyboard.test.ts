@@ -107,6 +107,41 @@ test("a first key Samsung Keyboard sends both as a key and as a composition reac
   expect(f.sent.join("")).toBe("1q2w3e4r\r");
 });
 
+/** The first key's text held in a composition until the next key ends it (Samsung Keyboard with prediction). */
+function heldFirstKey(f: Field, digit: string, ending: (f: Field) => string): void {
+  const named = { key: digit, keyCode: 48 + Number(digit) };
+  f.handler.handleKeyDown(key(`Digit${digit}`, named));
+  f.handler.handleCompositionStart();
+  f.handler.textarea.value += digit;
+  f.handler.handleInput({ inputType: "insertCompositionText", data: digit, isComposing: true });
+  f.handler.handleKeyUp(key(`Digit${digit}`, named));
+  const code = `Key${f.presses++}`;
+  f.handler.handleKeyDown(key(code)); // the next key, keyCode 229, while the first key's text still composes
+  f.handler.handleCompositionEnd({ data: ending(f) });
+  f.handler.handleKeyUp(key(code));
+}
+
+test("a first key whose text composes until the next key reaches a no-echo password once (#3948)", () => {
+  const f = field();
+  heldFirstKey(f, "1", (g) => {
+    const ending = "1";
+    g.handler.textarea.value += "q";
+    g.handler.handleInput({ inputType: "insertText", data: "q", isComposing: false });
+    return ending;
+  });
+  samsungTypes(f, "2w3e4r");
+  enter(f);
+  expect(f.sent.join("")).toBe("1q2w3e4r\r");
+});
+
+test("a first key composed together with the next letter sends only the letter after it (#3948)", () => {
+  const f = field();
+  heldFirstKey(f, "1", () => "1q");
+  samsungTypes(f, "2w3e4r");
+  enter(f);
+  expect(f.sent.join("")).toBe("1q2w3e4r\r");
+});
+
 test("a key typed again after its own press still reaches the program (#3948)", () => {
   const f = field();
   keyedDigit(f, "1", () => undefined);
