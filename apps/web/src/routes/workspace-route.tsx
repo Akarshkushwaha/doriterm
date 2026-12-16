@@ -1,3 +1,4 @@
+import ghosttyWasmUrl from "@doriface/ghostty-wasm/ghostty-vt.wasm?url";
 import { Button, EmptyState, Notice } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { PlugZap } from "lucide-react";
@@ -112,7 +113,11 @@ export function WorkspaceRoute() {
     return (
       <Suspense
         fallback={
-          <QuietBusy label="Loading the workspace" text="Loading the workspace…" className="h-dvh bg-background" />
+          <>
+            {/* While the workspace chunk loads, fetch the terminal asset without creating a terminal or its engine. */}
+            <link rel="preload" as="fetch" href={ghosttyWasmUrl} crossOrigin="anonymous" />
+            <QuietBusy label="Loading the workspace" text="Loading the workspace…" className="h-dvh bg-background" />
+          </>
         }
       >
         <Workspace connection={shown} />
