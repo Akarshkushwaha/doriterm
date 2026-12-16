@@ -1,5 +1,6 @@
 import type { BrowserWindowConstructorOptions, WebPreferences } from "electron";
 import { DICTATION_ARG, RELAY_TRAFFIC_ARG, VERSION_ARG, type DesktopPlatform } from "../shared/bridge.ts";
+import { TRANSPARENT_BACKGROUND, type WindowMaterial } from "./window-material.ts";
 
 /** The web app's top row (sidebar and Settings headers, h-11) that the window buttons share. */
 export const TITLEBAR_ROW_HEIGHT = 44;
@@ -124,6 +125,7 @@ export function windowOptions(
   platform: DesktopPlatform,
   webPreferences: WebPreferences,
   look: WindowLook,
+  material?: WindowMaterial,
 ): BrowserWindowConstructorOptions {
   const base: BrowserWindowConstructorOptions = {
     title: "Doriterm",
@@ -131,7 +133,10 @@ export function windowOptions(
     minWidth: MIN_WINDOW_SIZE.width,
     minHeight: MIN_WINDOW_SIZE.height,
     show: false,
-    backgroundColor: look.background,
+    backgroundColor: material === undefined ? look.background : TRANSPARENT_BACKGROUND,
+    ...(material !== undefined && "vibrancy" in material
+      ? { ...material, visualEffectState: "followWindow" as const }
+      : material),
     webPreferences,
   };
   if (platform !== "darwin") return base;

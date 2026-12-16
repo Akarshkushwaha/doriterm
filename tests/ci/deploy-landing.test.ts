@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 type Step = { name?: string; run?: string; uses?: string };
-type Job = { needs?: string | string[]; if?: string; steps: Step[] };
+type Job = { needs?: string | string[]; if?: string; env?: Record<string, string>; steps: Step[] };
 type Workflow = {
   on: { push: { branches: string[]; paths: string[] }; pull_request: { paths?: string[] } };
   jobs: Record<string, Job>;
@@ -30,11 +30,12 @@ test("a push deploys and probes staging only; doriterm.com needs a manual run on
   if (staging === undefined || production === undefined) throw new Error("deploy-landing.yml lacks a job");
   expect(runs(staging)).toEqual(
     expect.arrayContaining([
-      'bunx "$WRANGLER" deploy --env staging',
+      "bun .github/scripts/deploy-wrangler.ts deploy",
       "bun .github/scripts/probe-landing.ts https://staging.doriterm.com",
     ]),
   );
-  expect(runs(staging)).not.toContain('bunx "$WRANGLER" deploy --env ""');
+  expect([staging.env?.["DEPLOY_ENV"], production.env?.["DEPLOY_ENV"]]).toEqual(["staging", ""]);
+  expect(staging.env?.["DEPLOY_HOSTS"]).toBe("staging.doriterm.com");
   // The build ran once, on Blacksmith, with no token; both deploys take its tar by sha256 (#3832).
   expect([workflow.jobs["build"]?.needs, staging.needs, production.needs]).toEqual([
     undefined,
@@ -57,7 +58,7 @@ test("a push deploys and probes staging only; doriterm.com needs a manual run on
 test("production deploys only after app.doriterm.com, where every Open the app button points, answers", () => {
   const steps = runs(workflow.jobs["production"] ?? { steps: [] });
   const guard = steps.findIndex((run) => run.includes("https://app.doriterm.com"));
-  const deploy = steps.indexOf('bunx "$WRANGLER" deploy --env ""');
+  const deploy = steps.indexOf("bun .github/scripts/deploy-wrangler.ts deploy");
   expect(guard).toBeGreaterThanOrEqual(0);
   expect(deploy).toBeGreaterThan(guard);
   const probe = steps.indexOf("bun .github/scripts/probe-landing.ts https://terminal.dori.bot");

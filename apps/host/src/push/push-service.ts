@@ -18,7 +18,7 @@ import {
   type PushNotice,
   type PushPrefs,
   type PushSubscriptionKeys,
-  readApproval,
+  markApproval,
   type Terminal,
 } from "@doriface/protocol";
 import { hostname } from "node:os";
@@ -48,10 +48,23 @@ export interface PushServiceOptions {
   /** Runs after a subscription is stored; its reply waits for it, so `ok` means the host watches the agents. */
   readonly onSubscribe?: (() => Promise<void>) | undefined;
   readonly now?: (() => number) | undefined;
+  /** Runs `step` after `ms` unless the returned cancel is called first; real timers by default. */
+  readonly schedule?: ((step: () => void, ms: number) => () => void) | undefined;
   /** Counts each notice a push service took, and each one it refused or that could not be posted. */
   readonly notices?: Pick<UsageRecorder, "count"> | undefined;
   readonly log: (line: string) => void;
 }
+
+/**
+ * How long a notice waits for its terminal to be read before it goes out naming only its machine (#1929): well inside the
+ * service worker's 4 s wait for the host, so a slow core costs a notice its names, never the notice.
+ */
+export const NOTICE_READ_TIMEOUT_MS = 1_500;
+
+const timers = (step: () => void, ms: number): (() => void) => {
+  const handle = setTimeout(step, ms);
+  return () => clearTimeout(handle);
+};
 
 /** A device's open push stream: what it shows focused, until the stream closes. */
 export interface Presence {
@@ -224,37 +237,42 @@ export class PushService {
           pushEndpointAllowed(entry.endpoint, this.#options.extraOrigins),
       );
     if (recipients.length === 0) return;
-    // A permission or a question (an `input` notice) is marked as it stands now, so its answer is checked against it.
-    const mark = hit.kind === "permission" || hit.kind === "input" ? await this.#mark(hit.terminal) : undefined;
-    const context = await this.#context(hit, mark);
+    const { mark, context } = await this.#read(hit);
     const id = this.#notices.add({ terminal: hit.terminal, kind: hit.kind, at: this.#now(), mark, context });
     await Promise.all(recipients.map((entry) => this.#send(entry, this.#notice(id, hit.kind))));
   }
 
-  async #mark(terminal: string): Promise<ApprovalMark | undefined> {
-    const core = this.#core;
-    if (core === undefined) return undefined;
-    try {
-      return await readApproval(core, terminal);
-    } catch (error) {
-      this.#options.log(`push: could not read the prompt of ${terminal}: ${String(error)}`);
-      return undefined;
-    }
-  }
-
   /**
-   * What the notice is about, for a device that asks over the push stream (#1908): read when the notice is made, so it
-   * names the prompt the notice was for. A terminal the core cannot read is named by its machine alone.
+   * One read of the terminal, made when the notice is: a permission or a question (an `input` notice) is marked as it
+   * stands now, so its answer is checked against it, and the same record names it for a device that asks over the push
+   * stream (#1908). A terminal the core cannot read within {@link NOTICE_READ_TIMEOUT_MS} is named by its machine alone
+   * and carries no mark (#1929).
    */
-  async #context(hit: Trigger, mark: ApprovalMark | undefined): Promise<NoticeContext> {
+  async #read(hit: Trigger): Promise<{ readonly mark: ApprovalMark | undefined; readonly context: NoticeContext }> {
     const machine = hit.machine ?? this.#options.machineName ?? hostname().split(".")[0] ?? "";
+    const unread = { mark: undefined, context: { machine } };
     const core = this.#core;
-    if (core === undefined) return { machine };
+    if (core === undefined) return unread;
+    const asks = hit.kind === "permission" || hit.kind === "input";
+    const read = Promise.all([core.terminal(hit.terminal), asks ? core.screen(hit.terminal) : undefined]);
+    const late = Promise.withResolvers<undefined>();
+    const cancel = (this.#options.schedule ?? timers)(() => late.resolve(undefined), NOTICE_READ_TIMEOUT_MS);
     try {
-      return noticeContextOf(await core.terminal(hit.terminal), machine, mark?.prompt);
+      const answer = await Promise.race([read, late.promise]);
+      if (answer === undefined) {
+        this.#options.log(
+          `push: ${hit.terminal} was not read within ${NOTICE_READ_TIMEOUT_MS} ms; its notice names only its machine`,
+        );
+        return unread;
+      }
+      const [terminal, screen] = answer;
+      const mark = screen === undefined ? undefined : markApproval(terminal, screen);
+      return { mark, context: noticeContextOf(terminal, machine, mark?.prompt) };
     } catch (error) {
-      this.#options.log(`push: could not read ${hit.terminal} to name it in a notice: ${String(error)}`);
-      return { machine };
+      this.#options.log(`push: could not read ${hit.terminal} for its notice: ${String(error)}`);
+      return unread;
+    } finally {
+      cancel();
     }
   }
 

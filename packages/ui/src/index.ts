@@ -32,6 +32,7 @@ export {
   AGENT_TREE_DISCLOSURE_PX,
   AGENT_TREE_GUIDE_PX,
   agentRowLead,
+  drawnDepth,
   type AgentTreeGuide,
 } from "./components/agent-tree-guides.tsx";
 export {
@@ -173,7 +174,8 @@ export {
 export { ThemeBrowser, type ThemeBrowserProps, type ThemeKind } from "./components/theme-browser.tsx";
 export { ThemePicker, type ThemeOption, type ThemePickerProps } from "./components/theme-picker.tsx";
 export { ToastProvider, ToastViewport, useToastManager, type ToastViewportProps } from "./components/toast.tsx";
-export { Tooltip, TooltipProvider, type TooltipProps } from "./components/tooltip.tsx";
+export { Tooltip, type TooltipProps } from "./components/tooltip.tsx";
+export { TooltipProvider } from "./components/tooltip-provider.ts";
 export { VOICE_ERROR_COPY, type VoiceError } from "./components/voice-copy.ts";
 export { VoiceServerConsent, type VoiceServerConsentProps } from "./components/voice-server-consent.tsx";
 export { VoiceStrip, type VoiceState, type VoiceStripProps } from "./components/voice-strip.tsx";
