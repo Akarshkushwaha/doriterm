@@ -119,6 +119,8 @@ export function Sidebar({
       ref={aside}
       aria-label="Workspace"
       data-rail={rail || undefined}
+      // The docked sidebar is where the desktop's system material shows (#3459 U7); the drawer floats over content.
+      data-window-material={drawer ? undefined : true}
       style={style}
       onTransitionEnd={(event) => {
         if (event.target === aside.current && event.propertyName === "width") endRailMove();
