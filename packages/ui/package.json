@@ -8,6 +8,9 @@
     "NOTICES.md"
   ],
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./theme": "./src/theme/index.ts",
