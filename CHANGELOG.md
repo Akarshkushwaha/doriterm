@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.81 - 2026-12-16
+
+### Phone
+
+- In the switch sheet, the Needs you number matches the rows it lists: a split tab with two waiting panes counts once.
+  (#3973)
+
 ## v0.1.80 - 2026-12-16
 
 ### Workspace
