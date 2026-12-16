@@ -16,6 +16,8 @@
 - Pinned tabs: a "Close tabs to the right" or "Close other tabs" question whose tabs were all pinned on another device
   no longer comes back when one of them is unpinned, and a pinned tab always shows in front, even in a layout an older
   version saved with it further along. (#3985)
+- A split whose pane closed while its terminal was starting opens that terminal in a new tab behind the tab you picked
+  in the meantime, instead of switching to it, and says so in either case. (#1763)
 
 ### Web app
 
