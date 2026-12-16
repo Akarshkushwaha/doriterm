@@ -199,6 +199,22 @@ describe("useTabClosing (#2913 review)", () => {
     expect(seen.asks).toEqual([{ kind: "close", address: "t2" }]);
   });
 
+  test("a close set whose tabs were all pinned elsewhere is forgotten, so unpinning one later asks nothing (#1916)", async () => {
+    const doc = { spaces: [{ id: "spc", name: "", folder: "/w", tabs: [row("one", "t1"), row("two", "t2")] }] };
+    const live = [terminal, { ...terminal, address: "t2" }];
+    const tabsWith = (...pins: string[]) => buildTabs([{ ...here, doc, pins: new Set(pins) }], live);
+    const two = tabsWith()[1]?.key ?? "";
+    const seen = fresh();
+    const first = await render(seen, tabsWith(), live, false);
+    await act(async () => first.closeTabs([two]));
+    expect((await render(seen, tabsWith(), live, false)).closingSet).toEqual([two]);
+    // Pinned on another device: nothing is left to close, so the question goes without its onDone.
+    expect((await render(seen, tabsWith("two"), live, false)).closingSet).toEqual([]);
+    // Unpinned later: that is not an answer to the old question, which stays gone.
+    expect((await render(seen, tabsWith(), live, false)).closingSet).toEqual([]);
+    expect(seen.closedTabs).toEqual([]);
+  });
+
   test("what the phone does after the close moves to the placed tab, and runs when that close goes ahead (#1478)", async () => {
     const seen = fresh();
     const left: string[] = [];

@@ -81,7 +81,7 @@ export interface TabBarProps {
  * menu renames, adds or closes.
  */
 export function TabBar({
-  tabs,
+  tabs: given,
   activeId,
   onSelect,
   onClose,
@@ -103,6 +103,8 @@ export function TabBar({
   dropSlot = null,
   className,
 }: TabBarProps) {
+  // Pinned tabs lead whatever order they come in (#1916), so the count of them below is where the pinned group ends.
+  const tabs = [...given.filter((tab) => tab.pinned === true), ...given.filter((tab) => tab.pinned !== true)];
   const bar = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -118,8 +120,8 @@ export function TabBar({
   if (drawn.key !== key) setDrawn({ key, before: drawn.now, now: new Set(arrivals) });
   // The strip owns a touch's long press: held and moved it drags the tab, held and let go it opens the tab's menu.
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  // Pinned tabs lead (#1561) and sit in a group of their own that never scrolls, so they stay in view while the other
-  // tabs scroll; each group drags within itself, so no drag carries a tab across the last pinned one.
+  // Pinned tabs lead (#1561) and sit in a group of their own that scrolls apart from the other tabs (STRIP_GROUP); each
+  // group drags within itself, so no drag carries a tab across the last pinned one.
   const firstUnpinned = tabs.findIndex((tab) => tab.pinned !== true);
   const pins = firstUnpinned === -1 ? tabs.length : firstUnpinned;
   const pinnedList = useRef<HTMLDivElement>(null);
