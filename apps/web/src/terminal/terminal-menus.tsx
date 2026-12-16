@@ -6,7 +6,7 @@ import { runAction } from "../keys/dispatcher.ts";
 import { resolveKeymap } from "../keys/keymap.ts";
 import { useOverrides } from "../keys/keymap-store.ts";
 import { currentPlatform } from "../keys/trigger.ts";
-import { copiedText } from "./copied-text.ts";
+import { copySelectionText } from "./copy-pulse.ts";
 import type { Point } from "./long-press.ts";
 import { readClipboard } from "./paste-files.ts";
 import { SelectionMenu } from "./selection-menu.tsx";
@@ -65,7 +65,7 @@ export function TerminalMenus({ wt, handle, trimCopy, pasteFiles, browsing }: Te
   const run = (action: string, selection: string): void => {
     acted.current = true;
     if (action === "terminal.copy") {
-      void navigator.clipboard?.writeText(copiedText(selection, trimCopy)).catch(() => undefined);
+      copySelectionText(handle.current?.instance?.element, selection, trimCopy);
       giveBack();
       return;
     }
