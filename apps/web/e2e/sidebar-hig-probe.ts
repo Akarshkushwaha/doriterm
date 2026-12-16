@@ -3,7 +3,14 @@ import { FrameKind } from "../../../packages/protocol/src/frame.ts";
 import { expect } from "./fixtures.ts";
 
 export const MAC_INSET_CSS =
-  ":root { --titlebar-inset-start: 78px; --sidebar-rail-width: 76px; --sidebar-rail-width-medium: 76px; }";
+  ":root:root { --titlebar-inset-start: 78px; --sidebar-rail-width: 76px; --sidebar-rail-width-medium: 76px; }";
+/** Inserts a sheet the way Electron's insertCSS does: ahead of the page's own sheets in the cascade. */
+export const insertBeforePageSheets = (page: Page, css: string): Promise<void> =>
+  page.evaluate((content) => {
+    const style = document.createElement("style");
+    style.textContent = content;
+    document.head.prepend(style);
+  }, css);
 export const resizesIn = (frames: readonly Buffer[]): number =>
   frames.filter((frame) => frame[4] === FrameKind.Resize).length;
 

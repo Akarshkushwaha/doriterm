@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { atRest } from "./at-rest.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
-import { MAC_INSET_CSS } from "./sidebar-hig-probe.ts";
+import { insertBeforePageSheets, MAC_INSET_CSS } from "./sidebar-hig-probe.ts";
 
 /** The macOS window buttons' frame (apps/desktop TRAFFIC_LIGHTS: x 12, y 14, 54 x 16), with 1 px of air around it. */
 const LIGHTS = { left: 11, top: 13, right: 67, bottom: 31 } as const;
@@ -47,7 +47,7 @@ for (const [tier, width] of [
     await page.setViewportSize({ width, height: 820 });
     await routeHcSocket(page);
     await page.goto("/");
-    await page.addStyleTag({ content: MAC_INSET_CSS });
+    await insertBeforePageSheets(page, MAC_INSET_CSS);
     await openNewTerminal(page);
     await atRest(page);
     expect(await edgesOnLights(page)).toEqual([]);
