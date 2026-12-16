@@ -24,7 +24,7 @@ import {
   normalizeSettings,
   type Saver,
   saveSettings,
-  staysOnThisComputer,
+  heldOffline,
 } from "./settings.ts";
 import {
   pageHidden,
@@ -408,7 +408,7 @@ export class ConnectionStore {
 
   /** Whether there is no network to try on, and the link would need one: a link to this computer does not. */
   #offline(): boolean {
-    return typeof navigator !== "undefined" && navigator.onLine === false && !staysOnThisComputer(this.#settings);
+    return typeof navigator !== "undefined" && heldOffline(navigator.onLine, this.#settings, false);
   }
 
   #delayFor(attempt: number, hostOffline: boolean): number {

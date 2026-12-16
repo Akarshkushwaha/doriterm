@@ -180,6 +180,15 @@ export function staysOnThisComputer(settings: ConnectionSettings): boolean {
   return host === "localhost" || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
 }
 
+/**
+ * Whether a lost network holds what the view uses, the one offline rule for every link (#2283): the workspace's own link
+ * unless it stays on this computer, and the line to an added machine whose terminal is in view, which crosses the
+ * network even when the workspace's own link does not (a loopback workspace showing a terminal on another machine).
+ */
+export function heldOffline(online: boolean, settings: ConnectionSettings, addedMachineInView: boolean): boolean {
+  return !online && (addedMachineInView || !staysOnThisComputer(settings));
+}
+
 /** Whether these settings name something to connect to. */
 export function isConfigured(settings: ConnectionSettings): boolean {
   return settings.mode === "loopback"

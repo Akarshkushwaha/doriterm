@@ -2,7 +2,7 @@ import { Button, EmptyState, Notice } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { PlugZap } from "lucide-react";
 import { hostFailure } from "../connection/host-failure.ts";
-import { isConfigured, staysOnThisComputer } from "../connection/settings.ts";
+import { heldOffline, isConfigured } from "../connection/settings.ts";
 import { connectionStore, useConnection } from "../connection/store.ts";
 import { desktopBridge, type HostStartFailure } from "../desktop/bridge.ts";
 import { startFailure, startThisComputer } from "../desktop/local-host.ts";
@@ -85,7 +85,7 @@ export function WorkspaceRoute() {
       </Suspense>
     );
   // A link to this computer needs no network, so a lost network is never its cause (as in reconnect-status.tsx).
-  const offline = !online && !staysOnThisComputer(connectionStore.settings);
+  const offline = heldOffline(online, connectionStore.settings, false);
   // Approving a restore needs only this browser's membership and its relay, not a host link: the notices poll on every
   // screen below, the host down or still connecting included. Under Settings the workspace is inert and the Settings
   // root shows them on every page instead (settings-route.tsx): one instance polls the holders.
