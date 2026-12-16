@@ -27,13 +27,17 @@ export const agentRowLead = (depth: number, depthCap = 3): number => {
   return line - AGENT_TREE_DISCLOSURE_PX / 2;
 };
 
+/** How many levels of guides a row at `depth` draws, capped at `depthCap`; above 0 it is drawn as a sub-agent. */
+export const drawnDepth = (depth: number | undefined, depthCap: number): number =>
+  Math.min(Math.max(0, depth ?? 0), Math.max(0, depthCap));
+
 /** The guide cells a row at `depth` draws, capped at `depthCap`: the last `drawn` of its guides, padded with spent ones. */
 export function guideCells(
   guides: readonly AgentTreeGuide[] | undefined,
   depth: number | undefined,
   depthCap: number,
 ): readonly AgentTreeGuide[] {
-  const drawn = Math.min(Math.max(0, depth ?? 0), Math.max(0, depthCap));
+  const drawn = drawnDepth(depth, depthCap);
   if (drawn <= 0) return [];
   const raw = guides ?? [];
   if (raw.length >= drawn) return raw.slice(raw.length - drawn);
