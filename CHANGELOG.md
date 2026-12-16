@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.75 - 2026-12-16
+
+### Reliability
+
+- The desktop app opens a direct connection only to an address it set up itself for one of your machines, and
+  refuses any other host or port before connecting.
+
 ## v0.1.74 - 2026-12-16
 
 ### Terminal
