@@ -97,8 +97,8 @@ export interface UplinkOptions {
 interface Wire {
   readonly ws: WebSocket;
   arrived(bytes: number): void;
-  /** False when the socket can no longer carry the frame. */
-  send(frame: Uint8Array<ArrayBuffer>): boolean;
+  /** The socket took the frame ("sent"), a batch holds it ("held"), or it can no longer be carried ("refused"). */
+  send(frame: Uint8Array<ArrayBuffer>, settled?: (delivered: boolean) => void): "sent" | "held" | "refused";
 }
 
 /**
@@ -256,7 +256,9 @@ export class Uplink {
     const batcher =
       this.#options.batch === true
         ? new FrameBatcher((message) => {
-            if (isOpen(ws)) ws.send(message);
+            if (!isOpen(ws)) return false;
+            ws.send(message);
+            return true;
           }, this.#options.batchWindowMs)
         : undefined;
     this.#batcher = batcher;
@@ -266,11 +268,14 @@ export class Uplink {
         const ack = acks.ackFor(bytes);
         if (ack !== undefined && isOpen(ws)) ws.send(ack);
       },
-      send: (frame) => {
-        if (!isOpen(ws)) return false;
-        if (batcher === undefined) ws.send(frame);
-        else batcher.push(frame);
-        return true;
+      send: (frame, settled) => {
+        if (!isOpen(ws)) return "refused";
+        if (batcher === undefined) {
+          ws.send(frame);
+          return "sent";
+        }
+        batcher.push(frame, (fate) => settled?.(fate === "sent"));
+        return "held";
       },
     };
     this.#stopPings = keepAlive(ws, this.#options.pingIntervalMs ?? PING_INTERVAL_MS);

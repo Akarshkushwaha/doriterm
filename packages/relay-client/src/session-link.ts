@@ -21,8 +21,11 @@ import {
 
 /** What a session needs from the uplink socket it is multiplexed over. */
 export interface SessionTransport {
-  /** False when the uplink socket can no longer carry the frame. */
-  sendFrame(frame: Uint8Array<ArrayBuffer>): boolean;
+  /**
+   * Hands one frame to the uplink: "sent" when the socket took it, "held" while a batch owns it — `settled` then
+   * reports whether the socket actually took it — and "refused" when the uplink can no longer carry frames at all.
+   */
+  sendFrame(frame: Uint8Array<ArrayBuffer>, settled?: (delivered: boolean) => void): "sent" | "held" | "refused";
   release(sessionId: number): void;
   /** Whether this pending session may become active: false once the host's active-session cap is full for its class. */
   answer(sessionId: number, sessionClass: SessionClass | undefined): boolean;
@@ -90,8 +93,12 @@ export class SessionLink implements ByteLink {
     }
     const { promise, resolve, reject } = Promise.withResolvers<void>();
     const go = (): void => {
-      if (this.#transport.sendFrame(encodeData(this.sessionId, bytes))) resolve();
-      else reject(new LinkClosedError(`the uplink carrying session ${this.sessionId} is closed`));
+      const lost = new LinkClosedError(`the uplink carrying session ${this.sessionId} is closed`);
+      const verdict = this.#transport.sendFrame(encodeData(this.sessionId, bytes), (delivered) =>
+        delivered ? resolve() : reject(lost),
+      );
+      if (verdict === "sent") resolve();
+      else if (verdict === "refused") reject(lost);
     };
     this.#window.admit(bytes.byteLength, go, reject);
     return promise;
