@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { textLine } from "./text-at-scale.ts";
 
 const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),
@@ -165,6 +166,9 @@ for (const runner of readdirSync(root).toSorted()) {
         lines.push(row(`${panes} panes: ${name}`, c, labels));
       }
     }
+    const texts = records.filter((r) => r["text"] !== undefined);
+    appSummary["text"] = texts.map((r) => ({ label: r["label"], round: r["round"], ...(r["text"] as Json) }));
+    if (texts.length > 0) lines.push("", ...texts.map((r) => textLine(r)));
     lines.push("");
   }
 }
