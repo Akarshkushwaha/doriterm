@@ -7,15 +7,24 @@ const FOUND: SlotAnswer = {
   ok: true,
   record: { hostId: "h", noiseStaticPub: new Uint8Array(32), signPub: new Uint8Array(32) },
 };
-const REFUSED: SlotAnswer = { ok: false, reason: "No host is pairing with this code. It may have expired." };
+const REFUSED: SlotAnswer = {
+  ok: false,
+  refused: true,
+  reason: "No host is pairing with this code. It may have expired.",
+};
+/** What Pair shows for a refusal. */
+const REFUSED_OFFER = { ok: false, reason: REFUSED.reason };
+const UNREACHABLE: SlotAnswer = { ok: false, reason: "The relay cannot be reached. Check the network and try again." };
+const SERVER_ERROR: SlotAnswer = { ok: false, reason: "The relay answered 503. Try a new code." };
 
-/** A relay that records each slot it is asked for and answers `answer`. */
-function relay(answer: SlotAnswer = REFUSED) {
+/** A relay that records each slot it is asked for and gives `answers` in turn, the last one from then on. */
+function relay(...script: SlotAnswer[]) {
+  const replies = script.length === 0 ? [REFUSED] : script;
   const asked: string[] = [];
   const answers: Promise<SlotAnswer>[] = [];
   const lookup = (slot: string): Promise<SlotAnswer> => {
     asked.push(slot);
-    const answered = Promise.resolve(answer);
+    const answered = Promise.resolve(replies[Math.min(asked.length, replies.length) - 1] ?? REFUSED);
     answers.push(answered);
     return answered;
   };
@@ -28,10 +37,7 @@ function typeEach(lookups: SlotLookups, code: string): void {
 }
 
 test("the slot is looked up once its third character is typed, and Pair asks the relay nothing more", async () => {
-  const { asked, lookups } = relay({
-    ok: true,
-    record: { hostId: "h", noiseStaticPub: new Uint8Array(32), signPub: new Uint8Array(32) },
-  });
+  const { asked, lookups } = relay(FOUND);
   lookups.typed("AB");
   expect(asked).toEqual([]);
   typeEach(lookups, "AB3K 9XQZ");
@@ -83,10 +89,37 @@ test("a slot the relay refused while typing is not asked again by the first Pair
   const { asked, answers, lookups } = relay();
   typeEach(lookups, "AB3K9XQZ");
   await Promise.all(answers);
-  expect(await lookups.offer("AB3K9XQZ")).toEqual(REFUSED);
+  expect(await lookups.offer("AB3K9XQZ")).toEqual(REFUSED_OFFER);
   expect(asked).toEqual(["AB3"]);
-  expect(await lookups.offer("AB3K9XQZ")).toEqual(REFUSED);
+  expect(await lookups.offer("AB3K9XQZ")).toEqual(REFUSED_OFFER);
   expect(asked).toEqual(["AB3", "AB3"]);
+});
+
+test("a network failure while typing is asked again by the first Pair once the network is back (#1795)", async () => {
+  const { asked, answers, lookups } = relay(UNREACHABLE, FOUND);
+  typeEach(lookups, "AB3K9XQZ");
+  await Promise.all(answers);
+  const offered = await lookups.offer("AB3K9XQZ");
+  expect(asked).toEqual(["AB3", "AB3"]);
+  expect(offered.ok).toBe(true);
+});
+
+test("a relay error other than a refusal while typing is asked again by the first Pair (#1795)", async () => {
+  const { asked, answers, lookups } = relay(SERVER_ERROR, REFUSED);
+  typeEach(lookups, "AB3K9XQZ");
+  await Promise.all(answers);
+  expect(await lookups.offer("AB3K9XQZ")).toEqual(REFUSED_OFFER);
+  expect(asked).toEqual(["AB3", "AB3"]);
+  // The first Pair's refusal is the one it saw, so a second Pair is the explicit retry that asks again (#1316).
+  await lookups.offer("AB3K9XQZ");
+  expect(asked).toEqual(["AB3", "AB3", "AB3"]);
+});
+
+test("a lookup still in flight when Pair is pressed is awaited, not asked twice (#1795)", async () => {
+  const { asked, lookups } = relay(UNREACHABLE);
+  typeEach(lookups, "AB3K9XQZ");
+  expect(await lookups.offer("AB3K9XQZ")).toEqual(UNREACHABLE);
+  expect(asked).toEqual(["AB3"]);
 });
 
 test("a pasted code with no typing is looked up once by Pair", async () => {
