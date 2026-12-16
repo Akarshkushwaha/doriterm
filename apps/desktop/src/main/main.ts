@@ -69,7 +69,7 @@ import { applyMacTitlebar } from "./titlebar.ts";
 import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
-import { UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
+import { UPDATE_ORIGIN, UPDATE_ORIGINS, UPDATES_ENV, UpdateWatch, updatesOff } from "./updater.ts";
 import { verifyDownloadedUpdate } from "./update-verify.ts";
 import { registerCoreUpdateIpc } from "./desktop-update-ipc.ts";
 import { registerUpdateIpc } from "./ipc-update.ts";
@@ -311,10 +311,13 @@ function ready(): void {
         );
   app.on("will-quit", () => dictation?.stopAll());
   // A checkout has no release feed (app-update.yml) to update from, and neither has the macOS electron-builder --dir
-  // build the e2e specs launch; only a packaged app that carries the feed looks for an update.
+  // build the e2e specs launch; only a packaged app that carries the feed looks for an update. A release smoke or an e2e
+  // launch of a packaged app switches it off (DORITERM_UPDATES=off, #3997), so it never replaces the file it tests.
   const feedOrigin = updateOrigin();
+  const noUpdates = updatesOff(process.env[UPDATES_ENV]);
+  if (noUpdates) console.log(`updates: off for this launch (${UPDATES_ENV}=off)`);
   const updates =
-    app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml"))
+    app.isPackaged && !noUpdates && existsSync(join(process.resourcesPath, "app-update.yml"))
       ? new UpdateWatch(electronUpdater.autoUpdater, {
           currentVersion: app.getVersion(),
           channel: savedUpdateChannel(),

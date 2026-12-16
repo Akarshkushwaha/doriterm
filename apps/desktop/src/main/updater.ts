@@ -7,6 +7,17 @@ export const UPDATE_ORIGIN = "https://get.doriterm.com";
 /** The origins an override (DORITERM_UPDATE_ORIGIN) may name: the hosted feed and its staging copy. */
 export const UPDATE_ORIGINS: readonly string[] = [UPDATE_ORIGIN, "https://staging.get.doriterm.com"];
 
+/**
+ * The variable that keeps one launch from updating itself (#3997). A release smoke and every e2e launch set it to `off`,
+ * so the app under test stays the exact file the draft ships whatever the feed holds: a prerelease below the live stable
+ * would otherwise download that stable and, on Linux, install it over the AppImage when it quits. Only `off` counts;
+ * unset or any other value leaves updates on, as for every user.
+ */
+export const UPDATES_ENV = "DORITERM_UPDATES";
+
+/** Whether a launch's DORITERM_UPDATES switches its update watch off: exactly `off`, nothing else. */
+export const updatesOff = (value: string | undefined): boolean => value === "off";
+
 export const feedUrl = (origin: string, channel: UpdateChannel): string => `${origin}/desktop/${channel}`;
 
 /**

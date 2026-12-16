@@ -147,6 +147,13 @@ describe("an e2e app launch never starts its host against the release relay (#23
     expect(env["DORIFACE_HOST_BIN"]).toBeUndefined();
   });
 
+  test("every launch, the production smoke included, starts with its updates off whatever the runner says (#3997)", async () => {
+    const extras = [{}, { DORIFACE_E2E_RELAY_GUARD: "off" }, { DORITERM_UPDATES: "on" }];
+    const envs = await Promise.all(extras.map((extra) => guardedEnv({ ...specEnv(), ...extra })));
+    expect(envs.map((env) => env["DORITERM_UPDATES"])).toEqual(["off", "off", "off"]);
+    expect((await launchOptions([])).env["DORITERM_UPDATES"]).toBe("off");
+  });
+
   test("the guard does not guess the packaged host; the app hands the wrapper its own resolution (#2457 review HIGH)", async () => {
     // No code outside the app re-derives the bundled host's path - every packaged layout (the Linux --dir output, the
     // macOS .app bundle, an AppImage's mounted payload) is resolved by hostCommand from the app's own context.
