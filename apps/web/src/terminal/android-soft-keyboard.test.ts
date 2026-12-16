@@ -80,6 +80,40 @@ test("Samsung Keyboard sends each character of a password once (#3948)", () => {
   expect(f.sent.join("")).toBe("1q2w3e4r\r");
 });
 
+/** The first key after focus, which Samsung Keyboard sends as a key event (keydown keyCode 49) and also as text. */
+function keyedDigit(f: Field, digit: string, text: (f: Field) => void): void {
+  const named = { key: digit, keyCode: 48 + Number(digit) };
+  f.handler.handleKeyDown(key(`Digit${digit}`, named));
+  text(f);
+  f.handler.handleKeyUp(key(`Digit${digit}`, named));
+}
+
+test("a first key Samsung Keyboard sends both as a key and as inserted text reaches the password once (#3948)", () => {
+  const f = field();
+  keyedDigit(f, "1", (g) => {
+    g.handler.textarea.value += "1";
+    g.handler.handleInput({ inputType: "insertText", data: "1", isComposing: false });
+  });
+  samsungTypes(f, "q2w3e4r");
+  enter(f);
+  expect(f.sent.join("")).toBe("1q2w3e4r\r");
+});
+
+test("a first key Samsung Keyboard sends both as a key and as a composition reaches the password once (#3948)", () => {
+  const f = field();
+  keyedDigit(f, "1", (g) => compose(g, ["1"]));
+  samsungTypes(f, "q2w3e4r");
+  enter(f);
+  expect(f.sent.join("")).toBe("1q2w3e4r\r");
+});
+
+test("a key typed again after its own press still reaches the program (#3948)", () => {
+  const f = field();
+  keyedDigit(f, "1", () => undefined);
+  commit(f, "1");
+  expect(f.sent.join("")).toBe("11");
+});
+
 test("Samsung Keyboard sends each word once when space ends it (#3948)", () => {
   const f = field();
   samsungTypes(f, "echo hello ");
