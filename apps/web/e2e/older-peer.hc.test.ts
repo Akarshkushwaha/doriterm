@@ -52,7 +52,8 @@ async function connectedRow(hc: string, env: Record<string, string | undefined>,
     // oxlint-disable-next-line no-await-in-loop -- each read waits on hc; the next one only if the line is not up yet
     const row = await listed(hc, env, name);
     if (row?.state === "connected" && row.version !== undefined) return row;
-    if (Date.now() > deadline) throw new Error(`${name} was not listed as connected with a version: ${JSON.stringify(row)}`);
+    if (Date.now() > deadline)
+      throw new Error(`${name} was not listed as connected with a version: ${JSON.stringify(row)}`);
   }
 }
 
