@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.79 - 2026-12-16
+
+### Machine mesh
+
+- A removed browser or phone can hold only one session at a time on the host to read that it was removed; a second one
+  is refused until the first ends, including when the first one's connection drops. (#3964)
+
 ## v0.1.78 - 2026-12-16
 
 ### Desktop window
