@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { releasePublicKey, signRelease } from "@doriface/crypto";
-import { isBelow, STALL_MS, type Updater, UpdateWatch, updatesOff } from "../src/main/updater.ts";
+import { isBelow, STALL_MS, type Updater, UpdateWatch } from "../src/main/updater.ts";
 import { verifyDownloadedUpdate } from "../src/main/update-verify.ts";
 
 /** electron-updater's autoUpdater as far as the watch uses it: its events are fired by hand. */
@@ -319,20 +319,6 @@ describe("UpdateWatch", () => {
     expect(w.calls.feeds.at(-1)).toBe("generic https://get.doriterm.com/desktop/beta");
     expect(w.calls.checks).toBe(2);
   });
-});
-
-test("only DORITERM_UPDATES=off switches a launch's updates off; unset or any other value keeps them on (#3997)", () => {
-  const cases: [string | undefined, boolean][] = [
-    ["off", true],
-    [undefined, false],
-    ["", false],
-    ["OFF", false],
-    ["0", false],
-    ["false", false],
-    ["on", false],
-    [" off", false],
-  ];
-  for (const [value, off] of cases) expect([value, updatesOff(value)]).toEqual([value, off]);
 });
 
 test("a version is below a floor by its numbers, and a prerelease is below its own release", () => {

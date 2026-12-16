@@ -11,11 +11,11 @@ type Workflow = { jobs: Record<string, Job> };
 
 const ROOT = join(import.meta.dir, "..", "..");
 const release = Bun.YAML.parse(readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8")) as Workflow;
-const updater = readFileSync(join(ROOT, "apps", "desktop", "src", "main", "updater.ts"), "utf8");
+const updateMode = readFileSync(join(ROOT, "apps", "desktop", "src", "main", "update-mode.ts"), "utf8");
 
 test("the variable the smokes set is the one the app reads", () => {
-  expect(updater).toContain('export const UPDATES_ENV = "DORITERM_UPDATES";');
-  expect(updater).toContain('value === "off"');
+  expect(updateMode).toContain('export const UPDATES_ENV = "DORITERM_UPDATES";');
+  expect(updateMode).toContain('!== "off"');
 });
 
 test("every release smoke job launches its app with updates off", () => {

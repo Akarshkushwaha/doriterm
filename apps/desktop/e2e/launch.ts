@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { DESKTOP_TELEMETRY_FILE } from "../src/main/telemetry.ts";
-import { UPDATES_ENV } from "../src/main/updater.ts";
+import { UPDATES_ENV } from "../src/main/update-mode.ts";
 import { RUN_DIR } from "./run-dir.ts";
 
 export const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -94,13 +94,14 @@ function startHostRig(): Promise<HostRig> {
  * release relay, so a launch cannot open a Room on the production relay. Entries already set (a pairing rig's own
  * wrapper, or a spec's own host CLI) are kept. The one opt-out is the production smoke itself, in its own env:
  * `DORIFACE_E2E_RELAY_GUARD=off` passes that launch's relay through untouched - never a runner-wide variable.
- * Every launch, that smoke included, also starts with its updates off (#3997), whatever the runner's env says: a
- * packaged app under test must never download a newer release and replace the file it runs from.
+ * Every launch, that smoke included, turns the app's updates off: a release smoke tests the file the draft ships, and
+ * an update installed as the app quits would replace it (#3997).
  */
 export async function guardedEnv(env: Record<string, string> = {}): Promise<Record<string, string>> {
-  const guarded: Record<string, string> = { ...env, [UPDATES_ENV]: "off" };
-  if (env["DORIFACE_E2E_RELAY_GUARD"] === "off") return guarded;
+  const noUpdates: Record<string, string> = { ...env, [UPDATES_ENV]: "off" };
+  if (env["DORIFACE_E2E_RELAY_GUARD"] === "off") return noUpdates;
   const rig = await (hostRig ??= startHostRig());
+  const guarded = noUpdates;
   for (const [key, value] of Object.entries(rig.env)) {
     if (guarded[key] === undefined || guarded[key] === "") guarded[key] = value;
   }

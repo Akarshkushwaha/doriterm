@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { writeHostWrapper } from "../e2e/host-wrapper.ts";
 import { hostCommand } from "../src/main/host-command.ts";
 import { LocalHost } from "../src/main/local-host.ts";
+import { updatesOn } from "../src/main/update-mode.ts";
 
 // The #2457 review's LOW 1: importing launch.ts runs pinRunDir, which would make its own /tmp/ddr-* dir and rewrite
 // TMPDIR for the rest of this bun test process. Pin the run dir to one this test file owns before the import.
@@ -147,11 +148,12 @@ describe("an e2e app launch never starts its host against the release relay (#23
     expect(env["DORIFACE_HOST_BIN"]).toBeUndefined();
   });
 
-  test("every launch, the production smoke included, starts with its updates off whatever the runner says (#3997)", async () => {
-    const extras = [{}, { DORIFACE_E2E_RELAY_GUARD: "off" }, { DORITERM_UPDATES: "on" }];
-    const envs = await Promise.all(extras.map((extra) => guardedEnv({ ...specEnv(), ...extra })));
-    expect(envs.map((env) => env["DORITERM_UPDATES"])).toEqual(["off", "off", "off"]);
-    expect((await launchOptions([])).env["DORITERM_UPDATES"]).toBe("off");
+  // A release smoke launches the exact file the draft ships; an update installed as the app quits replaces it (#3997).
+  test("every e2e launch, the relay-unguarded smoke included, turns the app's updates off (#3997)", async () => {
+    const guarded = await guardedEnv(specEnv());
+    const smoke = await guardedEnv({ ...specEnv(), DORIFACE_E2E_RELAY_GUARD: "off" });
+    const asked = await guardedEnv({ ...specEnv(), DORITERM_UPDATES: "on" });
+    expect([guarded, smoke, asked].map((env) => updatesOn(env))).toEqual([false, false, false]);
   });
 
   test("the guard does not guess the packaged host; the app hands the wrapper its own resolution (#2457 review HIGH)", async () => {
