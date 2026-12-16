@@ -4,7 +4,7 @@ import { heldSelection, onHeldSelection } from "./held-selection.ts";
 import { selectedCells } from "./selection-cells.ts";
 
 /** The layer the selected cells are painted in, inside the grid, above the cell backgrounds and below the text. */
-const LAYER = "term-selection-cells";
+export const SELECTION_LAYER = "term-selection-cells";
 
 /** The selected text, which render-css.ts draws in the selection's foreground: a held range is no document selection. */
 const TEXT = "term-selection";
@@ -35,7 +35,7 @@ export function useSelectionCells(wt: WTerm | null): void {
     if (wt === null) return undefined;
     const doc = wt.element.ownerDocument;
     const layer = doc.createElement("div");
-    layer.className = LAYER;
+    layer.className = SELECTION_LAYER;
     layer.setAttribute("aria-hidden", "true");
     layer.style.cssText =
       "position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;user-select:none;z-index:-1;";
