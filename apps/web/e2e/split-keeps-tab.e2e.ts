@@ -58,7 +58,8 @@ test("a split that starts after the person picked another tab leaves that tab se
 async function splitOfClosedPane(page: Page, link: Awaited<ReturnType<typeof routeHcSocket>>, tabsAfter: number) {
   const before = runs(link.sent());
   const release = link.hold("terminal.run");
-  await page.getByRole("button", { name: "Split right" }).click();
+  // The top bar's Split right, which splits the focused pane; a tab of two panes has one in each pane's header as well.
+  await page.getByRole("button", { name: "Split right" }).first().click();
   await expect.poll(() => runs(link.sent()), { timeout: 15_000 }).toBe(before + 1);
   const source = page.locator('[data-focused="true"] [data-terminal]');
   const address = (await source.getAttribute("data-terminal")) ?? "";
