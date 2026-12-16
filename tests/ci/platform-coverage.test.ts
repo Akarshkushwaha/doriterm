@@ -21,7 +21,11 @@ test("each earlier commit whose platform job was replaced is covered by the run 
 
 test("the walk stops at the first earlier run whose job was not replaced: ran, skipped, or cancelled mid-run", () => {
   const head = run(9, [ran("Windows private state (x64)")]);
-  for (const stop of [ran("Windows private state (x64)"), { ...ran("Windows private state (x64)"), conclusion: "skipped" }, { ...waitedOut("Windows private state (x64)"), stepsRan: true }]) {
+  for (const stop of [
+    ran("Windows private state (x64)"),
+    { ...ran("Windows private state (x64)"), conclusion: "skipped" },
+    { ...waitedOut("Windows private state (x64)"), stepsRan: true },
+  ]) {
     expect(coverage(head, [run(8, [stop]), run(7, [waitedOut("Windows private state (x64)")])])).toEqual([]);
   }
 });

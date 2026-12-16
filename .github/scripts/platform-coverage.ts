@@ -32,7 +32,13 @@ export function coverage(completed: Run, earlier: readonly Run[]): Mark[] {
     if (!PLATFORM_JOB.test(job.name) || job.conclusion === null || !COMPLETED.has(job.conclusion)) continue;
     for (const run of earlier) {
       if (!replaced(run.jobs.find((other) => other.name === job.name))) break;
-      marks.push({ sha: run.sha, job: job.name, coveredBy: completed.id, url: completed.url, conclusion: job.conclusion });
+      marks.push({
+        sha: run.sha,
+        job: job.name,
+        coveredBy: completed.id,
+        url: completed.url,
+        conclusion: job.conclusion,
+      });
     }
   }
   return marks;
