@@ -53,7 +53,11 @@ export function useDropPane(
     (address: string): void => {
       const found = findTerminal(tabs, address);
       if (found === null) return;
-      if (found.tab.transient) return setLoose((prev) => prev.filter((each) => each !== address));
+      // This screen's own tab for the terminal goes too, also one behind the document tab that took the terminal in: an
+      // adoption leaves it, unseen, in case its write is refused, and once the document's tab is gone it would show the
+      // ended terminal again with nothing left to close it.
+      setLoose((prev) => prev.filter((each) => each !== address));
+      if (found.tab.transient) return;
       const layout = layoutOf(found.tab.machine);
       if (layout === undefined || layout.readOnly !== null) {
         return setPending((prev) => (prev.includes(address) ? prev : [...prev, address]));
