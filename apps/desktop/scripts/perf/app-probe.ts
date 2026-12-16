@@ -25,6 +25,7 @@ import {
 } from "./core-rpc.ts";
 import { cdpSocket, launchTiming, type RunningApp, startApp } from "./launch-timing.ts";
 import { addProbe, keyToGlyph, pageTerminals, rendererInfo, waitForFocusedText } from "./page-probes.ts";
+import { guiObjects } from "./gui-objects.ts";
 import { census, memoryOf } from "./process-memory.ts";
 import { startRelayGuard } from "./relay-guard.ts";
 import { benchInApp } from "./render-in-app.ts";
@@ -202,6 +203,7 @@ for (let round = 0; round < Number(values.rounds); round += 1) {
     // oxlint-disable-next-line no-await-in-loop -- launches are sequential: two at once would share the machine
     const record = await launchAndMeasure(label, round);
     record["census"] = census();
+    record["gui"] = guiObjects();
     records.push(record);
     console.log(`app-probe ${JSON.stringify({ ...record, appLog: undefined })}`);
   }
