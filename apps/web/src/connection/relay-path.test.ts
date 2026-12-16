@@ -164,7 +164,7 @@ describe("the web relay path against a real doriface-host", () => {
     } finally {
       open.mockRestore();
     }
-  }, 30_000);
+  });
 
   test("every relay dial takes its sockets from the page's budget: a fresh connect its best-of-3, a resume one (#2933 review)", async () => {
     /** The page's budget, recording what each dial asks of it; `refuse` turns a dial away after it is counted. */
