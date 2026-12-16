@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v0.1.74 - 2026-12-16
+
+### Terminal
+
+- A tab whose shell you close with Ctrl+D or `exit` now goes as soon as the shell ends, even in its first five
+  seconds and whatever status it exits with. Only a program that ends before you have typed into it keeps its pane for
+  those seconds, so an error from a launch that failed stays readable. (#3844)
+
 ## v0.1.73 - 2026-12-16
 
 ### Terminal
