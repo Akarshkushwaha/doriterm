@@ -69,6 +69,7 @@ allow("render-bench", "ubuntu-latest", "report");
 // Keep runner orchestration independent of the pools it manages.
 allow("e2b-runners", "ubuntu-latest", "dispatch sweep");
 allow("macos-rerun", "ubuntu-latest", "rerun");
+allow("platform-coverage", "ubuntu-latest", "coverage");
 // These public checks and web deployments use the stock Linux image, not the desktop build environment.
 allow("capture-text", "ubuntu-latest", "changed-images");
 allow("changelog", "ubuntu-latest", "changelog");

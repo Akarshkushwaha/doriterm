@@ -20,6 +20,7 @@
     "../../.github/scripts/deploy-wrangler.ts",
     "../../.github/scripts/macos-rerun.ts",
     "../../.github/scripts/macos-scope.ts",
+    "../../.github/scripts/platform-coverage.ts",
     "../../.github/scripts/get-deploy.ts",
     "../../.github/scripts/probe-get.ts",
     "../../.github/scripts/pre-push.ts",
