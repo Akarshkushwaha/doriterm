@@ -222,8 +222,12 @@ export class DesktopNotices {
     this.#shows = this.#shows.then(async () => this.#show(hit, await described));
   }
 
-  /** A notice whose terminal could not be read in time shows all the same, with the fixed text. */
+  /**
+   * A notice whose terminal could not be read in time shows all the same, with the fixed text. Turn off, a changed
+   * preference or the pane brought into view while it was looked up wins: it shows nothing (#1929).
+   */
   async #show(hit: Trigger, context: NoticeContext | undefined): Promise<void> {
+    if (!this.#view.on || !wanted(hit, this.#view.prefs, this.#shown)) return;
     try {
       const answer = await this.#options.bridge.show({
         kind: hit.kind,

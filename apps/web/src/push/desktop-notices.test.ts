@@ -140,6 +140,29 @@ describe("the desktop app's native notifications", () => {
     expect(asked).toEqual(["terminal.get t3", "terminal.read t3", "terminal.get box/t4", "terminal.get t9"]);
   });
 
+  test("Turn off, or focusing the pane, while its terminal is looked up shows nothing (#1929)", async () => {
+    const lookups: (() => void)[] = [];
+    const { notices, feed, shown } = rig({
+      call: (_method, params) =>
+        new Promise((resolve) => lookups.push(() => resolve(terminal(String(params.terminal), done)))),
+    });
+    await notices.turnOn();
+    (await feed()).emit(status("t1", done));
+    await settled();
+    notices.focus("t1");
+    for (const answer of lookups.splice(0)) answer();
+    await settled();
+    expect(shown).toEqual([]);
+
+    notices.focus(null);
+    (await feed()).emit(status("t2", done));
+    await settled();
+    await notices.turnOff();
+    for (const answer of lookups.splice(0)) answer();
+    await settled();
+    expect(shown).toEqual([]);
+  });
+
   test("saved settings that cannot be read are notifications off with every event", () => {
     for (const raw of [null, "{", "[]", JSON.stringify({ on: "yes", prefs: { events: 1 } })]) {
       expect(parseSavedNotices(raw)).toEqual({ on: false, prefs: DEFAULT_PUSH_PREFS });
