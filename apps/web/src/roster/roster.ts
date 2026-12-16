@@ -246,9 +246,15 @@ export class Roster {
     return feed;
   }
 
+  // The snapshot keeps old titles until the shape changes. Compare with the last state of that same shape
+  // instead: it still shares unchanged entries with the next update, even after every title has changed.
+  #compared: TerminalsState = NO_TERMINALS;
+
   #terminals(state: TerminalsState): void {
     this.live.publish(state);
-    if (sameShape(this.#snapshot.terminals, state)) return;
+    const unchanged = sameShape(this.#compared, state);
+    this.#compared = state;
+    if (unchanged) return;
     this.#snapshot = { ...this.#snapshot, terminals: state };
     this.#emit();
     if (!state.loaded) return;
