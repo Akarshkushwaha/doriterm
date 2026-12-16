@@ -13,9 +13,18 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Browser, Page } from "@playwright/test";
-import { corePids, killTerminal, layoutOf, liveTerminals, readLayout, runTerminal, writeLayout } from "./core-rpc.ts";
+import {
+  coreScreens,
+  corePids,
+  killTerminal,
+  layoutOf,
+  liveTerminals,
+  readLayout,
+  runTerminal,
+  writeLayout,
+} from "./core-rpc.ts";
 import { cdpSocket, launchTiming, type RunningApp, startApp } from "./launch-timing.ts";
-import { addProbe, keyToGlyph, rendererInfo, waitForFocusedText } from "./page-probes.ts";
+import { addProbe, keyToGlyph, pageTerminals, rendererInfo, waitForFocusedText } from "./page-probes.ts";
 import { census, memoryOf } from "./process-memory.ts";
 import { startRelayGuard } from "./relay-guard.ts";
 import { benchInApp } from "./render-in-app.ts";
@@ -168,6 +177,8 @@ async function launchAndMeasure(label: Label, round: number): Promise<Record<str
     const failed = join(out, "shots", `failed-${label.label}-${tag}-r${round}.png`);
     await page?.screenshot({ path: failed }).catch(() => undefined);
     return {
+      core: coreScreens(label.core),
+      page: await page?.evaluate(pageTerminals).catch((reason: unknown) => String(reason)),
       label: label.label,
       round,
       scale,

@@ -70,6 +70,20 @@ export async function waitForFocusedText(page: Page, pattern: RegExp, timeout = 
     });
 }
 
+/** Every terminal element in the page: its box, its rows and their text, and its data attributes (runs in the page). */
+export const pageTerminals = (): unknown =>
+  Array.from(document.querySelectorAll("[data-terminal]"), (element) => {
+    const box = element.getBoundingClientRect();
+    const rows = Array.from(element.querySelectorAll(".term-row"), (row) => row.textContent ?? "");
+    return {
+      data: Object.fromEntries(Object.entries((element as HTMLElement).dataset)),
+      box: `${box.width}x${box.height}`,
+      rows: rows.length,
+      text: rows.join("\n").trimEnd().slice(-600),
+      dpr: window.devicePixelRatio,
+    };
+  });
+
 export interface RendererInfo {
   readonly drawnWith: "webgl" | "dom" | "none";
   readonly webglRenderer: string;
