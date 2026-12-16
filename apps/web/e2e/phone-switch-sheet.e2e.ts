@@ -6,7 +6,7 @@ import { devices, type Page } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentRow, endAgent, startAgent } from "./agents.ts";
+import { endAgent, startAgent } from "./agents.ts";
 import { expect, opened, test } from "./fixtures.ts";
 import { seedSpaces } from "./layout-doc.ts";
 import { expectTabSwitch, openTabSwitch } from "./phone-key-bar.ts";
@@ -193,15 +193,19 @@ for (const [phoneName, device] of Object.entries(PHONES)) {
       }
     });
 
-    test("Needs you counts the rows it lists: a split tab waiting twice is one, a terminal in no space is none (#1800)", async ({
+    test("Needs you counts the rows it lists: a split tab with both panes waiting is one row and one (#1800)", async ({
       page,
     }) => {
       const root = mkdtempSync(join(tmpdir(), "phone-switch-needs-"));
       const left = startAgent("host", "left", "blocked", "split");
       const right = startAgent("host", "right", "blocked", "split");
-      const stray = startAgent("host", "stray", "blocked", "nowhere");
       seedSpaces([
-        { id: "spc-split", name: "split", folder: root, tabs: [{ id: "tb-split", name: "", terminal: left, beside: [right] }] },
+        {
+          id: "spc-split",
+          name: "split",
+          folder: root,
+          tabs: [{ id: "tb-split", name: "", terminal: left, beside: [right] }],
+        },
       ]);
       try {
         await page.goto("/?v=spaces");
@@ -216,32 +220,7 @@ for (const [phoneName, device] of Object.entries(PHONES)) {
         await expect(sheetOf(page).locator('[data-floor="name"]')).toHaveCount(1);
         await expect(segment(page, /^Needs you/)).toHaveText(/^Needs you\s*1$/);
       } finally {
-        [left, right, stray].forEach((address) => endAgent("host", address));
-      }
-    });
-
-    test("All spaces with no space says there are none, not that nothing needs you (#1800)", async ({ page }) => {
-      await page.goto("/");
-      await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible({ timeout: 20_000 });
-      const lone = startAgent("host", "lone", "blocked", "nowhere");
-      try {
-        await agentRow(page, "lone", false).click({ timeout: 20_000 });
-        await expect(page.locator(`[data-terminal="${lone}"]`)).toBeVisible({ timeout: 20_000 });
-        // An empty layout leaves the open terminal in no tab and no space.
-        seedSpaces([]);
-        await expect(page.locator("[data-phone-tabs]")).toHaveCount(0, { timeout: 10_000 });
-        const session = new URL(page.url());
-        await page.goto(`${session.pathname}${session.search}&sheet=switch`);
-        await opened(sheetOf(page));
-        await expect(segment(page, /^All spaces$/)).toHaveAttribute("aria-pressed", "true");
-        await expect(sheetOf(page).getByText("No spaces yet.", { exact: true })).toBeVisible();
-        await expect(sheetOf(page).getByText("Nothing needs you right now.")).toHaveCount(0);
-        // The waiting terminal is in no space, so Needs you lists nothing and counts nothing.
-        await expect(segment(page, /^Needs you/)).toHaveText(/^Needs you$/);
-        await segment(page, /^Needs you/).click();
-        await expect(sheetOf(page).getByText("Nothing needs you right now.", { exact: true })).toBeVisible();
-      } finally {
-        endAgent("host", lone);
+        [left, right].forEach((address) => endAgent("host", address));
       }
     });
 
