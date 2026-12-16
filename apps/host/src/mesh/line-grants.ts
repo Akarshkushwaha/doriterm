@@ -7,7 +7,7 @@ import { ADD_UPGRADES, DIAL_LIMITS, type DialPolicy, type Grant } from "./dial-p
 import type { MemberEntry } from "./authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 import { NoUplinkError } from "./no-uplink.ts";
-import { watchHelloCore } from "./line-hello.ts";
+import { tapHelloCore } from "./line-hello.ts";
 
 /** The bridge's refusal when no dial token freed in time; the reconciler re-adds on the budget's due, not a backoff. */
 export const BUDGET_REFUSAL = "waiting for the dial budget";
@@ -142,8 +142,10 @@ export class LineGrants {
         return "signPub" in now ? { ok: false, code: 4401, reason: "not a member of this mesh" } : now;
       }
       this.#register(member.signPub, link);
-      if (attached === undefined) watchHelloCore(link, (coreId) => this.#reached.set(hostId, coreId));
-      return { ok: true, link };
+      if (attached !== undefined) return { ok: true, link };
+      // A new line's core is its own hello's; an earlier line's must not stand in for one this line never sent.
+      this.#reached.delete(hostId);
+      return { ok: true, link: tapHelloCore(link, (coreId) => this.#reached.set(hostId, coreId)) };
     } catch (error) {
       if (error instanceof NoUplinkError) {
         if (reserved) {
