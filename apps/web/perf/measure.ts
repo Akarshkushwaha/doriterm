@@ -1,13 +1,14 @@
 import type { CDPSession, Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { type Attribution, type AttributionMetrics, attribute } from "./attribution.ts";
 import { type FrameMetrics, frameMetrics } from "./frame-metrics.ts";
 import { percentile } from "./key-probe.ts";
 import { nextPaint, type ProbeRecord, recording } from "./probe.ts";
 import { type TraceEvent, summarizeTrace } from "./trace-summary.ts";
 
 /** One scenario's numbers from one round of one build. Chromium-only fields are null on WebKit. */
-export interface ScenarioRun extends FrameMetrics {
+export interface ScenarioRun extends FrameMetrics, AttributionMetrics {
   readonly scenario: string;
   readonly build: string;
   readonly engine: string;
@@ -22,6 +23,8 @@ export interface ScenarioRun extends FrameMetrics {
   /** Key -> the host's echo on the grid (not a prediction), median and p95, where the scenario reports it. */
   readonly echoP50Ms: number | null;
   readonly echoP95Ms: number | null;
+  /** Which interaction INP was and which scripts the long frames ran (Event Timing + LoAF, #3459 M4). */
+  readonly attribution: Attribution;
 }
 
 /** What a typing scenario's action hands back: each key's time to its painted glyph, in ms. */
@@ -78,7 +81,8 @@ async function heapAfterGc(cdp: CDPSession): Promise<number> {
 /**
  * Runs `action` once while recording, then writes its numbers to PERF_OUT as `<build>-<engine>-<scenario>-<round>.json`
  * and returns them. Chromium traces the action (CPU ms, restyled elements, forced passes) and reads the heap after a
- * full collection; every engine records frames, long frames and INP through the in-page probe.
+ * full collection; every engine records frames, long frames and INP through the in-page probe, attributed to their
+ * interaction and scripts where the engine reports them (perf/attribution.ts).
  */
 export async function measure(
   page: Page,
@@ -107,6 +111,7 @@ export async function measure(
     if (cdp !== null) events = await readTrace(cdp);
   }
   const frames = frameMetrics(record);
+  const { metrics, inp, top } = attribute(record);
   const trace = events === null ? null : summarizeTrace(events);
   const run: ScenarioRun = {
     scenario,
@@ -114,6 +119,7 @@ export async function measure(
     engine,
     round: ROUND,
     ...frames,
+    ...metrics,
     cpuMs: trace?.cpuMs ?? null,
     restyled: trace?.restyled ?? null,
     forced: trace?.forced ?? null,
@@ -122,6 +128,7 @@ export async function measure(
     keyP95Ms: typed ? percentile(typed.keyMs, 95) : null,
     echoP50Ms: typed?.echoMs ? percentile(typed.echoMs, 50) : null,
     echoP95Ms: typed?.echoMs ? percentile(typed.echoMs, 95) : null,
+    attribution: { inp, top },
   };
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, `${BUILD}-${engine}-${scenario}-${ROUND}.json`), `${JSON.stringify(run, null, 2)}\n`);

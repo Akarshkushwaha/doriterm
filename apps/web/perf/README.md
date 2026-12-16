@@ -6,16 +6,23 @@ Phone scenarios measured from outside the app, base against candidate on one mac
 
 Each `*.perf.ts` test wraps one interaction in `measure(page, name, action)` and writes one JSON record per round:
 
-| Field                   | Meaning                                                                       | Engines            |
-| ----------------------- | ----------------------------------------------------------------------------- | ------------------ |
-| `cpuMs`                 | top-level task time on the renderer main thread (CDP Tracing), throttled time | Chromium           |
-| `restyled`              | elements restyled, summed over every `UpdateLayoutTree`                       | Chromium           |
-| `forced`                | style and layout passes started from script (they carry a JS stack)           | Chromium           |
-| `missed60`, `missed120` | display slots skipped past the page's steady cadence, at 60 and 120 Hz        | all                |
-| `worstFrameMs`          | longest frame interval                                                        | all                |
-| `inpMs`                 | slowest interaction's event duration (Event Timing)                           | all that report it |
-| `longFrames`            | long animation frames (LoAF; frames over 50 ms where LoAF is missing)         | all                |
-| `heapMB`                | JS heap after a full garbage collection                                       | Chromium           |
+| Field                                                | Meaning                                                                           | Engines            |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------ |
+| `cpuMs`                                              | top-level task time on the renderer main thread (CDP Tracing), throttled time     | Chromium           |
+| `restyled`                                           | elements restyled, summed over every `UpdateLayoutTree`                           | Chromium           |
+| `forced`                                             | style and layout passes started from script (they carry a JS stack)               | Chromium           |
+| `missed60`, `missed120`                              | display slots skipped past the page's steady cadence, at 60 and 120 Hz            | all                |
+| `worstFrameMs`                                       | longest frame interval                                                            | all                |
+| `inpMs`                                              | slowest interaction's event duration (Event Timing)                               | all that report it |
+| `inpDelayMs`, `inpProcessingMs`, `inpPresentationMs` | INP split into input delay, handlers and the wait for paint (they sum to `inpMs`) | all that report it |
+| `longFrames`                                         | long animation frames (LoAF; frames over 50 ms where LoAF is missing)             | all                |
+| `blockingMs`                                         | LoAF blocking time: frame time past 50 ms during which input waited               | Chromium (LoAF)    |
+| `heapMB`                                             | JS heap after a full garbage collection                                           | Chromium           |
+
+Each run's JSON also keeps `attribution` (#3459 M4): the INP interaction's event and target with the scripts of the
+long frames it overlapped, and the five scripts that ran longest across every long frame. A script is named
+`function file:offset`, the file without Vite's content hash so base and candidate name the same code alike. `perf.md`
+has an Attribution table: per build and scenario, the slowest round's INP and the top scripts summed over all rounds.
 
 Profiles: `chromium-phone` (393x852 @3x, touch, 4x CPU throttle, `PERF_THROTTLE` changes it) and `webkit-phone` (same size, 1x).
 

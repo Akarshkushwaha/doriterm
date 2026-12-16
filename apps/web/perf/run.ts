@@ -15,6 +15,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildRef } from "./build-ref.ts";
+import { renderAttribution } from "./attribution.ts";
 import { compareRuns, type Gates, renderRuns, renderVerdict } from "./compare.ts";
 import type { ScenarioRun } from "./measure.ts";
 
@@ -101,7 +102,10 @@ const runs = readdirSync(runsDir)
   .map((name) => JSON.parse(readFileSync(join(runsDir, name), "utf8")) as ScenarioRun);
 // The runs are on disk before any comparison, so a comparison that cannot be made never loses them.
 writeFileSync(join(out, "perf.json"), `${JSON.stringify(runs, null, 2)}\n`);
-const sections = [`## Scenario runs\n\n${renderRuns(runs)}`];
+const sections = [
+  `## Scenario runs\n\n${renderRuns(runs)}`,
+  `## Attribution (Event Timing + LoAF)\n\n${renderAttribution(runs)}`,
+];
 let regressed = false;
 if (values.compare !== undefined) {
   const { gates = {} } = JSON.parse(readFileSync(values.budgets, "utf8")) as { gates?: Gates };
