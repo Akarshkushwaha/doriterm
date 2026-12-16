@@ -356,6 +356,15 @@ export function useLayout(
     setLoose,
   });
   const panels = usePanels({ active, tabs, layoutOf, show, focused });
+  // A split whose pane closed while its terminal started opens it in a new tab, in view only while the person is still on
+  // the tab it was asked from (`asked`, null once that tab closed too): a tab picked meanwhile stays in view (#1763).
+  const tabInstead = useCallback(
+    (address: string, asked: LayoutTab | null): void => {
+      void addTab(address, false, undefined, undefined, asked !== null && stillInView(asked, activeNow.current));
+      told("The pane you split had closed, so the new terminal opened in a new tab.");
+    },
+    [addTab, told],
+  );
   const selectSpace = useCallback(
     (key: string): void => {
       const inSpace = tabs.filter((tab) => tab.spaceKey === key);
@@ -370,6 +379,7 @@ export function useLayout(
       const tab = target === undefined ? active : (tabs.find((each) => each.key === target.tab) ?? null);
       // A named pane may not be on screen yet (a split still being written); the document edit finds it.
       const from = target === undefined ? focused : { id: target.pane };
+      if (tab === null && target !== undefined) return tabInstead(address, null);
       if (tab === null || from === null) return void addTab(address);
       trackFeatureUsed("terminal_split");
       const layout = layoutOf(tab.machine);
@@ -420,10 +430,7 @@ export function useLayout(
             return placed;
           }
           const landing = splitLanding(placed, gone);
-          if (landing === "own-tab") {
-            addTab(address);
-            told("The pane you split had closed, so the new terminal opened in a new tab.");
-          }
+          if (landing === "own-tab") tabInstead(address, tab);
           if (landing === "here") keepHere(address);
           return placed;
         });
@@ -432,7 +439,7 @@ export function useLayout(
       // its pane in this tab, but their pick stays in view (#1539).
       return show(tab.key, pane, stillInView(tab, activeNow.current));
     },
-    [active, addTab, focused, goInstead, keepHere, layoutOf, show, tabs, told],
+    [active, addTab, focused, goInstead, keepHere, layoutOf, show, tabInstead, tabs],
   );
 
   // As herdr-app's remove_pane: focus goes back to the pane focused before the closed one that is still there. A write
