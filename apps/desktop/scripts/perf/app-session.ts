@@ -5,12 +5,11 @@
  * every measured launch after it is a returning user's cold launch, whose restored terminal shows that prompt.
  */
 import { chromium, type Browser, type Page } from "@playwright/test";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Core, corePids, liveTerminals } from "./core-rpc.ts";
 import { cdpSocket, launchTiming, type RunningApp, startApp } from "./launch-timing.ts";
-import { treePids } from "./process-memory.ts";
+import { endProcesses, treePids } from "./process-memory.ts";
 
 export const WINDOWS = process.platform === "win32";
 /**
@@ -96,14 +95,7 @@ export async function quit(app: RunningApp, browser: Browser | undefined, keep: 
   } catch {
     // The browser endpoint is already gone with the app.
   }
-  for (const left of tree) {
-    try {
-      if (WINDOWS) execFileSync("taskkill", ["/F", "/T", "/PID", String(left)], { stdio: "ignore" });
-      else process.kill(left, "SIGKILL");
-    } catch {
-      // That process had already exited.
-    }
-  }
+  endProcesses(tree);
 }
 
 async function pressNewTab(page: Page): Promise<void> {

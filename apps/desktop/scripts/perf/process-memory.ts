@@ -90,6 +90,19 @@ export function treePids(root: number, keep: readonly number[] = []): number[] {
   );
 }
 
+/** Ends each of `pids`, which treePids listed with the processes to keep left out. */
+export function endProcesses(pids: readonly number[]): void {
+  for (const pid of pids) {
+    try {
+      if (process.platform === "win32")
+        execFileSync("taskkill", ["/F", "/T", "/PID", String(pid)], { stdio: "ignore" });
+      else process.kill(pid, "SIGKILL");
+    } catch {
+      // That process had already exited.
+    }
+  }
+}
+
 /** How many processes of each image run on this machine, the most first: what a probe run leaves behind. */
 export function census(top = 12): Record<string, number> {
   const all = process.platform === "win32" ? windowsProcesses() : linuxProcesses();
