@@ -70,7 +70,11 @@ export function useTabClose(
       const tab = tabs.find((each) => each.key === key);
       if (tab === undefined) return;
       const undo = leave(key);
-      if (tab.transient) return setLoose((prev) => prev.filter((address) => address !== tab.panes[0]?.address));
+      // A closed document tab takes this screen's own tab for its terminals with it (see useDropPane), or that one would
+      // show them again in its place.
+      const closed = new Set(tab.panes.map((pane) => pane.address));
+      setLoose((prev) => prev.filter((address) => !closed.has(address)));
+      if (tab.transient) return;
       // Whether the edit found the tab already out of the document: nothing is written, and it stays gone.
       let gone = false;
       void layoutOf(tab.machine)
