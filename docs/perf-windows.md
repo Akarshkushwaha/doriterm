@@ -29,9 +29,8 @@ probe. It is read under a real device scale factor only: CDP's device-pixel-rati
 LayoutUnits, so there stacked rows drift up to half a device pixel at 1.75 where the same page under
 `--force-device-scale-factor` lands every row on the grid.
 
-`windows-11-arm`'s display is 1024x768, so a forced 175% leaves a window 585 CSS px wide: under 600 px the app is the
-compact (phone) shell, not the desktop one, so that row measures the compact shell (W1 saw no terminal mounted in 5 of
-10 such launches).
+On `windows-11-arm` (display 1024x768) a forced 175% leaves a 334x250 CSS px screen and a 794x455 CSS px window, still
+the desktop shell.
 
 On a hosted Windows runner the bench stops at 15 panes. With 50 live terminals, one console host per pane, the runner's service session ran out of resources, and every later process start failed with 0xC0000142 (DLL init failed). That reads as the non-interactive desktop heap. A signed-in desktop has a much larger one, so this says nothing about 50 panes on a user's machine.
 
