@@ -7,13 +7,10 @@ const FOUND: SlotAnswer = {
   ok: true,
   record: { hostId: "h", noiseStaticPub: new Uint8Array(32), signPub: new Uint8Array(32) },
 };
-const REFUSED: SlotAnswer = {
-  ok: false,
-  refused: true,
-  reason: "No host is pairing with this code. It may have expired.",
-};
+const REFUSAL = "No host is pairing with this code. It may have expired.";
+const REFUSED: SlotAnswer = { ok: false, refused: true, reason: REFUSAL };
 /** What Pair shows for a refusal. */
-const REFUSED_OFFER = { ok: false, reason: REFUSED.reason };
+const REFUSED_OFFER = { ok: false, reason: REFUSAL };
 const UNREACHABLE: SlotAnswer = { ok: false, reason: "The relay cannot be reached. Check the network and try again." };
 const SERVER_ERROR: SlotAnswer = { ok: false, reason: "The relay answered 503. Try a new code." };
 
