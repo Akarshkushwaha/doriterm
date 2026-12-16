@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+## v0.1.82 - 2026-12-16
+
+### Terminal
+
+- Copying terminal text (copy-on-select, Ctrl/Cmd+C or the menu's Copy) lights the copied cells once and fades them, so
+  you can see what was copied. (#3979)
+
+### Workspace
+
+- Pinned tabs: a "Close tabs to the right" or "Close other tabs" question whose tabs were all pinned on another device
+  no longer comes back when one of them is unpinned, and a pinned tab always shows in front, even in a layout an older
+  version saved with it further along. (#3985)
+
+### Web app
+
+- The app starts on less code: the first download is about 113 KB smaller (gzip), since tooltips, the removed-membership
+  screen, join requests and restore notices now load when they are first shown. (#3980)
+
+### Desktop window
+
+- On macOS the workspace sidebar shows the system's sidebar vibrancy, and on Windows 11 (22H2 and later) the
+  window's Mica backdrop. Windows 10, Linux, Reduce transparency and high contrast keep the solid background. (#3977)
+
+### Notifications
+
+- A desktop notification no longer shows when you turn notifications off, or bring its pane into view, while its
+  terminal is still being looked up. (#1929)
+- A slow host no longer delays a notification: the host waits at most 1.5 s to name the terminal, then sends it with
+  the machine name alone, and it reads the terminal once for a permission or a question. (#1929)
+- Invisible characters such as soft hyphens and zero-width spaces are removed from notification text, and a name made
+  only of them is left out. Emoji joined into one picture keep their joiner. (#1929)
+
+### Performance
+
+- Opening an agent on a phone no longer restyles the whole page each time its terminal measures itself: the open
+  restyles about 2,000 elements instead of about 40,000. (#3983)
+
 ## v0.1.81 - 2026-12-16
 
 ### Phone
