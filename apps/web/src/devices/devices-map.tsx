@@ -135,6 +135,7 @@ export function DevicesMap({
                 <MapLinks layout={layout} states={states} />
                 <HubNode
                   center={layout.center}
+                  label={layout.hubLabel}
                   line={`${reachable} of ${machines.length} machines reachable`}
                   selected={chosen === SELF}
                   onSelect={() => select(SELF)}
