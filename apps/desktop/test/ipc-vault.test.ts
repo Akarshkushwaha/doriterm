@@ -40,3 +40,16 @@ describe("the vault keyholder over IPC", () => {
     );
   });
 });
+
+describe("recipient choice (#2828)", () => {
+  test("the page cannot have the tier key wrapped to a recipient that is not a mesh member", async () => {
+    const device = await testDevice();
+    const served = serveKeyholder(localKeyholder(device.deviceKey));
+    const handlers = vaultHandlers({ origin: ORIGIN, serve: async () => served });
+    const outsider = await testDevice();
+    const tier = Object(await handlers.keyholder(app, { op: "generate", gen: 1 }));
+    await expect(
+      handlers.keyholder(app, { op: "wrap", id: tier.id, recipient: outsider.deviceKey.recipient }),
+    ).rejects.toThrow("not a member");
+  });
+});
