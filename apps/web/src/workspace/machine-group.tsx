@@ -96,7 +96,6 @@ export function MachineGroup({ core, name, reorder, header, onRemove, children }
         skipMenuHandler(event);
         event.preventDefault();
       }}
-      className="select-none"
     >
       {header({
         ref: (element) => {

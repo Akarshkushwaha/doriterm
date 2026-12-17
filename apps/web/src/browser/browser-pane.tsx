@@ -257,7 +257,7 @@ export function BrowserPane({
               aria-hidden
               data-slot="browser-still"
               draggable={false}
-              className="pointer-events-none absolute top-0 left-0 max-w-none select-none"
+              className="pointer-events-none absolute top-0 left-0 max-w-none"
             />
           )}
         </div>

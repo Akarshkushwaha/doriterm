@@ -107,7 +107,11 @@ export function PairDeviceDialog({ open, onClose, pair }: PairDeviceDialogProps)
               className="mx-auto w-44 border border-border p-1"
             />
           )}
-          <p data-pair-code className="text-center font-mono text-2xl tracking-[0.25em] text-foreground">
+          <p
+            data-pair-code
+            data-selectable="all"
+            className="text-center font-mono text-2xl tracking-[0.25em] text-foreground"
+          >
             {offerCode(view.offer)}
           </p>
           <Field label="Pairing link" htmlFor="pair-link" hint={linkOpens(view.offer.opens)}>

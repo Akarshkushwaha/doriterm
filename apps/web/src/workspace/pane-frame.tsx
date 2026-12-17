@@ -116,7 +116,7 @@ export function PaneFrame(props: PaneFrameProps) {
       className={cn(
         "flex h-7 shrink-0 items-center gap-1.5 border-b border-border pr-0.5 pl-2.5 text-xs transition-colors duration-(--duration-color)",
         focused ? "bg-raised text-foreground" : "text-muted-foreground",
-        onGrab !== undefined && "cursor-grab select-none",
+        onGrab !== undefined && "cursor-grab",
       )}
     >
       {icon}

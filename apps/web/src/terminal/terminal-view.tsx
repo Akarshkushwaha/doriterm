@@ -307,6 +307,7 @@ export function TerminalView(props: TerminalViewProps) {
         data-held-grid={answer.held ? "" : undefined}
       >
         <Terminal
+          data-selectable
           ref={handle}
           core={core}
           autoResize

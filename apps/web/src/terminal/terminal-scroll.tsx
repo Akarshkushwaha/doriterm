@@ -345,7 +345,7 @@ export function TerminalScrollbar({ wt, scroll }: OverlayProps) {
       // by a fifth (#3676). In the desktop's pane grid none is needed: the bar is drawn in the pane's room right of the
       // scroller, and the scrollers are painted after the panes' other content (styles.css), so it overlaps no composited
       // layer drawn before it and is painted with the page (#3682).
-      className="group absolute right-0 touch-none select-none"
+      className="group absolute right-0 touch-none"
       style={{ top: view.padTop, width: lane, height: track }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

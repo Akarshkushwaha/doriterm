@@ -147,7 +147,11 @@ function AgentInviteBody({ offer, inlineRetry }: { readonly offer: PairOfferStat
           />
           <p className="text-prose text-muted-foreground">
             {"Or type this code there: "}
-            <span data-pair-code className="font-mono font-semibold tracking-widest text-foreground select-all">
+            <span
+              data-pair-code
+              data-selectable="all"
+              className="font-mono font-semibold tracking-widest text-foreground"
+            >
               {offerCode(view.offer)}
             </span>
           </p>
@@ -161,7 +165,9 @@ function AgentInviteBody({ offer, inlineRetry }: { readonly offer: PairOfferStat
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <p className="text-base text-foreground">{snippet.title}</p>
                   {snippet.where === null ? null : (
-                    <p className="font-mono text-xs text-muted-foreground">{snippet.where}</p>
+                    <p data-selectable className="font-mono text-xs text-muted-foreground">
+                      {snippet.where}
+                    </p>
                   )}
                 </div>
                 <CopyBlock

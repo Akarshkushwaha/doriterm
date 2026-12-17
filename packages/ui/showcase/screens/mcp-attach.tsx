@@ -24,7 +24,9 @@ function InviteCodeBox() {
   return (
     <div className="w-full rounded-lg border border-border bg-raised px-4 py-2.5 text-center">
       <span className="block text-xs font-medium text-muted-foreground">Invite code</span>
-      <span className="font-mono text-xl font-semibold tracking-widest text-foreground select-all">F7K3 9D2M</span>
+      <span className="font-mono text-xl font-semibold tracking-widest text-foreground" data-selectable="all">
+        F7K3 9D2M
+      </span>
     </div>
   );
 }
