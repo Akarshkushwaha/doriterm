@@ -1,5 +1,10 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+// React and React DOM load here, before the registration below, as they do in every other file: React DOM keeps the
+// queueMicrotask and setTimeout it finds as it loads, and happy-dom's stop running once this file unregisters it, so a
+// React DOM loaded under happy-dom never flushes a render again in any file run after this one (#4043).
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import type { HcConnection } from "@doriface/client";
 import type { Session } from "./model.ts";
 import * as phoneTerminal from "./phone-terminal.tsx";
@@ -29,8 +34,6 @@ const terminalView = spyOn(phoneTerminal, "PhoneTerminal").mockImplementation((p
   return <></>;
 });
 afterAll(() => terminalView.mockRestore());
-const { act } = await import("react");
-const { createRoot } = await import("react-dom/client");
 const { PhoneShell } = await import("./phone-shell.tsx");
 
 const session = (address: string): Session => ({
