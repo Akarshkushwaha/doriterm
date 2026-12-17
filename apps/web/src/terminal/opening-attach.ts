@@ -13,6 +13,8 @@ import {
   type TerminalAttachParams,
   type TerminalRunParams,
 } from "@doriface/protocol";
+import { terminalConfigStore } from "../ghostty/config-store.ts";
+import { rendererOptions } from "../ghostty/render-options.ts";
 
 export interface OpeningAttach {
   readonly cols: number;
@@ -27,6 +29,11 @@ export interface OpeningAttach {
 export const OPENING_NAME_PREFIX = "opened-";
 
 export const HISTORY_LINES = 2_000;
+
+/** Configured scrollback lines to request per attach batch (falls back to the default `lineloading-limit`). */
+export function historyLinesLimit(): number {
+  return rendererOptions(terminalConfigStore.config).lineLoadingLimit;
+}
 
 const DEFAULT_SIZE = { cols: 80, rows: 24 } as const;
 let lastSize: { readonly cols: number; readonly rows: number } = DEFAULT_SIZE;
@@ -131,7 +138,7 @@ export async function runWithAttach(
   const { cols, rows } = lastSize;
   const ran = calls.run({ ...params, name, size: { cols, rows } });
   const stream = calls.attach(
-    { terminal, cols, rows, history: HISTORY_LINES, ...(display === undefined ? {} : { display }) },
+    { terminal, cols, rows, history: historyLinesLimit(), ...(display === undefined ? {} : { display }) },
     { autoCredit: false },
   );
   // Settled by whoever takes it, or closed here when nobody will: never an unhandled rejection.
@@ -167,7 +174,7 @@ export function attachAhead(
   if (byAddress.has(address)) return;
   const { cols, rows } = lastSize;
   const stream = calls.attach(
-    { terminal: address, cols, rows, history: HISTORY_LINES, display },
+    { terminal: address, cols, rows, history: historyLinesLimit(), display },
     { autoCredit: false },
   );
   stream.catch(() => undefined);

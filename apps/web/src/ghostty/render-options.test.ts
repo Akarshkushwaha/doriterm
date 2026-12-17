@@ -19,3 +19,17 @@ describe("Copy on selection", () => {
     expect(disabled.has("copy-on-select")).toBe(false);
   });
 });
+
+describe("Line loading limit", () => {
+  test("defaults to 2000 lines for an untouched terminal config", () => {
+    expect(rendererOptions(EMPTY_CONFIG).lineLoadingLimit).toBe(2_000);
+  });
+
+  test("reads an explicit lineloading-limit and resets to 2000 when cleared", () => {
+    const custom = withValues(EMPTY_CONFIG, "lineloading-limit", ["500"]);
+    expect(rendererOptions(custom).lineLoadingLimit).toBe(500);
+    const cleared = withValues(custom, "lineloading-limit", []);
+    expect(rendererOptions(cleared).lineLoadingLimit).toBe(2_000);
+    expect(cleared.has("lineloading-limit")).toBe(false);
+  });
+});

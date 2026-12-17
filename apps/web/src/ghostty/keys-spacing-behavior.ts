@@ -54,6 +54,15 @@ export const BEHAVIOR_KEYS: readonly KeyDef[] = [
     support: NEW_TERMINALS,
   },
   {
+    key: "lineloading-limit",
+    group: "behavior",
+    kind: { type: "integer", min: 0, max: 1_000_000 },
+    repeatable: false,
+    defaults: ["2000"],
+    description: "Maximum scrollback lines loaded at once per batch when opening a terminal.",
+    support: NEW_TERMINALS,
+  },
+  {
     key: "copy-on-select",
     label: "Copy on selection",
     group: "behavior",

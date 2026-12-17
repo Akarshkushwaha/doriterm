@@ -1,9 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { createMemoryLinkPair, HcConnection } from "@doriface/client";
 import { encodeFrame, FrameDecoder, FrameKind, LineDecoder, RPC_CHANNEL } from "@doriface/protocol";
+import { withValues, withoutKey } from "../ghostty/config.ts";
+import { terminalConfigStore } from "../ghostty/config-store.ts";
 import { startTerminal } from "../workspace/start-on.ts";
 import { docCalls } from "../workspace/use-layout-docs.ts";
-import { attachAhead, openingCallsOf, openingTerminal, runWithAttach, viewAttach } from "./opening-attach.ts";
+import {
+  attachAhead,
+  historyLinesLimit,
+  openingCallsOf,
+  openingTerminal,
+  runWithAttach,
+  viewAttach,
+} from "./opening-attach.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -316,4 +325,20 @@ describe("a terminal's first reconnect on a core that counts positions", () => {
       });
     }
   }
+
+  test("attachAhead sends the configured lineloading-limit as history", async () => {
+    await terminalConfigStore.loaded;
+    await terminalConfigStore.update((current) => withValues(current, "lineloading-limit", ["350"]));
+    expect(historyLinesLimit()).toBe(350);
+    const { connection, core } = await opened(true);
+    try {
+      attachAhead(connection, openingCallsOf(connection), "t-limit", DISPLAY);
+      const attach = await core.request("terminal.attach");
+      expect(attach.params["history"]).toBe(350);
+      core.reply(attach.id, { result: { channel: 2, terminal: { ...TERMINAL, address: "t-limit" } } });
+    } finally {
+      connection.close();
+      await terminalConfigStore.update((current) => withoutKey(current, "lineloading-limit"));
+    }
+  });
 });

@@ -85,6 +85,10 @@ describe("parseGhosttyConfig", () => {
     ],
     ["theme = light:Day,light:Paper", "theme"],
     ["font-size", "font-size"],
+    ["lineloading-limit = -1", "lineloading-limit"],
+    ["lineloading-limit = 1000001", "lineloading-limit"],
+    ["lineloading-limit = 1.5", "lineloading-limit"],
+    ["lineloading-limit = many", "lineloading-limit"],
   ])("rejects %p", (line, key) => {
     const result = parseGhosttyConfig(line);
     expect(result.lines[0]?.status).toBe("invalid");
@@ -94,6 +98,14 @@ describe("parseGhosttyConfig", () => {
   test("an empty value keeps the key's support label", () => {
     const resets = parseGhosttyConfig('scrollback-limit = ""\nwindow-padding-balance = ""');
     expect(resets.lines.map((line) => line.status)).toEqual(["new-terminals", "unsupported"]);
+  });
+
+  test("lineloading-limit accepts integers from 0 to 1000000", () => {
+    for (const value of ["0", "500", "2000", "1000000"]) {
+      const result = parseGhosttyConfig(`lineloading-limit = ${value}`);
+      expect(result.lines[0]?.status).toBe("new-terminals");
+      expect(result.config.get("lineloading-limit")).toEqual([value]);
+    }
   });
 
   test("a theme from Appearance is accepted by its name or id, alone or per side (#512)", () => {
