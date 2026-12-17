@@ -9,7 +9,7 @@ import {
   tabsOf,
 } from "@doriface/protocol/layout";
 import { liveTabs, type ListedSpace } from "./model.ts";
-import { endSession, isGone, type SessionCalls } from "./session-actions.ts";
+import { endedAnyway, endSession, isGone, type SessionCalls } from "./session-actions.ts";
 import { spacePlace } from "./space-place.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
 
@@ -101,7 +101,14 @@ export async function closeSpace(
   const outcomes = await Promise.allSettled(members.map((terminal) => endSession(calls, terminal.address)));
   outcomes.forEach((outcome, index) => {
     const member = members[index];
-    if (outcome.status === "rejected" && !isGone(outcome.reason) && member !== undefined) drops.kept(member.address);
+    if (
+      outcome.status === "rejected" &&
+      !isGone(outcome.reason) &&
+      !endedAnyway(outcome.reason) &&
+      member !== undefined
+    ) {
+      drops.kept(member.address);
+    }
   });
   const failed = outcomes.find((outcome) => outcome.status === "rejected" && !isGone(outcome.reason));
   if (failed?.status !== "rejected") {
@@ -113,7 +120,7 @@ export async function closeSpace(
   const ended = new Set(
     members.flatMap((member, index) => {
       const outcome = outcomes[index];
-      const running = outcome?.status === "rejected" && !isGone(outcome.reason);
+      const running = outcome?.status === "rejected" && !isGone(outcome.reason) && !endedAnyway(outcome.reason);
       return running || !member.address.startsWith(prefix) ? [] : [member.address.slice(prefix.length)];
     }),
   );
