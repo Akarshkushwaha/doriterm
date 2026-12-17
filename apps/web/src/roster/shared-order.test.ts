@@ -101,6 +101,21 @@ describe("the shared machine order, read from every core as one (#2531)", () => 
     expect(held.order("box")).toEqual(["box", "routing"]);
   });
 
+  test("two moves one device makes in the same millisecond both land, the second on the first (#2531)", async () => {
+    const held = cores({ routing: null, box: null });
+    const shared = new SharedOrder(held.calls, () => undefined, { device: "d1", now: () => 5 });
+    shared.sync(new Set<string | null>([null, "box"]), false, true);
+    await settled();
+    const saved = shared.edit((doc) =>
+      storedOrder(doc) === null ? { ...doc, machine_order: ["box", "routing"] } : null,
+    );
+    const moved = shared.edit(moveInOrder(["box", "routing"], "box", 1));
+    await expect(Promise.all([saved, moved])).resolves.toEqual([true, true]);
+    await settled();
+    expect(held.order("routing")).toEqual(["routing", "box"]);
+    expect(held.order("box")).toEqual(["routing", "box"]);
+  });
+
   test("with no order on any core nothing is written", async () => {
     const held = cores({});
     const shared = open(held.calls);

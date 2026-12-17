@@ -49,6 +49,8 @@ export class SharedOrder {
   readonly #schedule: Schedule;
   /** The rank each copy is being brought up to, so a copy is not written twice for one write. */
   readonly #raising = new Map<string | null, OrderRank>();
+  /** The highest count this device has stamped: two writes in one millisecond must never share a rank. */
+  #issued = 0;
   #state: DocState = { phase: "loading" };
   /** Whether machine.list has answered: until then the copies held are the routing core's only, not every machine's. */
   #listed = false;
@@ -160,7 +162,8 @@ export class SharedOrder {
   }
 
   #rankAfter(...bases: readonly (OrderRank | null)[]): OrderRank {
-    return { n: Math.max(0, ...bases.map((base) => base?.n ?? 0)) + 1, at: this.#now(), by: this.#device };
+    this.#issued = Math.max(this.#issued, ...bases.map((base) => base?.n ?? 0)) + 1;
+    return { n: this.#issued, at: this.#now(), by: this.#device };
   }
 
   /**

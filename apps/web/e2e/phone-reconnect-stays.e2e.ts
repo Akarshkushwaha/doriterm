@@ -59,9 +59,12 @@ const RECORD_LEAVES = (): void => {
   const leaves: string[] = [];
   Object.assign(window, { leaves });
   const check = (): void => {
-    const heading = document.querySelector("h1")?.textContent ?? "";
+    // A leave is a moment with no terminal on screen: the list stays rendered under a terminal it pushed (swipe-back),
+    // so its heading alone is no leave.
+    if ([...document.querySelectorAll("[data-terminal]")].some((el) => el.checkVisibility())) return;
+    const heading = [...document.querySelectorAll("h1")].find((el) => el.checkVisibility())?.textContent ?? "";
     if (heading === "Agents" || heading === "Spaces") leaves.push(`list: ${heading}`);
-    if ((document.body.textContent ?? "").includes("Loading the space")) leaves.push("space loader");
+    if (document.body.innerText.includes("Loading the space")) leaves.push("space loader");
   };
   const watch = (): void =>
     new MutationObserver(check).observe(document.body, { subtree: true, childList: true, characterData: true });
