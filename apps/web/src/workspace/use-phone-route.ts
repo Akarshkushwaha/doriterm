@@ -17,7 +17,7 @@ import {
 import { spaceKeyOn, storedSpaceKey } from "../layout/view-keys.ts";
 import type { SpaceTab } from "./space-nav.tsx";
 import { lastSpaceTab, rememberSpaceTab, spaceTabRoute } from "./space-segment-memory.ts";
-import { type MachineIds, storedTerminalKey, tabAddress, tabKey, terminalKeyOn } from "./tab-keys.ts";
+import { type MachineIds, storedTerminalKey, tabAddress, tabKey } from "./tab-keys.ts";
 
 /** The phone's navigation: what it shows, from the route, and the moves between its screens. */
 export interface PhoneNavigation {
@@ -153,8 +153,8 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds): PhoneNavigation
     },
     [index, router],
   );
-  // The open space and terminal in the address are keyed for the core the page goes through: when the route moves
-  // mid-session the address is re-keyed in place (replaced, no new entry), as the view is (#2538 review).
+  // The open space in the address is keyed for the core the page goes through, and a terminal written before its key was
+  // permanent may be too: when the route moves mid-session both are re-keyed in place (replaced, no new entry) (#2537).
   const routedFor = useRef(ids.core ?? "");
   useEffect(() => {
     const was = routedFor.current;
@@ -162,8 +162,7 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds): PhoneNavigation
     routedFor.current = now;
     if (was === now || was === "" || now === "" || path !== "/") return;
     const rekeyedSpace = listed.space === null ? null : spaceKeyOn(storedSpaceKey(listed.space, was), now);
-    const rekeyedTerminal =
-      listed.terminal === null ? null : terminalKeyOn(storedTerminalKey(listed.terminal, was), now);
+    const rekeyedTerminal = listed.terminal === null ? null : storedTerminalKey(listed.terminal, was);
     if (rekeyedSpace !== listed.space || rekeyedTerminal !== listed.terminal)
       go({ ...listed, space: rekeyedSpace, terminal: rekeyedTerminal }, true);
   }, [go, ids.core, path, listed]);
@@ -210,7 +209,8 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds): PhoneNavigation
         return;
       }
       // Switching inside an open terminal replaces its entry, so one Back still leaves the terminal for where it came from.
-      go({ ...listed, terminal: tabKey(address, ids) }, listed.terminal !== null);
+      // The address names the terminal by its permanent key, so a load through another core finds it (#2532).
+      go({ ...listed, terminal: storedTerminalKey(tabKey(address, ids), ids.core ?? "") }, listed.terminal !== null);
     },
     [go, ids, listed, narrow, sheetOn, showSheet],
   );

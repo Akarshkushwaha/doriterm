@@ -89,6 +89,18 @@ describe("the shared machine order, read from every core as one (#2531)", () => 
     expect(orderRank(held.doc("routing"))).toEqual(orderRank(held.doc("box")));
   });
 
+  test("a move after another device repaired an unreadable copy, before its doc event landed, reads it again and is made (#3583)", async () => {
+    const held = cores({ routing: { machine_order: "not a list" }, box: { machine_order: "not a list" } });
+    const shared = open(held.calls);
+    await settled();
+    held.write("routing", null);
+    held.write("box", null);
+    await expect(shared.edit(() => ({ machine_order: ["box", "routing"] }))).resolves.toBe(true);
+    await settled();
+    expect(held.order("routing")).toEqual(["box", "routing"]);
+    expect(held.order("box")).toEqual(["box", "routing"]);
+  });
+
   test("with no order on any core nothing is written", async () => {
     const held = cores({});
     const shared = open(held.calls);

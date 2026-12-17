@@ -128,6 +128,12 @@ export class SharedOrder {
    * applies; rejects with the routing core's reason when that copy refused it, or when no copy could be written.
    */
   async edit(change: DocEdit): Promise<boolean> {
+    // A copy last read unreadable or not at all is read again first: another device may have repaired it and its doc
+    // event may not have landed yet, so a Retry right after the repair is made on the repaired copy (#2436, #3583).
+    const stale = [...this.#live.values()].filter(
+      (doc) => doc.state.phase === "unreadable" || doc.state.phase === "unavailable",
+    );
+    await Promise.all(stale.map((doc) => doc.refresh()));
     const state = this.#state;
     // A copy that cannot be read is never written over on a guess: the move waits until it is fixed or gone.
     const refused = [...this.#live.values()].map((doc) => doc.state).find((copy) => copy.phase === "unreadable");

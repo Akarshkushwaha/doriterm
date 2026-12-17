@@ -50,6 +50,8 @@ export function tabAddress(key: string, ids: MachineIds): string | undefined {
   if (key.startsWith(NAME)) return key.slice(NAME.length);
   const rest = key.slice(ID.length);
   const slash = rest.indexOf("/");
+  // The core this page goes through is in no machine list of its own: its terminals have bare addresses (#2532).
+  if (ids.core !== undefined && ids.core !== "" && rest.slice(0, slash) === ids.core) return rest.slice(slash + 1);
   const name = ids.byId.get(rest.slice(0, slash));
   return name === undefined ? undefined : name + rest.slice(slash);
 }
