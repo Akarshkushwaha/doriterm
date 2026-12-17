@@ -39,7 +39,7 @@ import { useTabOpening } from "./use-tab-opening.ts";
 import { type Panels, usePanels } from "./use-panels.ts";
 import { useTabMoves } from "./use-tab-moves.ts";
 import { type TerminalDrops, useTerminalDrops } from "./use-terminal-drops.ts";
-import { layoutsRestored, type MachineLayout } from "./use-layout-docs.ts";
+import { layoutsRestored, type MachineLayout, unreadReason } from "./use-layout-docs.ts";
 
 export interface Layout extends PaneMoves, TerminalDrops {
   /** Every tab of every machine's document, and this screen's own. */
@@ -111,6 +111,8 @@ export interface Layout extends PaneMoves, TerminalDrops {
    * documents hold, so a tab showing up now is an arrival, not the restored screen.
    */
   readonly restored: boolean;
+  /** Why the saved tabs are not on screen: a read that failed and has not landed since, else null (#2443). */
+  readonly unread: string | null;
 }
 
 export interface PaneTarget {
@@ -549,5 +551,6 @@ export function useLayout(
     closeSetOf,
     lastMove,
     restored: layoutsRestored(machinesListed, layouts),
+    unread: unreadReason(layouts),
   };
 }

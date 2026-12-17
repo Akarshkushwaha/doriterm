@@ -1,4 +1,5 @@
 import { useMachineName } from "../connection/attached-name.ts";
+import { useConnectionSettings } from "../connection/store.ts";
 import type { HcConnection } from "@doriface/client";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ApprovalOverlay } from "../approval/approval-overlay.tsx";
@@ -6,6 +7,7 @@ import { RegionBoundary } from "../crash/region-boundary.tsx";
 import { useKeyBarSettings } from "../keybar/store.ts";
 import { useMouseOnly, useSoftKeyboard } from "../terminal/keyboard-inset.ts";
 import { useHostPlatform } from "../terminal/host-os.ts";
+import { rememberedHostId } from "../terminal/known-host-os.ts";
 import { closesTab } from "../terminal/terminal-end.ts";
 import type { TerminalPort } from "../terminal/terminal-port.ts";
 import { TerminalView } from "../terminal/terminal-view.tsx";
@@ -132,7 +134,13 @@ export function PhoneTerminal(props: PhoneTerminalProps) {
   const offline = terminal.offline === true && machine !== undefined;
   const browsing = browsingOn === terminal.address && !ended && !offline;
   const setBrowsing = (on: boolean): void => setBrowsingOn(on ? terminal.address : null);
-  const host = useHostPlatform(connection, machine, offline);
+  const settings = useConnectionSettings();
+  const host = useHostPlatform(
+    connection,
+    machine,
+    offline,
+    machine === undefined ? rememberedHostId(settings) : undefined,
+  );
   const sticky = useStickyKeys(port, host);
   const voice = useDictation();
   const mic = useRef<HTMLButtonElement>(null);

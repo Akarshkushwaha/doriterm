@@ -73,49 +73,96 @@ export async function takeBackEnd(calls: SessionCalls, address: string): Promise
   }
 }
 
-/** Addresses whose latest End left no program running (killed, or already gone), whatever failed after it. */
-const killed = new Set<string>();
-
 /**
- * True when the latest End of the session at `address` left no program running (it killed it, or found it already
- * gone), even if that End then rejected because terminal.rm or the END label call failed: the session has ended,
- * though End reported an error (#1342).
+ * What a failed End rejects with: its own cause, and whether this End left no program running (it killed it, or found
+ * it already gone) before terminal.rm or the END label call failed. Such a session has ended, though End reported an
+ * error (#1342). The outcome belongs to this End alone, so a second End of the same session cannot change it (#1855).
  */
-export function killWentThrough(address: string): boolean {
-  return killed.has(address);
+export class EndFailed extends Error {
+  readonly address: string;
+  readonly killed: boolean;
+
+  constructor(address: string, killed: boolean, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "EndFailed";
+    this.address = address;
+    this.killed = killed;
+  }
 }
+
+/** Whether a failed End still ended its session's program (EndFailed.killed): only its cleanup failed. */
+export const endedAnyway = (cause: unknown): boolean => cause instanceof EndFailed && cause.killed;
 
 async function killAndRemove(calls: SessionCalls, address: string): Promise<void> {
   // The mark leaves with the kill, so a page closed before terminal.rm goes out still has the host remove it (END_LABEL).
   const marked = calls.label({ terminal: address, labels: { [END_LABEL]: "1" } });
-  let notKilled = false;
-  killed.delete(address);
+  let killed = false;
   const removed = (async () => {
     let ended: Pick<Terminal, "state">;
     try {
       ended = await calls.kill({ terminal: address });
     } catch (cause) {
-      notKilled = !isGone(cause);
       // A terminal already gone has no program left: End has done what it is for, whatever else then fails.
-      if (!notKilled) killed.add(address);
+      killed = isGone(cause);
       throw cause;
     }
-    killed.add(address);
+    killed = true;
     if (ended.state === "finished") await calls.rm({ terminal: address });
   })();
   const failed = (await Promise.allSettled([marked, removed])).find(
     (outcome) => outcome.status === "rejected" && !isGone(outcome.reason),
   );
-  if (failed?.status !== "rejected") {
-    killed.delete(address);
-    return;
-  }
-  if (notKilled) {
+  if (failed?.status !== "rejected") return;
+  if (!killed) {
     await takeBackEnd(calls, address).catch((cause: unknown) =>
       console.error(`take End's mark off ${address}: ${String(cause)}`),
     );
   }
-  throw failed.reason;
+  throw new EndFailed(address, killed, failed.reason);
+}
+
+/** One failed End of a tab's close, with the name its session is shown by. */
+export interface EndFailure {
+  readonly name: string;
+  readonly cause: unknown;
+}
+
+const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause)).replace(/\.$/, "");
+
+/**
+ * The notice for a tab's failed Ends, shown once the tab is gone (#1278): each session by name with its own cause, and
+ * only the ones whose program is still running said to keep running and open as tabs again (#2122). A session whose
+ * kill went through has ended though its removal failed, and is not adopted back (#1838).
+ */
+export function endFailureNotice(failures: readonly EndFailure[]): {
+  readonly title: string;
+  readonly description: string;
+} {
+  const kept = failures.filter((failure) => !endedAnyway(failure.cause));
+  const ended = failures.filter((failure) => endedAnyway(failure.cause));
+  const lines = [
+    ...kept.map((failure) => `${failure.name} did not end: ${reason(failure.cause)}.`),
+    ...ended.map((failure) => `${failure.name} ended, but removing it failed: ${reason(failure.cause)}.`),
+  ];
+  if (kept.length === 1) {
+    const who = ended.length === 0 ? "It" : kept[0]?.name;
+    lines.push(`${who} keeps running outside any tab, and opens as a tab again within a few seconds.`);
+  }
+  if (kept.length > 1) {
+    lines.push(
+      `${ended.length === 0 ? "They" : "Those that did not end"} keep running outside any tab, and open as tabs again within a few seconds.`,
+    );
+  }
+  const [one] = kept.length > 0 ? kept : ended;
+  const title =
+    kept.length > 0
+      ? kept.length === 1
+        ? `${one?.name} did not end`
+        : `${kept.length} sessions did not end`
+      : ended.length === 1
+        ? `${one?.name} ended, but was not removed`
+        : `${ended.length} sessions ended, but were not removed`;
+  return { title, description: lines.join(" ") };
 }
 
 /** Ends the program (hangup, then terminate, then kill) and removes the finished terminal from hc. */

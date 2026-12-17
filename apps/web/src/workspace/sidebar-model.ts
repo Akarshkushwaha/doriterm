@@ -41,6 +41,8 @@ const STATUS_GROUPS = [
   { key: "done", title: "Done", tone: "text-status-done-text" },
   { key: "working", title: "Working", tone: "text-status-working-text" },
   { key: "idle", title: "Idle" },
+  // An agent that has sent no status report: neither at work nor waiting can be said for it (#3539).
+  { key: "unknown", title: "Unknown" },
   { key: "offline", title: "Offline" },
 ] as const;
 

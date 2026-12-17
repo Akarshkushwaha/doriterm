@@ -63,7 +63,11 @@ jobs:
     name: Staging
     needs: build
     # Its secrets come from the staging environment: a token scoped to the staging hosts, once the settings hold one (#816).
-    environment: staging
+    # No deployment record: GitHub marks a waiting job's deployment "error" when a newer one replaces it, and this job's
+    # token stays read-only, so it cannot record one only for a deploy that runs (#4019).
+    environment:
+      name: staging
+      deployment: false
     # The same lock as deploy-web.yml's staging job: one staging deploy and its probes at a time (#929, #1143).
     concurrency:
       group: deploy-web-staging
