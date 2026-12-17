@@ -7,6 +7,7 @@ export interface LocalHostEndpoint {
   readonly token: string;
 }
 import type { KeyholderRequest } from "@doriface/vault";
+import type { VaultVouch } from "../vault/mesh-vault.ts";
 
 /** Why this computer's host did not start; `details` is its raw output, shown only on request. */
 export interface HostStartFailure {
@@ -243,6 +244,19 @@ export function desktopKeyholderCall(
   const call: unknown = typeof holder === "object" && holder !== null ? Reflect.get(holder, "call") : undefined;
   if (typeof call !== "function") return null;
   return async (request) => Reflect.apply(call, holder, [request]);
+}
+
+/**
+ * The desktop app's vault context call (#2828): main checks the mesh records and vault document itself before it wraps a
+ * tier key to anyone. Null outside the desktop app, whose vault worker is as strong as its origin anyway.
+ */
+export function desktopVaultContext(scope: object = globalThis): ((input: VaultVouch) => Promise<void>) | null {
+  const bridge: unknown = Reflect.get(scope, "doriface");
+  const holder: unknown =
+    typeof bridge === "object" && bridge !== null ? Reflect.get(bridge, "vaultKeyholder") : undefined;
+  const call: unknown = typeof holder === "object" && holder !== null ? Reflect.get(holder, "context") : undefined;
+  if (typeof call !== "function") return null;
+  return async (input) => void (await Reflect.apply(call, holder, [input]));
 }
 
 export function desktopBridge(scope: object = globalThis): DesktopBridge | null {

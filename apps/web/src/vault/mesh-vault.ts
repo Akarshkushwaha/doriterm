@@ -26,6 +26,8 @@ export interface MeshMember {
   readonly members: ReadonlySet<string>;
   /** signPubs those records revoke. */
   readonly removed: ReadonlySet<string>;
+  /** The signed mesh records `members` and `removed` were read from, for a keyholder that checks them itself. */
+  readonly records: readonly unknown[];
   readonly self: MemberSigner;
 }
 
@@ -44,6 +46,19 @@ export interface MeshVaultDeps {
   readonly key: () => Promise<Keyholder>;
   readonly storage: KeyValueStore;
   readonly now: () => string;
+  /**
+   * Hands the keyholder the records and the document a round works on before it may wrap anything (the desktop app's
+   * main process, #2828); absent where the keyholder trusts the page.
+   */
+  readonly vouch?: (input: VaultVouch) => Promise<void>;
+}
+
+/** What the desktop keyholder checks before a round: the mesh, this member, its signed records and the merged document. */
+export interface VaultVouch {
+  readonly mesh: string;
+  readonly self: string;
+  readonly records: readonly unknown[];
+  readonly doc: VaultDoc;
 }
 
 /** What Settings shows about the Soniox key: never the key itself. */
@@ -193,8 +208,9 @@ export class MeshVault {
     this.#ledger ??= new RevisionLedger(ledgerOf(await this.#deps.storage.get(LEDGER)));
     this.#memory ??= holderMemory(holdersOf(await this.#deps.storage.get(HOLDERS)));
     this.#strangers ??= strangerMemory(stringsOf(await this.#deps.storage.get(STRANGERS)));
+    const { records: _records, ...membership } = member;
     const ctx = {
-      ...member,
+      ...membership,
       key: await this.#deps.key(),
       ledger: this.#ledger,
       memory: this.#memory,
@@ -209,7 +225,16 @@ export class MeshVault {
       const scoped = await this.#context();
       if (scoped === undefined) return this.#set({ ...INITIAL, phase: "joining" });
       const { ctx, scope } = scoped;
-      const { doc } = await syncVault(await scope.replicas(), (merged) => step(merged, ctx), ctx.mesh);
+      const vouch = this.#deps.vouch;
+      const { member } = scope;
+      const { doc } = await syncVault(
+        await scope.replicas(),
+        async (merged) => {
+          await vouch?.({ mesh: member.mesh, self: member.self.signPub, records: member.records, doc: merged });
+          return step(merged, ctx);
+        },
+        ctx.mesh,
+      );
       this.#doc = doc;
       this.#docMesh = ctx.mesh;
       if (this.#ledger?.dirty === true) {

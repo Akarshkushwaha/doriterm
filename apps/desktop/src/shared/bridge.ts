@@ -434,7 +434,7 @@ export interface DorifaceBridge
   extends CoreUpdateBridge, LocalFilesBridge, OpenPathBridge, MeshJoinBridge, MeshRevokeBridge, TelemetryBridge {
   readonly version: string;
   /** The mesh vault keyholder in the main process; its answers carry handles, never a key. */
-  readonly vaultKeyholder: { call(request: unknown): Promise<unknown> };
+  readonly vaultKeyholder: { call(request: unknown): Promise<unknown>; context(input: unknown): Promise<void> };
   /** Browser panes; absent in a shell built before them. */
   readonly browser?: BrowserBridge;
   readonly platform: DesktopPlatform;
