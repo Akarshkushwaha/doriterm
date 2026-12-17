@@ -3564,7 +3564,15 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..a7540c15a3a6e0146d03b27da9a30eee
              const atBottom = this._isScrolledToBottom();
              if (this._shouldScrollToBottom && atBottom) {
                  this._programmaticScrollTop = null;
-@@ -338,7 +541,20 @@ export class WTerm {
+@@ -334,11 +537,28 @@ export class WTerm {
+             if (this._programmaticScrollTop !== null &&
+                 Math.abs(this.element.scrollTop - this._programmaticScrollTop) <=
+                     PROGRAMMATIC_SCROLL_TOLERANCE) {
+                 this._programmaticScrollTop = null;
++                // Closing a split can briefly grow the pane and then restore its height before this event.
++                // The target still matches, but the bottom moved again without a resize observation (#3618).
++                if (this._shouldScrollToBottom && !this._scrolledAway && !atBottom)
++                    this._scrollToBottom();
                  return;
              }
              this._programmaticScrollTop = null;
