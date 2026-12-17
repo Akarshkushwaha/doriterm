@@ -76,6 +76,7 @@ export class MeshRuntime {
       clock,
       log,
       reserve: (hostId) => this.lines.reserveAdd(hostId),
+      reachedCore: (hostId) => this.lines.reachedCore(hostId),
     });
     this.driver = new MeshDriver({
       reconciler: this.reconciler,

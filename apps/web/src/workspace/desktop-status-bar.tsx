@@ -8,7 +8,6 @@ import { useConnectionSettings } from "../connection/store.ts";
 import { useActionKeys } from "../keys/use-action-keys.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { useMeshUplink } from "../mesh/use-mesh-uplink.ts";
-import { useMachineLine } from "../terminal/use-machine-line.ts";
 import { agentStatus, nextNeedingYou } from "./attention.ts";
 import { machineOf, type Session } from "./model.ts";
 import { HistoryGapStatus, UnsentStatus } from "./history-gap-status.tsx";
@@ -28,8 +27,8 @@ import {
   MachineLineStatus,
   MachineOfflineStatus,
   ReconnectStatus,
-  useAwayShown,
   useConnectionNotice,
+  useMachineAway,
 } from "./reconnect-status.tsx";
 
 export interface TabletStatus {
@@ -81,8 +80,8 @@ export function DesktopStatusBar(props: DesktopStatusBarProps) {
   const watched = focusedTerminal?.offline === true ? null : focusedAddress;
   // The focused terminal's machine past its grace: the bar says so, never the page's own Connected beside its name.
   const offline = focusedTerminal?.offline === true && focusedAddress !== null ? machineOf(focusedAddress) : undefined;
-  const away = useAwayShown(useMachineLine(connection, watched ?? "", watched !== null));
-  const awayWhy = useMachineDownWhy(connection, away ?? "");
+  const away = useMachineAway(connection, watched ?? "", watched !== null);
+  const awayWhy = useMachineDownWhy(connection, away?.machine ?? "");
   const restart = staysOnThisComputer(useConnectionSettings()) ? restartThisHost : undefined;
   const uplink = useMeshUplink(connection, restart !== undefined && awaitingReplacementStatus(connection));
   const meshOffline = useMeshOffline(uplink);
@@ -148,7 +147,7 @@ export function DesktopStatusBar(props: DesktopStatusBarProps) {
           {recovery.outage === null ? <ReconnectStatus /> : null}
           <HostDownHelp />
           {/* Past its grace the pane says the machine is offline in place, so the bar no longer says it reconnects. */}
-          {reconnecting || away === null ? null : <MachineLineStatus machine={away} why={awayWhy} />}
+          {reconnecting || away === null ? null : <MachineLineStatus away={away} why={awayWhy} />}
           {offline === undefined ? null : <MachineOfflineStatus machine={offline} />}
           {/* One connection item at a time: the focused terminal's machine, when it is down, takes Connected's place, */}
           {/* and so does this machine's own host while the mesh cannot reach it (#2378). */}

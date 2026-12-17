@@ -63,6 +63,10 @@ test("a machine.list that fails replaces the loading row with the error notice",
   await expect(heldRow(page)).toBeVisible({ timeout: 20_000 });
   await expect(loading(page)).toBeVisible();
   release(true);
+  // Later reads stay unanswered: the roster reads machine.list again on its own (MACHINE_REFRESH_MS, and every second
+  // while a view watches a line), and a read that succeeds rightly replaces the notice, so without this the notice can
+  // come and go before it is looked for on a loaded runner.
+  socket.hold("machine.list");
   await expect(sidebar(page).getByText("Could not list the machines")).toBeVisible({ timeout: 15_000 });
   await expect(loading(page)).toHaveCount(0);
 });

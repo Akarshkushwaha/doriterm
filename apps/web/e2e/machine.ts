@@ -34,6 +34,8 @@ export interface MachineSpec {
   readonly name: string;
   readonly dir: string;
   readonly seeds: readonly Seed[];
+  /** The hc binary the machine's own core runs; the dialing core's by default. An older one stands for a too-old peer. */
+  readonly hc?: string | undefined;
 }
 
 export const DEMO_MACHINE: MachineSpec = {
@@ -197,13 +199,15 @@ export async function addMachine(
   spec: MachineSpec = DEMO_MACHINE,
   withHost = false,
 ): Promise<() => Promise<void>> {
+  // `hc` is the dialing core's, which adds the machine; the machine's own core runs `peer`, so they may differ (#2285).
+  const peer = spec.hc ?? hc;
   const session = `web-e2e-b-${crypto.randomUUID().slice(0, 8)}`;
   const own = {
     HC_SESSION: session,
     XDG_STATE_HOME: join(root, "state"),
     XDG_RUNTIME_DIR: join(root, "run"),
     HC_SOCKET: join(root, "c.sock"),
-    PATH: `${dirname(hc)}:${env["PATH"] ?? "/usr/bin:/bin"}`,
+    PATH: `${dirname(peer)}:${env["PATH"] ?? "/usr/bin:/bin"}`,
   };
   const coreDir = join(own.XDG_STATE_HOME, "herdr-core", session);
   mkdirSync(coreDir, { recursive: true });
@@ -218,7 +222,7 @@ export async function addMachine(
   const stop = async (): Promise<void> => {
     await stopHost?.();
     rmSync(spec.dir, { recursive: true, force: true });
-    const control = Bun.spawn([hc, "connect", "--session", session], { env: there, stdin: "pipe", stdout: "pipe" });
+    const control = Bun.spawn([peer, "connect", "--session", session], { env: there, stdin: "pipe", stdout: "pipe" });
     // Read while it runs, so a stopping core can never wait on a full pipe; the status reply names the core's pid.
     const replies = new Response(control.stdout).text();
     control.stdin.write(
@@ -237,11 +241,11 @@ export async function addMachine(
     await exitOf(pid, CORE_EXIT_BOUND_MS);
   };
   try {
-    writeFileSync(join(spec.dir, "env.json"), JSON.stringify({ hc, env: own }));
+    writeFileSync(join(spec.dir, "env.json"), JSON.stringify({ hc: peer, env: own }));
     if (withSeeds && spec.seeds.length > 0) {
-      await runSeeds(hc, there, join(root, "infra"), spec.seeds);
+      await runSeeds(peer, there, join(root, "infra"), spec.seeds);
     } else {
-      const start = Bun.spawn([hc, "server", "start"], { env: there, stdout: "ignore", stderr: "inherit" });
+      const start = Bun.spawn([peer, "server", "start"], { env: there, stdout: "ignore", stderr: "inherit" });
       if ((await start.exited) !== 0) throw new Error(`hc server start for ${spec.name} failed`);
     }
     const add = Bun.spawn([hc, "machine", "add", "--via", viaCommand(own, spec), "--name", spec.name], {
@@ -256,7 +260,7 @@ export async function addMachine(
     const why = await said;
     if (code !== 0) throw new Error(`hc machine add for the second core failed (exit ${code}): ${why}`);
     if (withSeeds) await seedsListed(hc, env, spec);
-    if (withHost) stopHost = await startMachineHost(hc, there, session, root);
+    if (withHost) stopHost = await startMachineHost(peer, there, session, root);
   } catch (error) {
     try {
       await stop();

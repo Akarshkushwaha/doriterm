@@ -162,6 +162,33 @@ test.describe("the terminal in view when its machine drops (#2464)", () => {
     await expect(selectedTab(page)).toHaveAttribute("data-tab-id", tab ?? "");
   });
 
+  // The added machine's twin of terminal-reattach-scroll and terminal-remote-remount-focus (#2289): back after its
+  // offline grace, its terminal is still the one in view, in the same tab, and keys still go to it.
+  test("a machine back after its offline grace keeps its terminal in view, in its tab, with the keyboard (#2289)", async ({
+    page,
+  }) => {
+    test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+    remote = await remoteInView(page);
+    const terminal = page.locator(`[data-terminal="${remote}"]`);
+    await expect(terminal.locator("textarea")).toBeFocused();
+    const tab = await selectedTab(page).getAttribute("data-tab-id");
+    await recordSwaps(page, remote);
+
+    switchTo("drop");
+    const bar = page.getByRole("contentinfo");
+    await expect(bar).toContainText(`${MACHINE_NAME} is offline`, { timeout: ACTION_GRACE_MS + OFFLINE_BOUND_MS });
+    reconnect();
+    await expect.poll(machineState, { timeout: REDIAL_BOUND_MS }).toBe("connected");
+    await expect(bar).not.toContainText(`${MACHINE_NAME} is offline`, { timeout: STATE_BOUND_MS });
+
+    expect(await swaps(page)).toEqual([]);
+    await expect(selectedTab(page)).toHaveAttribute("data-tab-id", tab ?? "");
+    await expect(focused(page)).toHaveAttribute("data-terminal", remote);
+    await expect(terminal.locator("textarea")).toBeFocused();
+    await page.keyboard.type("echo back-$((40+2))\n");
+    await expect(terminal).toContainText("back-42", { timeout: STATE_BOUND_MS });
+  });
+
   test("on a phone, the open terminal says Reconnecting under its header past 10 s, and keeps its screen", async ({
     page,
   }) => {
