@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v0.1.89 - 2026-12-17
+
+### Reliability
+
+- Nothing changes for users: this release is v0.1.88 rebuilt with a test-only fix. (#4073)
+
+### CI
+
+- The split write failure test counts only the split's own layout writes. (#4073)
+
 ## v0.1.88 - 2026-12-17
 
 ### Web app
