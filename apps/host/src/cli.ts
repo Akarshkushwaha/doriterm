@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { DEFAULT_RELAY_URL } from "@doriface/crypto";
 import { assertValidToken, generateToken } from "./auth.ts";
 import { HostRefused } from "./control.ts";
+import { auditCommand } from "./commands/audit.ts";
 import { CONNECT_USAGE, connectCommand } from "./commands/connect.ts";
 import { DEVICES_USAGE, devicesCommand } from "./commands/devices.ts";
 import { FINGERPRINT_USAGE, fingerprintCommand } from "./commands/fingerprint.ts";
@@ -60,6 +61,7 @@ async function main(args: readonly string[]): Promise<void> {
   }
   // The commands that answer an exit code and leave nothing running.
   const coded: Readonly<Record<string, (args: readonly string[]) => Promise<number>>> = {
+    audit: (given) => auditCommand(given, out),
     devices: (given) => devicesCommand(given, out),
     mcp: (given) => mcpCommand(given, out),
     mesh: (given) => meshCommand(given, out),

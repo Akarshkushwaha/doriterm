@@ -2,6 +2,7 @@ import type { SecureLink } from "@doriface/crypto";
 import type { WebSocketHandler } from "bun";
 import type { Hono } from "hono";
 import type { BunWebSocketData } from "hono/bun";
+import type { AuditSink } from "./audit/audit-tap.ts";
 import type { DeviceSurface } from "./device-surface.ts";
 import type { E2eeDeps, E2eeTransport } from "./e2ee/accept.ts";
 import type { E2eeWire } from "./e2ee/links.ts";
@@ -33,6 +34,8 @@ export interface GatewayOptions {
   /** Where a new terminal that names no folder starts (#3040): the user's home on this machine. */
   readonly home?: string | undefined;
   readonly log: (line: string) => void;
+  /** Where each remote session's exec, file and terminal-input calls are recorded (#2509); without it, nowhere. */
+  readonly audit?: AuditSink | undefined;
   /** Enables `/v1/e2ee`: the Noise record layer in front of the same `hc connect` pipe. */
   readonly e2ee?:
     | (E2eeDeps & {

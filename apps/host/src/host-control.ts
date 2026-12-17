@@ -1,4 +1,5 @@
 import type { MeshStatus } from "@doriface/protocol";
+import type { AuditLog } from "./audit/audit-log.ts";
 import { listenControl } from "./control.ts";
 import type { e2eeDeps } from "./host-e2ee.ts";
 import type { HostPush } from "./push/host-push.ts";
@@ -19,9 +20,12 @@ export function openControl(
   /** Reloads or forgets host telemetry state on demand over `host.sock`. */
   telemetry?: HostTelemetrySurface,
   usage?: Pick<RelayUsage, "status">,
+  audit?: Pick<AuditLog, "status">,
 ) {
   return listenControl(stateDir, async (request, closed, confirm) => {
     switch (request.op) {
+      case "audit-status":
+        return audit?.status() ?? null;
       case "devices-changed":
         e2ee.hostMesh.sweepRoster();
         push?.prune();
@@ -90,6 +94,7 @@ export function openHostControl(
   writers: { readonly skillChanged?: (() => void) | undefined; readonly startIfInMesh: () => void },
   telemetry?: HostTelemetrySurface,
   usage?: Pick<RelayUsage, "status">,
+  audit?: Pick<AuditLog, "status">,
 ): ReturnType<typeof openControl> | undefined {
   if (stateDir === undefined || e2ee === undefined) return undefined;
   const status =
@@ -100,7 +105,17 @@ export function openHostControl(
           return meshStatus();
         };
   try {
-    return openControl(stateDir, e2ee, status, push, writers.skillChanged, writers.startIfInMesh, telemetry, usage);
+    return openControl(
+      stateDir,
+      e2ee,
+      status,
+      push,
+      writers.skillChanged,
+      writers.startIfInMesh,
+      telemetry,
+      usage,
+      audit,
+    );
   } catch (error) {
     throw new Error(`cannot open the control socket that devices revoke uses: ${String(error)}`, { cause: error });
   }
