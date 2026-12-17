@@ -1,4 +1,4 @@
-import { encodeFrame, FrameKind, isJsonObject, pathParts } from "@doriface/protocol";
+import { encodeFrame, eventAddress, FrameKind, isHcEvent, isJsonObject, pathParts } from "@doriface/protocol";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
 
@@ -104,14 +104,36 @@ function countRenders([frames, shownIn, waitForPaint = false]: readonly [
 for (const type of ["foreground", "title"] as const) {
   test(`${type} in one of three panes paints next frame without rendering the shell (#2607)`, async ({ page }) => {
     await page.addInitScript(countRenders, [1, "h2"] as const);
-    const socket = await routeHcSocket(page);
+    // "created" also carries a cwd. The first foreground changes the roster's shape even in that same
+    // directory, so wait for hc to establish it before measuring a rename. It can arrive before the pane mounts.
+    const foregrounds = new Map<string, PromiseWithResolvers<string>>();
+    const foregroundOf = (terminal: string): PromiseWithResolvers<string> => {
+      const pending = foregrounds.get(terminal) ?? Promise.withResolvers<string>();
+      foregrounds.set(terminal, pending);
+      return pending;
+    };
+    const channels = new Set<number>();
+    const socket = await routeHcSocket(page, {
+      received(frame) {
+        const payload = frame.slice(9).split("\n")[0]?.trim() ?? "";
+        if (!payload.startsWith("{")) return;
+        const reply: unknown = JSON.parse(payload);
+        const result = isJsonObject(reply) ? reply["result"] : undefined;
+        if (isJsonObject(result) && typeof result["channel"] === "number" && "seq" in result)
+          channels.add(result["channel"]);
+        const params: unknown = isJsonObject(reply) ? reply["params"] : undefined;
+        if (!isHcEvent(params) || params.type !== "foreground" || params.data === null) return;
+        const terminal = eventAddress(params);
+        if (terminal !== undefined) foregroundOf(terminal).resolve(params.data.cwd);
+      },
+    });
     // The page reads git facts again every five seconds, and a read that finds them changed draws the whole workspace
     // again (over 300 components). Hold their replies from the first read until the events are counted.
     const releaseFacts = socket.holdFromHost('"dirs":');
     await page.goto("/");
     const first = await openNewTerminal(page);
     const address = await first.getAttribute("data-terminal");
-    expect(address).not.toBeNull();
+    if (address === null) throw new Error("missing terminal address");
     for (let i = 0; i < 2; i += 1) {
       // oxlint-disable-next-line no-await-in-loop -- each split adds to the pane the last one made
       await page.getByRole("button", { name: "Split right", exact: true }).first().click();
@@ -126,27 +148,8 @@ for (const type of ["foreground", "title"] as const) {
       ),
     );
     await page.locator("[data-terminal]").last().getByRole("textbox").focus();
-    const channels = new Set<number>();
-    let cwd: string | undefined;
-    for (const frame of socket.received()) {
-      const payload = frame.slice(9).split("\n")[0]?.trim() ?? "";
-      if (!payload.startsWith("{")) continue;
-      const reply: unknown = JSON.parse(payload);
-      const result = isJsonObject(reply) ? reply["result"] : undefined;
-      if (isJsonObject(result) && typeof result["channel"] === "number" && "seq" in result)
-        channels.add(result["channel"]);
-      const params = isJsonObject(reply) ? reply["params"] : undefined;
-      const data = isJsonObject(params) ? params["data"] : undefined;
-      if (
-        isJsonObject(params) &&
-        params["terminal"] === address &&
-        isJsonObject(data) &&
-        typeof data["cwd"] === "string"
-      )
-        cwd = data["cwd"];
-    }
     expect(channels.size).toBe(1);
-    if (cwd === undefined) throw new Error("no cwd event for the focused terminal");
+    const cwd = await foregroundOf(address).promise;
     // A program nobody named is shown as `program · folder` (#3056): the marker program in the terminal's own folder.
     if (type === "foreground") {
       const suffix = ` · ${pathParts(cwd).at(-1) ?? cwd}`;
