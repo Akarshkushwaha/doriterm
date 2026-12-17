@@ -1,17 +1,13 @@
-import { encodeFrame, FrameDecoder, FrameKind, RPC_CHANNEL } from "@doriface/protocol";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChildLink } from "../gateway.ts";
-import type { DataHandler } from "../link.ts";
+import { fakeCore, rpcFrame } from "../testing/audit-harness.ts";
 import { dial, gatewayOn, peerHello } from "../testing/gateway-harness.ts";
 import { machine } from "../testing/mesh-history.ts";
 import { AUDIT_DIR, AuditLog, auditLogPath } from "./audit-log.ts";
 import type { AuditRecord } from "./audit-tap.ts";
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 const b64 = (text: string): string => Buffer.from(text).toString("base64");
 const dirs: string[] = [];
 afterEach(() => {
@@ -33,49 +29,15 @@ const CANARIES = [
 ] as const;
 const [ARGV, ENV, STDIN, STDOUT, STDERR, LINE, TEXT, DATA, EDIT, SEND] = CANARIES;
 
-const request = (id: number, method: string, params: object): Uint8Array =>
-  encodeFrame(RPC_CHANNEL, FrameKind.Data, encoder.encode(JSON.stringify({ jsonrpc: "2.0", id, method, params })));
+const request = rpcFrame;
 
 /** The canned answer the fake core gives each method; an edit fails, with a canary in its message. */
 function answer(method: string): object {
   if (method === "machine.exec")
     return { code: 3, ms: 5, stdout: b64(STDOUT), stderr: b64(STDERR), timed_out: false, truncated: false };
   if (method === "file.read") return { first: 1, last: 1, lines: 1, text: TEXT };
-  if (method === "file.edit") return { error: true };
+  if (method === "file.edit") return { error: `no ${EDIT}` };
   return { bytes: 10, path: "/home/someone/notes.txt" };
-}
-
-/** An hc core that answers the framed hello, then each request with the canned answer for its method. */
-function fakeCore(): ChildLink {
-  let handler: DataHandler | undefined;
-  let hello = true;
-  const frames = new FrameDecoder();
-  const exited = Promise.withResolvers<void>();
-  const reply = (bytes: Uint8Array): void => void handler?.(bytes);
-  return {
-    exited: exited.promise,
-    async send(bytes) {
-      let rest = bytes;
-      if (hello) {
-        const end = bytes.indexOf(0x0a);
-        hello = false;
-        reply(encoder.encode('{"id":1,"jsonrpc":"2.0","result":{"framed":true,"generation":1}}\n'));
-        rest = bytes.subarray(end + 1);
-      }
-      for (const frame of frames.push(rest)) {
-        const { id, method } = JSON.parse(decoder.decode(frame.payload));
-        const result = answer(method);
-        const body =
-          "error" in result
-            ? { jsonrpc: "2.0", id, error: { code: -32001, message: `no ${EDIT}` } }
-            : { jsonrpc: "2.0", id, result };
-        reply(encodeFrame(RPC_CHANNEL, FrameKind.Data, encoder.encode(JSON.stringify(body))));
-      }
-    },
-    onData: (next) => void (handler = next),
-    onClose: () => undefined,
-    close: () => exited.resolve(),
-  };
 }
 
 test("a member's exec, file read, write and edit each leave one record with no payload, env, input or output (#2509)", async () => {
@@ -92,7 +54,7 @@ test("a member's exec, file read, write and edit each leave one record with no p
       if (records.length === 6) written.resolve();
     },
   };
-  const setup = gatewayOn(founder, member, { dir, openPipe: fakeCore, audit });
+  const setup = gatewayOn(founder, member, { dir, openPipe: () => fakeCore(answer), audit });
   const run = await dial(setup, member.identity.noise, founder);
   run.send(peerHello(member.hcId));
   run.client.send(
