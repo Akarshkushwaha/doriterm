@@ -12,7 +12,7 @@ import {
 } from "@doriface/protocol/layout";
 import { spaceKey, tabKey, type View } from "../layout/view.ts";
 import { looseTerminals } from "./adoption.ts";
-import { offlineReason, stateReason } from "./machine-state.ts";
+import { offlineReason } from "./machine-state.ts";
 import { machineOf } from "./model.ts";
 import { placeOf } from "./placement.ts";
 import { type MachineIds, tabKey as terminalKey } from "./tab-keys.ts";
@@ -273,18 +273,13 @@ function docTabs(layout: MachineLayout, layouts: readonly Named[]): LayoutTab[] 
   }));
 }
 
-/** Why New tab waits while this screen's own link is down and its layout names no reason of its own. */
-export const LINK_DOWN = stateReason("reconnecting", "the connection");
-
 /**
- * Why New tab waits on the tab in view: only while its machine is offline, or while this screen's link (`linkUp`) is
- * down and no terminal can start anywhere (#2455). A reachable machine whose layout takes no edits (loading,
- * unreadable) still starts the terminal, which this screen keeps until the layout takes it (keepHere, #2569).
+ * Why New tab waits on the tab in view: only while its machine is offline (`layoutFreeze`). A reachable machine whose
+ * layout takes no edits (loading, unreadable) still starts the terminal, which this screen keeps until the layout takes
+ * it (keepHere, #2569).
  */
-export function newTabWait(tab: Pick<LayoutTab, "readOnly" | "offline"> | null, linkUp: boolean): string | null {
-  if (tab === null || (linkUp && tab.offline !== true)) return null;
-  return tab.readOnly ?? LINK_DOWN;
-}
+export const newTabWait = (tab: Pick<LayoutTab, "readOnly" | "offline"> | null): string | null =>
+  tab?.offline === true ? tab.readOnly : null;
 
 function looseTab(address: string, layouts: readonly MachineLayout[], ids: MachineIds): LayoutTab {
   const machine = machineOf(address) ?? null;

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { DocState } from "@doriface/protocol/layout";
-import { buildTabs, LINK_DOWN, type LayoutTab, newTabWait } from "./layout-model.ts";
+import { buildTabs, type LayoutTab, newTabWait } from "./layout-model.ts";
 import { availableActions } from "./shell-actions.ts";
 import { LAYOUT_LOADING, layoutFreeze, type MachineLayout } from "./use-layout-docs.ts";
 
 // New tab on a reachable machine whose layout takes no edits starts its terminal all the same: the terminal is kept on
-// this screen (keepHere) until the layout takes it. Only a machine offline past its reconnect grace holds New tab (#2569).
+// this screen (keepHere) until the layout takes it. Only a machine past its reconnect grace, or one whose link is down
+// while its layout says why it takes no edits, holds New tab (#2455, #2569).
 
 const WHY = "build-box is offline";
 const loading: DocState = { phase: "loading" };
@@ -25,11 +26,24 @@ describe("layoutFreeze: whether a machine is offline, apart from whether its lay
     expect(layoutFreeze("connected", ready, WHY, true)).toEqual({ offline: false, readOnly: null });
   });
 
-  test("a machine still reconnecting within its grace is not offline", () => {
+  test("a machine reconnecting within its grace is not offline while its last read held up", () => {
+    expect(layoutFreeze("reconnecting", ready, WHY, true)).toEqual({ offline: false, readOnly: null });
+  });
+
+  test("a machine reconnecting within its grace whose read failed over the dropped link is offline, with why", () => {
     expect(layoutFreeze("reconnecting", unavailable, WHY, true)).toEqual({
-      offline: false,
+      offline: true,
       readOnly: unavailable.reason,
     });
+  });
+
+  test("while this screen's own link is down, a failed read holds the machine offline and a held one does not", () => {
+    expect(layoutFreeze("connected", unavailable, WHY, false)).toEqual({ offline: true, readOnly: unavailable.reason });
+    expect(layoutFreeze("connected", ready, WHY, false)).toEqual({ offline: false, readOnly: null });
+  });
+
+  test("a connected machine whose last read failed over a live link is not offline: the edit reads again (#2436)", () => {
+    expect(layoutFreeze("connected", unavailable, WHY, true)).toEqual({ offline: false, readOnly: null });
   });
 
   test("this core, which has no machine row, is never offline, even while its layout loads", () => {
@@ -81,19 +95,14 @@ const tab = (fields: Pick<LayoutTab, "readOnly" | "offline">) => fields;
 
 describe("newTabWait: why New tab waits on the tab in view", () => {
   test("never for a reachable machine whose layout is loading, unreadable or reconnecting", () => {
-    expect(newTabWait(tab({ readOnly: LAYOUT_LOADING, offline: false }), true)).toBeNull();
-    expect(newTabWait(tab({ readOnly: "this layout has a newer format", offline: false }), true)).toBeNull();
-    expect(newTabWait(tab({ readOnly: unavailable.reason, offline: false }), true)).toBeNull();
-    expect(newTabWait(null, true)).toBeNull();
+    expect(newTabWait(tab({ readOnly: LAYOUT_LOADING, offline: false }))).toBeNull();
+    expect(newTabWait(tab({ readOnly: "this layout has a newer format", offline: false }))).toBeNull();
+    expect(newTabWait(tab({ readOnly: unavailable.reason, offline: false }))).toBeNull();
+    expect(newTabWait(null)).toBeNull();
   });
 
   test("with its machine's reason while that machine is offline", () => {
-    expect(newTabWait(tab({ readOnly: WHY, offline: true }), true)).toBe(WHY);
-  });
-
-  test("while this screen's own link is down, since no terminal can start anywhere (#2455)", () => {
-    expect(newTabWait(tab({ readOnly: unavailable.reason, offline: false }), false)).toBe(unavailable.reason);
-    expect(newTabWait(tab({ readOnly: null, offline: false }), false)).toBe(LINK_DOWN);
+    expect(newTabWait(tab({ readOnly: WHY, offline: true }))).toBe(WHY);
   });
 });
 

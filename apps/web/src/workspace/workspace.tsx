@@ -184,7 +184,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   // New tab starts its terminal on the machine of the tab in view: offered disabled while that machine is offline past
   // its reconnect grace, never offered and then refused (#2455). A reachable machine whose layout takes no edits still
   // starts it, and this screen keeps the terminal until the layout takes it (#2569).
-  const newWait = newTabWait(layout.active, linkUp);
+  const newWait = newTabWait(layout.active);
   const newDisabled = newWait !== null;
   const phone = usePhoneRoute(narrow, ids);
   const panelActions = usePanelActions(layout);
