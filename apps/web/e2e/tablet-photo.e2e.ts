@@ -44,8 +44,11 @@ test.describe("an iPad in landscape, 1194x834", () => {
     await page.goto("/");
     const terminal = await openNewTerminal(page);
     await terminal.getByRole("textbox").focus();
-    await page.keyboard.type(`cd '${folder}'`);
+    // The screen is cleared after the cd: the tap below lands at a fixed point, and a long path there (a long $TMPDIR
+    // wraps it over three rows) is a link whose tap opens its menu, which then covers the PDF.
+    await page.keyboard.type(`cd '${folder}'; printf '\\033[H\\033[2J'`);
     await page.keyboard.press("Enter");
+    await expect(terminal).not.toContainText("tablet-focus-");
     // Hardware typing auto-hides the touch keybar; re-show via the status bar toggle to test PDF focus disarming it.
     await page.getByRole("button", { name: "Show key bar", exact: true }).click();
     await page.getByRole("button", { name: "Show inspector", exact: true }).click();
