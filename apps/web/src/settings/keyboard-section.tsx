@@ -5,6 +5,7 @@ import { packName } from "../keybar/entries.ts";
 import { useKeyBarError, useKeyBarSettings } from "../keybar/store.ts";
 import { asSentence } from "../storage/sentence.ts";
 import { useHostPlatform } from "../terminal/host-os.ts";
+import { rememberedHostId } from "../terminal/known-host-os.ts";
 import { AddKeys } from "./add-keys.tsx";
 import { CustomKeySheet } from "./custom-key-sheet.tsx";
 import { KeyBarHero } from "./key-bar-hero.tsx";
@@ -33,6 +34,7 @@ function useBarHost() {
     live,
     live === null && settings.hostName !== "" ? settings.hostName : undefined,
     state.phase !== "open",
+    rememberedHostId(settings),
   );
 }
 
