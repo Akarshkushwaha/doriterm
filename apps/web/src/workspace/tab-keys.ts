@@ -44,6 +44,17 @@ export function terminalKeyOn(key: string, core: string): string {
   return core !== "" && key.startsWith(own) ? LOCAL + key.slice(own.length) : key;
 }
 
+/**
+ * A key made while the page went through core `from`, as the page keys the same terminal through core `to` (#2588):
+ * `from`'s own terminals are named by its id, `to`'s are its own. A key by name is left as it is.
+ */
+export function reroutedTerminalKey(key: string, from: string, to: string): string {
+  if (from === to) return key;
+  if (key.startsWith(LOCAL)) return `${ID}${from}/${key.slice(LOCAL.length)}`;
+  const own = `${ID}${to}/`;
+  return key.startsWith(own) ? LOCAL + key.slice(own.length) : key;
+}
+
 /** The address the tab's terminal has now; undefined while its machine is not in the list. */
 export function tabAddress(key: string, ids: MachineIds): string | undefined {
   if (key.startsWith(LOCAL)) return key.slice(LOCAL.length);

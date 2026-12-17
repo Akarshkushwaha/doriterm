@@ -223,7 +223,12 @@ const ITEM = cn(
   HIGHLIGHT_FEEL,
 );
 
-const DISABLED = "data-disabled:text-muted-foreground data-disabled:[&_svg]:text-muted-foreground";
+const DISABLED = cn(
+  "data-disabled:text-disabled-ink data-disabled:[&_svg]:text-disabled-ink",
+  // Highlighted (a disabled item stays reachable by the keys), it sits on the hover wash, where only the muted ink keeps
+  // 4.5:1 in every theme.
+  "data-disabled:data-highlighted:text-muted-foreground data-disabled:data-highlighted:[&_svg]:text-muted-foreground",
+);
 
 export interface MenuItemProps extends Omit<ComponentProps<typeof BaseMenu.Item>, "className" | "children"> {
   readonly icon?: ReactNode;

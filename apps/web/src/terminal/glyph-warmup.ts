@@ -88,13 +88,19 @@ export class GlyphWarmup {
     if (this.#queue.length === 0 || this.#scheduled) return;
     this.#scheduled = true;
     // Observable while there is work left: a test waits for it, never for a time.
-    this.#element.dataset["glyphWarmup"] = "busy";
+    if (this.#element.dataset["glyphWarmup"] !== "busy") this.#element.dataset["glyphWarmup"] = "busy";
     this.#schedule((deadline) => this.#slice(deadline));
   }
 
   #slice(deadline: IdleDeadline): void {
     this.#scheduled = false;
     if (this.#stopped) return;
+    // On a busy display the entire idle interval can be shorter than one step. Don't add and remove an
+    // empty row on every frame while waiting for enough time to lay out the first pair.
+    if (deadline.timeRemaining() <= SLICE_MS) {
+      this.#wake();
+      return;
+    }
     const scale = this.#scaleOf();
     const host = this.#element.ownerDocument.createElement("div");
     // A row and wide cells as the renderer makes them: a bare element lays the text out under other rules, and the

@@ -14,10 +14,20 @@ export function useTerminalFont(wt: WTerm | null, config: TerminalConfig): void 
   useEffect(() => {
     if (wt === null) return undefined;
     let measured = false;
+    let measuredDpr = 0;
+    const preview = (): string => wt.element.style.getPropertyValue("--term-font-pixels");
+    let measuredPreview = "";
     const apply = (): void => {
       measured = applyFontMetrics(wt.element);
+      measuredDpr = window.devicePixelRatio;
+      measuredPreview = preview();
       fitGrid(wt);
       wt.setWideGlyphScale(wideGlyphScaler(wt.element));
+    };
+    // wterm already fits the box in its ResizeObserver. A display change can change pixel rounding
+    // and a pinch can override the font before its size reaches the config.
+    const checkDisplay = (): void => {
+      if (window.devicePixelRatio !== measuredDpr || preview() !== measuredPreview) apply();
     };
     const shown = new ResizeObserver(() => {
       if (!measured && wt.element.getBoundingClientRect().width > 0) apply();
@@ -28,12 +38,12 @@ export function useTerminalFont(wt: WTerm | null, config: TerminalConfig): void 
     // face-scales.ts drops its measurements on the same event, from a listener added before any view's, so this
     // re-applies with fresh ones.
     document.fonts.addEventListener("loadingdone", apply);
-    window.addEventListener("resize", apply);
+    window.addEventListener("resize", checkDisplay);
     return () => {
       shown.disconnect();
       cancelAnimationFrame(frame);
       document.fonts.removeEventListener("loadingdone", apply);
-      window.removeEventListener("resize", apply);
+      window.removeEventListener("resize", checkDisplay);
     };
   }, [wt, config]);
 }

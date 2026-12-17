@@ -135,6 +135,40 @@ export const tabKey = (machineId: string | null, tabId: string): string =>
 /** A space's key: its id in the document, behind its machine's permanent id when it is not this core's, as tabKey. */
 export const spaceKey = (machineId: string | null, spaceId: string): string => `space:${tabKey(machineId, spaceId)}`;
 
+/** A tab key made through core `from` as the page keys it through core `to`: bare for that core's own tabs (#2588). */
+export function reroutedTabKey(key: string, from: string, to: string): string {
+  if (from === to) return key;
+  const slash = key.indexOf("/");
+  if (slash === -1) return `${from}/${key}`;
+  return key.slice(0, slash) === to ? key.slice(slash + 1) : key;
+}
+
+const SPACE = "space:";
+
+/** A space key made through core `from` as the page keys it through core `to`, as reroutedTabKey. */
+export const reroutedSpaceKey = (key: string, from: string, to: string): string =>
+  key.startsWith(SPACE) ? SPACE + reroutedTabKey(key.slice(SPACE.length), from, to) : key;
+
+/**
+ * This screen's view, kept while the page went through core `from`, as it reads through core `to` (#2588): the selected
+ * tab, its panes and each space's tab follow the move, over what `there` (the view kept for `to`) had. Seen marks are
+ * kept by terminal address, which names machines as the core the page goes through names them, so `from`'s would name
+ * other terminals here: `there`'s own marks are read instead.
+ */
+export function reroutedView(view: View, from: string, to: string, there: View): View {
+  const tab = (key: string): string => reroutedTabKey(key, from, to);
+  const byTab = (record: Readonly<Record<string, string>>): Record<string, string> =>
+    Object.fromEntries(Object.entries(record).map(([key, pane]) => [tab(key), pane]));
+  const spaces = Object.entries(view.spaces).map(([key, shown]) => [reroutedSpaceKey(key, from, to), tab(shown)]);
+  return {
+    active: view.active === null ? there.active : tab(view.active),
+    focused: { ...there.focused, ...byTab(view.focused) },
+    zoomed: { ...there.zoomed, ...byTab(view.zoomed) },
+    spaces: { ...there.spaces, ...Object.fromEntries(spaces) },
+    seen: there.seen,
+  };
+}
+
 /** The space's id in its document, back from its key: what the space's inspector state is filed under. */
 export const spaceIdOfKey = (key: string): string => key.slice(key.lastIndexOf("/") + 1).replace(/^space:/, "");
 
