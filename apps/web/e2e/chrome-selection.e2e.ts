@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
-import { openPhoneTerminal } from "./phone-key-bar.ts";
+import { openPhoneTerminal, PHONE } from "./phone-key-bar.ts";
 
 /**
  * App chrome never selects (#3962): a drag across tabs, buttons, headers and the sidebar leaves no selection and paints
@@ -40,22 +40,28 @@ test.describe("selection is opt-in", () => {
     expect(await userSelect(terminal)).toBe("text");
   });
 
-  test("a drag across the phone's chrome selects nothing; the terminal stays selectable", async ({ page }) => {
-    const terminal = await openPhoneTerminal(page);
-    await page.evaluate(() => document.getSelection()?.removeAllRanges());
-    const header = page.locator("[data-phone-top]").first();
-    await expect(header).toBeVisible();
-    await dragAcross(page, header, header);
-    expect(await selected(page)).toBe("");
+  test.describe("on a phone", () => {
+    // A touch phone, as every phone spec runs: openPhoneTerminal presses Show keyboard, which a mouse-only window never
+    // shows, since there the phone shell opens its keys bar itself (useMouseOnly, #287).
+    test.use({ ...PHONE });
 
-    // Only the root and the opt-ins are read as computed: Firefox and WebKit report `auto` on an element that inherits
-    // the root's `none`, though it selects nothing, so the drag above is what checks the header.
-    expect(await userSelect(page.locator("html"))).toBe("none");
-    expect(await userSelect(terminal)).toBe("text");
-    expect(
-      await page
-        .locator("html")
-        .evaluate((element) => getComputedStyle(element).getPropertyValue("-webkit-tap-highlight-color")),
-    ).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    test("a drag across the phone's chrome selects nothing; the terminal stays selectable", async ({ page }) => {
+      const terminal = await openPhoneTerminal(page);
+      await page.evaluate(() => document.getSelection()?.removeAllRanges());
+      const header = page.locator("[data-phone-top]").first();
+      await expect(header).toBeVisible();
+      await dragAcross(page, header, header);
+      expect(await selected(page)).toBe("");
+
+      // Only the root and the opt-ins are read as computed: Firefox and WebKit report `auto` on an element that inherits
+      // the root's `none`, though it selects nothing, so the drag above is what checks the header.
+      expect(await userSelect(page.locator("html"))).toBe("none");
+      expect(await userSelect(terminal)).toBe("text");
+      expect(
+        await page
+          .locator("html")
+          .evaluate((element) => getComputedStyle(element).getPropertyValue("-webkit-tap-highlight-color")),
+      ).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    });
   });
 });
