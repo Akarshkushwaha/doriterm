@@ -180,7 +180,8 @@ export function DesktopShell(props: DesktopShellProps) {
     (address, name) => renameTerminalAndTab(sessionCalls(connection), layout, address, name),
     (address) => terminals.find((terminal) => terminal.address === address)?.labels[TITLE_LABEL] ?? "",
   );
-  const focusedMachine = (focusedAddress === null ? undefined : machineOf(focusedAddress)) ?? attachedName;
+  // With nothing focused the bar names no machine: the core this page goes through is not the person's (#2531).
+  const focusedMachine = focusedAddress === null ? undefined : (machineOf(focusedAddress) ?? attachedName);
   const focusedTerminal = focusedAddress === null ? undefined : byAddress.get(focusedAddress);
   const inspector = useInspector({
     layout,

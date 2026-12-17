@@ -11,6 +11,7 @@ import { machineCause } from "../workspace/machine-cause.ts";
 import { RemoveMachineButton, removable } from "../workspace/remove-machine.tsx";
 import { RetryButton } from "../workspace/retry-button.tsx";
 import { formatAge } from "../workspace/model.ts";
+import { useMachineOrder } from "../workspace/use-machine-order.ts";
 import { useMachines } from "../workspace/use-machines.ts";
 import { useNow } from "../workspace/use-now.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
@@ -98,41 +99,50 @@ function MachineRows({ connection, onAdd }: { readonly connection: HcConnection;
   const attachedName = useMachineName(connection);
   const settings = useConnectionSettings();
   const ownComputer = desktopBridge() !== null && settings.mode === "loopback";
-  const { views, retry, remove, listError } = useMachines(connection, NO_TERMINALS);
+  const { views, retry, remove, listError, entries } = useMachines(connection, NO_TERMINALS);
+  const arranged = useMachineOrder(connection, entries).entries;
   const now = useNow();
   return (
     <div className="flex flex-col gap-3">
       <ul aria-label="Machines" className="flex flex-col divide-y divide-border">
-        <AgentSkill connection={connection} machine={undefined} name={attachedName}>
-          {(skill) => (
-            <li>
-              <SettingRow
-                id={AGENT_SKILL_ROW}
-                className="border-b-0"
-                title={title(<Monitor aria-hidden />, attachedName)}
-                description={
-                  <>
-                    {ownComputer ? "This machine" : "Online · Relay"}
-                    {skill.line}
-                  </>
-                }
-                control={skill.action}
-              />
-            </li>
-          )}
-        </AgentSkill>
-        {views.map((view) => (
-          <AgentSkill
-            key={view.id}
-            connection={view.state === "connected" ? connection : null}
-            machine={view.name}
-            name={view.name}
-          >
-            {(skill) => (
-              <AddedMachine view={view} now={now} onRetry={() => retry(view.name)} onRemove={remove} skill={skill} />
-            )}
-          </AgentSkill>
-        ))}
+        {arranged.map((entry) => {
+          // The machine the page reaches is one row among the others, in the person's order (#2531).
+          const view = views.find((each) => each.id === entry.core);
+          if (!entry.local && view !== undefined) {
+            return (
+              <AgentSkill
+                key={entry.id}
+                connection={view.state === "connected" ? connection : null}
+                machine={view.name}
+                name={view.name}
+              >
+                {(skill) => (
+                  <AddedMachine view={view} now={now} onRetry={() => retry(view.name)} onRemove={remove} skill={skill} />
+                )}
+              </AgentSkill>
+            );
+          }
+          return (
+            <AgentSkill key={entry.id} connection={connection} machine={undefined} name={attachedName}>
+              {(skill) => (
+                <li>
+                  <SettingRow
+                    id={AGENT_SKILL_ROW}
+                    className="border-b-0"
+                    title={title(ownComputer ? <Monitor aria-hidden /> : <Server aria-hidden />, attachedName)}
+                    description={
+                      <>
+                        {ownComputer ? "This machine" : STATE_WORDS["connected"]}
+                        {skill.line}
+                      </>
+                    }
+                    control={skill.action}
+                  />
+                </li>
+              )}
+            </AgentSkill>
+          );
+        })}
       </ul>
       {listError === undefined ? null : <MachinesListError cause={listError} />}
       <div>
@@ -145,7 +155,7 @@ function MachineRows({ connection, onAdd }: { readonly connection: HcConnection;
   );
 }
 
-/** Every machine this host reaches, this one first: its state, and when it was last seen and why when it is offline. */
+/** Every machine, in the person's order: its state, and when it was last seen and why when it is offline. */
 export function MachinesSection() {
   const state = useConnection();
   const mesh = useBrowserMembership();

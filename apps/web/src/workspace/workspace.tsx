@@ -180,7 +180,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   const { dropEnded, dropClosed, closing: closingSessions, kept } = useDropOnce(terminals, layout.dropPane, inDocument);
   useAdoptLoose(connection, layouts, fed.loaded ? terminals : null, failed);
   const narrow = useWorkspaceCompact();
-  const ids = useMemo(() => machineIds(views), [views]);
+  const ids = useMemo(() => machineIds(views, connection.hello.core.id), [views, connection.hello.core.id]);
   // New tab starts its terminal on the machine of the tab in view: offered disabled while that tab's layout takes no
   // edits (use-layout-docs.ts, which also reads a machine past its reconnect grace), never offered and then refused
   // (#2455).
@@ -736,7 +736,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                     fileRoot={fileRootOf(spaces, layout.active?.spaceKey)}
                     onOpenFile={openFileTab}
                     onOpenDiff={openDiffTab}
-                    route={connectionStore.settings.mode === "relay" ? "relay" : "loopback"}
+                    machines={entries.map((entry) => entry.name)}
                     actions={availableActions(
                       narrow ? "phone" : "desktop",
                       inView !== null,

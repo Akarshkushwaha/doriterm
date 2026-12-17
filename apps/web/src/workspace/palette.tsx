@@ -34,7 +34,8 @@ export interface PaletteProps {
   readonly onOpenFile: (path: string, on: string | null) => void;
   /** Opens one changed file's diff, by its path from the space's folder. */
   readonly onOpenDiff: (folder: string, path: string, on: string | null) => void;
-  readonly route: string;
+  /** Every machine, in the person's order. */
+  readonly machines: readonly string[];
   readonly actions: readonly ShellAction[];
   /** The spaces as the sidebar lists them, to name an agent's space the same way. */
   readonly spaces: readonly ListedSpace[];
@@ -54,7 +55,7 @@ export function Palette({
   fileRoot,
   onOpenFile,
   onOpenDiff,
-  route,
+  machines,
   actions,
   spaces,
   onOpenTerminal,
@@ -78,14 +79,14 @@ export function Palette({
       terminals,
       host,
       files: fileRows,
-      route,
+      machines,
       actions,
       platform,
       keymap: resolveKeymap(platform, overrides),
       spaceOf: spaceNameOf(spaces),
       jumps: jumpCommands(spaces),
     });
-  }, [mode, terminals, host, fileRows, changeRows, route, actions, spaces, overrides]);
+  }, [mode, terminals, host, fileRows, changeRows, machines, actions, spaces, overrides]);
   const router = useRouter();
   // A command that navigates hands the screen straight to its destination.
   const {
