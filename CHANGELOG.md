@@ -2,6 +2,54 @@
 
 ## Unreleased
 
+## v0.1.84 - 2026-12-17
+
+### Terminal
+
+- Terminals avoid unnecessary layout work while preparing wide characters during continuous output. (#4036)
+- Resizing a window takes less work when the terminal font and display scale stay the same. (#4037)
+
+### Workspace
+
+- A device keeps its open tab, the tab each space last showed, its space colours and the agents it has already looked at
+  when it reaches the other machines through a different machine (#2537). They used to be kept per machine the app went
+  through, so a reconnect through another machine could lose the open tab or change a space's colour. What a device kept
+  before is carried over the first time it opens; space colours saved before are taken as the colours of the machine
+  the app goes through on that first opening.
+- New tab stays available on a connected machine whose layout is still loading or cannot be read by this version: the
+  new terminal opens and stays on screen until the layout takes it. New tab waits only while the machine is offline past
+  its reconnect grace, and the palette's New tab follows the same rule. (#2569)
+- Doriterm starts loading the setup screen or workspace sooner when you open the app. (#4033)
+- Updating terminal titles and agent status takes less work in spaces with many terminals. (#4035)
+- On a phone, Back after the connection moves to another machine (a new gateway in Settings, or a reconnect through
+  another machine) opens the same space and terminal as before, instead of one of that machine's own or the list; the
+  finishes this device has already looked at stay with the route they were seen through, so none is taken for another
+  terminal's. (#4041)
+
+### Machine mesh
+
+- The machine order is one order for every device, whichever machine the app reaches the others through (#2531). It is
+  kept on every machine and the newest arrangement wins, so a phone and a laptop list the machines the same way, and a
+  reconnect that goes through another machine no longer reorders the list or puts that machine on top. Orders each
+  machine kept before are merged into one the first time a device opens. Before you arrange them, machines are listed by
+  name, and that first order is saved so every device starts from the same one. Settings no longer lists the machine the app goes through as a fixed first row, the status bar
+  and the phone's Spaces status line name no machine when no terminal is in view, and a folded machine stays folded
+  whichever machine the app reaches. The command palette's Hosts lists every machine.
+- On a phone paired with several machines, a reconnect while a terminal or space is open keeps the phone on that
+  machine, with Reconnecting shown, instead of moving to another machine; a page the browser reloads at that terminal or
+  space waits for it the same way. A failure no retry can help still moves on (#2532).
+- A machine that drops again while no view watches it waits the usual few seconds before its reason and Try again show,
+  instead of showing them at once. (#2592)
+
+### Phone
+
+- When one agent reports a change, the space screen refreshes that pane's preview without rereading the others. (#4034)
+
+### Settings
+
+- Turning off notifications from a machine now holds whichever host the page goes through, and a muted added machine's
+  agents no longer notify; mutes set before are kept. The machines are listed in your machine order. (#4042)
+
 ## v0.1.83 - 2026-12-17
 
 ### Terminal
