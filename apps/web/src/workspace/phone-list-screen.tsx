@@ -130,7 +130,7 @@ export function PhoneListScreen(props: PhoneListScreenProps) {
           start={
             <>
               <StatusBarItem icon={<Monitor aria-hidden />}>
-                {`${attachedName} · ${connectionStore.settings.mode === "relay" ? "relay" : "loopback"}`}
+                {connectionStore.settings.mode === "relay" ? "Relay" : "Loopback"}
               </StatusBarItem>
             </>
           }
