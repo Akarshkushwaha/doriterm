@@ -55,10 +55,10 @@ export class LiveTerminals {
     };
   }
 
-  publish(state: TerminalsState): void {
+  publish(state: TerminalsState, byAddress: ReadonlyMap<string, Terminal>): void {
     const before = this.#byAddress;
     this.#state = state;
-    this.#byAddress = new Map(state.terminals.map((terminal) => [terminal.address, terminal]));
+    this.#byAddress = byAddress;
     for (const [address, readers] of this.#readers) {
       if (before.get(address) === this.#byAddress.get(address)) continue;
       for (const reader of readers) reader();

@@ -11,12 +11,12 @@ export const MACHINE_NAME = "build-box";
 export const MACHINE_SWITCH = join(E2E_MACHINE_DIR, "switch");
 /** The second core's environment, so a spec can stop that core. */
 export const MACHINE_ENV = join(E2E_MACHINE_DIR, "env.json");
+/** The address of the doriface-host beside the second core, when it runs one: a page can go through that core too. */
+export const MACHINE_HOST_URL = join(E2E_MACHINE_DIR, "host-url");
 /** One line per dial: the pids of the processes carrying hc's lines to the second core, so a spec can drop them all. */
 export const MACHINE_LINE_PID = join(E2E_MACHINE_DIR, "line.pid");
 /** One line per `slow` dial, written before it sleeps: its pid, so a spec can tell a dial is still on its way. */
 export const MACHINE_DIALING = join(E2E_MACHINE_DIR, "dialing");
-/** The URL the second core's own doriface-host listens on, when one runs beside it, so a page can go through it. */
-export const MACHINE_HOST_URL = join(E2E_MACHINE_DIR, "host-url");
 export const MACHINE_CONNECT = fileURLToPath(new URL("./machine-connect.ts", import.meta.url));
 
 const agent = (state: string, msg: string, line: string): string[] => [

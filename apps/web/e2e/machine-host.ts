@@ -40,9 +40,9 @@ async function listeningUrl(stderr: ReadableStream<Uint8Array>): Promise<string>
 }
 
 /**
- * Starts the host on the second core's session and opens one pipe, which starts its writers; resolves with the URL it
- * listens on and its stop. Like the e2e hosts it may post to the notifications specs' push service: a page that goes
- * through this machine's own host takes its notifications there (#2567).
+ * Starts the host on the second core's session and opens one pipe, which starts its writers; resolves with the address a
+ * page connects to it at and its stop. Like the e2e hosts it may post to the notifications specs' push service: a page
+ * that goes through this machine's own host takes its notifications there (#2567).
  * The pipe stands in for the connection the app keeps to each mesh member: a host starts its writers once its core is up
  * (a pipe, or a mesh), and joining two hosts into a mesh needs the private relay, which this suite runs without.
  */

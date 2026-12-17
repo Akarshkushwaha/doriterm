@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+## v0.1.83 - 2026-12-17
+
+### Terminal
+
+- A tab you switch back to shows its current output from the first frame, instead of the screen it had when it was
+  hidden for a frame or two. (#2391)
+
+### Workspace
+
+- When the saved tabs cannot be read after a reload (a slow or dropped connection), the workspace says so and tries
+  again by itself, instead of showing "No terminal open" as if there were no tabs; they come back as soon as a read
+  works. Pins, panel state and the machine order are read again the same way. (#2443)
+- Buttons, tabs, titles, rows and cards no longer select or highlight on a click, a drag or a long press, on the desktop
+  and the phone; the terminal, code, file viewers, error details, and codes and commands to copy still select. (#3966)
+- An agent whose tool or sub-agent reports that it is working is listed under Working, not Idle, and an agent that has
+  sent no status report is listed under Unknown instead of Idle. (#4024)
+
+### Machine mesh
+
+- On the Devices map, this machine's node, its terminal count and its name keep clear of the "This device" hub, and
+  no link line runs through the "This device" label. (#4023)
+
+### Web app
+
+- A disabled button or row with no fill of its own (a ghost or secondary button, "New space there", a menu item) now
+  draws its label about twice as faint as when it is enabled, so an unavailable action reads as unavailable at a
+  glance in the night theme too. It still holds 4.5:1 on every surface. (#4029)
+
+### Settings
+
+- A Mac reached through a mesh keeps the Mac keys in the key bar while it is unreachable, even when its name does not say
+  Mac. (#2385)
+
+### Typing on Android
+
+- With Samsung Keyboard, the first character typed into a password prompt (or any prompt that does not echo) is no
+  longer sent twice: `1q2w3e4r` arrives as `1q2w3e4r`, not `11q2w3e4r`. (#3948, #4026)
+
 ## v0.1.82 - 2026-12-16
 
 ### Terminal

@@ -1,15 +1,27 @@
 import { Button, EmptyState } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { Monitor } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { isConfigured } from "../connection/settings.ts";
 import { connectionStore } from "../connection/store.ts";
 import { desktopBridge, type DesktopBridge, type HostStartFailure } from "../desktop/bridge.ts";
 import { startFailure, startThisComputer } from "../desktop/local-host.ts";
 import { trackHostStart, trackOnboardingStep } from "../telemetry/track.ts";
+import { preloadable } from "../routes/preloadable.tsx";
 import { QuietBusy } from "../terminal/quiet-busy.tsx";
 import { HostStartNotice } from "./host-start-notice.tsx";
 
-const JoinLanding = lazy(() => import("./join-landing.tsx").then((module) => ({ default: module.JoinLanding })));
+const joinLanding = preloadable(() => import("./join-landing.tsx").then((module) => module.JoinLanding));
+const JoinLanding = joinLanding.Component;
+// A web device that has chosen nothing opens on JoinLanding at the root: its code loads now, so the first draw of it does
+// not suspend and then wait out React's 300 ms Suspense fallback throttle (#3459 S5). Desktop and configured devices never draw it here.
+if (
+  typeof location !== "undefined" &&
+  location.pathname === "/" &&
+  desktopBridge() === null &&
+  !isConfigured(connectionStore.settings)
+)
+  void joinLanding.preload();
 
 /** Pairing reaches the relay, so offline it is shown, disabled, with why; nothing else here needs a network. */
 const PAIR_NEEDS_NETWORK = "Pairing a host needs a network.";
