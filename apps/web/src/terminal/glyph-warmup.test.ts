@@ -1,16 +1,21 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { GlyphWarmup } from "./glyph-warmup.ts";
 import { swapGlobals } from "./wterm-gpu-fakes.ts";
 
-let restore = (): void => {};
-afterEach(() => restore());
-
 let fonts = 0;
+let font = "";
+
+// One swap per test, restored after it: a swap per warmup() would save the previous warmup's stub, and the restore
+// would leave that stub, which has no getPropertyValue, in place for every file that runs after this one (#4062).
+let restore = (): void => {};
+beforeEach(() => {
+  restore = swapGlobals({ getComputedStyle: () => ({ fontSize: "13px", fontFamily: font }) });
+});
+afterEach(() => restore());
 
 /** A warmup on a fake element, in a font of its own so no other case has laid its characters out already. */
 function warmup(): { readonly warm: GlyphWarmup; readonly scheduled: unknown[] } {
-  const font = `monospace-${(fonts += 1)}`;
-  restore = swapGlobals({ getComputedStyle: () => ({ fontSize: "13px", fontFamily: font }) });
+  font = `monospace-${(fonts += 1)}`;
   const scheduled: unknown[] = [];
   const element = { dataset: {} } as unknown as HTMLElement;
   return {
