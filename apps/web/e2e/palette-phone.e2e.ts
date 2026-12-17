@@ -63,7 +63,8 @@ test("on a phone every palette row does what it says", async ({ page }) => {
   await backToAgents(page);
 
   await openPalette(page);
-  await page.getByRole("group", { name: "Hosts" }).getByRole("option").click();
+  // Hosts lists every machine (#2531); this one opens Settings like the others.
+  await page.getByRole("group", { name: "Hosts" }).getByRole("option").filter({ hasText: "studio" }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await page.getByRole("button", { name: "Close settings" }).first().click();
   await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible({ timeout: 20_000 });

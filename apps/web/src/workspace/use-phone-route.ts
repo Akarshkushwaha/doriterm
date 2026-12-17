@@ -16,7 +16,7 @@ import {
 } from "./phone-route.ts";
 import type { SpaceTab } from "./space-nav.tsx";
 import { lastSpaceTab, rememberSpaceTab, spaceTabRoute } from "./space-segment-memory.ts";
-import { type MachineIds, tabAddress, tabKey } from "./tab-keys.ts";
+import { type MachineIds, storedTerminalKey, tabAddress, tabKey } from "./tab-keys.ts";
 
 /** The phone's navigation: what it shows, from the route, and the moves between its screens. */
 export interface PhoneNavigation {
@@ -200,7 +200,8 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
         return;
       }
       // Switching inside an open terminal replaces its entry, so one Back still leaves the terminal for where it came from.
-      go({ ...listed, terminal: tabKey(address, ids) }, listed.terminal !== null);
+      // The address names the terminal by its permanent key, so a load through another core finds it (#2532).
+      go({ ...listed, terminal: storedTerminalKey(tabKey(address, ids), ids.core ?? "") }, listed.terminal !== null);
     },
     [go, ids, listed, narrow, sheetOn, showSheet],
   );
@@ -300,7 +301,7 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
   useEffect(() => {
     if (!narrow || path !== "/") return;
     if (!placeDecided) {
-      const remembered = loadPhonePlace();
+      const remembered = loadPhonePlace(ids.core ?? "");
       const start = placeStart({
         atBareList: place === "/",
         landedHere: landed === index,
@@ -321,7 +322,7 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     restoring = null;
     if (place === saved) return;
     saved = place;
-    savePhonePlace(listed);
+    savePhonePlace(listed, ids.core ?? "");
   }, [go, index, launchPending, listed, narrow, path, place]);
   const dropSpace = useCallback(() => {
     if (path === "/" && listed.space !== null) go({ ...listed, space: null }, true);

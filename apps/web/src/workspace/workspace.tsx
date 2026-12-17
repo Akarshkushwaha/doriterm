@@ -180,7 +180,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   const { dropEnded, dropClosed, closing: closingSessions, kept } = useDropOnce(terminals, layout.dropPane, inDocument);
   useAdoptLoose(connection, layouts, fed.loaded ? terminals : null, failed);
   const narrow = useWorkspaceCompact();
-  const ids = useMemo(() => machineIds(views), [views]);
+  const ids = useMemo(() => machineIds(views, connection.hello.core.id), [views, connection.hello.core.id]);
   // New tab starts its terminal on the machine of the tab in view: offered disabled while that machine is offline past
   // its reconnect grace, never offered and then refused (#2455). A reachable machine whose layout takes no edits still
   // starts it, and this screen keeps the terminal until the layout takes it (#2569).
@@ -737,7 +737,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                     fileRoot={fileRootOf(spaces, layout.active?.spaceKey)}
                     onOpenFile={openFileTab}
                     onOpenDiff={openDiffTab}
-                    route={connectionStore.settings.mode === "relay" ? "relay" : "loopback"}
+                    machines={entries.map((entry) => entry.name)}
                     actions={availableActions(
                       narrow ? "phone" : "desktop",
                       inView !== null,

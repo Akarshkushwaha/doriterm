@@ -108,8 +108,9 @@ class FakeConnection implements MemberConnection {
 
   hostStartFailed(): void {}
 
-  fail(): void {
-    this.#state = { phase: "failed", error: new Error(`down`), retryInMs: 1_000, retryAt: 0, stale: null };
+  /** `retryInMs` null is a failure no retry can help. */
+  fail(retryInMs: number | null = 1_000): void {
+    this.#state = { phase: "failed", error: new Error(`down`), retryInMs, retryAt: 0, stale: null };
     this.rename(`renamed`);
     this.#emit();
   }
@@ -124,7 +125,7 @@ class FakeConnection implements MemberConnection {
   }
 }
 
-const harness = (initial: ConnectionSettings) => {
+const harness = (initial: ConnectionSettings, holdsPlace = (): boolean => false) => {
   const made: FakeConnection[] = [];
   const saved: ConnectionSettings[] = [];
   const savers: ((settings: ConnectionSettings) => void)[] = [];
@@ -137,7 +138,7 @@ const harness = (initial: ConnectionSettings) => {
     made.push(connection);
     return connection;
   };
-  return { mesh: new MeshConnections(initial, factory), made, saved, savers };
+  return { mesh: new MeshConnections(initial, factory, undefined, holdsPlace), made, saved, savers };
 };
 
 /** A mesh that is dialling, which is what the boot path does once the settings are known. */
@@ -479,6 +480,23 @@ describe("one connection per member", () => {
     made[0]?.fail();
     expect(mesh.settings.hostId).toBe("b");
     expect(mesh.state.phase).toBe("open");
+  });
+
+  it("keeps a start on the machine whose space or terminal the address names while a retry can bring it back (#2532)", () => {
+    const { mesh, made } = harness(settingsWith([member("a"), member("b")], "a"), () => true);
+    made[0]?.connecting();
+    made[1]?.start();
+    made[0]?.fail();
+    expect(mesh.settings.hostId).toBe("a");
+    expect(mesh.state.phase).toBe("failed");
+  });
+
+  it("a final failure still moves a start off its machine, though the address names a place on it (#2532)", () => {
+    const { mesh, made } = harness(settingsWith([member("a"), member("b")], "a"), () => true);
+    made[0]?.connecting();
+    made[1]?.start();
+    made[0]?.fail(null);
+    expect(mesh.settings.hostId).toBe("b");
   });
 
   it("goes back to this computer's own host once it answers, after a joined machine stood in for it at boot (#3633)", () => {

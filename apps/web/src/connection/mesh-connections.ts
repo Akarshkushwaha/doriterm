@@ -4,6 +4,7 @@ import type { HostStartFailure } from "../desktop/bridge.ts";
 import type { LocalHostStarter } from "./store.ts";
 import type { ConnectionSettings, MemberTarget, Saver } from "./settings.ts";
 import { lockRelay, normalizeSettings, saveSettings } from "./settings.ts";
+import { placeInAddress } from "./place-in-address.ts";
 import { sameTarget, scopedSettings, shownSettings } from "./member-scope.ts";
 import { pageHidden, type ReconnectSight } from "./visibility-watch.ts";
 
@@ -67,6 +68,7 @@ export class MeshConnections {
   #visibleSettings: ConnectionSettings | undefined;
   readonly #make: StoreFactory;
   readonly #sight: ReconnectSight | undefined;
+  readonly #holdsPlace: () => boolean;
   readonly #stores = new Map<string, MemberConnection>();
   readonly #targets = new Map<string, MemberTarget>();
   readonly #lastSeen = new Map<string, number>();
@@ -94,10 +96,16 @@ export class MeshConnections {
    */
   #snapshot: readonly MemberEntry[] = [];
 
-  constructor(settings: ConnectionSettings, make: StoreFactory, sight?: ReconnectSight) {
+  constructor(
+    settings: ConnectionSettings,
+    make: StoreFactory,
+    sight?: ReconnectSight,
+    holdsPlace: () => boolean = () => placeInAddress(),
+  ) {
     this.#settings = normalizeSettings(settings);
     this.#make = make;
     this.#sight = sight;
+    this.#holdsPlace = holdsPlace;
     this.#sync();
     this.#refresh();
   }
@@ -492,6 +500,8 @@ export class MeshConnections {
     if (phase === "open" || phase === "connecting") return;
     const shown = [...this.#stores.entries()].find(([, store]) => store === current)?.[0];
     if (shown !== undefined && this.#lastSeen.has(shown)) return;
+    // A space or terminal the address names is on this machine and no other: wait for it while a retry can bring it back.
+    if (this.#holdsPlace() && current.state.phase === "failed" && current.state.retryInMs !== null) return;
     const live = [...this.#stores.entries()].find(([, store]) => store.state.phase === "open");
     if (live === undefined) return;
     const [hostId] = live;

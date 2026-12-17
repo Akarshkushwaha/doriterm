@@ -195,8 +195,25 @@ export function PhoneShell(props: PhoneShellProps) {
     if (under === null || props.panel === null || panelView === null) return under;
     return { key: `panel:${props.panel.tab}:${props.panel.pane}`, pushed, back: under, node: panelView };
   };
-  const screen: PhoneScreen =
-    terminal === undefined
+  // A terminal the address names waits on its own screen while the terminals are read again (a reconnect, a reload),
+  // never on the list: it is still open, only not listed yet (#2532).
+  const waiting = terminal === undefined && open !== null && !machines.terminalsLoaded;
+  const screen: PhoneScreen = waiting
+    ? {
+        key: `terminal-wait:${open}`,
+        pushed: false,
+        back: spaceScreen(false) ?? list,
+        node: (
+          <PhoneSpaceLoading
+            error={machines.terminalsError}
+            onRetry={machines.retryTerminals}
+            from={section}
+            onBack={onBack}
+            terminal
+          />
+        ),
+      }
+    : terminal === undefined
       ? props.panel !== null
         ? (panelScreen() ?? list)
         : props.changes

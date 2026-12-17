@@ -19,7 +19,7 @@ const INSTALL_BOUND_MS = 30_000;
 async function rowOf(page: Page, name: string): Promise<Locator> {
   await page.goto("/settings#machines");
   const row = page.getByRole("list", { name: "Machines" }).getByRole("listitem").filter({ hasText: name });
-  await expect(row).toContainText(name === THIS_COMPUTER ? "Online" : "Connected", { timeout: STATE_BOUND_MS });
+  await expect(row).toContainText("Connected", { timeout: STATE_BOUND_MS });
   return row;
 }
 

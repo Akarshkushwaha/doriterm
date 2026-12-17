@@ -14,15 +14,9 @@ test.use({ ...phone, serviceWorkers: "block" });
 
 const VIA_HOST = `ws://127.0.0.1:${E2E_HOST_PORT}/v1/hc`;
 
-/** Each core's saved view on this device, by the core's id (`doriface.view.<core id>`). */
-const savedViews = (page: Page): Promise<Record<string, { active: string | null; seen: Record<string, string> }>> =>
-  page.evaluate(() =>
-    Object.fromEntries(
-      Object.keys(localStorage)
-        .filter((key) => key.startsWith("doriface.view."))
-        .map((key) => [key.slice("doriface.view.".length), JSON.parse(localStorage.getItem(key) ?? "{}")]),
-    ),
-  );
+/** The device's one saved view (`doriface.view`): its seen marks are kept by permanent machine id (#2537). */
+const savedSeen = (page: Page): Promise<Record<string, string>> =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("doriface.view") ?? "{}").seen ?? {});
 
 test("Back after a move to the other machine opens the same terminal, and that route's marks stay its own", async ({
   page,
@@ -41,12 +35,15 @@ test("Back after a move to the other machine opens the same terminal, and that r
     await expect(row).toBeVisible({ timeout: 20_000 });
     await row.click();
     await expect(page.locator(`[data-terminal="${address}"]`)).toBeVisible({ timeout: 20_000 });
-    expect(new URL(page.url()).searchParams.get("t")).toBe(`local:${address}`);
-    // The finish shown here is noted in the machine's own view, by its address there.
+    // The address names the terminal by its machine's permanent id, so another route reads the same one (#2532).
+    const kept = /^id:([^/]+)\/(.+)$/.exec(new URL(page.url()).searchParams.get("t") ?? "");
+    expect(kept?.[2]).toBe(address);
+    const machineId = kept?.[1] ?? "";
+    // The finish shown here is noted by the machine's id, never by the bare address this route gives it.
     await expect
-      .poll(async () => Object.values(await savedViews(page)).map((view) => view.seen[address] !== undefined))
-      .toEqual([true]);
-    const [machineId] = Object.keys(await savedViews(page));
+      .poll(async () => Object.keys(await savedSeen(page)).some((key) => key.includes(`${machineId}/${address}`)))
+      .toBe(true);
+    expect((await savedSeen(page))[address]).toBeUndefined();
 
     // Settings, over the open terminal: the gateway moves to this worker's core, which reaches the machine by name.
     await pressShortcut(page, "app.settings");
@@ -54,16 +51,14 @@ test("Back after a move to the other machine opens the same terminal, and that r
     const gateway = page.getByRole("textbox", { name: "Gateway", exact: true });
     await gateway.fill(VIA_HOST);
     await gateway.press("Enter");
-    await expect.poll(async () => Object.keys(await savedViews(page)).length, { timeout: 20_000 }).toBe(2);
 
     await page.goBack();
     await expect(page.locator(`[data-terminal="${MACHINE_NAME}/${address}"]`)).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => new URL(page.url()).searchParams.get("t")).toBe(`id:${machineId}/${address}`);
     // Through this core a bare address is one of its own terminals: the machine's mark is not kept under it.
-    const views = await savedViews(page);
-    const hostView = Object.entries(views).find(([core]) => core !== machineId)?.[1];
-    expect(hostView?.seen[address]).toBeUndefined();
-    expect(views[machineId ?? ""]?.seen[address]).toBeDefined();
+    const seen = await savedSeen(page);
+    expect(seen[address]).toBeUndefined();
+    expect(Object.keys(seen).some((key) => key.includes(`${machineId}/${address}`))).toBe(true);
   } finally {
     endAgent("machine", address);
   }
