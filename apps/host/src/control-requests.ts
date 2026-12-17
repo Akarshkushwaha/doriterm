@@ -3,6 +3,7 @@ import { isRecord } from "./state/files.ts";
 /** One request line on `host.sock` (section 10.1 lists the mesh operations). */
 export type ControlRequest =
   | { readonly op: "pair" }
+  | { readonly op: "audit-status" }
   | { readonly op: "devices-changed" }
   | { readonly op: "mcp-changed" }
   | { readonly op: "mcp-status" }
@@ -77,6 +78,7 @@ export function parseRequest(line: string): ControlRequest {
   const op = value["op"];
   switch (op) {
     case "pair":
+    case "audit-status":
     case "devices-changed":
     case "mcp-changed":
     case "mcp-status":

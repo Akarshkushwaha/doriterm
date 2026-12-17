@@ -49,6 +49,7 @@ export interface GatewaySetup {
   readonly mcp?: McpSwitch;
   readonly serveMcp?: GatewayOptions["mcp"];
   readonly push?: GatewayOptions["push"];
+  readonly audit?: GatewayOptions["audit"];
 }
 
 /** A gateway on a mesh of `founder` (this host) and `member`. */
@@ -71,6 +72,7 @@ export function gatewayOn(founder: Machine, member: Machine, setup: GatewaySetup
     hcVersion: "0",
     mcp: setup.serveMcp,
     push: setup.push,
+    audit: setup.audit,
     openPipe: () => {
       opened++;
       return setup.openPipe?.() ?? pipe.child;

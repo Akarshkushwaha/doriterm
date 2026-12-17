@@ -1,5 +1,6 @@
 import { CloseCode } from "@doriface/crypto";
 import { type EventsSubscribeParams, HcRpcError, type HcMethod } from "@doriface/protocol";
+import type { McpAudit } from "../audit/mcp-audit.ts";
 import type { PushLink } from "../push/push-stream.ts";
 import { FileToolRefused } from "./file-tools.ts";
 import { fitReply, type RunHcCli } from "./hc-cli.ts";
@@ -46,6 +47,8 @@ export interface McpServeDeps {
   readonly scopes?: readonly Scope[] | undefined;
   /** Hears each tool call this session is asked to run, before it is planned: counted, never read. */
   readonly called?: (() => void) | undefined;
+  /** Records each tool call in the host's audit log (#2509): its first words and how it ended, never its stdin. */
+  readonly audit?: McpAudit | undefined;
 }
 
 const ALL_SCOPES: readonly Scope[] = ["read", "act", "mesh"];
@@ -97,7 +100,9 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
     deps.called?.();
     const abort = new AbortController();
     calls.set(line.id, abort);
+    const audited = deps.audit?.(line.args);
     const answer = (value: unknown, isError: boolean): void => {
+      audited?.({ value, isError });
       send({ jsonrpc: "2.0", id: line.id, result: toolResult(value, isError) });
     };
     try {
@@ -141,6 +146,7 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
             : { kind: "unavailable", message: error instanceof Error ? error.message : String(error) };
       answer(failure, true);
     } finally {
+      audited?.(undefined);
       calls.delete(line.id);
       settleDying();
     }
