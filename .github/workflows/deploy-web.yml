@@ -238,7 +238,9 @@ jobs:
   staging:
     name: Staging
     # Its secrets come from the staging environment: a token scoped to the staging hosts, once the settings hold one (#816).
-    environment: staging
+    environment:
+      name: staging
+      deployment: false
     # Staging deploys and their probes take turns: the probe wants this build's index.html byte for byte, so a second
     # deploy before it ends fails it or passes it on the other run's build (#929, #1143). The newest wins: one deploy
     # runs, the newest waits, and a newer push replaces the waiting one, so staging never builds a queue of old commits
@@ -259,9 +261,10 @@ jobs:
       DEPLOY_WORKER: doriface-web-staging
       DEPLOY_HOSTS: staging.app.doriterm.com doriface-staging.omo.dev
       PRODUCTION_WORKER: doriface-web
-    # Its token stays read-only; the staging-report job below opens the issue.
+    # Its token stays read-only apart from the deployment record; the staging-report job below opens the issue.
     permissions:
       contents: read
+      deployments: write
     outputs:
       deployed: ${{ steps.deploy.outcome }}
       previous: ${{ steps.before.outputs.sha }}
@@ -308,6 +311,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ORIGIN: https://staging.app.doriterm.com
         run: bun .github/scripts/deploy-web-rollback.ts before
+      # GitHub shows a deployment only for a deploy that runs: a waiting job replaced by a newer commit records none (#4019).
+      - name: Record the staging deployment
+        id: record
+        if: steps.fresh.outputs.deploy == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.gate.outputs.sha }}
+        run: bun .github/scripts/deploy-record.ts start staging
       - name: Deploy staging
         id: deploy
         if: steps.fresh.outputs.deploy == 'true'
@@ -335,6 +346,15 @@ jobs:
           VERSION: ${{ steps.before.outputs.version }}
           HEAD_SHA: ${{ needs.gate.outputs.sha }}
         run: bun .github/scripts/deploy-wrangler.ts rollback "$VERSION" -y -m "Smoke check failed for $HEAD_SHA (run $GITHUB_RUN_ID)"
+
+      - name: Finish the deployment record
+        if: always() && steps.record.outputs.id != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOYMENT_ID: ${{ steps.record.outputs.id }}
+          JOB_STATUS: ${{ job.status }}
+          ENVIRONMENT_URL: https://staging.app.doriterm.com
+        run: bun .github/scripts/deploy-record.ts finish
 
   staging-report:
     name: Staging rollback report
@@ -369,7 +389,9 @@ jobs:
   production:
     name: Production
     # Its secrets come from the production environment, which only dev and an approval reach once the settings say so.
-    environment: production
+    environment:
+      name: production
+      deployment: false
     # Its own Check and its own build only, never another commit's staging deploy: its smoke check and rollback below
     # stand in for staging (#3296).
     needs: [gate, check, build, sentry]
@@ -396,6 +418,7 @@ jobs:
       DEPLOY_HOSTS: app.doriterm.com doriface.omo.dev
     permissions:
       contents: read
+      deployments: write
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -438,6 +461,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ORIGIN: https://app.doriterm.com
         run: bun .github/scripts/deploy-web-rollback.ts before
+      # GitHub shows a deployment only for a deploy that runs: a waiting job replaced by a newer commit records none (#4019).
+      - name: Record the production deployment
+        id: record
+        if: steps.recheck.outputs.production == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.gate.outputs.sha }}
+        run: bun .github/scripts/deploy-record.ts start production
       - name: Deploy production
         id: deploy
         if: steps.recheck.outputs.production == 'true'
@@ -478,8 +509,17 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bun .github/scripts/deploy-web-rollback.ts rolled-back
 
-  # web-dist and web-sourcemaps are same-run handoffs from build to staging/production and to sentry; drop them once every
-  # consumer has finished or skipped.
+      # web-dist and web-sourcemaps are same-run handoffs from build to staging/production and to sentry; drop them once every
+      # consumer has finished or skipped.
+      - name: Finish the deployment record
+        if: always() && steps.record.outputs.id != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOYMENT_ID: ${{ steps.record.outputs.id }}
+          JOB_STATUS: ${{ job.status }}
+          ENVIRONMENT_URL: https://app.doriterm.com
+        run: bun .github/scripts/deploy-record.ts finish
+
   cleanup-artifact:
     name: Clean up web-dist artifact
     needs: [build, sentry, staging, production]
