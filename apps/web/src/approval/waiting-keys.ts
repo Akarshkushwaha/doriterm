@@ -44,17 +44,25 @@ export const WAITING_KEYS = [
 const PROMPT_REACH = 2;
 /** Longer than this, a line is output, not a prompt. */
 const PROMPT_MAX = 160;
+/** A bare input sigil (`>`, `❯`, `›`, `$`, `%`, `#`, `»`) carries no question text on its own. */
+const BARE_PROMPT_SIGIL = /^[❯›>$%#»]$/;
+/** A horizontal box rule (`────`, `━━━━`, `╌╌╌╌`) bounds a composer/box rather than holding prompt text. */
+const BOX_RULE = /^[─━╌]{10,}$/;
 
 /**
  * The line a waiting agent asks on (#3269): the cursor's row, or the nearest non-blank one just above it, trimmed.
- * None when the screen has no cursor, those rows are blank, or the line is too long to be a question.
+ * Bare prompt sigils are skipped so the card never displays a lone `>` as a question, and a horizontal rule stops the
+ * upward scan so output above a framed composer is not mistaken for a prompt. None when the screen has no cursor,
+ * nothing meaningful sits within reach, or the line is too long to be a question.
  */
 export function promptLine(screen: string, cursorRow: number | undefined): string | undefined {
   if (cursorRow === undefined) return undefined;
   const rows = screen.split("\n");
   for (let row = cursorRow; row >= Math.max(0, cursorRow - PROMPT_REACH); row -= 1) {
     const line = rows[row]?.trim() ?? "";
-    if (line !== "") return line.length > PROMPT_MAX ? undefined : line;
+    if (BOX_RULE.test(line)) break;
+    if (line === "" || BARE_PROMPT_SIGIL.test(line)) continue;
+    return line.length > PROMPT_MAX ? undefined : line;
   }
   return undefined;
 }
