@@ -1,5 +1,5 @@
 import type { ByteLink, HcConnection } from "@doriface/client";
-import { HcRpcError } from "@doriface/protocol";
+import { HcRpcError, routeCores } from "@doriface/protocol";
 import { type ChildByteLink, type HcTarget, openOnCore, spawnHcLink } from "../mesh/hc-machines.ts";
 import type { PushCore, PushService } from "./push-service.ts";
 
@@ -95,6 +95,7 @@ const where = (on: string | undefined) => (on === undefined ? {} : { on });
 
 /** The approval calls over the host's own line, as #192's banner makes them over a client's: a doc conflict is an answer. */
 const coreOf = (connection: HcConnection): PushCore => ({
+  cores: async () => routeCores(connection.hello.core.id, (await connection.call("machine.list", {})).machines),
   terminal: (terminal) => connection.call("terminal.get", { terminal }),
   screen: async (terminal) => (await connection.call("terminal.read", { terminal, lines: 0 })).text,
   keys: async (terminal, keys) => {

@@ -17,7 +17,7 @@ export const MACHINE_HOST_URL = join(E2E_MACHINE_DIR, "host-url");
 export const MACHINE_LINE_PID = join(E2E_MACHINE_DIR, "line.pid");
 /** One line per `slow` dial, written before it sleeps: its pid, so a spec can tell a dial is still on its way. */
 export const MACHINE_DIALING = join(E2E_MACHINE_DIR, "dialing");
-const MACHINE_CONNECT = fileURLToPath(new URL("./machine-connect.ts", import.meta.url));
+export const MACHINE_CONNECT = fileURLToPath(new URL("./machine-connect.ts", import.meta.url));
 
 const agent = (state: string, msg: string, line: string): string[] => [
   "sh",

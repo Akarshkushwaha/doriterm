@@ -3,7 +3,7 @@
 // directory is touched.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { E2E_TOKEN } from "./config.ts";
+import { E2E_PUSH_ORIGIN, E2E_TOKEN } from "./config.ts";
 
 const LISTENING_WITHIN_MS = 30_000;
 
@@ -41,7 +41,8 @@ async function listeningUrl(stderr: ReadableStream<Uint8Array>): Promise<string>
 
 /**
  * Starts the host on the second core's session and opens one pipe, which starts its writers; resolves with the address a
- * page connects to it at and its stop.
+ * page connects to it at and its stop. Like the e2e hosts it may post to the notifications specs' push service: a page
+ * that goes through this machine's own host takes its notifications there (#2567).
  * The pipe stands in for the connection the app keeps to each mesh member: a host starts its writers once its core is up
  * (a pipe, or a mesh), and joining two hosts into a mesh needs the private relay, which this suite runs without.
  */
@@ -54,7 +55,8 @@ export async function startMachineHost(
   const home = join(root, "home");
   mkdirSync(home, { recursive: true });
   const cli = join(import.meta.dir, "../../host/src/cli.ts");
-  const host = Bun.spawn(["bun", cli, "--listen", "127.0.0.1:0", "--hc", hc, "--session", session, "--no-relay"], {
+  const argv = ["--listen", "127.0.0.1:0", "--hc", hc, "--session", session, "--no-relay"];
+  const host = Bun.spawn(["bun", cli, ...argv, "--push-test-origin", E2E_PUSH_ORIGIN], {
     env: { ...env, HOME: home, DORIFACE_HOST_TOKEN: E2E_TOKEN },
     stdout: "ignore",
     stderr: "pipe",

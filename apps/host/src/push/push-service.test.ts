@@ -1,4 +1,4 @@
-import { DEFAULT_PUSH_PREFS } from "@doriface/protocol";
+import { DEFAULT_PUSH_PREFS, muteKey } from "@doriface/protocol";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   CLAUDE_AFTER_SCREEN,
@@ -10,7 +10,7 @@ import {
   CLAUDE_STEPS_SCREEN,
 } from "../../../../packages/protocol/src/testing/prompt-screens.ts";
 import { verifyVapid } from "../testing/push-receiver.ts";
-import { NOTICE_READ_TIMEOUT_MS } from "./push-service.ts";
+import { NOTICE_READ_TIMEOUT_MS } from "./notice-read.ts";
 import { ENDPOINT, HOST_ID, type Rig, rig, statusEvent, terminal } from "../testing/push-rig.ts";
 
 const rigs: Rig[] = [];
@@ -92,6 +92,32 @@ describe("who gets a notice", () => {
     await r.service.event(statusEvent("t2", { state: "error" }, "box"));
     expect(r.posted).toHaveLength(0);
     await r.service.event(statusEvent("t3", { state: "error" }));
+    expect(r.posted).toHaveLength(1);
+  });
+
+  test("a machine muted by its core id stays muted on its own host, where its terminals have no machine (#2567)", async () => {
+    const r = await subscribed();
+    r.core.self = "core-box";
+    r.core.machines = [{ name: "studio", id: "core-host" }];
+    r.service.attach(r.core);
+    r.service.setPrefs("device-a", ENDPOINT, { ...DEFAULT_PUSH_PREFS, muted: [muteKey("core-box")] });
+    await r.service.event(statusEvent("t1", { state: "done" }));
+    expect(r.posted).toHaveLength(0);
+    await r.service.event(statusEvent("t2", { state: "done" }, "studio"));
+    expect(r.posted).toHaveLength(1);
+    // As hc sends it from an added machine: the address carries the machine and the event names none.
+    await r.service.event(statusEvent("studio/t3", { state: "done" }));
+    expect(r.posted).toHaveLength(2);
+  });
+
+  test("a machine added after the ids were read is looked up again, so its mute holds from its first notice", async () => {
+    const r = await subscribed();
+    r.service.setPrefs("device-a", ENDPOINT, { ...DEFAULT_PUSH_PREFS, muted: [muteKey("core-lab")] });
+    await r.service.event(statusEvent("t1", { state: "done" }));
+    expect(r.core.coreReads).toBe(1);
+    r.core.machines = [...r.core.machines, { name: "lab", id: "core-lab" }];
+    await r.service.event(statusEvent("t2", { state: "done" }, "lab"));
+    expect(r.core.coreReads).toBe(2);
     expect(r.posted).toHaveLength(1);
   });
 

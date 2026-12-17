@@ -84,11 +84,12 @@ function canMove(id: string, { keys, active }: Strip): boolean {
 }
 
 /**
- * Splitting needs a terminal in view whose layout takes edits, and renaming its space a layout that takes edits; until
- * then each is listed as unavailable, with why.
+ * Splitting needs a terminal in view whose layout takes edits, and renaming its space a layout that takes edits; New
+ * tab only a machine that is not offline (`newWait`, layout-model.ts). Until then each is listed as unavailable, with why.
  */
-function unavailable(id: string, inView: boolean, readOnly: string | null): string | undefined {
-  if (id === "space.rename" || id === "tab.rename" || id === "tab.new") return readOnly ?? undefined;
+function unavailable(id: string, inView: boolean, readOnly: string | null, newWait: string | null): string | undefined {
+  if (id === "tab.new") return newWait ?? undefined;
+  if (id === "space.rename" || id === "tab.rename") return readOnly ?? undefined;
   if (!id.startsWith("pane.split:")) return undefined;
   return inView ? (readOnly ?? undefined) : "No terminal to split";
 }
@@ -106,6 +107,7 @@ export function availableActions(
   strip: Strip = NO_STRIP,
   waiting = false,
   browser = false,
+  newWait: string | null = null,
 ): readonly ShellAction[] {
   return (
     SHELL_ACTIONS[shell]
@@ -115,7 +117,7 @@ export function availableActions(
       .filter((id) => id !== "agent.waiting" || waiting)
       .filter((id) => !id.startsWith("tab.move:") || canMove(id, strip))
       .map((id) => {
-        const reason = unavailable(id, inView, readOnly);
+        const reason = unavailable(id, inView, readOnly, newWait);
         return reason === undefined ? { id } : { id, unavailable: reason };
       })
   );

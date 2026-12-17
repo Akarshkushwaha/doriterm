@@ -1,12 +1,19 @@
-import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
-import { NOTICE_EVENTS, type NoticeEvent, type PushPrefs, type Terminal } from "@doriface/protocol";
+import {
+  migrateMuted,
+  muteKey,
+  NOTICE_EVENTS,
+  type NoticeEvent,
+  type PushPrefs,
+  routeCores,
+  type Terminal,
+} from "@doriface/protocol";
 import { Button, Notice, SettingRow, Switch } from "@doriface/ui";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useConnection } from "../connection/store.ts";
 import { type DesktopNotices, desktopNotices } from "../push/desktop-notices.ts";
 import { pushSettings, type PushView } from "../push/push-settings.ts";
-import { idOfMachine } from "../workspace/model.ts";
+import { useMachineOrder } from "../workspace/use-machine-order.ts";
 import { useMachines } from "../workspace/use-machines.ts";
 import { noticeControls } from "./notice-controls.ts";
 import { Subgroup, sectionStackClass } from "./settings-layout.tsx";
@@ -89,15 +96,16 @@ function MachineMutes({
   readonly prefs: PushPrefs;
   readonly disabled: boolean;
 }) {
-  const { views } = useMachines(connection, NO_TERMINALS);
-  const attachedName = useMachineName(connection);
-  const machines = [
-    { id: idOfMachine(undefined), name: attachedName },
-    ...views.map((view) => ({ id: idOfMachine(view.name), name: view.name })),
-  ];
-  const setMuted = (id: string, heard: boolean): void => {
-    const muted = heard ? prefs.muted.filter((entry) => entry !== id) : [...prefs.muted, id];
-    void settings.setPrefs({ ...prefs, muted });
+  // A mute is kept by the machine's permanent core id, so it holds through every host (#2567); the machines are listed
+  // in the order the person put them, whichever host the page goes through.
+  const { entries, views } = useMachines(connection, NO_TERMINALS);
+  const ordered = useMachineOrder(connection, entries).entries;
+  const self = connection.hello.core.id;
+  const muted = useMemo(() => migrateMuted(prefs.muted, routeCores(self, views)), [prefs.muted, self, views]);
+  const machines = ordered.map((entry) => ({ id: entry.id, key: muteKey(entry.core), name: entry.name }));
+  const setMuted = (key: string, heard: boolean): void => {
+    const next = heard ? muted.filter((entry) => entry !== key) : [...muted, key];
+    void settings.setPrefs({ ...prefs, muted: next });
   };
   return (
     <ul aria-label="Machines" className="flex flex-col">
@@ -113,10 +121,10 @@ function MachineMutes({
             control={
               <Switch
                 aria-label={`Notifications from ${machine.name}`}
-                data-push-machine={machine.id}
+                data-push-machine={machine.key}
                 disabled={disabled}
-                checked={!prefs.muted.includes(machine.id)}
-                onCheckedChange={(heard) => setMuted(machine.id, heard)}
+                checked={!muted.includes(machine.key)}
+                onCheckedChange={(heard) => setMuted(machine.key, heard)}
               />
             }
           />
