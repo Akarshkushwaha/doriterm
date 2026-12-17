@@ -23,12 +23,20 @@
 - On this computer's workspace with the network gone, a terminal on an added machine now says Offline, with the
   offline icon, instead of "Reconnecting to" that machine with a spinner; this computer's own terminals still say
   nothing, since they need no network. (#2283)
+- When closing a tab or pane fails to end its sessions, the notice names each session with its own reason, and a
+  session whose program stopped but could not be removed is no longer said to keep running. (#3974)
 
 ### Machine mesh
 
 - An added machine whose host already lists it under another name is now moved only when its line reached the core
   its card names; a line that reached a different core, or whose core is unknown, removes nothing and says which
   cores it saw. (#3969)
+
+### Pairing from a phone
+
+- When the network drops while you type a pairing code and comes back before you press Pair, the first Pair tries the
+  relay again instead of showing the old "cannot be reached" message; a code the relay refused is still not asked for
+  again until Pair is pressed a second time. (#3972)
 
 ### Web app
 
