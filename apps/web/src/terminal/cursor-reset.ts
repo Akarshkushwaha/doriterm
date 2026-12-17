@@ -24,13 +24,16 @@ export class CursorResets {
   /** `chunk` with `sequence` after each reset that ends in it. */
   insert(chunk: Uint8Array, sequence: Uint8Array): Uint8Array {
     const carried = this.#carry.length;
-    const bytes = new Uint8Array(carried + chunk.length);
-    bytes.set(this.#carry);
-    bytes.set(chunk, carried);
+    // Only a sequence split across chunks needs the two joined; most chunks are read where they are.
+    let bytes = chunk;
+    if (carried > 0) {
+      bytes = new Uint8Array(carried + chunk.length);
+      bytes.set(this.#carry);
+      bytes.set(chunk, carried);
+    }
     const ends: number[] = [];
     let incomplete = -1;
-    for (let index = 0; index < bytes.length; index++) {
-      if (bytes[index] !== ESC) continue;
+    for (let index = bytes.indexOf(ESC); index !== -1; index = bytes.indexOf(ESC, index + 1)) {
       const [event, end] = read(bytes, index);
       if (end === null) {
         incomplete = index;

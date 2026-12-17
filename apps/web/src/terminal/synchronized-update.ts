@@ -49,19 +49,22 @@ export class SynchronizedUpdate {
     const bytes = carried === 0 ? chunk : join(this.#carry, chunk);
     this.#carry = new Uint8Array(0);
     this.#opened = false;
-    for (let index = 0; index < bytes.length; index++) {
-      if (bytes[index] !== ESC) continue;
+    // The bytes between escapes are skipped by the engine's search rather than read one by one here.
+    for (let index = bytes.indexOf(ESC); index !== -1;) {
       const [mode, end] = read(bytes, index);
       if (end === -1) {
         if (bytes.length - index <= MAX_CARRY) this.#carry = bytes.slice(index);
         return chunk.length;
       }
-      if (mode === null) continue;
+      if (mode === null) {
+        index = bytes.indexOf(ESC, index + 1);
+        continue;
+      }
       const wasOpen = this.#open;
       this.#open = mode;
       if (mode && !wasOpen) this.#opened = true;
       if (wasOpen && !mode) return Math.max(0, end - carried);
-      index = end - 1;
+      index = bytes.indexOf(ESC, end);
     }
     return chunk.length;
   }
