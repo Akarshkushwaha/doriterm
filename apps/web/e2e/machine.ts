@@ -15,7 +15,9 @@ export const MACHINE_ENV = join(E2E_MACHINE_DIR, "env.json");
 export const MACHINE_LINE_PID = join(E2E_MACHINE_DIR, "line.pid");
 /** One line per `slow` dial, written before it sleeps: its pid, so a spec can tell a dial is still on its way. */
 export const MACHINE_DIALING = join(E2E_MACHINE_DIR, "dialing");
-const MACHINE_CONNECT = fileURLToPath(new URL("./machine-connect.ts", import.meta.url));
+/** The URL the second core's own doriface-host listens on, when one runs beside it, so a page can go through it. */
+export const MACHINE_HOST_URL = join(E2E_MACHINE_DIR, "host-url");
+export const MACHINE_CONNECT = fileURLToPath(new URL("./machine-connect.ts", import.meta.url));
 
 const agent = (state: string, msg: string, line: string): string[] => [
   "sh",
@@ -260,7 +262,11 @@ export async function addMachine(
     const why = await said;
     if (code !== 0) throw new Error(`hc machine add for the second core failed (exit ${code}): ${why}`);
     if (withSeeds) await seedsListed(hc, env, spec);
-    if (withHost) stopHost = await startMachineHost(peer, there, session, root);
+    if (withHost) {
+      const host = await startMachineHost(peer, there, session, root);
+      stopHost = host.stop;
+      writeFileSync(join(spec.dir, "host-url"), host.url);
+    }
   } catch (error) {
     try {
       await stop();

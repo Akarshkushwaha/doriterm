@@ -17,6 +17,7 @@ import { browserScope, type PushSupport, pushSupport } from "./push-support.ts";
 import { trackFeatureUsed, trackNotificationStep } from "../telemetry/track.ts";
 import { reconcile } from "./reconcile.ts";
 import { pushRegistrar } from "./registrar.ts";
+import { migratedPrefs } from "./route-cores.ts";
 
 /** A feed the desktop app could not follow and tries again: why, and how long until the next try. */
 export interface FeedRetry {
@@ -119,9 +120,20 @@ class PushSettings {
         browser: subscription === null ? null : { keyMatches: subscription.matches(ready.vapidKey) },
         held: held !== undefined,
       });
-      const prefs = held?.prefs ?? (await loadPushPrefs()) ?? DEFAULT_PUSH_PREFS;
+      const kept = held?.prefs ?? (await loadPushPrefs()) ?? DEFAULT_PUSH_PREFS;
+      const state = connectionStore.state;
+      const prefs = await migratedPrefs(kept, state.phase === "open" ? state.connection : undefined);
       if (action !== "on") await this.#register(route, prefs, ready.vapidKey);
-      else await savePushPrefs(prefs);
+      else {
+        // Mutes the host held by the old keys are handed back by the machines' ids (#2567).
+        if (prefs !== kept && held !== undefined) {
+          expect(
+            await pushChannel.requestOnce({ t: "prefs", endpoint: held.endpoint, prefs }, route),
+            "save the settings",
+          );
+        }
+        await savePushPrefs(prefs);
+      }
       this.#set({ on: true, prefs });
     });
   }

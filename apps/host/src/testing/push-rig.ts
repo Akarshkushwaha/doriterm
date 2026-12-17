@@ -1,4 +1,11 @@
-import type { HcEvent, JsonValue, Status, Terminal } from "@doriface/protocol";
+import {
+  type HcEvent,
+  type JsonValue,
+  type RouteCores,
+  routeCores,
+  type Status,
+  type Terminal,
+} from "@doriface/protocol";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,6 +54,15 @@ export class FakeCore implements PushCore {
   /** `terminal` calls made; while `hang` is set, each one never answers, as a core stuck on a slow link. */
   terminalReads = 0;
   hang = false;
+  /** This core's permanent id, and the machines it added with theirs; `machine.list` reads count in `coreReads`. */
+  self = "core-host";
+  machines: { readonly name: string; readonly id: string }[] = [{ name: "box", id: "core-box" }];
+  coreReads = 0;
+
+  async cores(): Promise<RouteCores> {
+    this.coreReads += 1;
+    return routeCores(this.self, this.machines);
+  }
 
   async terminal(address: string): Promise<Terminal> {
     this.terminalReads += 1;

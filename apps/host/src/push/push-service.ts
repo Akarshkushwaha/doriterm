@@ -2,14 +2,12 @@ import {
   answerApproval,
   binaryReply,
   type ApprovalCore,
-  type ApprovalMark,
   type HcEvent,
   type HeldSubscription,
   MAX_NOTICE_LABEL,
   MAX_NOTICE_OPTIONS,
-  type NoticeContext,
-  noticeContextOf,
-  noticeMachineId,
+  coreOfMachine,
+  machineMuted,
   type NoticeKind,
   type NoticePrompt,
   type PromptReply,
@@ -18,19 +16,24 @@ import {
   type PushNotice,
   type PushPrefs,
   type PushSubscriptionKeys,
-  markApproval,
+  type RouteCores,
   type Terminal,
 } from "@doriface/protocol";
-import { hostname } from "node:os";
 import { deliverPush, type PushFetch, pushEndpointAllowed } from "./deliver.ts";
+import { readNotice, type Schedule } from "./notice-read.ts";
 import { type NoticeEntry, NoticeBook } from "./notices.ts";
 import { LOOPBACK_OWNER, type StoredSubscription, type SubscriptionStore } from "./subscriptions.ts";
 import { NoticeTrigger, type Trigger } from "./trigger.ts";
 import type { VapidKey } from "./web-push.ts";
 import type { UsageRecorder } from "../telemetry/usage-counts.ts";
 
-/** The host's own hc line, as the push service reads and answers terminals through it (the calls #192's banner uses). */
-export type PushCore = ApprovalCore;
+/**
+ * The host's own hc line, as the push service reads and answers terminals through it (the calls #192's banner uses),
+ * and the permanent core ids behind the machine names its events carry, which mutes are kept by (#2567).
+ */
+export interface PushCore extends ApprovalCore {
+  cores(): Promise<RouteCores>;
+}
 
 export interface PushServiceOptions {
   readonly hostId: string;
@@ -49,22 +52,11 @@ export interface PushServiceOptions {
   readonly onSubscribe?: (() => Promise<void>) | undefined;
   readonly now?: (() => number) | undefined;
   /** Runs `step` after `ms` unless the returned cancel is called first; real timers by default. */
-  readonly schedule?: ((step: () => void, ms: number) => () => void) | undefined;
+  readonly schedule?: Schedule | undefined;
   /** Counts each notice a push service took, and each one it refused or that could not be posted. */
   readonly notices?: Pick<UsageRecorder, "count"> | undefined;
   readonly log: (line: string) => void;
 }
-
-/**
- * How long a notice waits for its terminal to be read before it goes out naming only its machine (#1929): well inside the
- * service worker's 4 s wait for the host, so a slow core costs a notice its names, never the notice.
- */
-export const NOTICE_READ_TIMEOUT_MS = 1_500;
-
-const timers = (step: () => void, ms: number): (() => void) => {
-  const handle = setTimeout(step, ms);
-  return () => clearTimeout(handle);
-};
 
 /** A device's open push stream: what it shows focused, until the stream closes. */
 export interface Presence {
@@ -82,6 +74,8 @@ export class PushService {
   readonly #notices = new NoticeBook();
   readonly #focus = new Map<string, Map<symbol, string | null>>();
   #core: PushCore | undefined;
+  /** The attached core's ids as last read; read again when a notice names a machine they do not list. */
+  #cores: RouteCores | undefined;
 
   constructor(options: PushServiceOptions) {
     this.#options = options;
@@ -94,6 +88,8 @@ export class PushService {
   /** The line to this host's core; undefined while it is down, when an answer is stale. */
   attach(core: PushCore | undefined): void {
     this.#core = core;
+    this.#cores = undefined;
+    if (core !== undefined) void this.#readCores(core);
   }
 
   baseline(terminals: readonly Terminal[]): void {
@@ -224,7 +220,11 @@ export class PushService {
   }
 
   async #notify(hit: Trigger): Promise<void> {
-    const machine = noticeMachineId(hit.machine);
+    const known = this.#cores;
+    const cores =
+      known !== undefined && coreOfMachine(hit.machine, known) !== undefined
+        ? known
+        : await this.#readCores(this.#core);
     const paired = this.#options.paired();
     const recipients = this.#options.subscriptions
       .list()
@@ -232,47 +232,32 @@ export class PushService {
         (entry) =>
           (entry.owner === LOOPBACK_OWNER || paired.has(entry.owner)) &&
           entry.prefs.events[hit.kind] &&
-          !entry.prefs.muted.includes(machine) &&
+          !(cores !== undefined && machineMuted(entry.prefs.muted, hit.machine, cores)) &&
           !this.#focused(entry.owner, hit.terminal) &&
           pushEndpointAllowed(entry.endpoint, this.#options.extraOrigins),
       );
     if (recipients.length === 0) return;
-    const { mark, context } = await this.#read(hit);
+    const { mark, context } = await readNotice(this.#core, hit, this.#options);
     const id = this.#notices.add({ terminal: hit.terminal, kind: hit.kind, at: this.#now(), mark, context });
     await Promise.all(recipients.map((entry) => this.#send(entry, this.#notice(id, hit.kind))));
   }
 
   /**
-   * One read of the terminal, made when the notice is: a permission or a question (an `input` notice) is marked as it
-   * stands now, so its answer is checked against it, and the same record names it for a device that asks over the push
-   * stream (#1908). A terminal the core cannot read within {@link NOTICE_READ_TIMEOUT_MS} is named by its machine alone
-   * and carries no mark (#1929).
+   * Reads the attached core's ids again (a notice named a machine they did not list); on a failed read, those last read
+   * stand, and before any read none do, so nothing is muted.
    */
-  async #read(hit: Trigger): Promise<{ readonly mark: ApprovalMark | undefined; readonly context: NoticeContext }> {
-    const machine = hit.machine ?? this.#options.machineName ?? hostname().split(".")[0] ?? "";
-    const unread = { mark: undefined, context: { machine } };
-    const core = this.#core;
-    if (core === undefined) return unread;
-    const asks = hit.kind === "permission" || hit.kind === "input";
-    const read = Promise.all([core.terminal(hit.terminal), asks ? core.screen(hit.terminal) : undefined]);
-    const late = Promise.withResolvers<undefined>();
-    const cancel = (this.#options.schedule ?? timers)(() => late.resolve(undefined), NOTICE_READ_TIMEOUT_MS);
+  async #readCores(core: PushCore | undefined): Promise<RouteCores | undefined> {
+    const known = this.#cores;
+    if (core === undefined) return known;
     try {
-      const answer = await Promise.race([read, late.promise]);
-      if (answer === undefined) {
-        this.#options.log(
-          `push: ${hit.terminal} was not read within ${NOTICE_READ_TIMEOUT_MS} ms; its notice names only its machine`,
-        );
-        return unread;
-      }
-      const [terminal, screen] = answer;
-      const mark = screen === undefined ? undefined : markApproval(terminal, screen);
-      return { mark, context: noticeContextOf(terminal, machine, mark?.prompt) };
+      const read = await core.cores();
+      if (this.#core === core) this.#cores = read;
+      return read;
     } catch (error) {
-      this.#options.log(`push: could not read ${hit.terminal} for its notice: ${String(error)}`);
-      return unread;
-    } finally {
-      cancel();
+      this.#options.log(
+        `push: cannot read the core's machine ids; this notice is checked against the last ones read: ${String(error)}`,
+      );
+      return known;
     }
   }
 
