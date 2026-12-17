@@ -17,6 +17,7 @@ import { type PhoneScreen, PushStack } from "./push-stack.tsx";
 import { usePhoneActions } from "./use-app-actions.ts";
 import { useArrivalReady } from "./use-arrival-ready.ts";
 import { useMachinesContext } from "./use-machines.ts";
+import { useStatusBarTop } from "./status-bar-top.ts";
 
 /**
  * Phones: the agents list first; a space opens its own screen, and a terminal shows full screen with extra keys. Each
@@ -35,6 +36,8 @@ export function PhoneShell(props: PhoneShellProps) {
   // The list's search narrows it in place and survives opening a terminal and coming Back.
   const [query, setQuery] = useState("");
   const terminal = terminals.find((entry) => entry.address === open);
+  // The status bar's tap takes the list in view to its top; a terminal keeps the document as its keyboard leaves it.
+  useStatusBarTop(terminal === undefined);
   // The terminal the phone shows now, for callbacks that settle after the render that made them (onEnded).
   const openNow = useRef(open);
   openNow.current = open;
