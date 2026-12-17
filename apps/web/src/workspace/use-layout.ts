@@ -9,7 +9,7 @@ import {
   pinEdit,
   placePinned,
 } from "@doriface/protocol/layout";
-import { dropPerHostViews, loadView, rememberSeen, saveView, spaceKey, tabKey, type Seen, type View } from "../layout/view.ts";
+import { dropPerHostViews, loadView, rememberSeen, saveView, tabKey, type Seen, type View } from "../layout/view.ts";
 import { seenOn, storedSeen, storedView, viewOn } from "../layout/view-keys.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import { type PaneAt, splitWrite, stillInView, transientSplitWrite, viewInstead, written } from "./pane-writes.ts";

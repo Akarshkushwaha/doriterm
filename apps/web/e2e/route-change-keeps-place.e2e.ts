@@ -16,6 +16,10 @@ test.use({ serviceWorkers: "block", viewport: { width: 1440, height: 900 } });
 const ORDER_DOC = "doriface";
 const PHONE = { width: 390, height: 844 };
 
+/** The machine order a core holds, as its `doriface` document names it. */
+const storedOrder = (core: "host" | "machine"): unknown =>
+  Reflect.get(Reflect.get(Object(coreDocOn(ORDER_DOC, core)), "value") ?? {}, "machine_order");
+
 let second: SecondRoute | undefined;
 
 const clearOrders = (): void => {
@@ -124,7 +128,5 @@ test("the machine order, a phone's open terminal, the open tab and a space's col
   await expectKeptThrough(context, FIRST_URL, kept);
 
   // One order, held by both cores: neither route reads an order of its own.
-  const stored = (core: "host" | "machine"): unknown =>
-    Reflect.get(Reflect.get(Object(coreDocOn(ORDER_DOC, core)), "value") ?? {}, "machine_order");
-  expect(stored("machine")).toEqual(stored("host"));
+  expect(storedOrder("machine")).toEqual(storedOrder("host"));
 });

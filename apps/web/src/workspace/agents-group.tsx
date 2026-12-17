@@ -86,7 +86,11 @@ export function AgentsGroup({
   const todoOf = useTodoOf();
   // The phone's cards lead with their space's avatar, in the colour the spaces list gives it (#3020).
   const { spaces } = useSpaceSelection();
-  const spaceColors = useSpaceColors(useMemo(() => spaces.map((space) => space.id), [spaces]));
+  const routing = useMachinesContext().entries.find((machine) => machine.local)?.core ?? "";
+  const spaceColors = useSpaceColors(
+    useMemo(() => spaces.map((space) => space.id), [spaces]),
+    routing,
+  );
   // A row's place follows its state, never its title, so it is read from the list as shaped.
   const places = useAgentPlaces(listed);
   // One element for the life of the list: a renamed row leaves the sort menu as drawn (#2607).

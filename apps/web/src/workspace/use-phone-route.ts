@@ -161,11 +161,12 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds): PhoneNavigation
     const now = ids.core ?? "";
     routedFor.current = now;
     if (was === now || was === "" || now === "" || path !== "/") return;
-    const rekeyedSpace = route.space === null ? null : spaceKeyOn(storedSpaceKey(route.space, was), now);
-    const rekeyedTerminal = route.terminal === null ? null : terminalKeyOn(storedTerminalKey(route.terminal, was), now);
-    if (rekeyedSpace !== route.space || rekeyedTerminal !== route.terminal)
-      go({ ...route, space: rekeyedSpace, terminal: rekeyedTerminal }, true);
-  }, [go, ids.core, path, route]);
+    const rekeyedSpace = listed.space === null ? null : spaceKeyOn(storedSpaceKey(listed.space, was), now);
+    const rekeyedTerminal =
+      listed.terminal === null ? null : terminalKeyOn(storedTerminalKey(listed.terminal, was), now);
+    if (rekeyedSpace !== listed.space || rekeyedTerminal !== listed.terminal)
+      go({ ...listed, space: rekeyedSpace, terminal: rekeyedTerminal }, true);
+  }, [go, ids.core, path, listed]);
   const back = useCallback(() => {
     // Popping is right when this page pushed the entry in this load, and also when the entry under this one is the very
     // screen Back goes to - which a reload forgets in `landed` but not in the entry's own state (#1153).

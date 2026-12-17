@@ -117,7 +117,13 @@ function MachineRows({ connection, onAdd }: { readonly connection: HcConnection;
                 name={view.name}
               >
                 {(skill) => (
-                  <AddedMachine view={view} now={now} onRetry={() => retry(view.name)} onRemove={remove} skill={skill} />
+                  <AddedMachine
+                    view={view}
+                    now={now}
+                    onRetry={() => retry(view.name)}
+                    onRemove={remove}
+                    skill={skill}
+                  />
                 )}
               </AgentSkill>
             );
