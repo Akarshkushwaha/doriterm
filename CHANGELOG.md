@@ -10,6 +10,8 @@
   you can see what was copied. (#3979)
 - A terminal opened on an added machine while its layout was still loading now closes its tab when its program ends or
   its tab is closed, instead of leaving a tab that stays open with nothing in the sidebar. (#3993)
+- A wheel scroll in the moment after new output arrives, before it is drawn, scrolls into the history instead of being
+  lost and pulled back to the bottom, with WebGL drawing. (#4008)
 
 ### Workspace
 
@@ -18,6 +20,15 @@
   version saved with it further along. (#3985)
 - A split whose pane closed while its terminal was starting opens that terminal in a new tab behind the tab you picked
   in the meantime, instead of switching to it, and says so in either case. (#1763)
+- On this computer's workspace with the network gone, a terminal on an added machine now says Offline, with the
+  offline icon, instead of "Reconnecting to" that machine with a spinner; this computer's own terminals still say
+  nothing, since they need no network. (#2283)
+
+### Machine mesh
+
+- An added machine whose host already lists it under another name is now moved only when its line reached the core
+  its card names; a line that reached a different core, or whose core is unknown, removes nothing and says which
+  cores it saw. (#3969)
 
 ### Web app
 
@@ -37,6 +48,11 @@
   the machine name alone, and it reads the terminal once for a permission or a question. (#1929)
 - Invisible characters such as soft hyphens and zero-width spaces are removed from notification text, and a name made
   only of them is left out. Emoji joined into one picture keep their joiner. (#1929)
+
+### Reliability
+
+- On Windows, the host no longer fails now and then to open its private state files with "NtCreateFile failed (Windows
+  error 161)": the file name it passes to Windows stays alive for the whole call. (#4002)
 
 ### Performance
 
