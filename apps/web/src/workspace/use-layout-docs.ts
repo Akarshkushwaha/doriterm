@@ -21,6 +21,8 @@ export interface MachineLayout {
   readonly coreId?: string;
   readonly doc: JsonObject | null;
   readonly loaded: boolean;
+  /** Why its read failed while nothing was ever read from it (`unreadOf`); absent once a read lands (#2443). */
+  readonly unread?: string | undefined;
   /** Why edits are refused now, or null when they are taken. */
   readonly readOnly: string | null;
   readonly edit: (change: DocEdit, shown?: EditShown) => Promise<boolean>;
@@ -38,12 +40,29 @@ export interface MachineLayout {
 /** Why a machine's layout takes no edits while it is still being read. */
 export const LAYOUT_LOADING = "the layout is loading";
 
-/** Connected layouts must answer before restoration finishes; an unavailable layout need not hold the page up. */
+/**
+ * Connected layouts must answer before restoration finishes; a machine that is not connected need not hold the page up.
+ * A layout whose read failed with nothing read from it before is not taken as an empty workspace: until a read lands
+ * (it is read again by itself, Reread) the person is told why, never shown "no tabs" (#2443).
+ */
 export function layoutsRestored(
   machinesListed: boolean,
-  layouts: readonly Pick<MachineLayout, "loaded" | "readOnly">[],
+  layouts: readonly Pick<MachineLayout, "loaded" | "readOnly" | "unread">[],
 ): boolean {
-  return machinesListed && layouts.every((layout) => layout.loaded || layout.readOnly !== LAYOUT_LOADING);
+  return (
+    machinesListed &&
+    layouts.every((layout) => layout.loaded || (layout.readOnly !== LAYOUT_LOADING && layout.unread === undefined))
+  );
+}
+
+/** Why a layout's read failed, while nothing was ever read from it; a failed re-read keeps the tabs read before. */
+export function unreadOf(state: DocState | undefined, kept: JsonObject | null | undefined): string | undefined {
+  return state?.phase === "unavailable" && kept === undefined ? state.reason : undefined;
+}
+
+/** Why this screen has no saved tabs to show yet: the first never-read layout's failed read, else null (#2443). */
+export function unreadReason(layouts: readonly Pick<MachineLayout, "unread">[]): string | null {
+  return layouts.find((layout) => layout.unread !== undefined)?.unread ?? null;
 }
 
 /**
@@ -115,6 +134,7 @@ export function useLayoutDocs(
       coreId: machineId ?? connection.hello.core.id,
       doc: state?.phase === "ready" ? state.doc : (kept ?? null),
       loaded: state?.phase === "ready" || kept !== undefined,
+      unread: unreadOf(state, kept),
       readOnly,
       edit: docEdit(live, why),
       pins: storedPins(roster.pins.kept(machineId) ?? null),
