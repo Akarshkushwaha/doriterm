@@ -2,21 +2,13 @@ import { Button, Notice } from "@doriface/ui";
 
 /**
  * The core's first terminal answer failed: the lists cannot be drawn, and saying they are loading or empty would both be
- * untrue (#819). Try again asks the core once more. `title` names what the screen was drawing (a space, a terminal, #2532).
+ * untrue (#819). Try again asks the core once more.
  */
-export function TerminalsLoadError({
-  cause,
-  onRetry,
-  title = "Could not load the agents",
-}: {
-  readonly cause: string;
-  readonly onRetry: () => void;
-  readonly title?: string;
-}) {
+export function TerminalsLoadError({ cause, onRetry }: { readonly cause: string; readonly onRetry: () => void }) {
   return (
     <Notice
       tone="error"
-      title={title}
+      title="Could not load the agents"
       className="mx-2 my-3"
       actions={
         <Button size="sm" variant="secondary" onClick={onRetry}>
