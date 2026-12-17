@@ -25,6 +25,8 @@ export interface MachineLayout {
   readonly unread?: string | undefined;
   /** Why edits are refused now, or null when they are taken. */
   readonly readOnly: string | null;
+  /** No terminal can start there now (`layoutFreeze`); a reachable machine whose layout is frozen can (#2569). */
+  readonly offline?: boolean;
   readonly edit: (change: DocEdit, shown?: EditShown) => Promise<boolean>;
   /** The ids of its pinned tabs (#1561), from the machine's own pins document, never from herdr-app's. */
   readonly pins?: ReadonlySet<string>;
@@ -105,6 +107,26 @@ export function readOnlyOf(state: DocState | undefined, why: string, linkUp = tr
   return linkUp ? null : state.reason;
 }
 
+/**
+ * Whether a machine is offline, apart from whether its layout takes edits: a machine past its reconnect grace takes no
+ * edits even while its last document is still held, so every action on it is offered disabled at once, not refused
+ * after the click (#2455), and so is one whose link is down while its layout says why it takes none. A reachable
+ * machine whose layout is loading or unreadable is frozen but not offline, so a terminal can still start there (#2569).
+ * `machineState` is undefined for this core, which has no machine row.
+ */
+export function layoutFreeze(
+  machineState: string | undefined,
+  state: DocState | undefined,
+  why: string,
+  connectionUp: boolean,
+): { readonly offline: boolean; readonly readOnly: string | null } {
+  const gone = machineState !== undefined && machineState !== "connected" && machineState !== "reconnecting";
+  if (gone) return { offline: true, readOnly: why };
+  const linkUp = connectionUp && machineState !== "reconnecting";
+  const readOnly = readOnlyOf(state, why, linkUp);
+  return { offline: !linkUp && readOnly !== null, readOnly };
+}
+
 export function useLayoutDocs(
   connection: HcConnection,
   machines: readonly MachineView[],
@@ -121,13 +143,9 @@ export function useLayoutDocs(
     const state = live?.state;
     const kept = roster.docs.kept(machineId);
     const why = machineId === null ? LAYOUT_LOADING : noEditsWhy(machineId, shown);
-    // A machine past its reconnect grace takes no edits even while its last document is still held: every action on
-    // it is offered disabled at once, not refused after the click (#2455).
     // The page's own reading first (it holds a redialing machine as reconnecting through the grace), else hc's.
     const machineState = view === null ? undefined : (shown.find((one) => one.id === machineId)?.state ?? view.state);
-    const gone = machineState !== undefined && machineState !== "connected" && machineState !== "reconnecting";
-    const linkUp = !connection.closed && machineState !== "reconnecting";
-    const readOnly = gone ? why : readOnlyOf(state, why, linkUp);
+    const { offline, readOnly } = layoutFreeze(machineState, state, why, !connection.closed);
     return {
       machine,
       machineId,
@@ -136,6 +154,7 @@ export function useLayoutDocs(
       loaded: state?.phase === "ready" || kept !== undefined,
       unread: unreadOf(state, kept),
       readOnly,
+      offline,
       edit: docEdit(live, why),
       pins: storedPins(roster.pins.kept(machineId) ?? null),
       editPins: docEdit(livePins, why),

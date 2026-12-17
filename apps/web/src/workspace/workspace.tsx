@@ -40,7 +40,7 @@ import { runParamsFor, type StartSpace } from "./new-terminal.ts";
 import { phoneView, useSourceView } from "../transitions/source.ts";
 import { useWorkspaceCompact } from "../transitions/presentation.ts";
 import { machineIds } from "./tab-keys.ts";
-import { endedWith, findTerminal } from "./layout-model.ts";
+import { endedWith, findTerminal, newTabWait } from "./layout-model.ts";
 import { useLayout, withoutClaim, type PaneTarget } from "./use-layout.ts";
 import { chainedSplit, SplitChain } from "./split-chain.ts";
 import { afterEnd, renameTerminalAndTab, sessionCalls } from "./session-actions.ts";
@@ -181,10 +181,11 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   useAdoptLoose(connection, layouts, fed.loaded ? terminals : null, failed);
   const narrow = useWorkspaceCompact();
   const ids = useMemo(() => machineIds(views), [views]);
-  // New tab starts its terminal on the machine of the tab in view: offered disabled while that tab's layout takes no
-  // edits (use-layout-docs.ts, which also reads a machine past its reconnect grace), never offered and then refused
-  // (#2455).
-  const newDisabled = (layout.active?.readOnly ?? null) !== null;
+  // New tab starts its terminal on the machine of the tab in view: offered disabled while that machine is offline past
+  // its reconnect grace, never offered and then refused (#2455). A reachable machine whose layout takes no edits still
+  // starts it, and this screen keeps the terminal until the layout takes it (#2569).
+  const newWait = newTabWait(layout.active);
+  const newDisabled = newWait !== null;
   const phone = usePhoneRoute(narrow, ids, connection.hello.core.id);
   const panelActions = usePanelActions(layout);
   const { open: phoneOpen, show: showOnPhone } = phone;
@@ -747,6 +748,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                       },
                       someoneElseNeedsYou(sessions, inView),
                       desktopBrowser() !== null,
+                      newWait,
                     )}
                     onOpenTerminal={opened}
                     onClose={() => setPalette(null)}
