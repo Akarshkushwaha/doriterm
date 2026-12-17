@@ -36,7 +36,7 @@ test.skipIf(process.platform === "win32")(
   async () => {
     session = createHcSession("machine-host-token");
     root = mkdtempSync(join(tmpdir(), "dw-machine-host-"));
-    const stop = await startMachineHost(session.hc, session.env, session.name, root);
+    const { stop } = await startMachineHost(session.hc, session.env, session.name, root);
     try {
       const hosts = await hostArgs();
       expect(hosts.length).toBeGreaterThan(0);

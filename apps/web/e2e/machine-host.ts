@@ -40,7 +40,8 @@ async function listeningUrl(stderr: ReadableStream<Uint8Array>): Promise<string>
 }
 
 /**
- * Starts the host on the second core's session and opens one pipe, which starts its writers; resolves with its stop.
+ * Starts the host on the second core's session and opens one pipe, which starts its writers; resolves with the address a
+ * page connects to it at and its stop.
  * The pipe stands in for the connection the app keeps to each mesh member: a host starts its writers once its core is up
  * (a pipe, or a mesh), and joining two hosts into a mesh needs the private relay, which this suite runs without.
  */
@@ -49,7 +50,7 @@ export async function startMachineHost(
   env: Record<string, string | undefined>,
   session: string,
   root: string,
-): Promise<() => Promise<void>> {
+): Promise<{ readonly url: string; readonly stop: () => Promise<void> }> {
   const home = join(root, "home");
   mkdirSync(home, { recursive: true });
   const cli = join(import.meta.dir, "../../host/src/cli.ts");
@@ -69,9 +70,12 @@ export async function startMachineHost(
       pipe.addEventListener("open", () => resolve(), { once: true });
       pipe.addEventListener("error", () => reject(new Error("the machine's host refused a pipe")), { once: true });
     });
-    return async () => {
-      pipe.close();
-      await stop();
+    return {
+      url,
+      stop: async () => {
+        pipe.close();
+        await stop();
+      },
     };
   } catch (error) {
     await stop();
