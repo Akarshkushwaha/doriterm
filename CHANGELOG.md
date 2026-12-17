@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.87 - 2026-12-17
+
+### Terminal
+
+- Terminals take less work to read a program's output before drawing it while output streams in. (#4047)
+
 ## v0.1.86 - 2026-12-17
 
 ### Machine mesh
