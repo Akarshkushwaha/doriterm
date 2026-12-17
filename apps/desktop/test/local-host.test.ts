@@ -220,3 +220,45 @@ describe("LocalHost when doriface-host cannot start", () => {
     expect(failure.code).toBe("host-spawn-failed");
   });
 });
+
+describe("a host already running as a service (#2805)", () => {
+  test("the app connects to it without starting a second host, and quitting the app leaves it running", async () => {
+    const own = createHcSession("doriface-desktop-2805");
+    const stateDir = realpathSync(mkdtempSync(join(tmpdir(), "dh2805-")));
+    const env = { ...own.env, DORIFACE_HOST_STATE_DIR: stateDir };
+    const service = Bun.spawn(
+      [process.execPath, cli, "--listen", "127.0.0.1:0", "--relay", DEFAULT_RELAY_URL, "--hc", own.hc],
+      {
+        env,
+        stderr: "pipe",
+      },
+    );
+    try {
+      const reader = service.stderr.getReader();
+      let seen = "";
+      while (!/listening on/.test(seen)) {
+        // oxlint-disable-next-line no-await-in-loop -- reads the host stderr until its ready line
+        const { value, done } = await reader.read();
+        if (done) break;
+        seen += new TextDecoder().decode(value);
+      }
+      reader.releaseLock();
+      const app = new LocalHost({
+        command: { file: process.execPath, args: [cli] },
+        hc: () => own.hc,
+        cwd: tmpdir(),
+        env,
+        log: () => undefined,
+      });
+      const endpoint = await app.start();
+      expect(endpoint.url).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\/v1\/hc$/);
+      await app.stop();
+      expect(service.exitCode).toBeNull();
+    } finally {
+      service.kill("SIGTERM");
+      await service.exited;
+      await own.dispose();
+      rmSync(stateDir, { recursive: true, force: true });
+    }
+  });
+});
