@@ -48,7 +48,7 @@ export function Command({ command, label }: { readonly command: string; readonly
   return (
     <span className="mt-1 block" data-copy-state={state}>
       <span className="flex items-center gap-1">
-        <code className="min-w-0 font-mono text-xs text-foreground select-all">
+        <code data-selectable="all" className="min-w-0 font-mono text-xs text-foreground">
           {/* Each word is one box, so a line breaks only at a space; a word wider than the line still wraps. */}
           {command.split(" ").map((word, index) => (
             <Fragment key={index}>

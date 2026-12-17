@@ -91,7 +91,11 @@ export function ConnectionSection() {
     <SettingRow
       title="Relay"
       description="Works from anywhere and only forwards encrypted traffic."
-      control={<span className="font-mono text-prose text-muted-foreground">{relayHost(draft.relayUrl)}</span>}
+      control={
+        <span data-selectable className="font-mono text-prose text-muted-foreground">
+          {relayHost(draft.relayUrl)}
+        </span>
+      }
     />
   );
 

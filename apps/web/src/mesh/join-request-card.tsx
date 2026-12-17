@@ -128,7 +128,7 @@ function Card({ request, holder, now, more, compact, onAnswer, onLater }: CardPr
       {join.code === undefined ? (
         <p className="text-prose text-muted-foreground">Update the inviting machine to compare a join code.</p>
       ) : (
-        <p aria-label="Join code" className="font-mono text-2xl tabular-nums">
+        <p aria-label="Join code" data-selectable="all" className="font-mono text-2xl tabular-nums">
           {join.code}
         </p>
       )}

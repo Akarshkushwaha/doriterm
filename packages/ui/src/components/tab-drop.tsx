@@ -43,7 +43,7 @@ export function DropSlot({ slot }: { readonly slot: TabDropSlot }) {
   return (
     <span
       data-tab-drop-slot
-      className="motion-arrive flex h-[29px] shrink-0 items-center rounded-[7px] border border-dashed border-ring bg-ring/10 px-2.5 text-[0.8rem] whitespace-nowrap text-muted-foreground select-none [--arrive-duration:var(--duration-micro)]"
+      className="motion-arrive flex h-[29px] shrink-0 items-center rounded-[7px] border border-dashed border-ring bg-ring/10 px-2.5 text-[0.8rem] whitespace-nowrap text-muted-foreground [--arrive-duration:var(--duration-micro)]"
     >
       {slot.label}
     </span>

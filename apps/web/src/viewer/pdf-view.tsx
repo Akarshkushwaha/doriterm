@@ -171,6 +171,7 @@ export function PdfView({
         />
       ) : null}
       <div
+        data-selectable
         ref={scroller}
         data-slot="viewer-pdf"
         data-viewer-keys=""

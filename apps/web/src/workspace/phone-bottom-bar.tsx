@@ -10,7 +10,7 @@ const MATERIAL = typeof navigator !== "undefined" && /Android/.test(navigator.us
 const ITEM = cn(
   "group relative flex min-h-(--control) min-w-0 flex-1 flex-col items-center justify-center rounded-md text-xs text-muted-foreground",
   "transition-colors duration-(--duration-micro) ease-(--ease-out)",
-  "outline-none hover:text-foreground [-webkit-tap-highlight-color:transparent] [&_svg:not([data-slot=spinner])]:size-5",
+  "outline-none hover:text-foreground [&_svg:not([data-slot=spinner])]:size-5",
   "focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
   "aria-[current=page]:font-semibold aria-[current=page]:text-foreground",
 );
@@ -208,7 +208,7 @@ export function BottomBar<T extends string>({
       ref={nav}
       aria-label={label}
       data-feel={MATERIAL ? "material" : "ios"}
-      className="relative flex shrink-0 touch-manipulation items-stretch gap-1 border-t border-border bg-chrome px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))] select-none [-webkit-touch-callout:none]"
+      className="relative flex shrink-0 touch-manipulation items-stretch gap-1 border-t border-border bg-chrome px-2 pt-2 pb-[max(0.5rem,var(--safe-bottom))]"
     >
       <span
         ref={pill}

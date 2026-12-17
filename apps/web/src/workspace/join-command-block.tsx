@@ -17,7 +17,7 @@ const STEPS = [
 ] as const;
 
 const codeClass =
-  "block rounded-md border border-border bg-surface px-2.5 py-2 font-mono text-sm break-all whitespace-pre-wrap text-foreground select-all";
+  "block rounded-md border border-border bg-surface px-2.5 py-2 font-mono text-sm break-all whitespace-pre-wrap text-foreground";
 
 /** The first entry of `items` whose key was not there when watching started: the machine or member that just came. */
 function useArrival<T>(items: readonly T[] | undefined, key: (item: T) => string, watching: boolean): T | undefined {
@@ -107,7 +107,7 @@ export function JoinCommandBlock({
             }}
           />
           <p className="text-prose text-foreground">{shown.where}</p>
-          <code aria-label={shown.label} className={codeClass} title={shown.text}>
+          <code data-selectable="all" aria-label={shown.label} className={codeClass} title={shown.text}>
             <span className="line-clamp-2">{shown.text}</span>
           </code>
           <div className="flex items-center gap-3">
@@ -148,7 +148,9 @@ export function JoinCommandBlock({
                 </span>
                 {step.where}
               </p>
-              <code className={codeClass}>{step.command}</code>
+              <code data-selectable="all" className={codeClass}>
+                {step.command}
+              </code>
             </li>
           ))}
         </ol>

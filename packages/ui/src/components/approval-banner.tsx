@@ -390,7 +390,9 @@ export function ApprovalBanner({
       <h3 className="m-0 text-base font-semibold text-pretty text-foreground">{title}</h3>
       {prompt.kind === "permission" ? <pre className={block}>{prompt.command}</pre> : null}
       {prompt.body === "" ? null : prompt.kind === "permission" && prompt.files.length === 0 ? (
-        <p className="m-0 text-xs text-pretty text-muted-foreground">{prompt.body}</p>
+        <p data-selectable className="m-0 text-xs text-pretty text-muted-foreground">
+          {prompt.body}
+        </p>
       ) : (
         <pre className={cn(block, "max-h-48 overflow-auto text-xs")}>{prompt.body}</pre>
       )}
