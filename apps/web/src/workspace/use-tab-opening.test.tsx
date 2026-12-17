@@ -55,18 +55,22 @@ function layoutOf(doc: JsonObject | null, takes: boolean, seen: Seen, readOnly: 
   };
 }
 
-/** Renders useTabOpening over `layout`, and hands back its callbacks and what they did. */
+/**
+ * Renders useTabOpening over `layout` (or the one it reads at each render), and hands back the callbacks of that first
+ * render, and `rerender` to render the same hook again.
+ */
 async function opening(
-  layout: MachineLayout | undefined,
+  layout: MachineLayout | undefined | (() => MachineLayout | undefined),
   seen: Seen,
   active: LayoutTab | null = null,
-): Promise<TabOpening> {
+): Promise<TabOpening & { readonly rerender: () => Promise<void> }> {
   let got: TabOpening | undefined;
-  const deps: TabOpeningDeps = {
+  // Each render's layoutOf answers with that render's layout, as useLayout's closes over its `layouts`.
+  const deps = (now = typeof layout === "function" ? layout() : layout): TabOpeningDeps => ({
     active,
     tabs: [],
     terminals: [],
-    layoutOf: () => layout,
+    layoutOf: () => now,
     show: (key, pane) => seen.shown.push({ key, pane }),
     goInstead: () => {
       throw new Error("no other device holds the terminal here");
@@ -75,14 +79,15 @@ async function opening(
     setLoose: (change: SetStateAction<readonly string[]>) => {
       seen.loose = typeof change === "function" ? change(seen.loose) : change;
     },
-  };
+  });
   function Probe(): null {
-    got = useTabOpening(deps);
+    const now = useTabOpening(deps());
+    got ??= now;
     return null;
   }
   await act(async () => root.render(<Probe />));
   if (got === undefined) throw new Error("the hook did not render");
-  return got;
+  return { ...got, rerender: () => act(async () => root.render(<Probe />)) };
 }
 
 const fresh = (): Seen => ({ shown: [], keptHere: [], loose: [], written: [] });
@@ -135,6 +140,18 @@ describe("useTabOpening (#2470 review)", () => {
     await act(async () => openTerminal("t7"));
     expect(seen.keptHere).toEqual(["t7"]);
     expect(seen.written).toEqual([]);
+  });
+
+  test("a start asked while the layout was loading writes its tab once the layout has been read since (#381)", async () => {
+    const seen = fresh();
+    let layout = layoutOf(null, true, seen, "the layout is loading");
+    // A start places its terminal with the callbacks of the render it was asked from (useMachineRuns).
+    const asked = await opening(() => layout, seen);
+    layout = layoutOf(null, true, seen);
+    await asked.rerender();
+    await act(async () => asked.openTerminal("t7"));
+    expect(seen.keptHere).toEqual([]);
+    expect(seen.written).toHaveLength(1);
   });
 
   test("a write the machine refuses leaves the terminal on this screen as a loose tab", async () => {

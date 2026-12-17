@@ -10,7 +10,7 @@ import { titleAndProgram, useShown } from "./use-shown.ts";
 import { RenameDialog } from "./rename-dialog.tsx";
 import { routedPendingEnds } from "./pending-ends.ts";
 import { recordedEnd } from "./resume-ends.ts";
-import { endSession, sessionCalls, takeBackEnd } from "./session-actions.ts";
+import { endedAnyway, endSession, sessionCalls, takeBackEnd } from "./session-actions.ts";
 import type { SessionAsk } from "./session-context.ts";
 
 export interface SessionDialogsProps {
@@ -56,6 +56,8 @@ export function SessionDialogs({
 }: SessionDialogsProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Whether the failed End still ended the program (its removal failed): the notice says so, not that it keeps running.
+  const [endedDespite, setEndedDespite] = useState(false);
   // The question open now: an action settles into the question that started it, never into a later one.
   const askNow = useRef(ask);
   askNow.current = ask;
@@ -103,6 +105,7 @@ export function SessionDialogs({
         // Left with Cancel meanwhile: the question it would answer is gone, and the one open now is about something else.
         if (askNow.current !== started) return console.error(`${started.kind} ${started.address}: ${why}`);
         setBusy(false);
+        setEndedDespite(endedAnyway(cause));
         setError(why);
       },
     );
@@ -125,7 +128,7 @@ export function SessionDialogs({
     run(
       () =>
         ending().catch((cause: unknown) => {
-          if (closing) onKept(address);
+          if (closing && !endedAnyway(cause)) onKept(address);
           throw cause;
         }),
       onDone,
@@ -218,11 +221,16 @@ export function SessionDialogs({
       }
     >
       {error === null ? undefined : (
-        <Notice tone="error" title="The session did not end">
+        <Notice
+          tone="error"
+          title={endedDespite ? "The session ended, but was not removed" : "The session did not end"}
+        >
           {`${error.replace(/\.$/, "")}. ${
-            ask.kind === "close"
-              ? "It keeps running outside any pane, and opens as a tab of its own within a few seconds."
-              : "It keeps running."
+            endedDespite
+              ? "Its program has stopped; only removing the session failed."
+              : ask.kind === "close"
+                ? "It keeps running outside any pane, and opens as a tab of its own within a few seconds."
+                : "It keeps running."
           }`}
         </Notice>
       )}
