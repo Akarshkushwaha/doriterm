@@ -1,9 +1,9 @@
-import { useWorkspaceRoute } from "../transitions/presentation.ts";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 import { guideStore } from "../pair/first-run-guide.ts";
 import { hasLaunchNotice, hasPendingNotice, useLaunchTapPending } from "../push/notice-open.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
+import { useEntryRoute } from "./phone-entry-route.ts";
 import { keepsPlace, loadPhonePlace, placeStart, savePhonePlace } from "./phone-place.ts";
 import {
   PHONE_LIST,
@@ -105,13 +105,12 @@ declare module "@tanstack/react-router" {
  * Each phone screen is a history entry (`?s=`, `?t=`), so Android's Back walks up one screen at a time instead of leaving
  * the app, and a reload reopens what was open without pushing a second entry. A desktop keeps no entries of its own.
  */
-export function usePhoneRoute(narrow: boolean, ids: MachineIds): PhoneNavigation {
+export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): PhoneNavigation {
   const navigate = useNavigate();
   const router = useRouter();
-  const listed = useWorkspaceRoute();
   const path = useRouterState({ select: (state) => state.location.pathname });
+  const { listed, under, stale } = useEntryRoute(path, core);
   const index = useRouterState({ select: (state) => state.location.state[ENTRY_INDEX] });
-  const under = useRouterState({ select: (state) => state.location.state.phoneUnder ?? null });
   landed ??= index;
   // Whether the last move pushed an entry: a push raises the index; a pop or a Back lowers it, and a replace (a switch
   // inside an open terminal) moves to another place at the same index, so neither slides a screen in.
@@ -132,10 +131,16 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds): PhoneNavigation
       // A push records the place it leaves, the entry now under it; a replace keeps the record of the entry it replaces,
       // because what sits under it has not changed.
       const below = replace ? under : path === "/" ? phoneHref(listed) : null;
-      void navigate({ href: phoneHref(next), replace, state: () => (below === null ? {} : { phoneUnder: below }) });
+      const state = () => ({ ...(below === null ? {} : { phoneUnder: below }), phoneCore: core });
+      void navigate({ href: phoneHref(next), replace, state });
     },
-    [listed, navigate, path, under],
+    [core, listed, navigate, path, under],
   );
+  // An entry made through another core (Back after the route moved, or the route moved under it) is written again in
+  // place with this core's keys, so Back from it still pops and a reload reads the same space and terminal (#2588).
+  useEffect(() => {
+    if (path === "/" && stale) go(listed, true);
+  }, [go, listed, path, stale]);
   /** History index a pop was already requested from; blocks duplicate pops until history moves (#2229, #3593). */
   const poppingFrom = useRef<number | null>(null);
   if (poppingFrom.current !== null && poppingFrom.current !== index) poppingFrom.current = null;

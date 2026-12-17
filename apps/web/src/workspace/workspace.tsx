@@ -185,7 +185,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   // edits (use-layout-docs.ts, which also reads a machine past its reconnect grace), never offered and then refused
   // (#2455).
   const newDisabled = (layout.active?.readOnly ?? null) !== null;
-  const phone = usePhoneRoute(narrow, ids);
+  const phone = usePhoneRoute(narrow, ids, connection.hello.core.id);
   const panelActions = usePanelActions(layout);
   const { open: phoneOpen, show: showOnPhone } = phone;
   const phoneTab = phoneOpen === null ? null : findTerminal(layout.tabs, phoneOpen);
