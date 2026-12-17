@@ -3,6 +3,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { evaluate, type Value } from "./gh-expression.ts";
+import { finalState } from "../../.github/scripts/deploy-record.ts";
 import { cspSentryOrigin } from "../../apps/web/src/build/csp-sentry-origin.ts";
 import { cspAdmits } from "../../apps/desktop/test/csp-source.ts";
 
@@ -234,14 +235,14 @@ test("production deploys only from dev, from its own build once its Check passed
       sha: "${{ needs.gate.outputs.sha }}",
     });
   }
-  expect(runs(staging).slice(-4, -1)).toEqual([
+  expect(runs(staging).slice(-5, -2)).toEqual([
     "bun .github/scripts/deploy-wrangler.ts deploy",
     "bun .github/scripts/probe-web.ts https://staging.app.doriterm.com",
     "bun .github/scripts/probe-web.ts https://doriface-staging.omo.dev",
   ]);
   expect([staging.env?.["DEPLOY_ENV"], production.env?.["DEPLOY_ENV"]]).toEqual(["staging", ""]);
   expect(production.env?.["DEPLOY_HOSTS"]).toBe("app.doriterm.com doriface.omo.dev");
-  expect(runs(production).slice(3, -2)).toEqual([
+  expect(runs(production).slice(4, -3)).toEqual([
     "bun .github/scripts/deploy-wrangler.ts deploy",
     "bun .github/scripts/probe-web.ts https://app.doriterm.com",
     "bun .github/scripts/probe-web.ts https://doriface.omo.dev",
@@ -343,11 +344,11 @@ test("a smoke check that fails after a deploy rolls that environment back to the
 });
 
 // A labelled pull request's own code runs in the staging job, so only the report job, on dev's code, may open issues.
-test("the staging job runs with a read-only token, and its report job runs dev's scripts after a deployed staging failed", () => {
+test("the staging job's token can only read and record its deployment, and its report job runs dev's scripts after a deployed staging failed", () => {
   type Permissioned = Job & { permissions?: Record<string, string> };
   const staging = workflow.jobs["staging"] as Permissioned | undefined;
   const report = workflow.jobs["staging-report"] as Permissioned | undefined;
-  expect(staging?.permissions).toEqual({ contents: "read" });
+  expect(staging?.permissions).toEqual({ contents: "read", deployments: "write" });
   expect(report?.permissions).toEqual({ contents: "read", issues: "write" });
   expect(report?.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.["ref"]).toBe("dev");
   const reports = (status: "success" | "failure", deployed: string): boolean =>
@@ -594,4 +595,31 @@ test("a build without a Sentry DSN ships _headers exactly as written", () => {
 
 test("a build with a Sentry DSN fails when _headers has no page policy to carry its origin", () => {
   expect(() => buildHeaders("/*\n  X-Frame-Options: DENY\n", "https://k@o1.ingest.us.sentry.io/3")).toThrow();
+});
+
+// #4019: GitHub marks a waiting job's own deployment "error" when a newer commit replaces it in the lock, so no deploy
+// job asks for one; a job records a deployment only after it decided to deploy, and ends it with the job's outcome.
+test("a deploy job replaced while it waits records no deployment; one that runs records it and ends it with its outcome", () => {
+  type Deploying = Job & { environment?: unknown };
+  const decided = {
+    staging: "steps.fresh.outputs.deploy == 'true'",
+    production: "steps.recheck.outputs.production == 'true'",
+  };
+  for (const [name, decision] of Object.entries(decided)) {
+    const job = workflow.jobs[name] as Deploying | undefined;
+    expect(job?.environment).toEqual({ name, deployment: false });
+    const steps = job?.steps ?? [];
+    const record = steps.findIndex((step) => step.id === "record");
+    expect(steps[record]?.if).toBe(decision);
+    expect(steps[record]?.run).toBe(`bun .github/scripts/deploy-record.ts start ${name}`);
+    expect(record).toBeLessThan(steps.findIndex((step) => step.id === "deploy"));
+    const finish = steps.at(-1);
+    expect(finish?.run).toBe("bun .github/scripts/deploy-record.ts finish");
+    expect(finish?.if).toBe("always() && steps.record.outputs.id != ''");
+  }
+  expect((prWorkflow.jobs["staging"] as Deploying | undefined)?.environment).toEqual({
+    name: "staging",
+    deployment: false,
+  });
+  expect(["success", "failure", "cancelled"].map(finalState)).toEqual(["success", "failure", "inactive"]);
 });

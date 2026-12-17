@@ -16,6 +16,7 @@
     "../../.github/scripts/deploy-web-gate.ts",
     "../../.github/scripts/deploy-web-check.ts",
     "../../.github/scripts/deploy-web-rollback.ts",
+    "../../.github/scripts/deploy-record.ts",
     "../../.github/scripts/deploy-target.ts",
     "../../.github/scripts/deploy-wrangler.ts",
     "../../.github/scripts/macos-rerun.ts",

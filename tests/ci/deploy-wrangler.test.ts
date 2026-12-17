@@ -75,7 +75,11 @@ const edited = (
 };
 
 type Step = { run?: string; env?: Record<string, string>; "working-directory"?: string };
-type Job = { environment?: string; env?: Record<string, string>; steps: Step[] };
+type Job = {
+  environment?: string | { name: string; deployment?: boolean };
+  env?: Record<string, string>;
+  steps: Step[];
+};
 
 const jobsOf = (workflow: string): Record<string, Job> =>
   (Bun.YAML.parse(readFileSync(join(ROOT, ".github", "workflows", workflow), "utf8")) as { jobs: Record<string, Job> })
@@ -217,7 +221,7 @@ test("every deploy job runs wrangler only through deploy-wrangler.ts, with an al
   );
   for (const [index, { name, job, stage, environment, vars, steps }] of deployJobs.entries()) {
     const runs = steps.map((step) => step.run ?? "");
-    expect([name, job, environment]).toEqual([name, job, job]);
+    expect([name, job, typeof environment === "string" ? environment : environment?.name]).toEqual([name, job, job]);
     expect([name, job, vars["DEPLOY_ENV"]]).toEqual([name, job, stage]);
     expect([name, job, stage === "" || Boolean(vars["PRODUCTION_WORKER"])]).toEqual([name, job, true]);
     const direct = runs.filter((line) => /\b(bunx|npx)\b|\$WRANGLER|\bwrangler(?![.\w-])/.test(line));
