@@ -1,6 +1,6 @@
 import type { JsonObject, Terminal } from "@doriface/protocol";
 import { docSpaces, freshId, type NewSpace } from "@doriface/protocol/layout";
-import { type SetStateAction, useCallback } from "react";
+import { type SetStateAction, useCallback, useRef } from "react";
 import { spaceKey, tabKey } from "../layout/view.ts";
 import { findTerminal, keepTransient, localOf, type LayoutTab } from "./layout-model.ts";
 import { machineOf } from "./model.ts";
@@ -13,6 +13,7 @@ export interface TabOpeningDeps {
   readonly active: LayoutTab | null;
   readonly tabs: readonly LayoutTab[];
   readonly terminals: readonly Terminal[];
+  /** Each callback reads the latest one: see `layoutNow` in useTabOpening. */
   readonly layoutOf: (machine: string | null) => MachineLayout | undefined;
   readonly show: (key: string, pane: string | null, select?: boolean) => void;
   readonly goInstead: (
@@ -49,10 +50,16 @@ export function useTabOpening({
   keepHere,
   setLoose,
 }: TabOpeningDeps): TabOpening {
+  // A start places its terminal with the callbacks of the render it was asked from (useMachineRuns), so the transient tab
+  // its run shows meanwhile is not found. Whether a machine takes the tab is read when the run answers, not when it was
+  // asked: a layout still loading at the click and read since takes it, and the tab is written, not kept on this screen
+  // as a loose tab whose view, mounted afresh, would drop the one the keys went to (#381).
+  const layoutNow = useRef(layoutOf);
+  layoutNow.current = layoutOf;
   /** The first live terminal shown alone, written to its own machine's layout, or kept on this screen when it takes none. */
   const keepApart = useCallback(
     (tab: LayoutTab): void => {
-      const own = layoutOf(tab.machine);
+      const own = layoutNow.current(tab.machine);
       const address = tab.panes[0]?.address ?? "";
       if (own === undefined || own.readOnly !== null) {
         return setLoose((prev) => (prev.includes(address) ? prev : [...prev, address]));
@@ -61,7 +68,7 @@ export function useTabOpening({
       const space = { id: freshId("spc"), folder: "" };
       void own.edit((doc) => apartWrite(doc, localOf(address), kept, space));
     },
-    [layoutOf, setLoose],
+    [setLoose],
   );
 
   const addTab = useCallback(
@@ -73,7 +80,7 @@ export function useTabOpening({
       select = true,
     ): Promise<unknown> => {
       const machine = machineOf(address) ?? null;
-      const layout = layoutOf(machine);
+      const layout = layoutNow.current(machine);
       const writable = layout !== undefined && layout.readOnly === null;
       // A tab placed by its terminal's labels never takes the transient tab with it: that one keeps a space of its own.
       const transient = keepTransient(active, address, writable);
@@ -140,7 +147,7 @@ export function useTabOpening({
       show(asked, pane, select);
       return saving;
     },
-    [active, goInstead, keepApart, keepHere, layoutOf, setLoose, show],
+    [active, goInstead, keepApart, keepHere, setLoose, show],
   );
 
   const openTerminal = useCallback(
@@ -160,11 +167,11 @@ export function useTabOpening({
         return Promise.resolve();
       }
       const terminal = terminals.find((each) => each.address === address);
-      const layout = layoutOf(machineOf(address) ?? null);
+      const layout = layoutNow.current(machineOf(address) ?? null);
       if (terminal === undefined || layout === undefined) return addTab(address);
       return addTab(address, false, undefined, (doc, makeId) => placeOf(doc, terminal, makeId));
     },
-    [addTab, layoutOf, show, tabs, terminals],
+    [addTab, show, tabs, terminals],
   );
   return { addTab, openTerminal, placeTerminal };
 }
