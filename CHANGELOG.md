@@ -25,6 +25,9 @@
   nothing, since they need no network. (#2283)
 - When closing a tab or pane fails to end its sessions, the notice names each session with its own reason, and a
   session whose program stopped but could not be removed is no longer said to keep running. (#3974)
+- A new terminal started on an added machine whose layout was still loading keeps the view you typed into once its tab
+  is saved, instead of showing it again in a new view and losing the screen you were typing on. (#4017)
+- A terminal that keeps printing now sends far fewer acknowledgments through the relay: automatic acknowledgments wait for 64 KiB of output or one quiet second instead of going out every 100 ms. Output still arrives immediately. (#2398)
 
 ### Machine mesh
 
