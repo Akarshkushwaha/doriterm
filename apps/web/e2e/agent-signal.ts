@@ -14,4 +14,5 @@ export const ASK_SIGNAL = "SIGUSR2";
 export const recordAgentPid = (log: string): void => writeFileSync(pidFile(log), String(process.pid));
 
 /** The test's side: makes the agent ask now. */
-export const askAgent = (log: string): void => void process.kill(Number(readFileSync(pidFile(log), "utf8")), ASK_SIGNAL);
+export const askAgent = (log: string): void =>
+  void process.kill(Number(readFileSync(pidFile(log), "utf8")), ASK_SIGNAL);
