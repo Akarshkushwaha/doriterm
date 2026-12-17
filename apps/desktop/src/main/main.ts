@@ -17,6 +17,7 @@ import {
   shell,
   systemPreferences,
 } from "electron";
+import { defaultStateDir } from "@doriface/host";
 import { installHc } from "@doriface/host/hc-install";
 import electronUpdater from "electron-updater";
 import { existsSync } from "node:fs";
@@ -46,6 +47,7 @@ import { registerOpenPathIpc } from "./ipc-open-path.ts";
 import { openVaultKey } from "./vault-key.ts";
 import { vaultPinFile } from "./vault-pin-file.ts";
 import { vaultPolicy } from "./vault-policy.ts";
+import { localHostSignPub } from "./local-host-key.ts";
 import { localKeyholder, serveKeyholder } from "@doriface/vault";
 import { LocalHost } from "./local-host.ts";
 import { menuTemplate } from "./menu.ts";
@@ -392,6 +394,18 @@ function ready(): void {
         if (typeof recipient !== "string") throw new Error("this computer's vault key has no recipient");
         return recipient;
       },
+      anchor: () => localHostSignPub(defaultStateDir(hostChildEnv(context))),
+      confirm: async (pin) =>
+        (
+          await dialog.showMessageBox({
+            type: "question",
+            buttons: ["Keep the vault here", "Cancel"],
+            defaultId: 1,
+            cancelId: 1,
+            message: "Keep this mesh's vault on this computer?",
+            detail: `This computer's host is not a member of mesh ${pin.mesh.slice(0, 12)}. Allow it only if you joined that mesh from this app yourself.`,
+          })
+        ).response === 0,
     }),
   });
   registerLocalFilesIpc({ origin, hc, env: hostChildEnv(context) });
