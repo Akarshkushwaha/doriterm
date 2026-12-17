@@ -93,7 +93,8 @@ test.describe("desktop, fine pointer", () => {
     await expect(other).toBeVisible({ timeout: 20_000 });
     await lead.click();
     await expect(lead).toHaveAttribute("aria-current", "true");
-    const machine = sidebar(page).locator("section[aria-label]").first();
+    // This machine's group, by name: machines are listed by name until arranged, so it is not always first (#2531).
+    const machine = sidebar(page).locator('section[aria-label="studio"]');
     const spaceRow = (space: string) => machine.locator("button:not([aria-label])").filter({ hasText: space });
     const selectedSpace = spaceRow(`${unique}-a`);
     const otherSpace = spaceRow(`${unique}-b`);

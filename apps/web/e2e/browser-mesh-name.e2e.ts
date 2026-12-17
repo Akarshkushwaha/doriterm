@@ -42,7 +42,10 @@ for (const phone of [false, true]) {
           .getByRole("navigation", { name: "Sections" })
           .getByRole("button", { name: "Spaces", exact: true })
           .click();
-        await expect(page.getByText("studio-mesh · relay", { exact: true })).toBeVisible();
+        // The Spaces line says how the phone reaches its machines and names none of them (#2531), so never by hc's name.
+        const line = page.getByRole("contentinfo");
+        await expect(line).toContainText("Relay");
+        await expect(line).not.toContainText(/studio(?!-mesh)/);
         return;
       }
       const status = page.getByRole("contentinfo");

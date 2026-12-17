@@ -1,7 +1,7 @@
 import { guardedLocalStorage, type StorageLike } from "../storage/guarded.ts";
 import { spaceKeyOn, storedSpaceKey } from "../layout/view-keys.ts";
 import { PHONE_LIST, type PhoneRoute, phoneRoute } from "./phone-route.ts";
-import { storedTerminalKey, terminalKeyOn } from "./tab-keys.ts";
+import { storedTerminalKey } from "./tab-keys.ts";
 
 export const PHONE_PLACE_KEY = "doriface.phone-place";
 
@@ -23,7 +23,8 @@ export function loadPhonePlace(core: string, storage: StorageLike = guardedLocal
   return {
     ...kept,
     space: kept.space === null ? null : spaceKeyOn(kept.space, core),
-    terminal: kept.terminal === null ? null : terminalKeyOn(kept.terminal, core),
+    // The address names a terminal by its permanent key (#2532), so the restored place does too.
+    terminal: kept.terminal,
   };
 }
 

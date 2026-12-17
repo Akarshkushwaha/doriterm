@@ -83,7 +83,8 @@ describe("the phone's place across a route change (#2537)", () => {
     expect(loadPhonePlace("c", storage)).toEqual({
       section: "spaces",
       space: "space:s1",
-      terminal: "local:t7",
+      // The terminal keeps its permanent key through either host, as the address names it (#2532).
+      terminal: "id:c/t7",
       sheet: false,
     });
   });
