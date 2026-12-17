@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v0.1.86 - 2026-12-17
+
+### Machine mesh
+
+- Every exec, file read, write or edit, new terminal, terminal input and MCP tool call another machine or a paired
+  device makes on a host is recorded in an owner-only audit log on that host, with only the first words of the command,
+  redacted, and never its input, output, environment or file contents. `doriface-host audit status` shows where the log
+  is and whether any record could not be written. (#4031)
+
 ## v0.1.85 - 2026-12-17
 
 ### Terminal
