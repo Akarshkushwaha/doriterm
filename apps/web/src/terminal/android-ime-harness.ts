@@ -27,6 +27,7 @@ export function touchHandler(sent: string[]): Handler {
     localSent: "",
     localPreedit: "",
     keyboardWord: "",
+    keyboardRun: "",
     recomposedWord: null,
     keyedText: null,
     koreanKeyEdit: false,
