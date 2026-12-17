@@ -1,71 +1,88 @@
 import { describe, expect, test } from "bun:test";
-import { ARGV_HEAD, argvHead, auditCallOf, MAX_WORD, mcpCallOf, REDACTED } from "./audit-call.ts";
+import { auditCallOf, mcpCallOf } from "./audit-call.ts";
+import { argvWords, commandHead, MAX_WORD, optionWord, REDACTED } from "./command-head.ts";
+import { shellWords } from "./shell-words.ts";
 
-const SECRET = "s3cr3t-Canary-Value";
-const LONG_KEY = "AbCdEf0123456789AbCdEf0123456789xyz";
+const R = REDACTED;
+const SECRET = "s3cr3t-Canary";
+const head = (line: string) => commandHead(shellWords(line));
 
-describe("argvHead keeps the first words of a command and nothing of a secret in them", () => {
-  const cases: readonly (readonly [string, readonly string[], readonly string[]])[] = [
-    ["a NAME=value assignment", ["env", `API_TOKEN=${SECRET}`, "deploy"], ["env", `API_TOKEN=${REDACTED}`, "deploy"]],
-    ["a --flag=value", ["deploy", `--password=${SECRET}`], ["deploy", `--password=${REDACTED}`]],
-    ["the word after a secret flag", ["deploy", "--token", SECRET], ["deploy", "--token", REDACTED]],
-    ["curl's -u and -H values", ["curl", "-u", `me:${SECRET}`], ["curl", "-u", REDACTED]],
-    ["a bearer scheme's credential", ["Bearer", SECRET], ["Bearer", REDACTED]],
-    [
-      "a URL's user and password",
-      ["git", "clone", `https://me:${SECRET}@example.invalid/r.git`],
-      ["git", "clone", `https://${REDACTED}@example.invalid/r.git`],
-    ],
-    ["a long key-shaped token", ["login", LONG_KEY], ["login", REDACTED]],
-    ["a well-known token prefix", ["gh", `ghp_${SECRET}`], ["gh", REDACTED]],
-    [
-      "a whole shell line in one word",
-      ["exec", `deploy --token ${SECRET} && TOKEN=${SECRET} run`],
-      ["exec", `deploy --token ${REDACTED} && TOKEN=${REDACTED} run`],
-    ],
-    ["a quoted assignment", ["sh", `-c`, `X="${SECRET} more" go`], ["sh", "-c", `X=${REDACTED} go`]],
-    [
-      "a credential header",
-      ["curl", "-sS", `Authorization: Bearer ${SECRET}`],
-      ["curl", "-sS", `Authorization: ${REDACTED}`],
-    ],
+describe("shellWords splits a line as the shell does", () => {
+  test("a quoted value with spaces is one word, its quotes kept as written", () => {
+    expect(shellWords(`export PASS="a b ${SECRET}" && go`).map((word) => word.raw)).toEqual([
+      "export",
+      `PASS="a b ${SECRET}"`,
+      "&&",
+      "go",
+    ]);
+  });
+
+  test("escapes, single quotes and operators without spaces", () => {
+    expect(shellWords(`a\\ b 'c d'|e;f`).map((word) => word.text)).toEqual(["a b", "c d", "|", "e", ";", "f"]);
+  });
+
+  test("a quote never closed takes the rest of the line", () => {
+    expect(shellWords(`X="${SECRET} more words`)).toHaveLength(1);
+  });
+});
+
+describe("optionWord keeps an option's name and drops any value attached to it", () => {
+  const cases: readonly (readonly [string, string | undefined])[] = [
+    ["--verbose", "--verbose"],
+    [`--password=${SECRET}`, `--password=${R}`],
+    ["-u", "-u"],
+    [`-uuser:${SECRET}`, `-u${R}`],
+    [`-p${SECRET}`, `-p${R}`],
+    ["-la", `-l${R}`],
+    ["--", "--"],
+    ["-", undefined],
+    ["plain", undefined],
   ];
-  for (const [name, argv, head] of cases) {
-    test(name, () => {
-      expect(argvHead(argv)).toEqual(head);
-      expect(JSON.stringify(argvHead(argv))).not.toContain(SECRET);
-    });
-  }
+  for (const [word, kept] of cases) test(word, () => expect(optionWord(word)).toBe(kept));
+});
 
-  test("words past the head are never read, and each kept word is cut", () => {
-    const head = argvHead(["a".repeat(500), "b", "c", SECRET]);
-    expect(head).toHaveLength(ARGV_HEAD);
-    expect(head[0]).toHaveLength(MAX_WORD);
-    expect(JSON.stringify(head)).not.toContain(SECRET);
+describe("commandHead keeps metadata and redacts every other word", () => {
+  test("a program's positional words are payload", () => {
+    expect(commandHead(argvWords(["curl", "-H", `Authorization: Bearer ${SECRET}`]))).toEqual(["curl", "-H", R]);
+    expect(head(`ls -la /srv/${SECRET}`)).toEqual(["ls", `-l${R}`, R]);
+  });
+  test("a listed program's subcommand is metadata, the words after it are not", () => {
+    expect(head(`git push https://me:${SECRET}@example.invalid`)).toEqual(["git", "push", R]);
+    expect(head(`sudo systemctl restart ${SECRET}`)).toEqual(["sudo", "systemctl", "restart"]);
+  });
+  test("an assignment keeps its name, whole however it is quoted", () => {
+    expect(head(`PASS='a b ${SECRET}' make build`)).toEqual([`PASS=${R}`, "make", "build"]);
+    expect(head(`env TOKEN="x ${SECRET}" ./deploy`)).toEqual(["env", `TOKEN=${R}`, "./deploy"]);
+  });
+  test("operators start a new command", () => {
+    expect(head(`cd ${SECRET} && git status`)).toEqual(["cd", R, "&&"]);
+  });
+  test("a kept word is cut and backstopped", () => {
+    expect(commandHead(argvWords(["a".repeat(500)]))[0]).toHaveLength(MAX_WORD);
+    expect(commandHead(argvWords([`ghp_${SECRET}x`]))).toEqual([R]);
   });
 });
 
 describe("auditCallOf copies only named fields", () => {
-  test("an exec keeps its argv head, argc and cwd; env and input never", () => {
-    const call = auditCallOf("machine.exec", {
-      argv: ["ls", "-la", "/srv", SECRET],
-      cwd: "/srv",
-      env: { K: SECRET },
-      input: SECRET,
-    });
-    expect(call).toEqual({ op: "exec", argv: ["ls", "-la", "/srv"], argc: 4, cwd: "/srv" });
+  test("an exec keeps its head, argc and cwd; env and input never", () => {
+    expect(
+      auditCallOf("machine.exec", {
+        argv: ["ls", "-l", "/srv", SECRET],
+        cwd: "/srv",
+        env: { K: SECRET },
+        input: SECRET,
+      }),
+    ).toEqual({ op: "exec", argv: ["ls", "-l", R], argc: 4, cwd: "/srv" });
   });
-
-  test("a shell line is split into words and marked", () => {
-    expect(auditCallOf("terminal.run", { line: `PASS=${SECRET} make  build`, on: "studio" })).toEqual({
+  test("a shell line is split as the shell splits it, and marked", () => {
+    expect(auditCallOf("terminal.run", { line: `PASS="${SECRET} x" make  build`, on: "studio" })).toEqual({
       op: "spawn",
-      argv: [`PASS=${REDACTED}`, "make", "build"],
+      argv: [`PASS=${R}`, "make", "build"],
       argc: 3,
       shell: true,
       on: "studio",
     });
   });
-
   test("file and input calls keep where, never what", () => {
     expect(auditCallOf("file.write", { path: "/tmp/a", data: SECRET })).toEqual({ op: "file-write", path: "/tmp/a" });
     expect(auditCallOf("terminal.put", { terminal: "t1", data: SECRET, name: "x" })).toEqual({
@@ -73,17 +90,29 @@ describe("auditCallOf copies only named fields", () => {
       terminal: "t1",
     });
   });
-
   test("a method the log does not keep is not a call", () => {
     expect(auditCallOf("terminal.list", {})).toBeUndefined();
     expect(auditCallOf(42, {})).toBeUndefined();
   });
+});
 
-  test("an MCP call keeps its first words", () => {
-    expect(mcpCallOf(["exec", `curl -H 'Authorization: Bearer ${SECRET}'`])).toEqual({
-      op: "mcp",
-      argv: ["exec", `curl -H ${REDACTED}`],
-      argc: 2,
+describe("mcpCallOf keeps each verb's metadata positions only", () => {
+  const cases: readonly (readonly [readonly string[], object])[] = [
+    [["send", "t3", SECRET], { argv: ["send", "t3", R] }],
+    [["send", "--on", "studio", "t3", SECRET], { argv: ["send", "t3", R], on: "studio" }],
+    [["keys", "t3", SECRET, "Enter"], { argv: ["keys", "t3", R] }],
+    [["exec", `curl -uuser:${SECRET} https://x`], { argv: ["exec", "curl", `-u${R}`], shell: true }],
+    [["exec", "--on", "studio", "mysql", `-p${SECRET}`], { argv: ["exec", "mysql", `-p${R}`], on: "studio" }],
+    [["run", "--name", SECRET, "--", "git", "status"], { argv: ["run", "git", "status"] }],
+    [["file", "read", "/srv/a.txt", SECRET], { argv: ["file", "read", "/srv/a.txt"] }],
+    [["doc", "set", "notes", SECRET], { argv: ["doc", "set", "notes"] }],
+    [["mesh", "rename", SECRET], { argv: ["mesh", "rename", R] }],
+    [[SECRET, "x"], { argv: [R] }],
+  ];
+  for (const [args, kept] of cases) {
+    test(args.join(" "), () => {
+      expect(mcpCallOf(args)).toEqual({ op: "mcp", ...kept, argc: args.length });
+      expect(JSON.stringify(mcpCallOf(args))).not.toContain(SECRET);
     });
-  });
+  }
 });

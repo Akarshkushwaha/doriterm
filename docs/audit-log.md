@@ -24,14 +24,16 @@ One JSON object per line:
 
 ## What a record never holds
 
-A record never holds stdin, environment variables, file contents, edits, text sent to a terminal, command output, or any word of a command after the third. Fields are copied into a record by name, so a field that is not listed above can never reach the log. The three words that are kept are redacted:
+A record never holds stdin, environment variables, file contents, edits, text or keys sent to a terminal, command output, or any word of a command after the third. Fields are copied into a record by name, so a field that is not listed above can never reach the log.
 
-- the value of any `NAME=value` or `--flag=value`;
-- the word after a flag that names a credential (`--token`, `--password`, `-u`, `-H` and the like), or after `Bearer` or `Basic`;
-- everything after the colon of a credential header (`Authorization: ...`);
-- the user and password of a URL;
-- token-shaped strings (well-known key prefixes, JWTs, and runs of 32 or more letters and digits).
+The first words of a command are kept by what they mean, and every word that is not known to be metadata is replaced by `<redacted>`:
 
-Each is replaced by `<redacted>`.
+- a shell line is split into words the way the shell splits it, so a quoted value (`PASS="a b c"`) is one word and is redacted whole;
+- a program's name, a control operator (`&&`, `|`, `;`) and an option's name are kept; a value attached to an option is not (`--password=<redacted>`, `-u<redacted>` for `-uuser:pw`, `-p<redacted>` for `-pPASS`);
+- an assignment keeps its name only (`TOKEN=<redacted>`), also after `env`, `export`, `sudo` and the like;
+- the subcommand of a well-known tool (`git status`, `systemctl restart`) is kept; every other positional word of every program (paths, hosts, passwords, messages) is redacted;
+- an MCP tool call keeps its verb and only the words that verb marks as metadata: the terminal of `send`, `keys` and `put` (never what they send), the command of `exec` and `run` as above, the subcommand and path of `file`, the name of `doc`. A verb outside that list keeps nothing.
+
+Kept words still pass two backstops: a URL's user and password, and token-shaped strings, become `<redacted>`.
 
 Read the log with any line tool, for example `tail -n 20 <state dir>/audit/remote-calls.log | jq -c '{at, caller, op, argv}'`.
