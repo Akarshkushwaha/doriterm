@@ -114,6 +114,9 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
+      # The probe's quit ends what the app left and never the label's core, which Windows can list under the app (#3989).
+      - name: The probe's quit keeps the core
+        run: bun test apps/desktop/test/perf-end-processes.test.ts
       # herdr-core ships no Windows arm64 build (apps/host/src/hc-release.ts): the arm64 runner runs the x64 one under
       # emulation, which is what an arm64 user who installs it by hand gets.
       - name: Install herdr-core 0.1.22
@@ -202,7 +205,9 @@ jobs:
           path: results
       - name: Table
         run: bun apps/desktop/scripts/perf/report.ts results --out windows-baseline >> "$GITHUB_STEP_SUMMARY"
+      # The table exits 1 when a bench run failed; the table that names the failure is still kept.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: windows-baseline
           path: windows-baseline.*

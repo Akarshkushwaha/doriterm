@@ -25,7 +25,7 @@ describe("agentGroups", () => {
     terminal("t1", "done"),
     terminal("t2", "working"),
     terminal("t3", "blocked"),
-    terminal("t4", undefined),
+    terminal("t4", "idle"),
     terminal("t5", "working", { space: "web" }),
   ];
 

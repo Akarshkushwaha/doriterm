@@ -26,6 +26,7 @@ import { NewTabMenu } from "./new-tab-menu.tsx";
 import { FirstRunGuideCard } from "../pair/first-run-guide-card.tsx";
 import { guideStore } from "../pair/first-run-guide.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
+import { LayoutUnread } from "./layout-unread.tsx";
 import { NoTerminal } from "./no-terminal.tsx";
 import { QuietBusy } from "../terminal/quiet-busy.tsx";
 import { usePaneSends } from "./pane-sends.ts";
@@ -402,8 +403,11 @@ export function DesktopShell(props: DesktopShellProps) {
   return (
     // --titlebar-leading: where a titlebar row's own content starts, past the window buttons, the sidebar toggle and
     // herdr-app's 12 px gap.
+    // data-window-backdrop: the desktop shell may clear this backdrop so a system material shows through the sidebar
+    // (#3459 U7); the content column paints its own background, so only the sidebar changes.
     <div
       ref={shell}
+      data-window-backdrop
       data-keyboard-mode={coarse ? (extKeyboard.detected ? "external" : "touch") : "desktop"}
       className={cn(
         "relative flex h-dvh overflow-hidden bg-background pt-(--safe-top) pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) [--titlebar-leading:calc(var(--titlebar-inset-start,0.5rem)+var(--control-sm)+0.75rem)]",
@@ -483,7 +487,7 @@ export function DesktopShell(props: DesktopShellProps) {
           >
             {sidebarToggle}
           </div>
-          <div ref={content} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div ref={content} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background">
             <div
               aria-hidden
               className="pointer-events-none absolute inset-x-0 top-0 hidden h-(--tabbar-height) border-b border-border bg-chrome [[data-sidebar-sliding]_&]:block"
@@ -567,7 +571,9 @@ export function DesktopShell(props: DesktopShellProps) {
             {tabRename.dialog}
             {/* The page's one main landmark: the panes, between the tab strip and the status bar (#1378). */}
             <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {layout.tabs.length > 0 ? null : nothingOpen ? (
+              {layout.tabs.length > 0 ? null : layout.unread !== null ? (
+                <LayoutUnread reason={layout.unread} />
+              ) : nothingOpen ? (
                 <NoTerminal onNew={onNew} />
               ) : (
                 <QuietBusy label="Restoring your tabs" text="Restoring your tabs…" className="flex-1" />

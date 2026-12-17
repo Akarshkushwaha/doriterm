@@ -2,6 +2,88 @@
 
 ## Unreleased
 
+## v0.1.82 - 2026-12-16
+
+### Terminal
+
+- Copying terminal text (copy-on-select, Ctrl/Cmd+C or the menu's Copy) lights the copied cells once and fades them, so
+  you can see what was copied. (#3979)
+- A terminal opened on an added machine while its layout was still loading now closes its tab when its program ends or
+  its tab is closed, instead of leaving a tab that stays open with nothing in the sidebar. (#3993)
+- A wheel scroll in the moment after new output arrives, before it is drawn, scrolls into the history instead of being
+  lost and pulled back to the bottom, with WebGL drawing. (#4008)
+
+### Workspace
+
+- Pinned tabs: a "Close tabs to the right" or "Close other tabs" question whose tabs were all pinned on another device
+  no longer comes back when one of them is unpinned, and a pinned tab always shows in front, even in a layout an older
+  version saved with it further along. (#3985)
+- A split whose pane closed while its terminal was starting opens that terminal in a new tab behind the tab you picked
+  in the meantime, instead of switching to it, and says so in either case. (#1763)
+- On this computer's workspace with the network gone, a terminal on an added machine now says Offline, with the
+  offline icon, instead of "Reconnecting to" that machine with a spinner; this computer's own terminals still say
+  nothing, since they need no network. (#2283)
+- When closing a tab or pane fails to end its sessions, the notice names each session with its own reason, and a
+  session whose program stopped but could not be removed is no longer said to keep running. (#3974)
+- A new terminal started on an added machine whose layout was still loading keeps the view you typed into once its tab
+  is saved, instead of showing it again in a new view and losing the screen you were typing on. (#4017)
+- A terminal that keeps printing now sends far fewer acknowledgments through the relay: automatic acknowledgments wait for 64 KiB of output or one quiet second instead of going out every 100 ms. Output still arrives immediately. (#2398)
+
+### Machine mesh
+
+- An added machine whose host already lists it under another name is now moved only when its line reached the core
+  its card names; a line that reached a different core, or whose core is unknown, removes nothing and says which
+  cores it saw. (#3969)
+
+### Pairing from a phone
+
+- When the network drops while you type a pairing code and comes back before you press Pair, the first Pair tries the
+  relay again instead of showing the old "cannot be reached" message; a code the relay refused is still not asked for
+  again until Pair is pressed a second time. (#3972)
+
+### Web app
+
+- The app starts on less code: the first download is about 113 KB smaller (gzip), since tooltips, the removed-membership
+  screen, join requests and restore notices now load when they are first shown. (#3980)
+
+### Desktop window
+
+- On macOS the workspace sidebar shows the system's sidebar vibrancy, and on Windows 11 (22H2 and later) the
+  window's Mica backdrop. Windows 10, Linux, Reduce transparency and high contrast keep the solid background. (#3977)
+
+### Notifications
+
+- A desktop notification no longer shows when you turn notifications off, or bring its pane into view, while its
+  terminal is still being looked up. (#1929)
+- A slow host no longer delays a notification: the host waits at most 1.5 s to name the terminal, then sends it with
+  the machine name alone, and it reads the terminal once for a permission or a question. (#1929)
+- Invisible characters such as soft hyphens and zero-width spaces are removed from notification text, and a name made
+  only of them is left out. Emoji joined into one picture keep their joiner. (#1929)
+
+### Reliability
+
+- On Windows, the host no longer fails now and then to open its private state files with "NtCreateFile failed (Windows
+  error 161)": the file name it passes to Windows stays alive for the whole call. (#4002)
+
+### Performance
+
+- Opening an agent on a phone no longer restyles the whole page each time its terminal measures itself: the open
+  restyles about 2,000 elements instead of about 40,000. (#3983)
+
+## v0.1.81 - 2026-12-16
+
+### Phone
+
+- In the switch sheet, the Needs you number matches the rows it lists: a split tab with two waiting panes counts once.
+  (#3973)
+
+## v0.1.80 - 2026-12-16
+
+### Workspace
+
+- When closing a space ends some of its sessions but not all, the panes of the sessions that ended disappear right away
+  instead of staying as dead panes until a reload. (#3967)
+
 ## v0.1.79 - 2026-12-16
 
 ### Machine mesh

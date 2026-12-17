@@ -9,6 +9,8 @@ name: Render bench
 # A pull request into dev that changes what the web client draws with runs it at 50 panes against the last published
 # release, so a regression there fails the pull request, not the release made from it later (#3676: v0.1.48's 50-pane
 # regression reached the release gate through a merged pull request that no check had benched).
+# Every night it benches dev at 1, 15 and 50 panes against the last published release (#3459 M2), beside perf.yml's
+# nightly scenario matrix, so the pane counts a pull request does not bench are measured between releases too.
 # Each pane count is benched on a runner of its own, every build of that pane count on the same runner, so the
 # candidate is still compared with the baseline measured beside it; the report job merges the runs into the one table
 # and verdict a single bench would write (bench/run.ts --merge). In series the three pane counts took 9:30 of an
@@ -26,6 +28,8 @@ on:
       - ".github/workflows/render-bench.yml"
   push:
     branches: ["bench/**"]
+  schedule:
+    - cron: "11 3 * * *"
   workflow_dispatch:
     inputs:
       baseline:
@@ -306,8 +310,8 @@ jobs:
 
   # Keystroke latency through the private relay (apps/web/e2e/keystroke-latency-relay.e2e.ts): a measurement, not a gate.
   # The spec only asserts it collected enough samples, and it took about 10 of Relay e2e's 26 minutes on every pull
-  # request, so it runs here instead: on a bench/** push and by hand (relay_latency, on by default), never from
-  # release.yml's call, whose relay_latency is off. A push carries no inputs, and null == false in GitHub's loose
+  # request, so it runs here instead: on a bench/** push, nightly and by hand (relay_latency, on by default), never from
+  # release.yml's call, whose relay_latency is off. A push or a schedule carries no inputs, and null == false in GitHub's loose
   # equality, so the condition compares the input's JSON text, as release-mirror.yml does.
   relay-latency:
     name: Keystroke latency through the relay

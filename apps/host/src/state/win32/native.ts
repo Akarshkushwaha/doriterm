@@ -5,7 +5,7 @@
  * calls throw with GetLastError.
  */
 import { dlopen, ptr, read, toArrayBuffer } from "bun:ffi";
-import { ntPath, ntRequest, type OpenOptions, openRetrying, Win32Error } from "./nt-open.ts";
+import { ntRequest, objectAttributes, type OpenOptions, openRetrying, Win32Error } from "./nt-open.ts";
 import type { AccountLookup } from "./namespace.ts";
 
 export { type OpenOptions, Win32Error } from "./nt-open.ts";
@@ -205,28 +205,14 @@ export function descriptorFromSddl(sddl: string): bigint {
 
 export const freeDescriptor = (descriptor: bigint): void => localFree(descriptor);
 
-const OBJ_CASE_INSENSITIVE = 0x40;
-
 /**
  * Opens or creates `path` as CreateFileW would, through NtCreateFile so a failure carries its own status: a file another
  * process holds without sharing is waited for (bounded), and every other failure throws a Win32Error with the true code.
  */
 export function openFile(path: string, options: OpenOptions): Handle {
   const request = ntRequest(options);
-  const name = Buffer.from(ntPath(path), "utf16le");
-  // UNICODE_STRING: USHORT Length, USHORT MaximumLength, 4 bytes of padding, PWSTR Buffer.
-  const unicode = new Uint8Array(16);
-  const unicodeView = new DataView(unicode.buffer);
-  unicodeView.setUint16(0, name.byteLength, true);
-  unicodeView.setUint16(2, name.byteLength, true);
-  unicodeView.setBigUint64(8, BigInt(ptr(name)), true);
-  // OBJECT_ATTRIBUTES on 64-bit Windows: Length, RootDirectory, ObjectName, Attributes, SecurityDescriptor, QoS.
-  const attributes = new Uint8Array(48);
-  const view = new DataView(attributes.buffer);
-  view.setUint32(0, 48, true);
-  view.setBigUint64(16, BigInt(ptr(unicode)), true);
-  view.setUint32(24, OBJ_CASE_INSENSITIVE, true);
-  view.setBigUint64(32, options.descriptor ?? 0n, true);
+  // The name NtCreateFile reads lives inside `attributes`, which every attempt below passes, so it stays alive.
+  const attributes = objectAttributes(path, options.descriptor ?? 0n);
   const status = new Uint8Array(16);
   const out = new BigUint64Array(1);
   return openRetrying(

@@ -66,8 +66,10 @@ import { loadSpeech, speechAddonPath } from "./speech.ts";
 import { registerAppScheme, serveApp } from "./protocol.ts";
 import { launchUntilReady } from "./startup.ts";
 import { applyMacTitlebar } from "./titlebar.ts";
+import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
+import { updatesOn } from "./update-mode.ts";
 import { UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
 import { verifyDownloadedUpdate } from "./update-verify.ts";
 import { registerCoreUpdateIpc } from "./desktop-update-ipc.ts";
@@ -205,8 +207,11 @@ function createWindow(path: string): BrowserWindow {
   const workAreas = screen.getAllDisplays().map((display) => display.workArea);
   const placement = restorePlacement(savedPlacement(placementFile), workAreas, screen.getPrimaryDisplay().workArea);
   const background = launchBackground(readSaved(savedFile("window-background.json")), nativeTheme.shouldUseDarkColors);
-  const window = new BrowserWindow(windowOptions(platform, webPreferences, { background, placement }));
+  const material = systemMaterial(platform);
+  const window = new BrowserWindow(windowOptions(platform, webPreferences, { background, placement }, material));
   mainWindow = window;
+  windowHasMaterial = material !== undefined;
+  if (material !== undefined) applyWindowMaterial(window);
   revealWhenReady({
     show: () => window.show(),
     isVisible: () => window.isVisible(),
@@ -241,8 +246,11 @@ function createWindow(path: string): BrowserWindow {
   return window;
 }
 
+/** Whether the window shows a system material: an opaque background colour would paint over it (#3459 U7). */
+let windowHasMaterial = false;
+
 function setWindowBackground(color: string): void {
-  liveWindow()?.setBackgroundColor(color);
+  if (!windowHasMaterial) liveWindow()?.setBackgroundColor(color);
   writeSaved(savedFile("window-background.json"), { background: color });
 }
 
@@ -304,10 +312,11 @@ function ready(): void {
         );
   app.on("will-quit", () => dictation?.stopAll());
   // A checkout has no release feed (app-update.yml) to update from, and neither has the macOS electron-builder --dir
-  // build the e2e specs launch; only a packaged app that carries the feed looks for an update.
+  // build the e2e specs launch; only a packaged app that carries the feed looks for an update. An e2e launch of a release
+  // build turns it off, so a smoke never replaces the file it tests (#3997).
   const feedOrigin = updateOrigin();
   const updates =
-    app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml"))
+    app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml")) && updatesOn(process.env)
       ? new UpdateWatch(electronUpdater.autoUpdater, {
           currentVersion: app.getVersion(),
           channel: savedUpdateChannel(),

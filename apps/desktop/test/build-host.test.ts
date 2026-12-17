@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compileHost, nativeTarget, resolveTargets } from "../scripts/build-host.ts";
+import { compileArgs, compileHost, nativeTarget, resolveTargets } from "../scripts/build-host.ts";
 
 const accepted = "expected all or one of mac-arm64, mac-x64, linux-x64, linux-arm64, win-x64, win-arm64";
 
@@ -34,6 +34,31 @@ test("an unknown target on the command line prints the accepted targets and exit
   expect({ code: run.exitCode, stderr: run.stderr.toString().trim() }).toEqual({
     code: 2,
     stderr: `unknown host target freebsd-x64; ${accepted}`,
+  });
+});
+
+const envRead = (key: string): string => `process.env["${key}"] ?? null`;
+
+// The app starts the host in the home folder; a .env or bunfig.toml there must not reach the host's environment (#2347).
+test("a binary built with the host's arguments ignores a .env and bunfig.toml in its working folder (#2347)", async () => {
+  const probe = join(dir, "env-probe.ts");
+  writeFileSync(
+    probe,
+    `console.log(JSON.stringify({ dotenv: ${envRead("DORITERM_2347_DOTENV")}, bunfig: ${envRead("DORITERM_2347_BUNFIG")} }));\n`,
+  );
+  const outfile = join(dir, "env-probe");
+  const build = Bun.spawnSync([process.execPath, ...compileArgs(nativeTarget(), outfile, undefined, undefined, probe)]);
+  expect(build.exitCode).toBe(0);
+  const home = join(dir, "probe-home");
+  mkdirSync(home);
+  writeFileSync(join(home, ".env"), "DORITERM_2347_DOTENV=set\n");
+  writeFileSync(join(home, "preload.ts"), 'process.env["DORITERM_2347_BUNFIG"] = "set";\n');
+  writeFileSync(join(home, "bunfig.toml"), 'preload = ["./preload.ts"]\n');
+  const { DORITERM_2347_DOTENV: _d, DORITERM_2347_BUNFIG: _b, ...env } = process.env;
+  const run = Bun.spawnSync([outfile], { cwd: home, env, stdout: "pipe" });
+  expect({ code: run.exitCode, stdout: run.stdout.toString() }).toEqual({
+    code: 0,
+    stdout: '{"dotenv":null,"bunfig":null}\n',
   });
 });
 

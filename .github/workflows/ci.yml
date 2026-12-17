@@ -108,6 +108,19 @@ jobs:
           echo "$RUNNER_TEMP/hc" >> "$GITHUB_PATH"
           echo "HC_BIN=$RUNNER_TEMP/hc/hc" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/hc/hc" --version
+      # A herdr-core below HC_VERSION_FLOOR, run only as an added machine's own core: older-peer.hc.test.ts checks that
+      # the machine's row is judged by that core's version, not the dialing core's (#2285). Not on PATH.
+      - name: Install an older herdr-core
+        env:
+          HC_URL: https://releases.herdr.dev/core/0.1.16/herdr-core-linux-x86_64.tar.gz
+          HC_SHA256: 58d6861176dc6fe905b58880d5bff07a9959be613a98e5d66b4583b04b6cfa45
+        run: |
+          mkdir -p "$RUNNER_TEMP/hc-older"
+          curl -fsSL "$HC_URL" -o "$RUNNER_TEMP/hc-older.tar.gz"
+          echo "$HC_SHA256  $RUNNER_TEMP/hc-older.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/hc-older.tar.gz" -C "$RUNNER_TEMP/hc-older" herdr-core
+          echo "HC_OLDER_PEER_BIN=$RUNNER_TEMP/hc-older/herdr-core" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/hc-older/herdr-core" --version
       - run: bun install --frozen-lockfile
       # The read-only token that fetches the private relay expires (#38): warn from 60 days out and error once it has
       # passed, on every push, so the date reaches the run page without anyone watching a calendar.

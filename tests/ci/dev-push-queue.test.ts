@@ -247,6 +247,7 @@ test("a draft pull request runs no job and reports no merge check; ready for rev
     "deploy-landing.yml",
     "deploy-web-pr.yml",
     "from-zero.yml",
+    "perf.yml",
     "render-bench.yml",
   ]);
   const reported: string[] = [];
@@ -275,6 +276,7 @@ test("a draft pull request runs no job and reports no merge check; ready for rev
 test.each([
   ["ci.yml", ["check", "web-e2e-shard"]],
   ["render-bench.yml", ["bench"]],
+  ["perf.yml", ["scenarios"]],
 ] as const)("%s runs for a ready pull request changing only a dependency patch", (file, ids) => {
   const workflow = pullRequestWorkflows.find((entry) => entry.file === file)?.workflow;
   if (!workflow) throw new Error(`no pull request trigger in ${file}`);

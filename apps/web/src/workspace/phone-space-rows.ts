@@ -110,6 +110,13 @@ export function switchTabRows(
 }
 
 /**
+ * The switch sheet's Needs you count: the rows that segment lists, from the same rows, so a split tab with two panes
+ * waiting is one and a terminal in no space is none (#1800).
+ */
+export const needsYouRowCount = (spaces: readonly ListedSpace[], terminals: readonly Session[]): number =>
+  spaces.reduce((sum, space) => sum + switchTabRows(space, terminals, "", true).length, 0);
+
+/**
  * The space screen's subtitle: where it runs, how many tabs it lists (`listed`: those with a running terminal or a pane
  * that shows no terminal), and how many of its terminal rows need the person.
  */

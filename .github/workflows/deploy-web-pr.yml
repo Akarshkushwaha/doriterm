@@ -63,7 +63,11 @@ jobs:
     name: Staging
     needs: build
     # Its secrets come from the staging environment: a token scoped to the staging hosts, once the settings hold one (#816).
-    environment: staging
+    # No deployment record: GitHub marks a waiting job's deployment "error" when a newer one replaces it, and this job's
+    # token stays read-only, so it cannot record one only for a deploy that runs (#4019).
+    environment:
+      name: staging
+      deployment: false
     # The same lock as deploy-web.yml's staging job: one staging deploy and its probes at a time (#929, #1143).
     concurrency:
       group: deploy-web-staging
@@ -75,6 +79,14 @@ jobs:
     # Always a hosted runner: no job of this workflow may name a self-hosted label (#3296).
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # This job's allow-list: deploy-wrangler.ts runs each of its wrangler commands and refuses one whose configuration
+    # would reach any other worker, host or production resource (#816, #1918).
+    env:
+      DEPLOY_CONFIG: apps/web/wrangler.jsonc
+      DEPLOY_ENV: staging
+      DEPLOY_WORKER: doriface-web-staging
+      DEPLOY_HOSTS: staging.app.doriterm.com doriface-staging.omo.dev
+      PRODUCTION_WORKER: doriface-web
     # The pull request's own code runs here, so this job's token stays read-only; the report job below opens the issue
     # from dev's code.
     permissions:
@@ -101,27 +113,17 @@ jobs:
       - name: Record what staging serves
         id: before
         continue-on-error: true
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ORIGIN: https://staging.app.doriterm.com
-          WRANGLER_ENV: staging
-        run: bun ../../.github/scripts/deploy-web-rollback.ts before
-      # The pull request's own wrangler.jsonc is what deploys: anything but the staging worker and hosts stops here (#816).
-      - name: Staging deploys to staging only
-        env:
-          PRODUCTION_WORKER: doriface-web
-        run: >-
-          bun .github/scripts/deploy-target.ts apps/web/wrangler.jsonc staging doriface-web-staging
-          staging.app.doriterm.com doriface-staging.omo.dev
+        run: bun .github/scripts/deploy-web-rollback.ts before
       - name: Deploy staging
         id: deploy
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx "$WRANGLER" deploy --env staging
+        run: bun .github/scripts/deploy-wrangler.ts deploy
       # The smoke check, one step per host, so a host that fails is named and the other is still probed; after a failed
       # deploy neither is, since each probe retries for minutes and there is nothing new to find (#929).
       - name: Probe staging (staging.app.doriterm.com)
@@ -133,13 +135,12 @@ jobs:
       - name: Roll staging back to the version it served before
         id: rollback
         if: failure() && steps.deploy.outcome == 'success' && steps.before.outputs.version != ''
-        working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VERSION: ${{ steps.before.outputs.version }}
           HEAD_SHA: ${{ github.sha }}
-        run: bunx "$WRANGLER" rollback "$VERSION" --env staging -y -m "Smoke check failed for $HEAD_SHA (run $GITHUB_RUN_ID)"
+        run: bun .github/scripts/deploy-wrangler.ts rollback "$VERSION" -y -m "Smoke check failed for $HEAD_SHA (run $GITHUB_RUN_ID)"
 
   staging-report:
     name: Staging rollback report

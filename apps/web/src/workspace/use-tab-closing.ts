@@ -1,5 +1,6 @@
 import type { Terminal } from "@doriface/protocol";
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from "react";
+import { stillClosing } from "./close-set.ts";
 import { borrowed, endedWith, findTerminal, type LayoutTab, TRANSIENT } from "./layout-model.ts";
 import type { SessionAsk } from "./session-context.ts";
 import type { Layout } from "./use-layout.ts";
@@ -59,6 +60,9 @@ export function useTabClosing(
 ): TabClosing {
   const [closingTab, setClosingTab] = useState<string | null>(null);
   const [closingSet, setClosingSet] = useState<readonly string[]>([]);
+  // A set left with nothing to close (its tabs pinned or closed meanwhile, here or on another device) is forgotten, as
+  // its question went without an answer: else unpinning one of them later brings that question back (#1916).
+  if (closingSet.length > 0 && stillClosing(layout.tabs, closingSet).length === 0) setClosingSet([]);
   const [held, setHeld] = useState<string | null>(null);
   // A space's last tab takes the space with it, as herdr-app's tab.close: that always asks first (CloseTabDialog).
   const lastOfSpace = (tab: LayoutTab | undefined): boolean =>

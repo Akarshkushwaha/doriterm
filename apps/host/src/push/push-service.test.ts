@@ -10,6 +10,7 @@ import {
   CLAUDE_STEPS_SCREEN,
 } from "../../../../packages/protocol/src/testing/prompt-screens.ts";
 import { verifyVapid } from "../testing/push-receiver.ts";
+import { NOTICE_READ_TIMEOUT_MS } from "./push-service.ts";
 import { ENDPOINT, HOST_ID, type Rig, rig, statusEvent, terminal } from "../testing/push-rig.ts";
 
 const rigs: Rig[] = [];
@@ -123,6 +124,35 @@ describe("who gets a notice", () => {
     );
     expect(accepted).toEqual(endpoints.map(() => false));
     expect(r.store.list()).toEqual([]);
+  });
+});
+
+describe("reading the terminal a notice names (#1929)", () => {
+  test("a terminal read that never answers still posts the notice once its short bound passes", async () => {
+    const r = await subscribed();
+    r.core.hang = true;
+    const event = r.service.event(statusEvent("t1", { state: "done" }));
+    expect(r.posted).toHaveLength(0);
+    expect(r.timers.map((timer) => timer.ms)).toEqual([NOTICE_READ_TIMEOUT_MS]);
+    r.timers[0]?.step();
+    await event;
+    const [notice] = await r.notices();
+    expect(notice).toMatchObject({ k: "done" });
+    expect(r.service.resolve(String(Reflect.get(Object(notice), "n")))?.context).toEqual({ machine: "build-box" });
+  });
+
+  test("a permission notice reads its terminal once, for the prompt and for its name alike", async () => {
+    const r = await subscribed();
+    const asking = { state: "blocked", kind: "permission", app: "claude-code" };
+    r.core.terminals.set("t3", terminal("t3", asking));
+    r.core.screens.set("t3", CLAUDE_PROMPT_SCREEN);
+    await r.service.event(statusEvent("t3", asking));
+    expect(r.core.terminalReads).toBe(1);
+    expect(r.timers).toEqual([]);
+    const [notice] = await r.notices();
+    const entry = r.service.resolve(String(Reflect.get(Object(notice), "n")));
+    expect(entry?.mark?.terminal).toBe("t3");
+    expect(entry?.context).toMatchObject({ machine: "build-box", agent: "claude-code" });
   });
 });
 

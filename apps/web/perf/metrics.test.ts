@@ -4,6 +4,9 @@ import { frameMetrics, missedFrames } from "./frame-metrics.ts";
 import type { ScenarioRun } from "./measure.ts";
 import { summarizeTrace, type TraceEvent } from "./trace-summary.ts";
 
+/** A long animation frame of `duration` ms with no scripts. */
+const long = (duration: number) => ({ start: 0, duration, blocking: duration - 50, styleAndLayoutMs: 0, scripts: [] });
+
 describe("missedFrames", () => {
   test("a 33 ms frame in a 60 Hz run misses one frame at 60 Hz and two at 120 Hz", () => {
     const intervals = [16.7, 16.7, 33.3, 16.7, 16.6];
@@ -20,7 +23,7 @@ describe("missedFrames", () => {
   test("long frames are LoAF entries where the engine has them, even none; intervals only where it has none", () => {
     const frames = [0, 16.7, 33.4, 100];
     expect(frameMetrics({ frames, longFrames: [], events: [] }).longFrames).toBe(0);
-    expect(frameMetrics({ frames, longFrames: [62, 80], events: [] }).longFrames).toBe(2);
+    expect(frameMetrics({ frames, longFrames: [long(62), long(80)], events: [] }).longFrames).toBe(2);
     expect(frameMetrics({ frames, longFrames: null, events: [] }).longFrames).toBe(1);
   });
 
@@ -29,11 +32,19 @@ describe("missedFrames", () => {
       frames: [0, 16.7, 33.4, 100],
       longFrames: null,
       events: [
-        { interaction: 0, duration: 400 },
-        { interaction: 7, duration: 40 },
-        { interaction: 7, duration: 72 },
-        { interaction: 9, duration: 24 },
-      ],
+        [0, 400],
+        [7, 40],
+        [7, 72],
+        [9, 24],
+      ].map(([interaction = 0, duration = 0]) => ({
+        interaction,
+        duration,
+        name: "click",
+        target: "button",
+        start: 0,
+        processingStart: 0,
+        processingEnd: 0,
+      })),
     });
     expect(metrics.inpMs).toBe(72);
     expect(metrics.worstFrameMs).toBeCloseTo(66.6);
@@ -83,10 +94,15 @@ const run = (build: string, cpuMs: number, round = 0): ScenarioRun => ({
   missed120: 0,
   longFrames: 0,
   inpMs: null,
+  inpDelayMs: null,
+  inpProcessingMs: null,
+  inpPresentationMs: null,
+  blockingMs: null,
   keyP50Ms: null,
   keyP95Ms: null,
   echoP50Ms: null,
   echoP95Ms: null,
+  attribution: { inp: null, top: [] },
 });
 
 const rounds = (build: string, values: readonly number[]) => values.map((cpu, round) => run(build, cpu, round));

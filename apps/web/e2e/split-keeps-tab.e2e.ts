@@ -1,13 +1,15 @@
 // A split's terminal starts asynchronously. The person can pick another tab before it answers, and that pick is theirs:
 // the split still lands in the tab it was asked for, but it must not select that tab again (#1539). A tab saved while
 // the split's terminal starts is no such pick: the person is still on it, and the new pane takes the focus (#2891).
+// A split whose pane closed meanwhile opens its terminal in a new tab, and that tab too leaves the pick in view (#1763).
+import type { Page } from "@playwright/test";
 import { startShell } from "./agents.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
 import { clearLayout } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
-import { focusChord, pagePlatform } from "./platform-keys.ts";
+import { focusChord, pagePlatform, pressShortcut } from "./platform-keys.ts";
 import { selectedIndex, tabNumberChord, tabs } from "./tab-strip.ts";
 
 endOwnTerminals();
@@ -47,6 +49,64 @@ test("a split that starts after the person picked another tab leaves that tab se
   await expect(tabs(page).nth(splitAt)).toHaveAttribute("aria-selected", "false");
   // The terminal in view keeps the keyboard as well (#1704's claim does not reach a tab out of view).
   await expect(pickedTerminal.getByRole("textbox")).toBeFocused();
+});
+
+/**
+ * Presses Split right with its terminal start held, closes the pane it splits, picks another tab and lets the start go:
+ * the terminal opens in a new tab (`tabsAfter` of them) behind the pick, which stays selected and keeps the keyboard.
+ */
+async function splitOfClosedPane(page: Page, link: Awaited<ReturnType<typeof routeHcSocket>>, tabsAfter: number) {
+  const before = runs(link.sent());
+  const release = link.hold("terminal.run");
+  // The top bar's Split right, which splits the focused pane; a tab of two panes has one in each pane's header as well.
+  await page.getByRole("button", { name: "Split right" }).first().click();
+  await expect.poll(() => runs(link.sent()), { timeout: 15_000 }).toBe(before + 1);
+  const source = page.locator('[data-focused="true"] [data-terminal]');
+  const address = (await source.getAttribute("data-terminal")) ?? "";
+  await source.getByRole("textbox").focus();
+  await pressShortcut(page, "pane.close");
+  await expect(page.locator(`[data-terminal="${address}"]`)).toHaveCount(0);
+
+  const picked = (await selectedIndex(page)) === 0 ? 1 : 0;
+  await page.keyboard.press(await tabNumberChord(page, picked + 1));
+  await expect(tabs(page).nth(picked)).toHaveAttribute("aria-selected", "true");
+  const pickedControls = (await tabs(page).nth(picked).getAttribute("aria-controls")) ?? "";
+  const pickedTerminal = page.locator(`[id="${pickedControls}"] [data-terminal]`).first();
+  await expect(pickedTerminal.getByRole("textbox")).toBeFocused();
+
+  release();
+  await expect(tabs(page)).toHaveCount(tabsAfter, { timeout: 15_000 });
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText(/The pane you split had closed/),
+  ).toBeVisible();
+  await expect(tabs(page).nth(picked)).toHaveAttribute("aria-selected", "true");
+  await expect(pickedTerminal.getByRole("textbox")).toBeFocused();
+}
+
+test("a split whose tab closed with its pane while it started opens its new tab behind the tab picked meanwhile", async ({
+  page,
+}) => {
+  const link = await routeHcSocket(page);
+  await page.goto("/");
+  await openNewTerminal(page);
+  await openNewTerminal(page);
+  await openNewTerminal(page);
+  const count = await tabs(page).count();
+  expect(count).toBeGreaterThanOrEqual(3);
+  // The selected tab has the one pane, so closing it closes the tab: the split no longer has a tab to land in.
+  await splitOfClosedPane(page, link, count);
+});
+
+test("a split whose pane closed while it started opens a new tab behind the tab picked meanwhile", async ({ page }) => {
+  const link = await routeHcSocket(page);
+  await page.goto("/");
+  await openNewTerminal(page);
+  await openNewTerminal(page);
+  const count = await tabs(page).count();
+  // A tab of two panes: closing the one the split comes off keeps the tab, but the split finds its pane gone.
+  await page.getByRole("button", { name: "Split right" }).click();
+  await expect(page.locator('[role="tabpanel"]:not([hidden]) [data-terminal]')).toHaveCount(2, { timeout: 15_000 });
+  await splitOfClosedPane(page, link, count + 1);
 });
 
 test("a split from a tab saved while its terminal starts focuses the new pane, as the person is still on that tab", async ({

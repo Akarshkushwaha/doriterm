@@ -22,6 +22,11 @@ export interface RowWithActionsProps {
    * whose status dot and tab count are its own signal, leaves this off and keeps its actions on hover.
    */
   readonly coarseActions?: boolean;
+  /**
+   * A sub-agent's row under its parent, marked `data-nested` so a list draws its dividers by an attribute of its own
+   * children. Read through `:has()` instead, every node inserted anywhere on the page restyles the whole page (#3459 S1).
+   */
+  readonly nested?: boolean;
   readonly className?: string;
 }
 
@@ -59,6 +64,7 @@ export function RowWithActions({
   actions,
   menu,
   coarseActions = false,
+  nested = false,
   className,
 }: RowWithActionsProps) {
   const box = useRef<HTMLDivElement | null>(null);
@@ -82,6 +88,7 @@ export function RowWithActions({
   const element = (
     <div
       ref={box}
+      data-nested={nested ? "" : undefined}
       className={cn("group/row relative min-w-0 rounded-md", MASKED, coarseActions && COARSE_ROOM, className)}
       {...(menu === undefined
         ? {}
