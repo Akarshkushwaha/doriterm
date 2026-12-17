@@ -9,7 +9,7 @@ import {
   pinEdit,
   placePinned,
 } from "@doriface/protocol/layout";
-import { loadView, rememberSeen, saveView, tabKey, type Seen, type View } from "../layout/view.ts";
+import { loadView, rememberSeen, reroutedView, saveView, tabKey, type Seen, type View } from "../layout/view.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import { type PaneAt, splitWrite, stillInView, transientSplitWrite, viewInstead, written } from "./pane-writes.ts";
 import {
@@ -163,6 +163,13 @@ export function useLayout(
   machinesListed = true,
 ): Layout {
   const [view, setView] = useState<View>(() => loadView(core));
+  // The view is keyed for the core the page goes through: when the route moves to another core it is read through that
+  // one before anything saves it, so its keys never land in that core's view naming other tabs (#2588).
+  const [viewCore, setViewCore] = useState(core);
+  if (viewCore !== core) {
+    setViewCore(core);
+    setView(reroutedView(view, viewCore, core, loadView(core)));
+  }
   const [fresh, setFresh] = useState<string | null>(null);
   const [claimed, setClaimed] = useState<string | null>(null);
   // A finish this screen has shown is noted with what it asked from (its turn, or when it finished), so the agent stops

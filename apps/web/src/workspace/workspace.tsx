@@ -186,7 +186,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   // starts it, and this screen keeps the terminal until the layout takes it (#2569).
   const newWait = newTabWait(layout.active);
   const newDisabled = newWait !== null;
-  const phone = usePhoneRoute(narrow, ids);
+  const phone = usePhoneRoute(narrow, ids, connection.hello.core.id);
   const panelActions = usePanelActions(layout);
   const { open: phoneOpen, show: showOnPhone } = phone;
   const phoneTab = phoneOpen === null ? null : findTerminal(layout.tabs, phoneOpen);
