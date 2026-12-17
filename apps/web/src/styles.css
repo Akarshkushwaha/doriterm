@@ -53,13 +53,14 @@
 }
 
 /* One pixel more than the viewport, so the document can rest a pixel down and the status bar's tap, which only scrolls
-   the document, has a scroll to make (#2533, status-bar-top.ts sets the marker on an iPhone's phone shell). The app
-   sticks to the viewport's top, so that pixel never moves the screen: its bars stay on the viewport's edges. */
+   the document, has a scroll to make (#2533, status-bar-top.ts: the pixel only on an iPhone's list screens, never under
+   a terminal). The app sticks to the viewport's top, so that pixel never moves the screen: its bars stay on the
+   viewport's edges. */
 html[data-status-bar-top] #root {
   position: sticky;
   top: 0;
 }
-html[data-status-bar-top] body::after {
+html[data-status-bar-rest] body::after {
   content: "";
   display: block;
   height: 1px;

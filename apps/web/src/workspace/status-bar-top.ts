@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 /**
  * Where the document rests while the phone shell shows: one pixel down, so a tap on iOS's status bar, which only ever
@@ -31,7 +31,7 @@ export function listInView(doc: Document): HTMLElement | null {
  * The status bar's tap on a phone (#2533). iOS answers it by scrolling the document's own scroller to the top and
  * nothing else, but the phone's screens fill the viewport and scroll inside their own lists: the push stack keeps every
  * screen in one cell, so the document cannot be the list's scroller. So the document is one pixel taller than the
- * viewport (styles.css, `data-status-bar-top`) and rests one pixel down. A scroll to its top with no finger on the page
+ * viewport (styles.css, `data-status-bar-rest`) and rests one pixel down. A scroll to its top with no finger on the page
  * and no field being edited is the tap: it takes the list in view to its top, and the document rests again.
  *
  * A navigation is not the tap either: the router scrolls the document to its top on each one, so a scroll to the top
@@ -42,16 +42,20 @@ export function listInView(doc: Document): HTMLElement | null {
  * down (the visual viewport back at full height).
  */
 export function useStatusBarTop(on: boolean): void {
-  // The marker stays while the phone shell does: dropped as a terminal opens, the app's root would stop being sticky,
-  // and the whole page would restyle with it (phone-agent-open-restyle.e2e.ts).
-  useEffect(() => {
+  // The app's root is sticky while the phone shell shows: switched as a terminal opens, the whole page would restyle
+  // with it (phone-agent-open-restyle.e2e.ts). Only the pixel to rest on comes and goes with the list screens.
+  useLayoutEffect(() => {
     if (!statusBarTapReaches(navigator)) return undefined;
     const root = document.documentElement;
     root.setAttribute("data-status-bar-top", "");
     return () => root.removeAttribute("data-status-bar-top");
   }, []);
-  useEffect(() => {
+  // A layout effect: its cleanup runs before an opening terminal's own layout effects, so the terminal measures its
+  // keyboard with the document already back at the top (phone-key-bar.e2e.ts).
+  useLayoutEffect(() => {
     if (!on || !statusBarTapReaches(navigator)) return undefined;
+    const root = document.documentElement;
+    root.setAttribute("data-status-bar-rest", "");
     const viewport = window.visualViewport;
     let touching = false;
     // The address the document came to rest at; null while it is not resting.
@@ -97,8 +101,10 @@ export function useStatusBarTop(on: boolean): void {
       window.removeEventListener("touchcancel", onTouchEnd, options);
       window.removeEventListener("focusout", rest);
       viewport?.removeEventListener("resize", rest);
-      // A terminal measures its keyboard from the page's top: it opens with the document there.
+      // A terminal measures its keyboard from the page's top and focuses a field the browser may scroll into view: it
+      // opens with the document at the top and no pixel to scroll.
       if (Math.round(window.scrollY) === PARKED_AT) window.scrollTo({ top: 0, behavior: "instant" });
+      root.removeAttribute("data-status-bar-rest");
     };
   }, [on]);
 }
