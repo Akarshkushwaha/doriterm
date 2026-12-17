@@ -7,6 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { endAgent, startAgent } from "./agents.ts";
+import { atRest } from "./at-rest.ts";
 import { expect, test } from "./fixtures.ts";
 import { seedSpaces } from "./layout-doc.ts";
 
@@ -82,6 +83,8 @@ test("on an iPhone, the status bar's tap takes the Agents list and a space's tab
     await spaceRow.click();
     const tabs = page.locator('[data-slot="space-tabs"]');
     await expect(tabs.getByRole("button", { name: /top24/ }).first()).toBeVisible({ timeout: 20_000 });
+    // The tap targets the list at screen center. The rows are visible while the space is still sliding in.
+    await atRest(page);
     await expectTapTakesToTop(page, tabs);
   } finally {
     addresses.forEach((address) => endAgent("host", address));
