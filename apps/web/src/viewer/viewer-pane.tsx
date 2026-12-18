@@ -95,11 +95,9 @@ function Body({ connection, on, kind, path, where, size, data, control, system }
   const blob = useBlobUrl(kind === "image" ? data : null, imageType(path));
   const root = control.state?.root;
   const readImage = useCallback(
-    async (image: string): Promise<string | null> => {
+    async (image: string): Promise<Blob | null> => {
       const read = await readContainedFile(connection, image, on, readRootOf(path, root));
-      return read.kind === "read"
-        ? URL.createObjectURL(new Blob([new Uint8Array(read.data)], { type: imageType(image) }))
-        : null;
+      return read.kind === "read" ? new Blob([new Uint8Array(read.data)], { type: imageType(image) }) : null;
     },
     [connection, on, path, root],
   );

@@ -47,22 +47,31 @@ function highlightFences(root: HTMLElement): readonly PierreFile<undefined, unde
 }
 
 /** Images beside the file, read from its machine; a web image loads as the page would. */
-function loadImages(root: HTMLElement, path: string, readImage: ReadImage, shown: () => boolean): () => void {
+function loadImages(root: HTMLElement, path: string, readImage: ReadImage): () => void {
   const urls: string[] = [];
+  let shown = true;
   for (const image of root.querySelectorAll("img")) {
     const src = image.getAttribute("src");
     if (src === null || src === "" || isExternal(src)) continue;
     image.removeAttribute("src");
-    const show = async (): Promise<void> => {
-      const url = await readImage(besideFile(path, src));
-      if (url === null) return;
-      if (!shown()) return URL.revokeObjectURL(url);
-      urls.push(url);
-      image.src = url;
-    };
-    void show();
+    const file = besideFile(path, src);
+    if (file === null) continue;
+    void readImage(file).then(
+      (blob) => {
+        if (!shown || blob === null) return;
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        image.src = url;
+      },
+      (error: unknown) => {
+        if (shown) image.title = error instanceof Error ? error.message : "Image unavailable";
+      },
+    );
   }
-  return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  return () => {
+    shown = false;
+    urls.forEach((url) => URL.revokeObjectURL(url));
+  };
 }
 
 /** A link inside the preview never moves the app: a web or mail link opens outside it, a file link does nothing yet. */
@@ -101,11 +110,9 @@ export default function MarkdownView({
   useEffect(() => {
     const root = ref.current;
     if (root === null || html === null) return;
-    let shown = true;
     const views = highlightFences(root);
-    const release = loadImages(root, path, readImage, () => shown);
+    const release = loadImages(root, path, readImage);
     return () => {
-      shown = false;
       views.forEach((view) => view.cleanUp());
       release();
     };
