@@ -799,7 +799,13 @@ jobs:
     # E2E_EXPECT_SIZE_CONTROL makes the specs fail if a view did not negotiate, so a core without the feature cannot pass.
     name: Web e2e (size control core)
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    # As the Web e2e shards pick their runner: InstaBox for this repository's own events, a hosted runner for a fork.
+    runs-on: >-
+      ${{ (contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) ||
+           (github.event_name == 'pull_request' && github.repository &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            contains(fromJSON('["OWNER","MEMBER"]'), github.event.pull_request.author_association)))
+          && 'instabox-large' || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       HERDR_CORE_REF: 469c7c30663f08b63f82c1929af21112eeddea74
