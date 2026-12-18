@@ -76,3 +76,42 @@ test("a phone that cannot receive a link scans the host's QR and joins", async (
     await host.stop();
   }
 });
+
+test("stopping while the detector reads releases the camera before that frame returns", async ({ browser }) => {
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  try {
+    await page.goto("/");
+    const camera = await page.evaluateHandle(() => {
+      const reading = Promise.withResolvers<void>();
+      const frame = Promise.withResolvers<void>();
+      const canvas = document.createElement("canvas");
+      const stream = canvas.captureStream(10);
+      Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => stream } });
+      class Detector {
+        static getSupportedFormats() {
+          return ["qr_code"];
+        }
+        async detect() {
+          reading.resolve();
+          await frame.promise;
+          return [{ rawValue: "not an invite" }];
+        }
+      }
+      Object.assign(window, { BarcodeDetector: Detector });
+      const paint = (): void => {
+        canvas.getContext("2d")?.fillRect(0, 0, 8, 8);
+        if (stream.active) requestAnimationFrame(paint);
+      };
+      paint();
+      return { stream, reading: reading.promise, release: frame.resolve };
+    });
+    await page.getByRole("button", { name: "Scan the QR code" }).click();
+    await camera.evaluate(({ reading }) => reading);
+    await page.getByRole("button", { name: "Stop scanning" }).click();
+    await expect.poll(() => camera.evaluate(({ stream }) => stream.active)).toBe(false);
+    await camera.evaluate(({ release }) => release());
+    await expect(page.getByRole("button", { name: "Scan the QR code" })).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});
