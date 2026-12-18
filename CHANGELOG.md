@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## v0.1.95 - 2026-12-18
+
+### Terminal
+
+- With a herdr-core that offers ordered size control, a URL the terminal wrapped before a reconnect, a reload or a switch
+  of devices opens whole with Cmd/Ctrl+click from any of its rows and copies as one line, and a view's grid and whether
+  it sets the terminal's size follow the core's own word in order with the output. (#3009, #4098)
+- Keys typed while another computer reconnects wait until its terminal is ready to receive them. (#4113)
+
+### Phone
+
+- The arrow pad has a grabber above it: drag it with one finger anywhere on the screen, and press the padlock beside it
+  to pin it there. The place and the lock are kept on that device, so the pad opens where you left it. A drag sends no
+  key and keeps the keyboard up. (#2616)
+
+### Web app
+
+- A tab that asks for an outdated script after a deployment reloads once to pick up the current app. (#4345)
+
+### Agent skill
+
+- `box.terminals.list()` and `box.terminals.get(id)` work alongside `box.terminals()`, `dt.terminals.list` guides callers
+  toward `{ on }` when given a string or `{ machine }`, and `SKILL.md` shows the machine filter up front. (#4348, #4349)
+
 ## v0.1.94 - 2026-12-18
 
 ### Terminal
