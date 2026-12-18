@@ -37,13 +37,18 @@ test("two requests for an unwritable pane wait without rendering, then write onc
   let writes = 0;
   function Screen({ writable }: { readonly writable: boolean }) {
     renders++;
-    const drop = useDropPane(tabs, () => ({
-      readOnly: writable ? null : "loading",
-      edit: async () => {
-        writes++;
-        return true;
-      },
-    }), () => undefined, () => () => undefined);
+    const drop = useDropPane(
+      tabs,
+      () => ({
+        readOnly: writable ? null : "loading",
+        edit: async () => {
+          writes++;
+          return true;
+        },
+      }),
+      () => undefined,
+      () => () => undefined,
+    );
     useImperativeHandle(ref, () => drop, [drop]);
     return null;
   }
