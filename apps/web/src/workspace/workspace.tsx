@@ -292,7 +292,8 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   };
   const newTabIn = (key: string): void => {
     const space = spaces.find((each) => each.id === key);
-    const near = terminals.find((terminal) => terminal.state === "live" && space?.addresses.includes(terminal.address));
+    const addresses = new Set(space?.addresses);
+    const near = terminals.find((terminal) => terminal.state === "live" && addresses.has(terminal.address));
     // The terminal being started holds the keyboard (use-type-ahead): the space's tab in view must not claim it.
     withoutClaim(() => layout.selectSpace(key));
     runs.start(runParamsFor(near, startSpace(key)), (address) => {

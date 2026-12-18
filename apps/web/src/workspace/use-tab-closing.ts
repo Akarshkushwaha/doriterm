@@ -94,7 +94,8 @@ export function useTabClosing(
   // "Close tabs to the right" and "Close other tabs" (#1561): at once when nothing runs in them, else one question for
   // all of them, as closing one tab of several panes asks once.
   const closeTabs = (keys: readonly string[]): void => {
-    const closing = layout.tabs.filter((tab) => keys.includes(tab.key));
+    const selected = new Set(keys);
+    const closing = layout.tabs.filter((tab) => selected.has(tab.key));
     const running = closing.some((tab) => endedWith(tab).length > 0);
     if (running) setClosingSet(closing.map((tab) => tab.key));
     else for (const tab of closing) layout.closeTab(tab.key);

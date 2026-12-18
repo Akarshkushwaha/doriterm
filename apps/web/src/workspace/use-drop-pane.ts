@@ -89,7 +89,8 @@ export function useDropPane(
     if (pending.length === 0) return;
     const { now, gone } = writableDrops(pending, tabs, (machine) => layoutOf(machine)?.readOnly === null);
     if (now.length + gone.length === 0) return;
-    setPending((prev) => prev.filter((address) => !now.includes(address) && !gone.includes(address)));
+    const handled = new Set([...now, ...gone]);
+    setPending((prev) => prev.filter((address) => !handled.has(address)));
     for (const address of now) dropPane(address);
   }, [dropPane, layoutOf, pending, tabs]);
   return dropPane;
