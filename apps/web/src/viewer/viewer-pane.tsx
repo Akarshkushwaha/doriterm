@@ -9,7 +9,8 @@ import { readContainedFile, readViewerFile, tooLargeMessage, type FileRead } fro
 import { TextView } from "./text-view.tsx";
 import { type SystemOpen, useSystemOpen } from "./use-system-open.ts";
 import type { ViewerControl } from "./viewer-control.ts";
-import { ViewerHeader, ViewerMachine, type ViewerPlace } from "./viewer-header.tsx";
+import { ViewerMachine } from "./viewer-context.ts";
+import { ViewerHeader, type ViewerPlace } from "./viewer-header.tsx";
 import { fileName, formatSize, imageType, looksBinary, type ViewerKind } from "./viewer-kind.ts";
 
 type Shown =

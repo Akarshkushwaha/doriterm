@@ -1,6 +1,7 @@
+import { ViewerModesInMenu } from "./viewer-context.ts";
 import { Button, IconButton, Menu, MenuRadioGroup, MenuRadioItem } from "@doriface/ui";
 import { Check, Copy, Ellipsis, MoveHorizontal, WrapText } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 
 const COPIED_MS = 1500;
 const PRESSED = "aria-pressed:bg-selected aria-pressed:text-foreground";
@@ -93,12 +94,6 @@ const MODES: readonly { readonly mode: MarkdownMode; readonly label: string }[] 
 ];
 
 const isMode = (value: string): value is MarkdownMode => MODES.some((option) => option.mode === value);
-
-/**
- * Whether the viewer is the phone's own file screen: its header has no room for three buttons beside the file's place.
- * Only PhoneViewerScreen provides it; a pane beside others (the desktop inspector, a tab) keeps the buttons.
- */
-export const ViewerModesInMenu = createContext(false);
 
 /**
  * Markdown's three views, as AutoRAG-app's Quick Look offers them: its source, both side by side, or the page. On the
