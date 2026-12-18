@@ -8,6 +8,6 @@ import { runCli } from "./vendor/surface/cli.ts";
 
 await using dt = connect();
 process.exitCode = await runCli(doritermSurface(dt), Bun.argv.slice(2), {
-  // Usage lines and hints print the command that runs this file; no doriterm-ultimate binary exists.
+  // Usage lines and hints print the command that runs this file; no binary by this skill's name exists.
   cli: `bun ${import.meta.path.startsWith(homedir()) ? `~${import.meta.path.slice(homedir().length)}` : import.meta.path}`,
 });

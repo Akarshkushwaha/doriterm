@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "doriterm-ultimate",
+      "name": "doriterm-skill",
       "devDependencies": {
         "@types/bun": "^1.3.0",
         "oxlint": "1.89.0",

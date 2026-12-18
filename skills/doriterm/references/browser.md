@@ -12,13 +12,12 @@ takes it back. It is `dt.panes.open` with kind `browser`; close the pane with `d
 is no browser pane, or a factor out of range, is `usage` before anything is written; the write is journaled like
 `open`. The CLI's `browser zoom` and the MCP tool `browser_zoom` run the same call.
 
-
 Two hc capabilities (cores that advertise `net` and `browser` in `hello.features`; an older core
 there is `unsupported` with code `needs_hc`, and its hint names the update).
 
 ```js
-const forward = await dt.net.forward(3000, { on: "build-box" })  // { id, url, port, close, closed }
-const stream = await dt.net.connect(5432, { on: "build-box", onData: (bytes) => {} })
+const forward = await dt.net.forward(3000, { on: "build-box" }); // { id, url, port, close, closed }
+const stream = await dt.net.connect(5432, { on: "build-box", onData: (bytes) => {} });
 ```
 
 `url` is `http://127.0.0.1:<port>` here, serving build-box's localhost:3000 until `close()`, until
@@ -33,10 +32,11 @@ The browser pane runs on the pane's machine (hc `browser.*`, headless Chromium o
 pipe, no port opened). Address it by the pane address `"<machine>/<tab>/<pane>"`:
 
 ```js
-await dt.browser.host("build-box/tb3/p7", { url: "http://localhost:3000" })  // { id, pid, started }
-const cdp = await dt.browser.stream("build-box/tb3/p7", { onData })          // NUL-terminated CDP
-await dt.browser.share("build-box/tb3/p7")   // only its opener; until then others get not_shared
-await dt.browser.list({ on: "build-box" }); await dt.browser.close("build-box/tb3/p7")
+await dt.browser.host("build-box/tb3/p7", { url: "http://localhost:3000" }); // { id, pid, started }
+const cdp = await dt.browser.stream("build-box/tb3/p7", { onData }); // NUL-terminated CDP
+await dt.browser.share("build-box/tb3/p7"); // only its opener; until then others get not_shared
+await dt.browser.list({ on: "build-box" });
+await dt.browser.close("build-box/tb3/p7");
 ```
 
 The omowright Page comes from omowright itself, built on `stream`:
@@ -55,10 +55,10 @@ A browser pane in the Doriterm desktop app is a page in the app itself (an Elect
 browser. An agent drives it with omowright through `dt.browser.connect`:
 
 ```js
-const { omowright } = await loadOmowright()            // the browser skill's loader, or: await import("omowright")
-const page = await dt.browser.connect("local/tb3/p7", { omowright })   // an omowright Page on that pane
+const { omowright } = await loadOmowright(); // the browser skill's loader, or: await import("omowright")
+const page = await dt.browser.connect("local/tb3/p7", { omowright }); // an omowright Page on that pane
 // use the Page as with any omowright engine: goto, snapshot, locator clicks and fills, screenshot
-await dt.browser.release("local/tb3/p7")              // gives it back; the chip goes away
+await dt.browser.release("local/tb3/p7"); // gives it back; the chip goes away
 ```
 
 - **What happens.** `connect` checks the address is a `doriterm.browser` pane in that machine's layout. It writes a
@@ -76,4 +76,3 @@ await dt.browser.release("local/tb3/p7")              // gives it back; the chip
   on the computer running the app, so an agent on another machine needs hc to carry that port, which herdr-core does
   not do yet (herdrdev/herdr-core#484). When the person presses Take back, the connection closes and the next omowright
   call fails. Connect again only if they agree.
-

@@ -20,7 +20,7 @@ import { panelsOps } from "./panels-ops.ts";
 
 export const doritermSurface = (dt: Doriterm) =>
   defineSurface({
-    name: "doriterm-ultimate",
+    name: "doriterm",
     version: `0.1.0+hc${HC_SCHEMA_VERSION}`,
     description:
       "herdr-core (hc) and the Doriterm host: machines, terminals, files, the window layout, mesh state",
