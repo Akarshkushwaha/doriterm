@@ -1,4 +1,4 @@
-import { TabBar, type TabBarProps, type TabDragOut } from "@doriface/ui";
+import { TabBar, type TabBarProps, type TabDragOut, useCommittedRef } from "@doriface/ui";
 import { useMemo, useRef } from "react";
 import { spaceAt, type SpaceDragState, useSpaceDrag } from "./space-drop.tsx";
 import { useSpaceSelection } from "./space-selection.ts";
@@ -22,8 +22,7 @@ export function WorkspaceTabBar({ layout, tabs, ...props }: WorkspaceTabBarProps
   const spaceDrag = useSpaceDrag().set;
   const { spaces } = useSpaceSelection();
 
-  const latest = useRef({ layout, tabs, session, spaces, spaceDrag });
-  latest.current = { layout, tabs, session, spaces, spaceDrag };
+  const latest = useCommittedRef({ layout, tabs, session, spaces, spaceDrag });
 
   const dragOut = useMemo<TabDragOut | undefined>(() => {
     if (session === null) return undefined;
@@ -77,7 +76,7 @@ export function WorkspaceTabBar({ layout, tabs, ...props }: WorkspaceTabBarProps
         latest.current.session?.cancel();
       },
     };
-  }, [session]);
+  }, [session, latest]);
 
   return (
     <TabBar

@@ -1,4 +1,4 @@
-import { cancelTap, ROW_DRAG_THRESHOLD_PX, ROW_TOUCH_HOLD_MS, type TabDropSlot } from "@doriface/ui";
+import { cancelTap, ROW_DRAG_THRESHOLD_PX, ROW_TOUCH_HOLD_MS, type TabDropSlot, useCommittedRef } from "@doriface/ui";
 import {
   createContext,
   type PointerEvent as ReactPointerEvent,
@@ -256,8 +256,7 @@ export function useTerminalDrag(): TerminalDrag | null {
 /** Makes `surface` the panes a sidebar or tab-strip drag drops on, while the caller is mounted. */
 export function useTerminalDropSurface(surface: TerminalDropSurface): void {
   const grabbing = useContext(GrabContext);
-  const latest = useRef(surface);
-  latest.current = surface;
+  const latest = useCommittedRef(surface);
   useEffect(() => {
     if (grabbing === null) return undefined;
     const ref = grabbing.surface;
@@ -268,7 +267,7 @@ export function useTerminalDropSurface(surface: TerminalDropSurface): void {
     return () => {
       ref.current = null;
     };
-  }, [grabbing]);
+  }, [grabbing, latest]);
 }
 
 /** Shared terminal-drag controller for another drag source (the top tab strip), or null outside the desktop shell. */
@@ -282,9 +281,10 @@ export function useTabStripDropTarget(ref: RefObject<HTMLElement | null>): void 
   useEffect(() => {
     if (grabbing === null) return undefined;
     const slot = grabbing.strip;
-    slot.current = ref.current;
+    const element = ref.current;
+    slot.current = element;
     return () => {
-      if (slot.current === ref.current) slot.current = null;
+      if (slot.current === element) slot.current = null;
     };
   }, [grabbing, ref]);
 }

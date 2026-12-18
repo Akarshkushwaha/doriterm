@@ -3,6 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 // React and React DOM load here, before the registration below, as they do in every other file: React DOM keeps the
 // queueMicrotask and setTimeout it finds as it loads, and happy-dom's stop running once this file unregisters it, so a
 // React DOM loaded under happy-dom never flushes a render again in any file run after this one (#4043).
+import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { act, startTransition, use } from "react";
 import { createRoot } from "react-dom/client";
 import type { HcConnection } from "@doriface/client";
@@ -52,8 +53,10 @@ const session = (address: string): Session => ({
 const layout = { tabs: [] } as Partial<Layout> as Layout;
 const panelActions = {} as PanelActions;
 
+const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
+
 function shell(open: string, onLeave: () => void) {
-  return (
+  const screen = (
     <PhoneShell
       connection={{ hello: {} } as HcConnection}
       terminals={[session("t1"), session("t2")]}
@@ -94,6 +97,7 @@ function shell(open: string, onLeave: () => void) {
       recent={null}
     />
   );
+  return <RouterContextProvider router={router}>{screen}</RouterContextProvider>;
 }
 
 test("an End that settles after a re-render leaves through the phone's current leave, not its own render's (#2177)", async () => {
