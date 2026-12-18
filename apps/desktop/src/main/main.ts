@@ -17,7 +17,8 @@ import {
   shell,
   systemPreferences,
 } from "electron";
-import { defaultStateDir } from "@doriface/host";
+// The state folder alone, not the package root, whose server modules need Bun (main-bundle-node.test.ts).
+import { defaultStateDir } from "@doriface/host/state-dir";
 import { installHc } from "@doriface/host/hc-install";
 import electronUpdater from "electron-updater";
 import { existsSync } from "node:fs";
