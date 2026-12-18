@@ -73,7 +73,13 @@ const stubPairBridge = (page: Page) =>
       slot: "registered",
       codeUsable: true,
     };
-    Object.assign(window, { doriface: { pairOffer: async () => ({ state: "pending", offer }) } });
+    let opened = false;
+    const pairOffer = async (request: string) => {
+      if (!opened && request !== "open-agent") throw new Error("Expected an agent invite");
+      opened = true;
+      return { state: "pending", offer };
+    };
+    Object.assign(window, { doriface: { pairOffer } });
   });
 
 const openAgentTab = async (page: Page, path: string) => {
