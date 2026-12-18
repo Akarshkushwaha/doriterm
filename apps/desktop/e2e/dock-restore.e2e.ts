@@ -26,6 +26,7 @@ if (packagedExecutable !== undefined) {
       try {
         const page = await app.firstWindow();
         await page.getByRole("button", { name: "Use this computer" }).click();
+        await page.evaluate(() => Reflect.set(window, "__dorifaceTerminalScreens", {}));
         await pressNewTab(page, { timeout: 30_000 });
         const terminal = page.locator('[data-focused="true"] [data-terminal]');
         await expect(terminal).toContainText("$", { timeout: 20_000 });
@@ -40,6 +41,7 @@ if (packagedExecutable !== undefined) {
         // Playwright's focus emulation keeps the document visible even when Electron hides the window.
         // Supply the missing document event, as the web resume tests do.
         await page.evaluate(() => {
+          if (document.visibilityState === "hidden") return;
           Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
           document.dispatchEvent(new Event("visibilitychange"));
         });
@@ -47,26 +49,33 @@ if (packagedExecutable !== undefined) {
         await expect(terminal).toHaveAttribute("aria-label", "restore-done output", { timeout: 20_000 });
         // A ResizeObserver runs after animation frames but before paint. Sample the first visible layout.
         await terminal.evaluate((element) => {
-          document.addEventListener(
-            "visibilitychange",
-            () => {
-              const frame = new ResizeObserver(() => {
-                frame.disconnect();
-                const rows = element.querySelectorAll(".term-grid .term-row:not(.term-scrollback-row)");
-                Reflect.set(window, "firstRestore", Array.from(rows, (row) => row.textContent).join("\n"));
-              });
-              frame.observe(element);
-            },
-            { once: true },
-          );
+          const shown = (): void => {
+            if (document.visibilityState !== "visible") return;
+            document.removeEventListener("visibilitychange", shown);
+            const frame = new ResizeObserver(() => {
+              frame.disconnect();
+              // WebGL mirrors text to the DOM later. Read its last drawn grid, as prediction-frames does.
+              const screens = Reflect.get(window, "__dorifaceTerminalScreens") as Record<string, () => string>;
+              const address = element.getAttribute("data-terminal") ?? "";
+              const gpu = element.querySelector("canvas.term-gpu-canvas:not([hidden])") !== null;
+              const rows = element.querySelectorAll(".term-grid .term-row:not(.term-scrollback-row)");
+              const text = gpu ? screens[address]?.() : Array.from(rows, (row) => row.textContent).join("\n");
+              Reflect.set(window, "firstRestore", { gpu, final: text?.includes("line-4000") === true });
+            });
+            frame.observe(element);
+          };
+          document.addEventListener("visibilitychange", shown);
         });
         await app.evaluate(({ app: desktop }) => desktop.emit("activate"));
         expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible())).toBe(true);
         await page.evaluate(() => {
+          if (!Object.hasOwn(document, "visibilityState")) return;
           Reflect.deleteProperty(document, "visibilityState");
           document.dispatchEvent(new Event("visibilitychange"));
         });
-        await expect.poll(() => page.evaluate(() => Reflect.get(window, "firstRestore"))).toContain("line-4000");
+        await expect
+          .poll(() => page.evaluate(() => Reflect.get(window, "firstRestore")))
+          .toMatchObject({ final: true });
         await expect(terminal).toContainText("line-4000");
       } finally {
         await app.close();
