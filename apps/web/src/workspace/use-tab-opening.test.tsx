@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { JsonObject } from "@doriface/protocol";
 import { panesOf, tabsOf } from "@doriface/protocol/layout";
 import { tabKey } from "../layout/view.ts";
-import { act, type SetStateAction } from "react";
+import { act, type SetStateAction, startTransition, use } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { MachineLayout } from "./use-layout-docs.ts";
 import { buildTabs, type LayoutTab } from "./layout-model.ts";
@@ -63,7 +63,7 @@ async function opening(
   layout: MachineLayout | undefined | (() => MachineLayout | undefined),
   seen: Seen,
   active: LayoutTab | null = null,
-): Promise<TabOpening & { readonly rerender: () => Promise<void> }> {
+): Promise<TabOpening & { readonly rerender: (wait?: Promise<void>) => Promise<void> }> {
   let got: TabOpening | undefined;
   // Each render's layoutOf answers with that render's layout, as useLayout's closes over its `layouts`.
   const deps = (now = typeof layout === "function" ? layout() : layout): TabOpeningDeps => ({
@@ -80,14 +80,15 @@ async function opening(
       seen.loose = typeof change === "function" ? change(seen.loose) : change;
     },
   });
-  function Probe(): null {
+  function Probe({ wait }: { readonly wait?: Promise<void> | undefined }): null {
     const now = useTabOpening(deps());
     got ??= now;
+    if (wait !== undefined) use(wait);
     return null;
   }
   await act(async () => root.render(<Probe />));
   if (got === undefined) throw new Error("the hook did not render");
-  return { ...got, rerender: () => act(async () => root.render(<Probe />)) };
+  return { ...got, rerender: (wait) => act(async () => startTransition(() => root.render(<Probe wait={wait} />))) };
 }
 
 const fresh = (): Seen => ({ shown: [], keptHere: [], loose: [], written: [] });
@@ -151,6 +152,20 @@ describe("useTabOpening (#2470 review)", () => {
     await asked.rerender();
     await act(async () => asked.openTerminal("t7"));
     expect(seen.keptHere).toEqual([]);
+    expect(seen.written).toHaveLength(1);
+  });
+
+  test("a terminal start uses the layout on screen while a different layout is suspended", async () => {
+    const seen = fresh();
+    let layout = layoutOf(null, true, seen);
+    const asked = await opening(() => layout, seen);
+    const pending = Promise.withResolvers<void>();
+    layout = layoutOf(null, true, seen, "loading");
+    await asked.rerender(pending.promise);
+    await act(async () => asked.openTerminal("t7"));
+    await act(async () => pending.resolve());
+    await act(async () => asked.openTerminal("t8"));
+    expect(seen.keptHere).toEqual(["t8"]);
     expect(seen.written).toHaveLength(1);
   });
 
