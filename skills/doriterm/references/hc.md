@@ -19,7 +19,8 @@ hc run --bg --outlive-parent --name fix --cwd ~/repo omo "Fix the failing test i
 ## Talk, wait and read results
 
 ```sh
-hc ls                          # every live terminal, not only yours
+hc ls                          # every live terminal across this core and its connected machines, not only yours
+hc ls --table                  # readable table even when output is piped
 hc get review                  # state, status, folder
 hc send review "Focus on the first bug"
 hc send --wait review "Recheck the fix"     # send, then wait for the turn it started
@@ -29,6 +30,8 @@ hc wait --children all         # until none of your children is working
 hc wait --children any         # the next child's news, or a message to you
 ```
 
+- `hc ls` lists this core's view across every connected machine and takes no `--on` flag; to list one machine's terminals, use the SDK (`dt.terminals.list({ on })` or `box.terminals()`) or `hc exec --on <machine> -- hc ls`.
+- **One `hc wait` per tool call, never loop.** Messages to you arrive only when the call ends, so a loop of waits hides child reports until it finishes; use `hc wait --children all` to wait on every child at once.
 - Status comes from the program itself: `idle`, `working`, `done`, `blocked`, `error`. Plain programs report none, so `hc wait <t>` waits for them to exit. Do not guess status from screen text.
 - `blocked` means a person is needed (a permission or a question). Read the screen. `send` refuses unless `--force`; do not use it to answer a permission decision for the user.
 - A wait can return early. `reason: message` means a message arrives as your next input, not as output to read. `reason: timeout` (default 180 seconds) is a check-in; wait again.
@@ -50,7 +53,7 @@ hc wait web --output "ready"               # text printed after the wait starts
 - `run` gives up waiting after 180 seconds (`--timeout S`) with exit 124 and `[hc] still running as t3`. The program keeps running: wait on that address, never start a duplicate.
 - Use a marker unique to this run with `--output`, so an old line or the echo of the typed command cannot satisfy it.
 - A `--bg` program you started types a note into your input when it exits, so you hear about it without waiting. `--no-notify` drops that note, for when you `hc wait` on it anyway; `--rm` removes the terminal once you have its exit code (leave it off to `hc read` the output later).
-- `hc keep <t>` (or `run --keep`) replaces a lost program with a shell; it never reruns the command.
+- `hc keep <t>` (or `run --keep`) resumes a lost program in place via the resume command it reported (OSC 7577), falling back to a shell when none was reported.
 - `hc put <t> <file>` places a file beside a terminal. `hc attach <t>` lets a person take over; `ctrl+\` detaches.
 
 ## Other machines and files

@@ -89,6 +89,27 @@ describe("herdr-bunshin files (#24 sections 4 and 8.2)", () => {
     expect(twice).toBe("usage");
     expect(readFileSync(path, "utf8")).toBe("y y\n");
   });
+
+  test("files.read refuses binary and invalid UTF-8 with usage/not_text instead of returning U+FFFD (#4359)", async () => {
+    const { m, home } = await rig();
+    const binPath = join(home, "bin.dat");
+    const badUtf8Path = join(home, "bad.bin");
+    writeFileSync(binPath, Buffer.from([0x61, 0x00, 0x62]));
+    writeFileSync(badUtf8Path, Buffer.from([0xff, 0xfe, 0x80]));
+
+    for (const target of [binPath, badUtf8Path]) {
+      const err = await m.files.read(target).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(err).toBeInstanceOf(BunshinError);
+      if (err instanceof BunshinError) {
+        expect([err.kind, err.code]).toEqual(["usage", "not_text"]);
+        expect(err.hint).toContain("readBytes");
+      }
+    }
+    expect((await m.files.readBytes(binPath)).length).toBe(3);
+  });
 });
 
 describe("the machine registry of herdr-bunshin (#24 section 8.2)", () => {
@@ -132,6 +153,22 @@ describe("the machine registry of herdr-bunshin (#24 section 8.2)", () => {
     const waited = await handle.wait({ until: ["exited"], timeoutSeconds: 5 });
 
     expect([waited.matched, waited.status.exitCode]).toEqual([true, 4]);
+  });
+
+  test("invalid options reject asynchronously on spawn, machines.find and machines.fanout (#4359)", async () => {
+    const { core, m } = await rig();
+    const { machines } = core.bunshin;
+    const call = (target: object, name: string, ...args: unknown[]): Promise<unknown> =>
+      Reflect.apply(Reflect.get(target, name), target, args);
+
+    // Calling without an outer try/catch proves these reject as Promises rather than throwing synchronously.
+    const kinds = await Promise.all([
+      kindOf(call(m, "spawn", "true", { bogus: 1 })),
+      kindOf(call(machines, "find", { bogus: 1 })),
+      kindOf(call(machines, "fanout", ["box"], async () => 1, { bogus: 1 })),
+    ]);
+
+    expect(kinds).toEqual(["usage", "usage", "usage"]);
   });
 });
 
