@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+## v0.1.91 - 2026-12-18
+
+### Web app
+
+- An agent's waiting card no longer shows a bare prompt sign such as `>` as the agent's question, or output above a
+  framed input box. (#4055)
+
+### Desktop window
+
+- The desktop app opens on a machine where the host already runs as a service (installed with the install line)
+  without failing with "another doriface-host is already running" and without starting a second host: it pairs with
+  that host as a device, so it shows in that host's devices list and can be revoked there. The app never receives the
+  host's client token, and quitting the app leaves the service running. (#4078)
+
+### Host install
+
+- The host takes control requests on its socket (pairing, revoking devices, mesh changes) only from its own user: a
+  process of another user that reaches the socket is refused and logged, and the host no longer starts in a state
+  folder that other users can open. (#4079)
+
+### CI
+
+- A push to dev cancels the From zero run of the dev head it supersedes instead of waiting behind it, and the merge of a
+  release pull request always finishes its own run. (#4090)
+
 ## v0.1.90 - 2026-12-18
 
 ### Terminal
