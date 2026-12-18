@@ -9,8 +9,11 @@ export interface SkillFile {
 
 const SKILLS = join(import.meta.dir, "..", "..", "..", "..", "skills");
 
-/** What an agent never reads from a skill: its own tests, evals and development tools stay in the repository. */
-const DEV_ONLY = /^(?:evals\/|scripts\/(?:tests|tools|lint)\/)/;
+/**
+ * What an agent never reads from a skill: its own tests, evals and development tools stay in the repository, and the
+ * SDK's dev dependencies (`bun install` in scripts/) never reach a build made from that checkout.
+ */
+const DEV_ONLY = /^(?:evals\/|scripts\/(?:tests|tools|lint|node_modules)\/)/;
 
 function walk(root: string, dir: string, into: SkillFile[]): void {
   for (const name of readdirSync(dir).toSorted()) {

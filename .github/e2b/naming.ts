@@ -57,7 +57,7 @@ export function runIdOfRunner(name: string): string | undefined {
  */
 export const JOB_TIMEOUT_MINUTES: readonly (readonly [RegExp, number])[] = [
   [/^check$/, 16],
-  [/^skill-doriterm-ultimate$/, 15],
+  [/^skill-doriterm$/, 15],
   [/^install-linux$/, 10],
   [/^macos-scope$/, 5],
   [/^shard-plan$/, 5],

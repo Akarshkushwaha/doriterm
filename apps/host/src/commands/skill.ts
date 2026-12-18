@@ -2,9 +2,9 @@ import { type SkillDirStatus, type SkillState, type SkillStatus, skillsOf } from
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { requestControl } from "../control.ts";
-import { installSkill, NoBundledSkill, type SkillBundle, uninstallSkill } from "../skill/agent-skill.ts";
+import { installSkill, NoBundledSkill, retireSkill, type SkillBundle, uninstallSkill } from "../skill/agent-skill.ts";
 // The one module that imports the bundle: Bun 1.4.4 leaves a macro call unreplaced in a module two others import.
-import { BUNDLED_SKILL, BUNDLED_SKILLS } from "../skill/bundled.ts";
+import { BUNDLED_SKILL, BUNDLED_SKILLS, RETIRED_SKILLS } from "../skill/bundled.ts";
 import { type AgentSkill, agentSkill } from "../skill/skill-host.ts";
 import { skillTargets } from "../skill/skill-targets.ts";
 import { forgetSkillDirs, managedTargets, recordSkillDirs } from "../skill/skill-dirs.ts";
@@ -15,15 +15,16 @@ export const SKILL_USAGE = `usage: doriface-host skill install [--dir <skills di
        doriface-host skill status [--json] [--dir <skills dir>]...
        doriface-host skill uninstall [--dir <skills dir>]...
 
-  Installs the agent skills this host carries (doriterm, doriterm-ultimate) into the agent skill directories found here:
-  ~/.agents/skills (made when absent) and ~/.claude/skills when Claude Code is set up, or each --dir given. A skill
-  directory the host did not write, or one it wrote that was changed since, is reported and never overwritten or removed.
+  Installs the agent skill this host carries (doriterm) into the agent skill directories found here: ~/.agents/skills
+  (made when absent) and ~/.claude/skills when Claude Code is set up, or each --dir given, and removes a doriterm-ultimate
+  an older host wrote there (its content is part of doriterm now). A skill directory the host did not write, or one it
+  wrote that was changed since, is reported and never overwritten or removed.
 
   --dir <dir>          an agent skill directory to use instead of the ones found (repeatable)
   --json               status: print the status as JSON
   --state-dir <dir>    the running host to tell, so the app shows the change (default $DORIFACE_HOST_STATE_DIR)`;
 
-export { BUNDLED_SKILL, BUNDLED_SKILLS };
+export { BUNDLED_SKILL, BUNDLED_SKILLS, RETIRED_SKILLS };
 
 /**
  * The agent skills a running host manages: the bundled ones, in the directories found under this user's home and every
@@ -40,10 +41,13 @@ export const hostAgentSkill = (
     () => (stateDir === undefined ? skillTargets(home) : managedTargets(home, stateDir)),
     () => new Date(),
     stateDir === undefined ? memoryUpdateStore() : fileUpdateStore(stateDir),
+    RETIRED_SKILLS,
   );
 
 export interface SkillCommandEnv {
   readonly bundles?: readonly SkillBundle[];
+  /** Skills an older host carried that install and uninstall remove (default `RETIRED_SKILLS`). */
+  readonly retired?: readonly string[];
   readonly home?: string;
   readonly now?: () => Date;
   /** Tells a running host the skill changed; resolves undefined when none runs. */
@@ -110,6 +114,7 @@ export async function skillCommand(
     },
   });
   const bundles = env.bundles ?? BUNDLED_SKILLS;
+  const retired = env.retired ?? RETIRED_SKILLS;
   const targets = skillTargets(env.home ?? homedir(), values.dir);
   const now = env.now ?? (() => new Date());
   const stateDir = values["state-dir"] ?? defaultStateDir();
@@ -126,6 +131,23 @@ export async function skillCommand(
         lines.push(
           done === "failed" ? failedLine(where, error) : { dir: where, text: words(bundle)[done], failed: false },
         );
+      }
+    }
+    return lines;
+  };
+  /** A retired skill's lines: only the directories that hold a copy, so a machine that never had one reads as before. */
+  const retiring = async (): Promise<Line[]> => {
+    const version = bundles[0]?.version ?? "0";
+    const lines: Line[] = [];
+    for (const name of retired) {
+      // oxlint-disable-next-line no-await-in-loop -- one skill after another, in the order they are reported
+      for (const { dir, action: done, error } of await retireSkill(name, version, targets)) {
+        const where = `${dir}/${name}`;
+        if (done === "failed") lines.push(failedLine(where, error));
+        else if (done === "removed")
+          lines.push({ dir: where, text: "removed: its content is part of doriterm now", failed: false });
+        else if (done === "foreign")
+          lines.push({ dir: where, text: "left alone: changed by hand or not written by a host", failed: false });
       }
     }
     return lines;
@@ -149,6 +171,7 @@ export async function skillCommand(
             foreign: "left alone: a skill this host did not write is there",
           }),
         );
+        lines.push(...(await retiring()));
         if (values.dir.length > 0) recordSkillDirs(stateDir, targets);
         return report(lines, out);
       } catch (error) {
@@ -165,6 +188,7 @@ export async function skillCommand(
           (bundle) => uninstallSkill(bundle, targets),
           () => ({ removed: "removed", missing: "not installed", foreign: "left alone: this host did not write it" }),
         );
+        lines.push(...(await retiring()));
         if (values.dir.length > 0) forgetSkillDirs(stateDir, targets);
         return report(lines, out);
       } finally {
