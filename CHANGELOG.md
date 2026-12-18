@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## v0.1.90 - 2026-12-18
+
+### Terminal
+
+- A terminal reopened over a slow link no longer scrolls through its history from the top when its first output is late to arrive. (#4085)
+- New tab's menu stays open when a terminal you just started finishes connecting while the menu is open. (#4061)
+
+### Security
+
+- In the desktop app, only the app itself decides which devices receive the key that opens your saved keys. A page
+  script can no longer have it sealed to a device of its own, and the app keeps the vault only for a mesh this
+  computer's host belongs to, or one you confirm in its own dialog. (#4075)
+
 ## v0.1.89 - 2026-12-17
 
 ### Reliability
