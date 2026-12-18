@@ -4,6 +4,7 @@ import type { MemberEntry } from "../connection/mesh-connections.ts";
 import type { ConnectionState } from "../connection/store.ts";
 import { formatAge } from "../workspace/model.ts";
 import { sortedMachines } from "./machine-choice.ts";
+import { ResumeReason } from "./resume-reason.tsx";
 import { AgentSkill } from "./agent-skill-line.tsx";
 import { measuredConnection, useHostRoundTrip } from "./use-host-round-trip.ts";
 
@@ -106,6 +107,7 @@ export function MeshMachineList({
                       <span className="block [overflow-wrap:anywhere]">{`Mesh ${entry.target.meshId}`}</span>
                     ) : null}
                     <span>{`${stateOf(entry)} · Relay`}</span>
+                    <ResumeReason state={entry.state} />
                     <MachineRoundTrip state={entry.state} />
                     {entry.state.phase !== "open" && entry.lastSeen !== undefined ? (
                       <span className="block">{`Last seen ${formatAge(entry.lastSeen, Date.now())} ago`}</span>
