@@ -79,7 +79,20 @@ async function grabTo(page: Page, from: string, to: string, fx: number, fy: numb
   if (title === null || target === null) throw new Error("no header or target box");
   await page.mouse.move(title.x + title.width / 2, title.y + title.height / 2);
   await page.mouse.down();
-  await page.mouse.move(target.x + target.width * fx, target.y + target.height * fy, { steps: 12 });
+  const x = target.x + target.width * fx;
+  const y = target.y + target.height * fy;
+  await page.mouse.move(x, y, { steps: 12 });
+  // A step over the intervening pane can also show "swap". Wait for the preview at
+  // the destination before either cancelling or releasing the drag (#3640).
+  if (fx === 0.5 && fy === 0.5) {
+    await expect(overlay(page)).toHaveAttribute("data-pane-drop", "swap");
+    await expect
+      .poll(async () => {
+        const box = await page.locator('[data-pane-drop="swap"]').boundingBox();
+        return box !== null && x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
+      })
+      .toBe(true);
+  }
 }
 
 test("a pane dragged by its header lands on another pane's edge or swaps at its centre, Esc cancels, and the layout is saved", async ({
@@ -107,7 +120,6 @@ test("a pane dragged by its header lands on another pane's edge or swaps at its 
 
   // Escape drops nothing: the preview goes, the release writes nothing, every pane stays.
   await grabTo(page, t2, t1, 0.5, 0.5);
-  await expect(overlay(page)).toHaveAttribute("data-pane-drop", "swap");
   await page.keyboard.press("Escape");
   await expect(overlay(page)).toHaveCount(0);
   await page.mouse.up();
