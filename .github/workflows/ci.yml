@@ -1144,6 +1144,9 @@ jobs:
           grep -E '^\(pass\) .*W[0-9]+ ' win32.log
       - name: The state units on Windows
         run: bun test apps/host/src/state/host-keys.test.ts apps/host/src/state/known-hosts.test.ts
+      # host.sock reads its caller's user from Winsock and the caller's token on Windows (#4079); the own user must pass.
+      - name: host.sock takes requests from the host's own user on Windows
+        run: bun test apps/host/src/peer-credentials.test.ts
       - name: Compiled host keeps its keys across two starts
         shell: bash
         run: |
