@@ -149,9 +149,9 @@ export function WorkspaceRoute() {
     );
   return (
     <>
-      {/* Anchor the title independently of the retry actions and wrapped text below it (#2420). */}
-      <main className="flex min-h-dvh justify-center px-6 pt-[max(1.5rem,50dvh-8rem)] pb-6">
-        <div className="flex w-full max-w-md flex-col gap-4">
+      <main className="grid min-h-dvh place-items-center p-6">
+        {/* Keep the title still as the retry actions appear and the message wraps (#2420). */}
+        <div className="flex w-full max-w-md flex-col gap-4 self-start pt-[max(0px,50dvh-9.5rem)]">
           {offline ? (
             <Notice tone="warning" title="You are offline">
               The app works offline, but reaching your host needs a network.
