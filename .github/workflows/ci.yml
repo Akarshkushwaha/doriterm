@@ -848,7 +848,10 @@ jobs:
       - name: Install Chromium
         working-directory: apps/web
         timeout-minutes: 12
-        run: timeout 600 bunx playwright install --with-deps chromium
+        # The system packages as the Web e2e shards install them: apt bounded by its acquire timeouts (doriterm#914, #1012).
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/playwright-linux-deps.sh" "$HOME/.cache/playwright-apt"
+          timeout 600 bunx playwright install chromium
       - name: The size specs against a core with size control
         working-directory: apps/web
         env:
