@@ -15,11 +15,5 @@ const bundle = (name: string, files: ReturnType<typeof readSkillSource>): SkillB
  */
 export const BUNDLED_SKILLS: readonly SkillBundle[] = [bundle("doriterm", readSkillSource("doriterm"))];
 
-/**
- * Skills an older host carried and this one no longer does, because another bundled skill now holds their content:
- * `doriterm-ultimate` (the SDK) lives in `doriterm` since #4339. A copy an older host wrote is removed on install.
- */
-export const RETIRED_SKILLS: readonly string[] = ["doriterm-ultimate"];
-
 /** The `doriterm` skill: the one the MCP server attaches as resources. */
 export const BUNDLED_SKILL: SkillBundle = BUNDLED_SKILLS[0] ?? bundle("doriterm", []);

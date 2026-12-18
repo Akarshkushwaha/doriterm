@@ -16,8 +16,8 @@ state dir. Nothing starts `hc`, `doriface-host`, ssh or tar. The core socket is,
 default for the session; a `session` option picks that session's own socket and skips the two
 in the middle. `connect({ hc: { socket, session }, rpc, events, caller, home, hostStateDir,
 skillStateDir })` makes a second client, for a test core, another home or another host state
-dir. The undo journal is `journal.json` in `skillStateDir`, else in `$DORITERM_ULTIMATE_STATE`, else
-in `~/.local/state/doriterm-ultimate`; `references/mesh.md` has the order for the host state dir.
+dir. The undo journal is `journal.json` in `skillStateDir`, else in `$DORITERM_SKILL_STATE`, else
+in `~/.local/state/doriterm`; `references/mesh.md` has the order for the host state dir.
 
 Below, `box` is a machine handle (`await dt.machines.get(name)`), `term` a terminal handle
 (`dt.terminal(address)`) and `m` a herdr-bunshin machine (`await bunshin.machines.get(name)`).

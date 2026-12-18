@@ -86,13 +86,6 @@
 
 - The public document index links directly to the guides, skill and privacy notices. (#4131)
 
-### Agent skill
-
-- The Doriterm SDK is part of the `doriterm` skill: installing `doriterm` gives an agent the `hc` manual and the SDK
-  (`~/.agents/skills/doriterm/scripts/sdk.ts`) in one skill. The host no longer installs a separate `doriterm-ultimate`,
-  and removes a copy an older host wrote there; a copy changed by hand is left alone and named. The website's skill
-  download carries the SDK too. (#4339)
-
 ### Desktop
 
 - Closing and reopening Find no longer lets an earlier keyboard request select text in the new field. (#4301)
@@ -102,6 +95,12 @@
 - Stop scanning releases the camera even while a QR code is being read. A result that arrives later is ignored. (#4199)
 - Desktop setup uses the full reading column on narrow windows. The join screen follows the app's text size when sizing its explanation. (#4284)
 - A delayed browser storage read can no longer restart an older join or replace the latest error when you return to the page. (#4288)
+
+### Agent skill
+
+- The Doriterm SDK is part of the `doriterm` skill: installing `doriterm` gives an agent the `hc` manual and the SDK
+  (`~/.agents/skills/doriterm/scripts/sdk.ts`) in one skill, with state and rules under `~/.local/state/doriterm` and
+  `~/.config/doriterm`. The website's skill download carries the SDK too. (#4339, #4340, #4343)
 
 ## v0.1.93 - 2026-12-18
 

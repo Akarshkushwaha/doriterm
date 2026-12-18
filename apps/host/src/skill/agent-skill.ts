@@ -191,16 +191,6 @@ export async function installSkill(
   return results;
 }
 
-/**
- * Removes the copies an older host wrote of a skill this host no longer carries (`RETIRED_SKILLS`), as uninstall does:
- * a copy the person changed, or one no host wrote, stays.
- */
-export const retireSkill = (
-  name: string,
-  version: string,
-  targets: readonly SkillTarget[],
-): Promise<readonly DirResult<UninstallAction>[]> => uninstallSkill({ name, version, files: [] }, targets);
-
 /** Removes the copies a host wrote, under the install lock; a foreign `doriterm` directory stays. */
 export async function uninstallSkill(
   bundle: SkillBundle,
