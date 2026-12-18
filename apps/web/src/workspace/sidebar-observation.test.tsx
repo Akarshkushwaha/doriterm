@@ -22,7 +22,9 @@ function Shell({ title }: { readonly title: string }) {
     <div ref={shell}>
       <aside aria-label="Workspace" />
       <div ref={content} id="content">
-        <div key={title} data-titlebar="">{title}</div>
+        <div key={title} data-titlebar="">
+          {title}
+        </div>
       </div>
     </div>
   );
@@ -57,7 +59,8 @@ test("the sidebar observes only current boxes, without resubscribing on an uncha
     await act(async () => root.render(<Shell title="second" />));
     expect(boxes.has(bar)).toBe(false);
     expect(boxes.size).toBe(3);
-    for (const node of container.querySelectorAll("aside, #content, [data-titlebar]")) expect(boxes.has(node)).toBe(true);
+    for (const node of container.querySelectorAll("aside, #content, [data-titlebar]"))
+      expect(boxes.has(node)).toBe(true);
   } finally {
     await act(async () => root.unmount());
     globalThis.ResizeObserver = original;
