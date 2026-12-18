@@ -48,6 +48,8 @@ allow("ci", "macos-latest", "install-macos");
 allow("ci", "macos-latest", "desktop-macos");
 allow("ci", "macos-15", "ios");
 allow("ci", "windows-latest", "windows-private-state");
+// The via child count test needs native Windows process and pipe semantics (#3667).
+allow("via-cleanup", "windows-latest", "redial");
 allow("ci", "windows-11-arm", "windows-private-state");
 // The public release needs Windows ARM hardware and a clean Ubuntu smoke test. Both Macs build on Apple silicon (#3846).
 allow("release", "windows-11-arm", "desktop smoke-windows");
