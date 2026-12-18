@@ -81,7 +81,13 @@ export function SonioxSettings() {
         disabled={closed}
         onClick={open}
       />
-      <SonioxKeySheet open={sheetOpen} onOpenChange={setSheetOpen} />
+      <SonioxKeySheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        model={model}
+        baseUrl={baseUrl}
+        members={snapshot.members}
+      />
     </Subgroup>
   );
 }
