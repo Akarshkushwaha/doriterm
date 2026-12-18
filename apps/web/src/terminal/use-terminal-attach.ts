@@ -1,6 +1,6 @@
 import type { HcConnection, TerminalStream } from "@doriface/client";
 import type { OutputPosition, SizeControlNotice } from "@doriface/protocol";
-import { useToastManager } from "@doriface/ui";
+import { useCommittedRef, useToastManager } from "@doriface/ui";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { terminalConfigStore } from "../ghostty/config-store.ts";
@@ -115,8 +115,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize } = sources;
   const toasts = useToastManager();
   // Read when a reattach is answered: the core's version as it is then, not when the effect last ran.
-  const repaintingCore = useRef<string | undefined>(undefined);
-  repaintingCore.current = useRepaintingCore(connection, address);
+  const repaintingCore = useCommittedRef(useRepaintingCore(connection, address));
   const [restarting, setRestarting] = useState(false);
   const [ended, setEnded] = useState(false);
   /** Counts the streams the core ended with the program still running; each is re-attached by the effect below. */
