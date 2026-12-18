@@ -2,12 +2,6 @@
 
 ## Unreleased
 
-### Agent skill
-
-- The Doriterm SDK is part of the `doriterm` skill: installing `doriterm` gives an agent the `hc` manual and the SDK
-  (`~/.agents/skills/doriterm/scripts/sdk.ts`) in one skill, with state and rules under `~/.local/state/doriterm` and
-  `~/.config/doriterm`. The website's skill download carries the SDK too. (#4339)
-
 ## v0.1.93 - 2026-12-18
 
 ### Web app
