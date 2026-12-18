@@ -45,7 +45,8 @@ eventQueueLimit, reportError })` makes another.
 - Terminal tools (`m.exec_command`, `m.write_stdin`, `m.wait_for_command` with `last_seq`,
   `m.kill_terminal`) read any terminal by address, refuse to type into, kill or remove the
   person's own (`protected`), and never remove a terminal this client did not start.
-- Files, all under `m.files`: `read(path, { startLine, endLine })` (text),
+- Files, all under `m.files`: `read(path, { startLine, endLine })` (UTF-8 text; binary or invalid
+  UTF-8 files fail with `usage` / `not_text`, so use `readBytes` for binaries),
   `readBytes(path, { limitBytes })`, `readHandle(path)`, `write(path, content)` (atomic; creates
   missing parents; large content goes as a checked artifact), `edit(path, { oldText, newText,
   replaceAll })` with the rules of `box.files.edit`, `list(path)`, `delete(path, { recursive })`,

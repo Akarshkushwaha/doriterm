@@ -1,4 +1,4 @@
-import { ComposedToolInputError, ReadLimitError } from "./errors.ts";
+import { ComposedToolInputError, fail, ReadLimitError } from "./errors.ts";
 import { stat } from "./fs-info.ts";
 import { must, pathArg, run, type Remote } from "./remote.ts";
 
@@ -57,11 +57,33 @@ export const readBytes = async (
   return new Uint8Array(bytes);
 };
 
+const UTF8_STRICT = new TextDecoder("utf-8", { fatal: true });
+
 export const readText = async (
   remote: Remote,
   path: string,
   options?: ReadOptions,
-): Promise<string> => new TextDecoder().decode(await readBytes(remote, path, options));
+): Promise<string> => {
+  const bytes = await readBytes(remote, path, options);
+  if (bytes.includes(0)) {
+    throw fail(
+      "usage",
+      "not_text",
+      `${path} is binary (contains NUL byte)`,
+      "use m.files.readBytes(path) for binary files",
+    );
+  }
+  try {
+    return UTF8_STRICT.decode(bytes);
+  } catch {
+    throw fail(
+      "usage",
+      "not_text",
+      `${path} is not valid UTF-8 text`,
+      "use m.files.readBytes(path) for binary files",
+    );
+  }
+};
 
 export const readHandle = async (
   remote: Remote,

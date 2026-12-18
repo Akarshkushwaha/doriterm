@@ -25,6 +25,9 @@
 
 - `box.terminals.list()` and `box.terminals.get(id)` work alongside `box.terminals()`, `dt.terminals.list` guides callers
   toward `{ on }` when given a string or `{ machine }`, and `SKILL.md` shows the machine filter up front. (#4348, #4349)
+- Fixed `herdr-bunshin` binary `m.files.read` (now refuses with `not_text` instead of returning U+FFFD), made
+  `m.spawn`/`machines.find`/`machines.fanout` option validation reject asynchronously, and updated `hc.md`, `sdk.md`,
+  `recipes.md`, and `bunshin.md` to match `hc` 0.1.23. (#4359, #4361)
 
 ## v0.1.94 - 2026-12-18
 

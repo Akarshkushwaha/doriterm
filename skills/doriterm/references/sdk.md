@@ -101,7 +101,8 @@ skipped); a skipped machine's `reason` is its roster state (`connecting`, `needs
 - `box.exec(command, { cwd, env, stdin, timeoutSeconds })` runs a command to its end and returns
   `{ exitCode, signal, stdout, stderr, timedOut, truncated, elapsedMs }`. A string goes to the
   machine's shell; an array is argv and no shell reads it. A non-zero exit is a result, not an
-  error. hc ends the command and everything it started after 60 s by default and 600 s at most.
+  error. hc ends the command and everything it started after 60 s by default and 600 s at most,
+  and caps captured output at 8 MiB (`truncated: true` when cut).
   The command gets that core's environment, so test for a tool with `command -v` or call it by
   full path. A core runs at most 16 execs at once; past that, `exec`, `stats` and every call built
   on exec are `busy` (code `exec_slots_full`) while the machine still answers

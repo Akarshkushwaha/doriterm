@@ -106,7 +106,7 @@ export const bunshinClient = (hc: Hc, given: BunshinOptions = {}) => {
   const getOne = (idOrAlias: string): Promise<StandaloneMachine> =>
     session("machines.get", idOrAlias, async () => machineOf(await seatFor(idOrAlias)));
 
-  const findOne = (query: MachineFindQuery): Promise<StandaloneMachine> => {
+  const findOne = async (query: MachineFindQuery): Promise<StandaloneMachine> => {
     checkOptions(fail, "machines.find", query, ["tag", "os", "arch"]);
     return session("machines.find", FLEET, async () => {
       const said = `{${Object.entries(query)
@@ -145,7 +145,7 @@ export const bunshinClient = (hc: Hc, given: BunshinOptions = {}) => {
     );
   };
 
-  const fanout = <T>(
+  const fanout = async <T>(
     targets: "all" | readonly FanoutTarget[],
     work: (machine: StandaloneMachine, context: FanoutContext) => Promise<T>,
     options: FanoutOptions = {},

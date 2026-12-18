@@ -100,7 +100,7 @@ export const dialectMachine = <M extends MachineCalls>(calls: M) => {
     ...own,
     files: filesOf(fileOps, calls.exec),
     /** Starts the command and returns its handle at once; an argv is quoted word by word. */
-    spawn: (command: string | readonly string[], options: SpawnOptions = {}) => {
+    spawn: async (command: string | readonly string[], options: SpawnOptions = {}) => {
       checkOptions(fail, "spawn", options, ["cwd"]);
       return calls.spawn(commandLine(command), options);
     },
