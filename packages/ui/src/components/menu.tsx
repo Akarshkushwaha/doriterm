@@ -9,7 +9,6 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
-  type SyntheticEvent,
   useCallback,
   useContext,
   useEffect,
@@ -18,6 +17,7 @@ import {
   useState,
 } from "react";
 import { cn } from "../lib/cn.ts";
+import { skipMenuHandler } from "./menu-events.ts";
 import { Kbd } from "./kbd.tsx";
 import { fitsViewportWidth, modalLayer, overlaySurface } from "./overlay.ts";
 
@@ -127,24 +127,6 @@ export interface ContextMenuProps {
   readonly finalFocus?: ComponentProps<typeof BaseContextMenu.Popup>["finalFocus"];
   /** Set to the popup element while it is mounted, for a finalFocus that must tell its own popup from another menu. */
   readonly popupRef?: RefObject<HTMLDivElement | null>;
-}
-
-/**
- * Keeps Base UI's own handler for this event from running, from a handler on the element a menu renders as its
- * trigger: e.g. a strip that opens the menu on a held touch itself instead of Base UI's long-press timer.
- */
-export function skipMenuHandler(event: SyntheticEvent): void {
-  const prevent: unknown = Reflect.get(event, "preventBaseUIHandler");
-  if (typeof prevent === "function") Reflect.apply(prevent, event, []);
-}
-
-/**
- * Leaves a touch's contextmenu (a held press, as Android Chrome sends it) to the trigger's own press: a held row lifts
- * for a drag, a held pane header drags the pane. Only a mouse, a pen or a key opens the menu.
- */
-export function skipTouchMenu(event: MouseEvent): void {
-  const press = event.nativeEvent;
-  if (press instanceof PointerEvent && press.pointerType === "touch") skipMenuHandler(event);
 }
 
 export function ContextMenu({ trigger, children, open, onOpenChange, finalFocus, popupRef }: ContextMenuProps) {

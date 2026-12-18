@@ -13,7 +13,7 @@ import {
 } from "./agent-tree-geometry.ts";
 import { AgentTreeGutter } from "./agent-tree-guides.tsx";
 import { useRowFloors } from "./row-floors.ts";
-import type { AvatarColor } from "./space-avatar.tsx";
+import type { AvatarColor } from "./space-details.ts";
 import { STATUS_LABEL } from "./agent-status.ts";
 import { StatusChip, StatusIndicator, type AgentStatus } from "./status.tsx";
 

@@ -2,7 +2,8 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 import { cn } from "../lib/cn.ts";
 import { useTabActions } from "./tab-actions.ts";
 import { type TabDragOut, useTabDrag } from "./tab-drag.ts";
-import { DropCaret, DropIndicator, DropSlot, placement, type TabDropSlot } from "./tab-drop.tsx";
+import { DropCaret, DropIndicator, DropSlot, type TabDropSlot } from "./tab-drop.tsx";
+import { placement } from "./drop-placement.ts";
 import { TabItem, type WorkspaceTab } from "./tab-item.tsx";
 import { TabNewButton } from "./tab-new-button.tsx";
 import { TabOverflowMenu } from "./tab-overflow-menu.tsx";
