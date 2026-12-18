@@ -23,6 +23,17 @@ async function cellPoint(terminal: Locator, text: RegExp, col: number): Promise<
 const opened = (page: Page): Promise<string[]> =>
   page.evaluate(() => (Reflect.get(window, "__opened") as string[] | undefined) ?? []);
 
+/**
+ * Whether the reattached view negotiated herdr-core's ordered size control (#4098). With it the core's repaint keeps
+ * the URL's soft wraps; a core without it (the pinned 0.1.22) repaints each row hard-wrapped, so these tests check that
+ * fallback as it is instead of skipping: a later change to either path fails one of them.
+ */
+async function sizeControl(page: Page): Promise<boolean> {
+  const view = page.locator("[data-size-control]").last();
+  await expect(view).toHaveAttribute("data-size-control", /^(on|off)$/, { timeout: 15_000 });
+  return (await view.getAttribute("data-size-control")) === "on";
+}
+
 test("a URL the terminal wrapped before a reattach still opens whole from any of its rows (#3009)", async ({
   page,
 }) => {
@@ -47,12 +58,23 @@ test("a URL the terminal wrapped before a reattach still opens whole from any of
   const last = again.locator(".term-row").filter({ hasText: /p39\s*$/ });
   await expect(last).toHaveCount(1, { timeout: 30_000 });
   const modifier = (await commandModifier(page)) === "super" ? "Meta" : "Control";
-  // The row ending the URL, away from its start: only a link that follows the wrap back finds the whole URL there.
-  const point = await cellPoint(again, /p39\s*$/, 1);
+  const negotiated = await sizeControl(page);
+  // With size control, the row ending the URL, away from its start: only a link that follows the wrap back finds the
+  // whole URL there. Without it the repaint broke the URL into rows, and its first row links only the text it holds.
+  const point = negotiated
+    ? await cellPoint(again, /p39\s*$/, 1)
+    : await cellPoint(again, /^https:\/\/example\.com\//, 3);
   await page.keyboard.down(modifier);
   await page.mouse.click(point.x, point.y);
   await page.keyboard.up(modifier);
-  await expect.poll(() => opened(page)).toEqual([URL_TEXT]);
+  if (negotiated) {
+    await expect.poll(() => opened(page)).toEqual([URL_TEXT]);
+    return;
+  }
+  await expect.poll(() => opened(page)).toHaveLength(1);
+  const [first] = await opened(page);
+  expect(URL_TEXT.startsWith(first ?? "-")).toBe(true);
+  expect(first?.length).toBeLessThan(URL_TEXT.length);
 });
 
 test("a URL the terminal wrapped before a reattach copies as one line, with no break where it wrapped (#3009)", async ({
@@ -69,9 +91,15 @@ test("a URL the terminal wrapped before a reattach copies as one line, with no b
   const again = page.locator("[data-terminal]").last();
   await expect(again.locator(".term-row").filter({ hasText: /p39\s*$/ })).toHaveCount(1, { timeout: 30_000 });
   await again.getByRole("textbox").focus();
+  const negotiated = await sizeControl(page);
   await pressShortcut(page, "terminal.select_all");
   await pressShortcut(page, "terminal.copy");
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()).then((text) => text.split("\n")))
-    .toContain(URL_TEXT);
+  const copied = (): Promise<string> => page.evaluate(() => navigator.clipboard.readText());
+  if (negotiated) {
+    await expect.poll(() => copied().then((text) => text.split("\n"))).toContain(URL_TEXT);
+    return;
+  }
+  // Without size control the repaint's rows are hard lines: the URL copies broken where it wrapped, every character kept.
+  await expect.poll(() => copied().then((text) => text.replace(/\n/g, "").includes(URL_TEXT))).toBe(true);
+  expect((await copied()).split("\n")).not.toContain(URL_TEXT);
 });
