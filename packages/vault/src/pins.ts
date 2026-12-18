@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 /**
  * The vault key this device accepted for each member, kept on the device (#2828). The first recipient seen for a
  * member is pinned; a later record that names another recipient is held as pending and never sealed to until the
@@ -48,4 +50,16 @@ export function recipientPins(initial: RecipientPinsSnapshot = { pinned: {}, pen
       pending: Object.fromEntries(waiting),
     }),
   };
+}
+
+/**
+ * The short form of a vault recipient that every device shows for a key change (#2828): SHA-256 over the exact recipient
+ * string, its first 16 hex chars in groups of four. The same function on desktop and web, so the owner can compare them.
+ */
+export function recipientFingerprint(recipient: string): string {
+  return (
+    bytesToHex(sha256(utf8ToBytes(recipient)))
+      .slice(0, 16)
+      .match(/.{4}/g) ?? []
+  ).join(" ");
 }

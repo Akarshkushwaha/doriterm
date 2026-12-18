@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 // First, so the launch trace (off unless DORITERM_LAUNCH_TRACE is set) starts before any other module runs.
 // oxlint-disable-next-line import/no-unassigned-import -- the module's top level is the point: it must run first
 import "./launch-trace.ts";
@@ -48,6 +47,7 @@ import { registerMeshRevokeIpc } from "./ipc-mesh-revoke.ts";
 import { registerOpenPathIpc } from "./ipc-open-path.ts";
 import { openVaultKey } from "./vault-key.ts";
 import { vaultPinFile } from "./vault-pin-file.ts";
+import { keyChangeDialog, USE_NEW_KEY } from "./key-change-dialog.ts";
 import { vaultPolicy } from "./vault-policy.ts";
 import { localHostSignPub } from "./local-host-key.ts";
 import { localKeyholder, serveKeyholder } from "@doriface/vault";
@@ -148,14 +148,6 @@ const liveWindow = (): BrowserWindow | undefined =>
 const { views: browserViews, agents: paneCdp } = browserPanes(liveWindow);
 
 /** The app has one window: brings it back when it exists and creates it, at `path`, only when it does not. */
-
-/** A short, comparable form of a vault recipient: the first 16 hex chars of its SHA-256. */
-const fingerprint = (recipient: string) =>
-  createHash("sha256")
-    .update(recipient)
-    .digest("hex")
-    .slice(0, 16)
-    .replace(/(.{4})(?=.)/g, "$1 ");
 
 function showWindow(path = "/"): BrowserWindow {
   // Keep running in the background took the Dock icon away when the last window closed; the window brings it back.
@@ -420,16 +412,7 @@ function ready(): void {
           })
         ).response === 0,
       confirmKeyChange: async (change) =>
-        (
-          await dialog.showMessageBox({
-            type: "warning",
-            buttons: ["Use the new key", "Keep the old key"],
-            defaultId: 1,
-            cancelId: 1,
-            message: `${change.name}'s vault key changed`,
-            detail: `Old key ${fingerprint(change.from)}\nNew key ${fingerprint(change.to)}\n\nUse the new key only if ${change.name} told you they set up a new device or reset their vault. Until then this computer keeps sealing to the old key. If you are unsure, revoke ${change.name} and add them again.`,
-          })
-        ).response === 0,
+        (await dialog.showMessageBox(keyChangeDialog(change))).response === USE_NEW_KEY,
     }),
   });
   registerLocalFilesIpc({ origin, hc, env: hostChildEnv(context) });
