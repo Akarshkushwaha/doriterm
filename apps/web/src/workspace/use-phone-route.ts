@@ -1,5 +1,5 @@
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { guideStore } from "../pair/first-run-guide.ts";
 import { hasLaunchNotice, hasPendingNotice, useLaunchTapPending } from "../push/notice-open.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
@@ -115,14 +115,12 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
   // Whether the last move pushed an entry: a push raises the index; a pop or a Back lowers it, and a replace (a switch
   // inside an open terminal) moves to another place at the same index, so neither slides a screen in.
   const href = useRouterState({ select: (state) => state.location.href });
-  const lastIndex = useRef(index);
-  const lastHref = useRef(href);
-  const forward = useRef(false);
-  if (path === "/" && href !== lastHref.current) {
-    forward.current = index > lastIndex.current;
-    lastIndex.current = index;
-    lastHref.current = href;
-  }
+  const last = useRef({ index, href, forward: false });
+  const moving = path === "/" && href !== last.current.href;
+  const forward = moving ? index > last.current.index : last.current.forward;
+  useLayoutEffect(() => {
+    if (moving) last.current = { index, href, forward };
+  }, [moving, index, href, forward]);
   const key = listed.terminal;
   const space = narrow ? listed.space : null;
   const open = key === null || !narrow ? null : (tabAddress(key, ids) ?? null);
@@ -143,7 +141,9 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
   }, [go, listed, path, stale]);
   /** History index a pop was already requested from; blocks duplicate pops until history moves (#2229, #3593). */
   const poppingFrom = useRef<number | null>(null);
-  if (poppingFrom.current !== null && poppingFrom.current !== index) poppingFrom.current = null;
+  useLayoutEffect(() => {
+    if (poppingFrom.current !== index) poppingFrom.current = null;
+  }, [index]);
   const popHistory = useCallback(
     (delta = -1): boolean => {
       // One pop per history index: a second Back before the first pop lands (rapid double-tap, or a swipe settle racing
@@ -323,7 +323,7 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     if (place === saved) return;
     saved = place;
     savePhonePlace(listed, ids.core ?? "");
-  }, [go, index, launchPending, listed, narrow, path, place]);
+  }, [go, ids.core, index, launchPending, listed, narrow, path, place]);
   const dropSpace = useCallback(() => {
     if (path === "/" && listed.space !== null) go({ ...listed, space: null }, true);
   }, [go, listed, path]);
@@ -357,8 +357,8 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     back,
     backFromSpace,
     dropSpace,
-    pushed: forward.current && listed.terminal === null,
-    terminalPushed: forward.current,
+    pushed: forward && listed.terminal === null,
+    terminalPushed: forward,
     leave,
     sheet: sheetOn,
     showSheet,

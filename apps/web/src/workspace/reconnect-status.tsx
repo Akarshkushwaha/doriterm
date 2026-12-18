@@ -1,7 +1,7 @@
 import { INDICATOR_MIN_MS, type ShowTiming, Spinner, StatusBarItem, useShownAfter } from "@doriface/ui";
 import { Cable, Globe, WifiOff } from "lucide-react";
 import type { HcConnection } from "@doriface/client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DirectReason } from "../connection/direct-attempt.ts";
 import { directPathAvailable } from "../connection/direct-switch.ts";
 import { hostFailure } from "../connection/host-failure.ts";
@@ -61,9 +61,7 @@ export const LINK_NOTICE_TIMING: ShowTiming = { delayMs: 10_000, minMs: INDICATO
 export function useConnectionNotice(): ConnectionNotice | null {
   const notice = useCurrentNotice();
   const shown = useOutageShown("link", notice === null ? null : "link");
-  const last = useRef<ConnectionNotice | null>(null);
-  if (notice !== null) last.current = notice;
-  return shown ? (notice ?? last.current) : null;
+  return useHeldNotice(notice, shown);
 }
 
 /**
@@ -72,9 +70,15 @@ export function useConnectionNotice(): ConnectionNotice | null {
  */
 function useAwayShown(away: string | null): string | null {
   const shown = useOutageShown("machine", away);
-  const last = useRef<string | null>(null);
-  if (away !== null) last.current = away;
-  return shown ? (away ?? last.current) : null;
+  return useHeldNotice(away, shown);
+}
+
+function useHeldNotice<T>(notice: T | null, shown: boolean): T | null {
+  const last = useRef<T | null>(null);
+  useLayoutEffect(() => {
+    if (notice !== null) last.current = notice;
+  }, [notice]);
+  return shown ? (notice ?? last.current) : null;
 }
 
 /** An outage is due once past its delay: then it shows at once, and stays its minimum. */

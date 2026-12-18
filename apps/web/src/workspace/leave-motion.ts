@@ -1,3 +1,4 @@
+import { useStableCallback } from "./use-stable-callback.ts";
 import { type MotionTiming, reducedMotion } from "@doriface/ui";
 import { createContext, type RefObject, use, useLayoutEffect, useRef } from "react";
 
@@ -236,28 +237,27 @@ export function useLeaveMotion(
   plays: () => boolean = () => true,
 ): void {
   const pending = use(LeaveCommit);
-  const latest = useRef({ motion, plays });
-  latest.current = { motion, plays };
+  const latest = useStableCallback(() => ({ motion, plays }));
   useLayoutEffect(() => {
     const element = ref.current;
-    const tag = latest.current.motion.tag;
+    const tag = latest().motion.tag;
     if (tag !== undefined && element) cancelLeave(tag);
     return () => {
       if (element === null || !element.isConnected || reducedMotion()) return;
       const swiped = element.hasAttribute(SWIPED) ? restOfSwipe(element) : null;
       if (element.hasAttribute(SWIPED) && swiped === null) return;
-      const { box, motion: exit } = departure(element, latest.current.motion);
+      const { box, motion: exit } = departure(element, latest().motion);
       const picture = pictureOf(element, box);
       if (picture === null) return;
       const leave = () => {
         if (pending && !pending.delete(leave)) return;
-        if (element.isConnected || !latest.current.plays()) return;
+        if (element.isConnected || !latest().plays()) return;
         if (swiped === null) play(picture, exit);
-        else play(picture, { ...latest.current.motion, ...swiped.motion }, swiped.at);
+        else play(picture, { ...latest().motion, ...swiped.motion }, swiped.at);
       };
       pending?.add(leave);
       // Also covers a stack that itself unmounted and the StrictMode setup/cleanup probe.
       queueMicrotask(leave);
     };
-  }, [ref, pending]);
+  }, [ref, pending, latest]);
 }

@@ -14,26 +14,28 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
+function Pending({ wait }: { readonly wait: Promise<void> }) {
+  use(wait);
+  return null;
+}
+
+function screen(key: string, wait?: Promise<void>) {
+  return (
+    <>
+      <TabPanel activeKey={key}>{key}</TabPanel>
+      {wait !== undefined && <Pending wait={wait} />}
+    </>
+  );
+}
+
 test("switching past a suspended tab retains only panels that have been on screen", async () => {
   const container = document.createElement("div");
   const root = createRoot(container);
   const pending = Promise.withResolvers<void>();
-  function Pending() {
-    use(pending.promise);
-    return null;
-  }
-  function screen(key: string) {
-    return (
-      <>
-        <TabPanel activeKey={key}>{key}</TabPanel>
-        {key === "spaces" && <Pending />}
-      </>
-    );
-  }
 
   try {
     await act(async () => root.render(screen("agents")));
-    await act(async () => startTransition(() => root.render(screen("spaces"))));
+    await act(async () => startTransition(() => root.render(screen("spaces", pending.promise))));
     await act(async () => root.render(screen("devices")));
     await act(async () => pending.resolve());
     const visits = Array.from(container.querySelectorAll("[data-tab]"), (node) => [
