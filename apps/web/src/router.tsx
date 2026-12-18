@@ -134,6 +134,7 @@ function Root() {
       <TelemetryConsentGate />
       {settings ? <SettingsKeys /> : null}
       <RouteStack
+        compact={workspace.compact}
         dialog={settings && !asSheet}
         sheet={
           sheet ? (
