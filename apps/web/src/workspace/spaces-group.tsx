@@ -1,6 +1,7 @@
 import { IconButton, MachineHeader, RowWithActions, SidebarSection, SpaceRow, cn, type Space } from "@doriface/ui";
 import { Plus } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { use, useMemo, useRef, useState } from "react";
+import { CountsReadContext } from "../devices/use-machine-counts.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { useConnectionSettings } from "../connection/store.ts";
 import { SpaceActions, SpaceMenuItems } from "./space-actions.tsx";
@@ -165,7 +166,7 @@ function SpacesLists({
       row={(space, reorder) => spaceRow(space, grouped, reorder)}
     />
   );
-  const allGrouped = machineGroups(machines.entries, colored);
+  const allGrouped = machineGroups(machines.entries, colored, use(CountsReadContext).layout);
   const grouped = allGrouped === undefined ? undefined : filterMachineGroups(allGrouped, query, selected);
   const shownSpaces = filterSpaces(colored, query, selected);
   // The icon rail has no room for a drag handle or a menu; the full sidebar reorders.
@@ -184,7 +185,7 @@ function SpacesLists({
   // While this device's own link is down, the machine list it last read is not news: no row claims a live link (#476).
   const notice = useConnectionNotice();
   const linkDown = notice === null ? null : "unknown";
-  const header = (machine: MachineEntry, tabs: number, button: HeaderButton | undefined) => (
+  const header = (machine: MachineEntry, tabs: number | undefined, button: HeaderButton | undefined) => (
     <MachineHeader
       {...(button === undefined ? {} : { buttonProps: button })}
       name={machine.name}
