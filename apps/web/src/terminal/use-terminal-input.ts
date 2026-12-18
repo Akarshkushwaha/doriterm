@@ -11,7 +11,7 @@ import { pasteInto } from "./terminal-port.ts";
 import { quotePaths } from "./paste-files.ts";
 import { sendFiles } from "./file-send.ts";
 import { desktopHolder } from "../desktop/local-files.ts";
-import { scrollTerminal } from "./terminal-scroll.tsx";
+import { scrollTerminal } from "./terminal-scroll-store.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { unsentInput } from "./unsent-notice.ts";
 
