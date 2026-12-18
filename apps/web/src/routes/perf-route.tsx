@@ -62,6 +62,21 @@ function startMainCanvasProbe(canvas: HTMLCanvasElement, onRate: (fps: number) =
   return () => window.cancelAnimationFrame(rafId);
 }
 
+/** Each phase owns one probe and its timer. A restart cancels both without starting the next phase. */
+function runPhase(stop: () => void, after: () => void): () => void {
+  let running = true;
+  const timer = window.setTimeout(() => {
+    running = false;
+    stop();
+    after();
+  }, PHASE_MS);
+  return () => {
+    if (!running) return;
+    window.clearTimeout(timer);
+    stop();
+  };
+}
+
 /**
  * Standalone device refresh-rate probe page at /perf. Measures native scroll read rates,
  * main-thread requestAnimationFrame presentation, and worker OffscreenCanvas presentation
@@ -119,18 +134,8 @@ export function PerfRoute() {
 
   useEffect(() => {
     let cancelled = false;
-    let stopProbe: (() => void) | null = null;
-    let timer: number | undefined;
+    let cancelPhase: (() => void) | undefined;
     let workerCanvas: HTMLCanvasElement | undefined;
-
-    const runPhase = (stop: () => void, after: () => void): void => {
-      stopProbe = stop;
-      timer = window.setTimeout(() => {
-        stopProbe = null;
-        stop();
-        if (!cancelled) after();
-      }, PHASE_MS);
-    };
 
     const startWorkerPhase = (): void => {
       const host = workerHostRef.current;
@@ -160,7 +165,7 @@ export function PerfRoute() {
         return;
       }
       setWorkerAvailable(true);
-      runPhase(stop, () => setPhase("done"));
+      cancelPhase = runPhase(stop, () => setPhase("done"));
     };
 
     const mainCanvas = mainCanvasRef.current;
@@ -168,7 +173,7 @@ export function PerfRoute() {
       startWorkerPhase();
     } else {
       setPhase("main");
-      runPhase(
+      cancelPhase = runPhase(
         startMainCanvasProbe(mainCanvas, (fps) => {
           if (cancelled) return;
           peaksRef.current.mainFps = Math.max(peaksRef.current.mainFps, fps);
@@ -180,8 +185,7 @@ export function PerfRoute() {
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
-      stopProbe?.();
+      cancelPhase?.();
       workerCanvas?.remove();
     };
   }, [runId]);

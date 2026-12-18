@@ -83,7 +83,9 @@ test("the standalone /perf probe reports main-thread, worker, and scroll rates a
   expect(typeof Reflect.get(parsed, "at")).toBe("string");
 });
 
-test("restarting during the worker measurement replaces its canvas and starts with the main thread", async ({ page }) => {
+test("restarting during the worker measurement replaces its canvas and starts with the main thread", async ({
+  page,
+}) => {
   await page.goto("/perf");
   const phase = page.getByRole("status", { name: "Frame test phase" });
   const canvas = page.getByRole("group", { name: "Worker canvas" }).locator("canvas");
