@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
@@ -67,6 +67,28 @@ test("a viewer of a file that is gone says so and offers Retry (#3091)", async (
   const viewer = page.getByRole("region", { name: "doriterm-viewer.txt viewer" });
   await expect(viewer).toContainText("no such file or folder", { timeout: 15_000 });
   await expect(viewer.getByRole("button", { name: "Retry" })).toBeVisible();
+});
+
+test("an oversized file keeps its size in the viewer and offers no retry", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "viewer-size-"));
+  const path = join(dir, "large.txt");
+  try {
+    writeFileSync(path, "");
+    truncateSync(path, 9 * 1024 * 1024);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const terminal = await openNewTerminal(page);
+    await terminal.getByRole("textbox").focus();
+    await page.keyboard.type(`echo 'L ${path}'`);
+    await page.keyboard.press("Enter");
+    await ctrlClickRow(page, terminal, /^L \//, 4);
+    const viewer = page.getByRole("region", { name: "large.txt viewer" });
+    await expect(viewer).toContainText("Too large to preview", { timeout: 15_000 });
+    await expect(viewer.locator('[data-slot="viewer-meta"]')).toHaveText("9.0 MB");
+    await expect(viewer.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the image viewer shows Fit and the zoom, and Cmd/Ctrl+= zooms in (screen 5)", async ({ page }) => {
