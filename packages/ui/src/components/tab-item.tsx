@@ -122,6 +122,7 @@ export const TabItem = memo(function TabItem(props: TabItemProps) {
   const middleCloses = (button: number): boolean => button === 1 && !pinned && offers.close;
   const item = (
     <div
+      role="presentation"
       data-tab-id={tab.id}
       {...(props.dragging ? { "data-dragging": "" } : {})}
       {...(props.lifted ? { "data-lifted": "" } : {})}
