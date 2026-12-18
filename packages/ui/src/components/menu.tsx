@@ -174,22 +174,28 @@ export interface PointMenuProps {
  * opening menu first commits its root closed and opens it in a layout effect, before the browser paints: the popup
  * still scales and fades in, and the close still animates out.
  */
-export function PointMenu({ at, onClose, children, label }: PointMenuProps) {
+export function PointMenu(props: PointMenuProps) {
+  const [mounted, setMounted] = useState(false);
+  if (props.at === null && !mounted) return null;
+  return <MountedPointMenu {...props} mounted={mounted} setMounted={setMounted} />;
+}
+
+interface MountedPointMenuProps extends PointMenuProps {
+  readonly mounted: boolean;
+  readonly setMounted: (mounted: boolean) => void;
+}
+
+function MountedPointMenu({ at, onClose, children, label, mounted, setMounted }: MountedPointMenuProps) {
   const surface = useSurfaceRef("floating");
   const open = at !== null;
-  /** The root has been committed for this opening and its close has not finished yet. */
-  const [shown, setShown] = useState(false);
-  useLayoutEffect(() => {
-    if (open) setShown(true);
-  }, [open]);
-  if (!open && !shown) return null;
+  useLayoutEffect(() => setMounted(true), [setMounted]);
   const anchor =
     at === null ? null : { getBoundingClientRect: () => DOMRect.fromRect({ x: at.x, y: at.y, width: 0, height: 0 }) };
   return (
     <BaseMenu.Root
-      open={open && shown}
+      open={open && mounted}
       onOpenChange={(next) => !next && onClose()}
-      onOpenChangeComplete={(next) => !next && !open && setShown(false)}
+      onOpenChangeComplete={(next) => !next && !open && setMounted(false)}
     >
       <BaseMenu.Portal>
         <BaseMenu.Positioner anchor={anchor} sideOffset={6} positionMethod="fixed" className={modalLayer}>
