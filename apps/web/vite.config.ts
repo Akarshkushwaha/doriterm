@@ -120,6 +120,8 @@ export default defineConfig({
       includeAssets: ["icon.svg", "favicon.svg", "favicon-16.png", "favicon-32.png", "apple-touch-icon.png"],
       manifest,
       injectManifest: {
+        // Register a classic worker with all imports bundled into sw.js.
+        rollupFormat: "iife",
         globPatterns: ["**/*.{js,css,html,svg,png,wasm,woff2}"],
         // Shiki's grammars and themes (hundreds of chunks, one per language) are not precached: sw.ts keeps each the
         // first time a file in that language opens (src/pwa/code-chunks.ts).
