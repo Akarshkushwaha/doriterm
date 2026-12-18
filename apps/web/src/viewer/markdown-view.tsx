@@ -46,23 +46,38 @@ function highlightFences(root: HTMLElement): readonly PierreFile<undefined, unde
   });
 }
 
+function showImage(image: HTMLImageElement, blob: Blob): () => void {
+  const url = URL.createObjectURL(blob);
+  image.src = url;
+  return () => URL.revokeObjectURL(url);
+}
+
 /** Images beside the file, read from its machine; a web image loads as the page would. */
-function loadImages(root: HTMLElement, path: string, readImage: ReadImage, shown: () => boolean): () => void {
-  const urls: string[] = [];
+function loadImages(root: HTMLElement, path: string, readImage: ReadImage): () => void {
+  const releases: (() => void)[] = [];
+  let shown = true;
   for (const image of root.querySelectorAll("img")) {
     const src = image.getAttribute("src");
     if (src === null || src === "" || isExternal(src)) continue;
     image.removeAttribute("src");
+    const file = besideFile(path, src);
+    if (file === null) continue;
     const show = async (): Promise<void> => {
-      const url = await readImage(besideFile(path, src));
-      if (url === null) return;
-      if (!shown()) return URL.revokeObjectURL(url);
-      urls.push(url);
-      image.src = url;
+      let blob: Blob | null;
+      try {
+        blob = await readImage(file);
+      } catch (error) {
+        if (shown) image.title = error instanceof Error ? error.message : "Image unavailable";
+        return;
+      }
+      if (shown && blob !== null) releases.push(showImage(image, blob));
     };
     void show();
   }
-  return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  return () => {
+    shown = false;
+    releases.forEach((release) => release());
+  };
 }
 
 /** A link inside the preview never moves the app: a web or mail link opens outside it, a file link does nothing yet. */
@@ -101,11 +116,9 @@ export default function MarkdownView({
   useEffect(() => {
     const root = ref.current;
     if (root === null || html === null) return;
-    let shown = true;
     const views = highlightFences(root);
-    const release = loadImages(root, path, readImage, () => shown);
+    const release = loadImages(root, path, readImage);
     return () => {
-      shown = false;
       views.forEach((view) => view.cleanUp());
       release();
     };

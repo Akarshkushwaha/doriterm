@@ -49,6 +49,8 @@ Some **bold** text, a [web link](https://example.com) and a [trap](javascript:wi
 
 - [x] tests pass
 
+![broken](img/diagram%ZZ.png)
+
 ![pixels](img/dot.png)
 
 <script>window.__ran = true</script>
@@ -205,6 +207,8 @@ test("a code file is highlighted by Pierre in the theme's colours, with numbered
 test("a Markdown file opens rendered by Pierre's Words and safe, with Pierre's highlighted fences and a Source view", async ({
   page,
 }, info) => {
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
   const dir = space();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -226,6 +230,8 @@ test("a Markdown file opens rendered by Pierre's Words and safe, with Pierre's h
   await expect
     .poll(() => preview.getByRole("img", { name: "pixels" }).evaluate((image: HTMLImageElement) => image.naturalWidth))
     .toBe(2);
+  await expect(preview.getByAltText("broken")).not.toHaveAttribute("src");
+  expect(errors.map((error) => error.message)).toEqual([]);
   const fence = preview.locator('[data-markdown="code-block"]').filter({ hasText: "export const answer" });
   await expect(fence).toContainText("export const answer = 42;");
   await expect(fence.locator('[data-markdown="code-header"]')).toContainText("ts");
