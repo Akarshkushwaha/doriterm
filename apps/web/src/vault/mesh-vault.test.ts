@@ -18,8 +18,13 @@ function machine(): VaultReplica {
   };
 }
 
-async function device(replica: VaultReplica, members: () => readonly string[]) {
-  const me = await testDevice();
+async function device(
+  replica: VaultReplica,
+  members: () => readonly string[],
+  signer?: Awaited<ReturnType<typeof testDevice>>["signer"],
+) {
+  const fresh = await testDevice();
+  const me = signer === undefined ? fresh : { ...fresh, signer, signPub: signer.signPub };
   const base = contextOf(me, []);
   const deps: MeshVaultDeps = {
     scope: async () => ({
@@ -100,5 +105,23 @@ describe("the Soniox entry through the mesh vault", () => {
     const outsider = await device(machine(), () => []);
     await outsider.vault.sync();
     expect(outsider.vault.snapshot.phase).toBe("joining");
+  });
+});
+
+describe("a member's changed vault key on a web-only device (#2828)", () => {
+  test("the device keeps the old key and says a desktop has to confirm the change", async () => {
+    const shared = machine();
+    const signPubs: string[] = [];
+    const laptop = await device(shared, () => signPubs);
+    const phone = await device(shared, () => signPubs);
+    signPubs.push(laptop.me.signPub, phone.me.signPub);
+    await phone.vault.sync();
+    await laptop.vault.sync();
+    expect(laptop.vault.snapshot.keyChangesWaiting).toBe(0);
+
+    const replaced = await device(shared, () => signPubs, phone.me.signer);
+    await replaced.vault.sync();
+    await laptop.vault.sync();
+    expect(laptop.vault.snapshot.keyChangesWaiting).toBe(1);
   });
 });

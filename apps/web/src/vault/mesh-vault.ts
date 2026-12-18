@@ -93,6 +93,8 @@ export interface MeshVaultSnapshot {
   readonly soniox: SonioxView;
   readonly members: readonly VaultMember[];
   readonly protection: KeyProtection | undefined;
+  /** Members whose new vault key waits for the owner to confirm it on a desktop; until then the old key is used. */
+  readonly keyChangesWaiting: number;
 }
 
 export interface SonioxKey {
@@ -105,7 +107,13 @@ const LEDGER = "vault-ledger";
 const HOLDERS = "vault-holders";
 const STRANGERS = "vault-strangers";
 const PINS = "vault-recipient-pins";
-const INITIAL: MeshVaultSnapshot = { phase: "loading", soniox: { kind: "none" }, members: [], protection: undefined };
+const INITIAL: MeshVaultSnapshot = {
+  phase: "loading",
+  soniox: { kind: "none" },
+  members: [],
+  protection: undefined,
+  keyChangesWaiting: 0,
+};
 
 function ledgerOf(value: unknown): Record<string, number> {
   if (typeof value !== "object" || value === null) return {};
@@ -288,7 +296,8 @@ export class MeshVault {
         : read.kind === "missing"
           ? { kind: "none" }
           : { kind: read.kind };
-    return { phase: "ready", soniox, members, protection: ctx.key.protection };
+    const keyChangesWaiting = ctx.pins?.pending().size ?? 0;
+    return { phase: "ready", soniox, members, protection: ctx.key.protection, keyChangesWaiting };
   }
 
   #set(next: MeshVaultSnapshot): void {
