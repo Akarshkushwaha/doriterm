@@ -14,6 +14,8 @@ const WRONG_KEYS: Readonly<Record<string, string>> = {
   newString: "newText",
   find: "oldText",
   replace: "newText",
+  machine: "on",
+  host: "on",
 };
 
 const distance = (a: string, b: string): number => {
@@ -52,11 +54,17 @@ export const checkOptions = (
 ): void => {
   if (given === undefined) return;
   if (typeof given !== "object" || given === null || Array.isArray(given)) {
-    throw fail("usage", "bad_options", `${call}: options must be an object`, takes(known));
+    const hint =
+      typeof given === "string" && known.includes("on")
+        ? `pass { on: ${JSON.stringify(given)} }; ${takes(known)}`
+        : takes(known);
+    throw fail("usage", "bad_options", `${call}: options must be an object`, hint);
   }
   for (const key of Object.keys(given)) {
     if (known.includes(key)) continue;
-    const better = instead[key] ?? WRONG_KEYS[key] ?? nearest(key, known);
+    const mapped = WRONG_KEYS[key];
+    const wrong = mapped !== undefined && known.includes(mapped) ? mapped : undefined;
+    const better = instead[key] ?? wrong ?? nearest(key, known);
     throw fail(
       "usage",
       "unknown_option",

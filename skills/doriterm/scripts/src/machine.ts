@@ -18,6 +18,7 @@ import { compact, count, flag, fromBase64, rawOf, text, toBase64 } from "./json.
 import { LOCAL, onOf, type Rpc } from "./rpc.ts";
 import { terminalHandle, type TerminalHandle } from "./terminal-handle.ts";
 import {
+  getTerminal,
   listTerminals,
   runTerminal,
   SPAWN_OPTIONS,
@@ -43,6 +44,13 @@ export type SpawnOptions = Omit<RunOptions, "on">;
 /** What box.terminals takes: terminals.list's options but the machine, which the handle names. */
 export type MachineListOptions = Omit<ListOptions, "on">;
 
+/** Directly callable (`box.terminals(options)`) and symmetric with `dt.terminals` (`.list`, `.get`). */
+export type MachineTerminals = {
+  (options?: MachineListOptions): Promise<readonly Terminal[]>;
+  readonly list: (options?: MachineListOptions) => Promise<readonly Terminal[]>;
+  readonly get: (id: string) => Promise<Terminal>;
+};
+
 export type Machine = {
   readonly name: string;
   readonly local: boolean;
@@ -54,7 +62,7 @@ export type Machine = {
   /** Git on this machine's folders: status, diff, stage, discard, commit, checkout, worktrees. */
   readonly git: Git;
   stats(): Promise<HostStats>;
-  readonly terminals: (options?: MachineListOptions) => Promise<readonly Terminal[]>;
+  readonly terminals: MachineTerminals;
 };
 
 const execResult = (value: unknown): ExecResult => {
@@ -71,6 +79,27 @@ const execResult = (value: unknown): ExecResult => {
 };
 
 const CAN = "exec, spawn, files.*, stats, terminals";
+
+const MACHINE_TERMINALS_INSTEAD: Readonly<Record<string, string>> = {
+  on: "this handle already names its machine",
+  machine: "this handle already names its machine",
+  host: "this handle already names its machine",
+};
+
+const addressOn = (machine: string, local: boolean, id: string): string => {
+  const slash = id.indexOf("/");
+  if (slash === -1) return local ? id : `${machine}/${id}`;
+  const target = id.slice(0, slash);
+  if (target !== machine) {
+    throw fail(
+      "usage",
+      "invalid_params",
+      `box.terminals.get: ${id} is on ${target}, not ${machine}`,
+      `use dt.terminals.get(${JSON.stringify(id)}) or a terminal on ${machine}`,
+    );
+  }
+  return id;
+};
 
 export const machineFor = (rpc: Rpc, name: string, caller?: string): Machine => {
   const on = onOf(name);
@@ -93,6 +122,14 @@ export const machineFor = (rpc: Rpc, name: string, caller?: string): Machine => 
     );
   };
   const files = defineGuesses(fileCalls(rpc, on), "box.files", FILES_GUESSES, fail);
+  const listOnMachine = async (options: MachineListOptions = {}) => {
+    checkOptions(fail, "box.terminals", options, ["all", "labels"], MACHINE_TERMINALS_INSTEAD);
+    return listTerminals(rpc, { ...options, on: name });
+  };
+  const terminals: MachineTerminals = Object.assign(listOnMachine, {
+    list: listOnMachine,
+    get: (id: string) => getTerminal(rpc, addressOn(name, local, id)),
+  });
   const handle: Machine = {
     name,
     local,
@@ -106,15 +143,7 @@ export const machineFor = (rpc: Rpc, name: string, caller?: string): Machine => 
     files,
     git: gitCalls(rpc, on, caller),
     stats: async () => parseStats(name, await run(STATS_SCRIPT, { timeoutSeconds: 30 })),
-    terminals: defineGuesses(
-      async (options: MachineListOptions = {}) => {
-        checkOptions(fail, "box.terminals", options, ["all", "labels"]);
-        return listTerminals(rpc, { ...options, on: name });
-      },
-      "box.terminals",
-      { list: { hint: "box.terminals is the call: await box.terminals({ all, labels })" } },
-      fail,
-    ),
+    terminals,
   };
   return defineGuesses(handle, "box", boxGuesses(CAN), fail, BOX_NAMESPACE_GUESSES);
 };
