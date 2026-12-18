@@ -380,7 +380,7 @@ test("app.doriterm.com and the omo.dev host each serve the build with the SPA fa
     expect(assets).toEqual({
       directory: "./dist",
       binding: "ASSETS",
-      not_found_handling: "single-page-application",
+      not_found_handling: "none",
       run_worker_first: ["/healthz", "/storage-mark"],
     });
   }
