@@ -72,6 +72,8 @@ export type {
   FileWritten,
   LineRange,
   Machine,
+  MachineListOptions,
+  MachineTerminals,
   SpawnOptions,
 } from "./src/machine.ts";
 export type { Fetched, FileRef } from "./src/file-ref.ts";

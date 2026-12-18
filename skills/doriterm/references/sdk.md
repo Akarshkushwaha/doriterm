@@ -156,8 +156,9 @@ skipped); a skipped machine's `reason` is its roster state (`connecting`, `needs
   `dt.hc.terminal.run`, herdr-bunshin `m.spawn` and a long `m.exec`) sends hc
   `outlive_parent: true`, where hc alone would end it with its parent. Pass
   `outliveParent: false` (`outlive_parent: false` to `dt.hc`) only for a child that must end
-  with you. `box.terminals({ all, labels })` lists that machine's terminals, live ones unless
-  `all`; it is a call itself, not a namespace with a list in it.
+  with you. `box.terminals({ all, labels })` (also `box.terminals.list({ all, labels })`) lists
+  that machine's terminals, live ones unless `all`; `box.terminals.get(id)` reads one terminal on
+  that machine.
 
 ## Terminals
 
