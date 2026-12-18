@@ -32,6 +32,10 @@ interface DisabledSettingRow extends SettingRowBase {
 
 export type SettingRowProps = EnabledSettingRow | DisabledSettingRow;
 
+/** A control React renders as nothing, as `cond && <X />` gives: such a row gets no control slot (#2570). */
+const isEmptyControl = (control: ReactNode): boolean =>
+  control === null || control === undefined || control === false || control === "";
+
 /** A settings line: what it is on the left, the control on the right; stacks under 480 px unless inline. */
 export function SettingRow(props: SettingRowProps) {
   const { title, description, configKey, disabledReason, inline = false, id, className } = props;
@@ -78,7 +82,7 @@ export function SettingRow(props: SettingRowProps) {
         ) : null}
       </div>
       {/* A row with nothing to do has no control slot: an empty one would still take its own line under 480 px. */}
-      {control === null || control === undefined ? null : (
+      {isEmptyControl(control) ? null : (
         <div
           data-setting-control=""
           className={cn(
