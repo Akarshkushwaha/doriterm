@@ -67,8 +67,10 @@ test("every dev deploy waits its turn: none is cancelled, running or waiting", (
 
 // CI on dev never cancels a running job. Each dev push's run has a group of its own commit, so its Check starts at once
 // and production follows it within minutes (#3296): one group for the whole run kept one run going and one waiting, and
-// a newer push replaced the waiting run before any of its jobs ran. from-zero.yml keeps one run going and one waiting.
-test("each dev push's CI run starts at once in a group of its own commit; from-zero keeps one running and one waiting", () => {
+// a newer push replaced the waiting run before any of its jobs ran. A dev push's from-zero.yml run cancels the run of the
+// head it supersedes rather than waiting about 50 minutes behind it, except the run of a release pull request's merge,
+// the commit a release tag goes on: that one has a group of its own, so it always finishes (#4090).
+test("each dev push's CI run starts at once in a group of its own commit; from-zero cancels a superseded run but a release merge's", () => {
   const ci = onDevPush.find((entry) => entry.file === "ci.yml")?.workflow.concurrency;
   const fromZero = onDevPush.find((entry) => entry.file === "from-zero.yml")?.workflow.concurrency;
   if (ci === undefined || fromZero === undefined) throw new Error("ci.yml or from-zero.yml has no concurrency group");
@@ -81,7 +83,22 @@ test("each dev push's CI run starts at once in a group of its own commit; from-z
   expect(filled({ github: { ...pullRequest.github, workflow: "CI" } })).toBe("CI-refs/pull/7/merge");
   expect(filled({ github: { event_name: "schedule", ref: "refs/heads/dev", workflow: "CI" } })).toBe("CI-nightly");
   expect(policy(ci, push)).toEqual({ cancels: false, queue: "single" });
-  expect(policy(fromZero, push)).toEqual({ cancels: false, queue: "single" });
+  expect(policy(fromZero, push)).toEqual({ cancels: true, queue: "single" });
+  const fromZeroGroup = (event: Event): string =>
+    fromZero.group.replace(/\$\{\{([\s\S]*?)\}\}/g, (expression) => String(evaluate(expression, { contexts: event })));
+  const devPush = (sha: string, message: string): Event => ({
+    github: { ...push.github, workflow: "From zero", sha, event: { head_commit: { message } } },
+  });
+  expect(fromZeroGroup(devPush("aaa", "Merge pull request #4087 from sisyphuslabs/fix/2932-close-window"))).toBe(
+    "From zero-refs/heads/dev",
+  );
+  expect(fromZeroGroup(devPush("bbb", "Merge pull request #4088 from sisyphuslabs/release/v0.1.90"))).toBe(
+    "From zero-refs/heads/dev-bbb",
+  );
+  expect(
+    fromZeroGroup({ github: { event_name: "schedule", ref: "refs/heads/dev", workflow: "From zero", sha: "ccc" } }),
+  ).toBe("From zero-refs/heads/dev");
+  expect(policy(fromZero, { github: { event_name: "schedule", ref: "refs/heads/dev" } }).cancels).toBe(false);
 });
 
 type CiJob = { concurrency?: Concurrency; strategy?: { matrix?: Record<string, unknown> } };
