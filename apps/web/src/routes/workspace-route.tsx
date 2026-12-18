@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { PlugZap } from "lucide-react";
 import { hostFailure } from "../connection/host-failure.ts";
 import { heldOffline, isConfigured } from "../connection/settings.ts";
-import { connectionStore, useConnection } from "../connection/store.ts";
+import { type ConnectionState, connectionStore, useConnection } from "../connection/store.ts";
 import { desktopBridge, type HostStartFailure } from "../desktop/bridge.ts";
 import { startFailure, startThisComputer } from "../desktop/local-host.ts";
 import { FirstRun } from "../pair/first-run.tsx";
@@ -65,6 +65,12 @@ function HostStartFailed({ failure }: { readonly failure: HostStartFailure }) {
   );
 }
 
+/** Preserve the existing terminal workspace while its connection retries. */
+function visibleConnection(state: ConnectionState) {
+  if (state.phase === "open") return state.connection;
+  return state.phase === "connecting" || state.phase === "failed" ? state.stale : null;
+}
+
 /** The workspace once connected (and while it reconnects); otherwise what is happening and the next step. */
 export function WorkspaceRoute() {
   const booted = useBootSettled();
@@ -103,12 +109,7 @@ export function WorkspaceRoute() {
       </Suspense>
     </div>
   );
-  const shown =
-    state.phase === "open"
-      ? state.connection
-      : state.phase === "connecting" || state.phase === "failed"
-        ? state.stale
-        : null;
+  const shown = visibleConnection(state);
   if (shown !== null) {
     return (
       <Suspense
@@ -146,15 +147,11 @@ export function WorkspaceRoute() {
         {notices}
       </>
     );
-  const settings = (
-    <Button render={<Link to="/settings" />} variant="secondary">
-      Open settings
-    </Button>
-  );
   return (
     <>
       <main className="grid min-h-dvh place-items-center p-6">
-        <div className="flex w-full max-w-md flex-col gap-4">
+        {/* Keep the title still as the retry actions appear and the message wraps (#2420). */}
+        <div className="flex w-full max-w-md flex-col gap-4 self-start pt-[max(0px,50dvh-9.5rem)]">
           {offline ? (
             <Notice tone="warning" title="You are offline">
               The app works offline, but reaching your host needs a network.
@@ -163,37 +160,48 @@ export function WorkspaceRoute() {
           {state.phase === "connecting" ? (
             <ConnectingState />
           ) : state.phase === "failed" ? (
-            <EmptyState
-              icon={<PlugZap aria-hidden className="size-5" />}
-              title="Cannot reach your host"
-              description={
-                state.retryInMs === null
-                  ? hostFailure(state.error)
-                  : `${hostFailure(state.error)} Trying again in ${Math.round(state.retryInMs / 1000)} s.`
-              }
-              actions={
-                state.retryInMs === null ? (
-                  settings
-                ) : (
-                  <>
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        trackManualRetry();
-                        connectionStore.start();
-                      }}
-                    >
-                      Try now
-                    </Button>
-                    {settings}
-                  </>
-                )
-              }
-            />
+            <FailedConnection state={state} />
           ) : null}
         </div>
       </main>
       {notices}
     </>
+  );
+}
+
+function FailedConnection({ state }: { readonly state: Extract<ConnectionState, { phase: "failed" }> }) {
+  const settings = (
+    <Button render={<Link to="/settings" />} variant="secondary">
+      Open settings
+    </Button>
+  );
+  return (
+    <EmptyState
+      icon={<PlugZap aria-hidden className="size-5" />}
+      title="Cannot reach your host"
+      description={
+        state.retryInMs === null
+          ? hostFailure(state.error)
+          : `${hostFailure(state.error)} Trying again in ${Math.round(state.retryInMs / 1000)} s.`
+      }
+      actions={
+        state.retryInMs === null ? (
+          settings
+        ) : (
+          <>
+            <Button
+              variant="primary"
+              onClick={() => {
+                trackManualRetry();
+                connectionStore.start();
+              }}
+            >
+              Try now
+            </Button>
+            {settings}
+          </>
+        )
+      }
+    />
   );
 }

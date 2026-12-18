@@ -7,7 +7,7 @@ import { desktopBridge } from "../desktop/bridge.ts";
 import { currentPlatform, triggerKeys } from "../keys/trigger.ts";
 import { useBrowserMembership } from "../mesh/membership-state.ts";
 import { Group, SectionBody } from "../settings/settings-body.tsx";
-import { useSettingsInDialog } from "../settings/settings-dialog.tsx";
+import { useSettingsInDialog } from "../settings/settings-presentation.ts";
 import { SettingHits, useLandOn } from "../settings/settings-hits.tsx";
 import { SearchRow, sectionStackClass } from "../settings/settings-layout.tsx";
 import { SettingsNav } from "../settings/settings-nav.tsx";
