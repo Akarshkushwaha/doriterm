@@ -76,4 +76,3 @@ classes are bunshin's, exported from the same file: `MachineNotFoundError`,
 `TaskContextRequiredError`, `HubTransportError`, `InvokeDeadlineError`, `LedgerMismatchError`,
 `DurableResultEnvelopeError`, `CapabilityTokenMintError`, `FleetEventsError`,
 `CapabilityUnavailableError` and `BunshinSessionError`.
-

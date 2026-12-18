@@ -24,44 +24,44 @@ Both reach the same cores and hosts, with the same rules.
 - **The Doriterm SDK** (`scripts/sdk.ts`) for anything you script, fan out across machines, or keep a ledger for: it is typed, speaks JSON-RPC to the core and host control sockets, and starts no `hc`, `doriface-host` or ssh process. Import it from a Bun TypeScript script or a `js` eval cell:
 
 ```js
-const { connect } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`)
-await using dt = connect()
+const { connect } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`);
+await using dt = connect();
 // Name the machines (or pass a predicate): "remote" and "all" include people's own laptops.
-const { fulfilled, rejected, skipped } = await dt.machines.fanout(["build", "gpu"], (box) => box.exec("uptime"))
-const box = await dt.machines.get("build")   // "local" is this machine
+const { fulfilled, rejected, skipped } = await dt.machines.fanout(["build", "gpu"], (box) => box.exec("uptime"));
+const box = await dt.machines.get("build"); // "local" is this machine
 ```
 
 `await using` closes the client and its event streams when the scope exits; remote jobs keep running. A client shared across eval cells is a `const` that its owner closes with `await dt.close()`. `on` picks the machine in every call that takes one. Without code, `scripts/cli.ts` serves the same calls as a command line and an MCP server (`bun ~/.agents/skills/doriterm/scripts/cli.ts --help`; `references/sdk.md`, "CLI and MCP server").
 
-| Asked to                                                                                    | SDK call                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| See what is where                                                                           | `dt.machines.list()`, `dt.terminals.list()`, `dt.workspace.spaces()`                                                                                                                              |
-| Probe machines (cores, load, memory, disk, containers, versions)                            | `dt.machines.fanout(names, (box) => box.stats())`                                                                                                                                                 |
-| Run a command or touch files on a machine                                                   | `box.exec(command, { timeoutSeconds })`, `box.files.read / write / edit / list / delete`                                                                                                          |
-| Run anything that may outlive one exec (a build, a test run, a server, a wait)              | `startJob(box, name, command)` from `scripts/examples/long-job.ts`, then `term.wait`; never under an exec, which ends everything it started when it closes                                        |
-| Read a terminal, or wait for it                                                             | `term.read(lines)`, `term.wait({ timeoutSeconds })`: one wait per tool call, because messages to you arrive only when the call ends                                                               |
-| Send a task to an agent once, to the occupant you recorded                                  | `term.send(text, { key: "<task>.<attempt>", expect: { name, pid } })`                                                                                                                             |
-| Start an agent, or end one with its sub-agents                                              | `box.spawn(command, { name, labels })`, `dt.agents.stop(address)`                                                                                                                                 |
-| See which agents wait on a person, and answer one                                           | `dt.agents.waiting()`, `dt.agents.answer(row, "<option label>")`; read its row in `references/sdk.md` first: an answer wakes the session                                                         |
-| Use a `doriterm://file/...` reference someone pasted                                        | `dt.files.fetch(text)` returns `{ path }` on this machine                                                                                                                                         |
-| Open another machine's localhost here                                                       | `dt.net.forward(port, { on })`                                                                                                                                                                    |
-| Check the relay and the mesh                                                                | `dt.host.status()`, `dt.mesh.status()`                                                                                                                                                            |
+| Asked to                                                                       | SDK call                                                                                                                                                   |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| See what is where                                                              | `dt.machines.list()`, `dt.terminals.list()`, `dt.workspace.spaces()`                                                                                       |
+| Probe machines (cores, load, memory, disk, containers, versions)               | `dt.machines.fanout(names, (box) => box.stats())`                                                                                                          |
+| Run a command or touch files on a machine                                      | `box.exec(command, { timeoutSeconds })`, `box.files.read / write / edit / list / delete`                                                                   |
+| Run anything that may outlive one exec (a build, a test run, a server, a wait) | `startJob(box, name, command)` from `scripts/examples/long-job.ts`, then `term.wait`; never under an exec, which ends everything it started when it closes |
+| Read a terminal, or wait for it                                                | `term.read(lines)`, `term.wait({ timeoutSeconds })`: one wait per tool call, because messages to you arrive only when the call ends                        |
+| Send a task to an agent once, to the occupant you recorded                     | `term.send(text, { key: "<task>.<attempt>", expect: { name, pid } })`                                                                                      |
+| Start an agent, or end one with its sub-agents                                 | `box.spawn(command, { name, labels })`, `dt.agents.stop(address)`                                                                                          |
+| See which agents wait on a person, and answer one                              | `dt.agents.waiting()`, `dt.agents.answer(row, "<option label>")`; read its row in `references/sdk.md` first: an answer wakes the session                   |
+| Use a `doriterm://file/...` reference someone pasted                           | `dt.files.fetch(text)` returns `{ path }` on this machine                                                                                                  |
+| Open another machine's localhost here                                          | `dt.net.forward(port, { on })`                                                                                                                             |
+| Check the relay and the mesh                                                   | `dt.host.status()`, `dt.mesh.status()`                                                                                                                     |
 
 ## What to open
 
-| You want to                                                                                                                                                                                                        | Open                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
-| Run, read, message, wait on or clean up a program or an agent with the `hc` command line, here or on another machine                                                                                              | `references/hc.md`            |
-| Know what an SDK call takes, returns or throws: machines, files, terminals, events, the agent tree, errors, the CLI and MCP server                                                                                | `references/sdk.md`           |
+| You want to                                                                                                                                                                                                                | Open                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Run, read, message, wait on or clean up a program or an agent with the `hc` command line, here or on another machine                                                                                                       | `references/hc.md`                                                  |
+| Know what an SDK call takes, returns or throws: machines, files, terminals, events, the agent tree, errors, the CLI and MCP server                                                                                         | `references/sdk.md`                                                 |
 | A remote task agents repeat: probe machines, run a long job and read its exit code, move files, read the end of a log, check a pid or a checkout, wait past a cell's budget, read service status, tear down with a receipt | `references/recipes.md`, before you write an ssh or shell one-liner |
-| Start more than one agent, or one whose work outlives your turn                                                                                                                                                    | `references/orchestration.md` |
-| Change the window: spaces, tabs, panes, file viewers, the inspector, diffs, sessions a restart stopped, the palette, pane holds, undo                                                                              | `references/window.md`        |
-| Drive a browser pane, or forward a port                                                                                                                                                                            | `references/browser.md`       |
-| Start or click in a GUI app on another machine                                                                                                                                                                     | `references/gui.md`, before the first launch |
-| Keep a result after the caller is gone, mint a capability token, use an executor                                                                                                                                   | `references/bunshin.md`       |
-| Install or update the host, read the relay state, add or remove a mesh machine, pair a phone or browser, from the command line                                                                                    | `references/host.md`          |
-| The same host and mesh work from the SDK, and a machine that does not show up                                                                                                                                      | `references/mesh.md`          |
-| A call needs omo, or an error hint says `this needs omo`                                                                                                                                                           | `references/omo.md`           |
+| Start more than one agent, or one whose work outlives your turn                                                                                                                                                            | `references/orchestration.md`                                       |
+| Change the window: spaces, tabs, panes, file viewers, the inspector, diffs, sessions a restart stopped, the palette, pane holds, undo                                                                                      | `references/window.md`                                              |
+| Drive a browser pane, or forward a port                                                                                                                                                                                    | `references/browser.md`                                             |
+| Start or click in a GUI app on another machine                                                                                                                                                                             | `references/gui.md`, before the first launch                        |
+| Keep a result after the caller is gone, mint a capability token, use an executor                                                                                                                                           | `references/bunshin.md`                                             |
+| Install or update the host, read the relay state, add or remove a mesh machine, pair a phone or browser, from the command line                                                                                             | `references/host.md`                                                |
+| The same host and mesh work from the SDK, and a machine that does not show up                                                                                                                                              | `references/mesh.md`                                                |
+| A call needs omo, or an error hint says `this needs omo`                                                                                                                                                                   | `references/omo.md`                                                 |
 
 The installed binaries are the authority on their own flags: `hc --skill` prints the manual of the installed hc, and `doriface-host --help` lists every host command with its options. When they disagree with a reference here, follow the binary. Where `hc --skill` sends window work to `herdr-app`, use `references/window.md` instead. `hc update` moves a machine to the latest release and keeps its terminals; on another machine, when asked, run it as `box.spawn("hc update")` and read `hc --version` back. `hc attach <t>` is how a person takes a terminal over.
 
@@ -121,13 +121,15 @@ Before the first launch, read `references/orchestration.md` and work by it; ever
 A lane, meaning an agent session the person may open and follow in the window, belongs to the space named `<project>-dori` (`api-dori`, `doriterm-dori`). Short-lived children and background programs get no space and no label. Take the project from the repository's name (`sisyphuslabs/doriterm` is `doriterm-dori`), else from the ask link or the brief, then get that space or create it on the machine the lane runs on:
 
 ```js
-const { spaceForProject, laneLabels } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`)
-const machine = "local"                                                   // or a name from dt.machines.list()
-const space = spaceForProject("doriterm")
-await dt.workspace.ensureSpace(space, { on: machine })                     // get or create
-const box = await dt.machines.get(machine)
-const lane = await box.spawn("omo", { labels: laneLabels("doriterm", "my-lane", { task: "T-1", attempt: 1, state: "working" }) })
-await dt.workspace.show(lane.address, space, { on: machine })              // show it as a tab there
+const { spaceForProject, laneLabels } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`);
+const machine = "local"; // or a name from dt.machines.list()
+const space = spaceForProject("doriterm");
+await dt.workspace.ensureSpace(space, { on: machine }); // get or create
+const box = await dt.machines.get(machine);
+const lane = await box.spawn("omo", {
+  labels: laneLabels("doriterm", "my-lane", { task: "T-1", attempt: 1, state: "working" }),
+});
+await dt.workspace.show(lane.address, space, { on: machine }); // show it as a tab there
 ```
 
 The example starts omo because it reports its state to the app and stays steerable under hc (`references/omo.md`); any agent the person prefers works the same way.

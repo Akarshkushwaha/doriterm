@@ -7,16 +7,16 @@ terminal's address.
 
 The discipline is the same from the `hc` command line (`hc.md`); only the verbs differ:
 
-| SDK | hc |
-|---|---|
-| `dt.events({ childrenOf })`, `{ labels }` | `hc events --children-of $HC_TERMINAL_ID`, `--label k=v` |
-| `dt.terminals.list()`, `term.get()` | `hc ls`, `hc get <t>` |
-| `box.spawn(command, { name, labels })` | `hc run --bg --outlive-parent --name <n> --label k=v <command>` |
-| `term.send(text, { wait: true })` | `hc send --wait <t> "<text>"` |
-| `term.wait()`, `dt.hc.terminal.wait({ children: "all" })` | `hc wait <t>`, `hc wait --children all` |
-| `term.label({ ... })` | `hc label <t> k=v` |
-| `term.read()` | `hc read <t> --lines 80` |
-| `term.close()` | `hc kill <t>; hc rm <t>` |
+| SDK                                                       | hc                                                              |
+| --------------------------------------------------------- | --------------------------------------------------------------- |
+| `dt.events({ childrenOf })`, `{ labels }`                 | `hc events --children-of $HC_TERMINAL_ID`, `--label k=v`        |
+| `dt.terminals.list()`, `term.get()`                       | `hc ls`, `hc get <t>`                                           |
+| `box.spawn(command, { name, labels })`                    | `hc run --bg --outlive-parent --name <n> --label k=v <command>` |
+| `term.send(text, { wait: true })`                         | `hc send --wait <t> "<text>"`                                   |
+| `term.wait()`, `dt.hc.terminal.wait({ children: "all" })` | `hc wait <t>`, `hc wait --children all`                         |
+| `term.label({ ... })`                                     | `hc label <t> k=v`                                              |
+| `term.read()`                                             | `hc read <t> --lines 80`                                        |
+| `term.close()`                                            | `hc kill <t>; hc rm <t>`                                        |
 
 Without the SDK's ledger tool, keep the ledger as a file in your working directory, updated from
 each launch result.
@@ -98,9 +98,10 @@ agent can be dropped; otherwise wait until it is ready and send once. Keep the l
 a long brief goes to a file, named as `<machine>:<path>` plus its sha256.
 
 ```js
-const task = "T-7 attempt 1. Fix the failing test in src/x.rs; edit no other file and start no agents. " +
-  `Write the result to ${runDir}/T-7.1.md, then report its path to ${process.env.HC_TERMINAL_ID}, when done or stuck.`
-const term = await box.spawn(["claude", task], { name: "fix-x", cwd: repo, labels: { task: "T-7" } })
+const task =
+  "T-7 attempt 1. Fix the failing test in src/x.rs; edit no other file and start no agents. " +
+  `Write the result to ${runDir}/T-7.1.md, then report its path to ${process.env.HC_TERMINAL_ID}, when done or stuck.`;
+const term = await box.spawn(["claude", task], { name: "fix-x", cwd: repo, labels: { task: "T-7" } });
 ```
 
 What the example cannot show: the context and skill the worker needs, acceptance criteria, the
@@ -147,12 +148,12 @@ session that started you; report there when done or stuck.
 A send that answered `started` is not a task that runs: an idle session can hold a delivery with
 no turn behind it. Keep four times per send in the ledger, each read from a tool, never assumed:
 
-| Time | Read from |
-|---|---|
-| sent | your call returned |
-| accepted | the reply: `started` from `term.send`, the delivery of `thread_send` |
-| started | the session was seen working on it: a status of `working` after the send, a new turn, the first line of its result file |
-| reported | its result for this task and attempt arrived |
+| Time     | Read from                                                                                                               |
+| -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| sent     | your call returned                                                                                                      |
+| accepted | the reply: `started` from `term.send`, the delivery of `thread_send`                                                    |
+| started  | the session was seen working on it: a status of `working` after the send, a new turn, the first line of its result file |
+| reported | its result for this task and attempt arrived                                                                            |
 
 - A template launch says whether its task went out: `first_message.sent` in
   `dt.hc.terminal.get`'s reply. If it is false, the task was never sent: send it once, then treat

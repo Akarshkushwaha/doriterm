@@ -4,10 +4,10 @@ Bun 1.4 runs the `.ts` sources directly, with nothing to install (the same calls
 command line and an MCP server: "CLI and MCP server" below). In a Bun TypeScript script:
 
 ```js
-const { connect, isKind } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`)
-const { connect: connectFleet } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/herdr-bunshin.ts`)
-await using dt = connect()
-await using bunshin = connectFleet()
+const { connect, isKind } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`);
+const { connect: connectFleet } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/herdr-bunshin.ts`);
+await using dt = connect();
+await using bunshin = connectFleet();
 ```
 
 Every call is JSON-RPC over a unix socket: hc on its core socket, the host on `host.sock` in its
@@ -40,10 +40,10 @@ Closing drops queued events and settles pending reads as done. An executor long 
 sent may finish remotely; its reply is discarded and no next poll is started.
 
 ```js
-await using events = dt.events({ childrenOf: process.env.HC_TERMINAL_ID })
+await using events = dt.events({ childrenOf: process.env.HC_TERMINAL_ID });
 for await (const event of events) {
-  console.log(event)
-  if (event.kind === "event") break
+  console.log(event);
+  if (event.kind === "event") break;
 }
 ```
 
@@ -83,12 +83,12 @@ call checks the names the client was generated with; `callAny` sends them unchec
 
 `"local"` is this machine; the other names are the core's roster, mesh members included.
 
-| Call | Result |
-|---|---|
-| `dt.machines.list()` | rows `{ name, host, state, version, local, why }`; `state` is `connected`, `connecting`, `needs_login` or `unreachable` |
-| `dt.machines.get(name)` | a machine handle; an unknown name is `not_found` |
-| `dt.machines.fanout(selector, fn, { timeoutSeconds })` | `{ fulfilled: [{ machine, value }], rejected: [{ machine, error }], skipped: [{ machine, reason }] }` |
-| `dt.machines.add({ target \| via, name })`, `dt.machines.rename`, `dt.machines.remove`, `dt.machines.reconnect` | hc machines over plain ssh, with no host and no mesh; `remove` drops the registration, the machine itself stays |
+| Call                                                                                                            | Result                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `dt.machines.list()`                                                                                            | rows `{ name, host, state, version, local, why }`; `state` is `connected`, `connecting`, `needs_login` or `unreachable` |
+| `dt.machines.get(name)`                                                                                         | a machine handle; an unknown name is `not_found`                                                                        |
+| `dt.machines.fanout(selector, fn, { timeoutSeconds })`                                                          | `{ fulfilled: [{ machine, value }], rejected: [{ machine, error }], skipped: [{ machine, reason }] }`                   |
+| `dt.machines.add({ target \| via, name })`, `dt.machines.rename`, `dt.machines.remove`, `dt.machines.reconnect` | hc machines over plain ssh, with no host and no mesh; `remove` drops the registration, the machine itself stays         |
 
 A selector is `"all"`, `"remote"`, an array of names, or a predicate on the row. A machine that
 is not connected is skipped; an unknown name, or a callback that throws, is rejected; with
@@ -218,8 +218,7 @@ const term = await box.spawn(["sh", "-c", "printf 'worker completed\\n'; exit 0"
 const deadline = Date.now() + 15 * 60_000;
 try {
   let outcome = await term.wait({ timeoutSeconds: 120 });
-  while (outcome.reason === "timeout" && Date.now() < deadline)
-    outcome = await term.wait({ timeoutSeconds: 120 });
+  while (outcome.reason === "timeout" && Date.now() < deadline) outcome = await term.wait({ timeoutSeconds: 120 });
   if (!outcome.ended) {
     await term.interrupt(); // a worker that handles SIGINT can stop its own children
     await term.wait({ timeoutSeconds: 30 });
@@ -254,12 +253,12 @@ The Doriterm app's Agents list nests each agent under the one that started it, a
 to choose). `dt.agents` reads the same tree by the same rules: live terminals once, depth first,
 siblings in start order; a child whose parent ended, a self-parent or a cycle is a top-level row.
 
-| Call | Does |
-|---|---|
-| `dt.agents.tree()` | every row: `terminal`, `kind` (the app's icon key: `claude`, `codex`, `omo`, ... or null), `status` (the program's own report as the app reads it: `working`, `blocked` (for `error` too), `done` or `idle`; a program that never reported one, a plain `sleep` as much as an agent at its prompt, reads `idle`, as in the app, so `kind` is what tells them apart), `urgency` (the most urgent of the row and its live descendants, a child's `done` counting as idle), `depth`, `parent`, `children`, `descendants`, `opener` (`person` for a terminal the Doriterm app opened, `agent` for one an agent or a program started), `protected` (`opener` is `person`); a `blocked` row also has `why` (`permission`, `question` or `auth`, when the program said) and `message`, its own words |
-| `dt.agents.children(address, { deep })` | its direct sub-agents, or with `deep` the whole subtree |
-| `dt.agents.stop(address)` | ends it and every sub-agent under it, deepest first; refused before anything ends when one is the person's own |
-| `dt.agents.waiting({ on, days })` | every agent waiting on a person, on the machines `on` names (all by default): `{ rows, failed }`. A row is a live terminal whose program said `blocked` (`terminal`, `why`, `text`), or an omo session, live or parked, with an open question in its record (only omo writes such records, so these rows need omo on that machine; `omo.md`) (written in the last `days`, 14 by default): `thread`, `name`, `since` (when it asked), `requestId`, `questions` (`header`, `question`, `options`, `multiSelect`), `recordWrittenAt` (the record's last write) `holds` (the session's own holds from its latest lifecycle record, such as `unattended` or `goal_paused`: an answer waits behind them and is refused `held`) and `listed` (whether omo's thread list carries the session; undefined when the list could not be read, which also lands in `failed` as `threads_unlisted`); each with `machine`, `opener` (`person` or `agent`; a session counts as `person` when a terminal a person opened runs in its folder) and `protected`. A machine whose records could not be read is in `failed` (`machine`, `code`, `message`, and the error's `hint`, which on a machine without omo says why the call needs it; `omo.md`), never an empty list. **A request whose thread is not listed, or whose seat or lane has a newer session, is stale: do not answer it** |
+| Call                                                   | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dt.agents.tree()`                                     | every row: `terminal`, `kind` (the app's icon key: `claude`, `codex`, `omo`, ... or null), `status` (the program's own report as the app reads it: `working`, `blocked` (for `error` too), `done` or `idle`; a program that never reported one, a plain `sleep` as much as an agent at its prompt, reads `idle`, as in the app, so `kind` is what tells them apart), `urgency` (the most urgent of the row and its live descendants, a child's `done` counting as idle), `depth`, `parent`, `children`, `descendants`, `opener` (`person` for a terminal the Doriterm app opened, `agent` for one an agent or a program started), `protected` (`opener` is `person`); a `blocked` row also has `why` (`permission`, `question` or `auth`, when the program said) and `message`, its own words                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `dt.agents.children(address, { deep })`                | its direct sub-agents, or with `deep` the whole subtree                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `dt.agents.stop(address)`                              | ends it and every sub-agent under it, deepest first; refused before anything ends when one is the person's own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `dt.agents.waiting({ on, days })`                      | every agent waiting on a person, on the machines `on` names (all by default): `{ rows, failed }`. A row is a live terminal whose program said `blocked` (`terminal`, `why`, `text`), or an omo session, live or parked, with an open question in its record (only omo writes such records, so these rows need omo on that machine; `omo.md`) (written in the last `days`, 14 by default): `thread`, `name`, `since` (when it asked), `requestId`, `questions` (`header`, `question`, `options`, `multiSelect`), `recordWrittenAt` (the record's last write) `holds` (the session's own holds from its latest lifecycle record, such as `unattended` or `goal_paused`: an answer waits behind them and is refused `held`) and `listed` (whether omo's thread list carries the session; undefined when the list could not be read, which also lands in `failed` as `threads_unlisted`); each with `machine`, `opener` (`person` or `agent`; a session counts as `person` when a terminal a person opened runs in its folder) and `protected`. A machine whose records could not be read is in `failed` (`machine`, `code`, `message`, and the error's `hint`, which on a machine without omo says why the call needs it; `omo.md`), never an empty list. **A request whose thread is not listed, or whose seat or lane has a newer session, is stale: do not answer it**                       |
 | `dt.agents.answer(target, answer, { comment, asked })` | answers exactly one waiting request (a session through omo's thread SDK, which delivers once per request id; `omo.md`) (a row, a terminal address, a thread id or 8+ character prefix, or a request id) and reads back that it closed: `{ delivered, closed, message }`. `answer` is an option label, several labels, or free text (with several questions, `{ <header>: answer }`). A session gets the message its engine writes for a later answer, through `omo thread send` keyed by the request id, after a fresh read shows the request still open. Refused `not_open` (answered or left meanwhile; nothing sent), `unknown_target` (nothing waits there), `protected` (the person's own, without `asked`: their words, logged with the grants), `not_delivered` (the thread SDK's own refusal code), `held` (delivered, but the session holds it behind the person's hold, for example a paused goal on an unattended session; the request stays open until they release it: never resend), `not_closed` (delivered, but the request still reads open: read the session before anything else). **An answer wakes the session**: it starts a turn on that session's own brief, so a session that was replaced since it asked (an old seat or lane) acts again. Leave such a request unanswered: omo has no call that withdraws an open question without a turn (oh-my-openagent#16043) |
 
 The app keeps which rows are folded in each browser, not in the core, so no SDK call reads or sets
@@ -289,9 +288,9 @@ in its own `machine.list`, that is, on a machine of the same mesh. It holds no s
   `bad_ref`.
 
 ```ts
-const ref = dt.files.parseRef(prompt)
+const ref = dt.files.parseRef(prompt);
 if (ref !== null) {
-  const { path } = await dt.files.fetch(ref)    // read `path` like any local file
+  const { path } = await dt.files.fetch(ref); // read `path` like any local file
 }
 ```
 
@@ -318,24 +317,24 @@ Both SDKs throw one error class each (`DoritermError`, `BunshinError`) with `kin
 `isKind(error, kind)` narrows it. `code` is the precise name (`machine_unknown`, `hc_timeout`,
 `edit_failed`, ...); `hasCode(error, code)` tests it when the origin matters.
 
-| `kind` | Next action |
-|---|---|
-| `usage` | fix the call; the hint says how |
-| `not_found` | the name or path does not exist |
-| `name_taken` | pick another name |
-| `not_ours` | it exists but this SDK did not create it; leave it alone |
-| `protected` | a person opened it; do not touch it |
-| `auth` | a credential is missing or refused |
-| `quota` | a limit; reuse something or wait |
-| `busy` | another operation is running; wait and retry (`exec_slots_full`: use a call that takes no exec slot meanwhile) |
-| `wrong_state` | change the state first; the hint names the call |
-| `timeout` | it did not finish in time; the work may still be running |
-| `unreachable` | the machine, core or host did not answer; nothing was changed |
-| `outcome_unknown` | the request may have happened; read state before repeating |
-| `unsupported` | this handle cannot do it; the hint lists what it can |
-| `too_large` | split the input or use the artifact path |
-| `failed` | the other side refused; `code` and `message` say why |
-| `bug` | an SDK invariant broke (a reply of the wrong shape, a corrupt state file); report it |
+| `kind`            | Next action                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `usage`           | fix the call; the hint says how                                                                                |
+| `not_found`       | the name or path does not exist                                                                                |
+| `name_taken`      | pick another name                                                                                              |
+| `not_ours`        | it exists but this SDK did not create it; leave it alone                                                       |
+| `protected`       | a person opened it; do not touch it                                                                            |
+| `auth`            | a credential is missing or refused                                                                             |
+| `quota`           | a limit; reuse something or wait                                                                               |
+| `busy`            | another operation is running; wait and retry (`exec_slots_full`: use a call that takes no exec slot meanwhile) |
+| `wrong_state`     | change the state first; the hint names the call                                                                |
+| `timeout`         | it did not finish in time; the work may still be running                                                       |
+| `unreachable`     | the machine, core or host did not answer; nothing was changed                                                  |
+| `outcome_unknown` | the request may have happened; read state before repeating                                                     |
+| `unsupported`     | this handle cannot do it; the hint lists what it can                                                           |
+| `too_large`       | split the input or use the artifact path                                                                       |
+| `failed`          | the other side refused; `code` and `message` say why                                                           |
+| `bug`             | an SDK invariant broke (a reply of the wrong shape, a corrupt state file); report it                           |
 
 Every error has a non-empty `hint` naming what to call or check next; a core error that gave
 none carries its kind's next step from this table. `unreachable`, `timeout` and `busy` are `retryable`. An options object with a key the call

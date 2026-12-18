@@ -18,13 +18,13 @@ agent of any kind that reports `blocked` is listed by `dt.agents.waiting()` and 
 
 ## Where omo is needed, and why
 
-| Situation | Why omo, exactly |
-| --- | --- |
-| `dt.agents.waiting()` reads open questions of parked sessions | Only omo writes session records with each open question and its request id; another agent's question is visible only while its terminal is live and on screen. |
-| `dt.agents.answer()` answers a session | omo's thread SDK checks the request is still open, then delivers the answer once, keyed by the request id, so a retry never answers twice. Typing into a terminal has no such check. |
-| Telling a live session from one that was replaced | omo's thread list says which session is current; answering a replaced one would wake it into an old task. |
-| Starting a lane that should work on its own (`box.spawn("omo", ...)` in `orchestration.md`) | omo stays interactive under hc, reports `working`/`blocked`/`done` the app reads, and checkpoints long work, so the lane can be watched, steered and resumed. |
-| Agent sessions through thread tools (`SKILL.md`, "Agent sessions") | The thread tools exist only inside an omo session; elsewhere use the SDK's terminal calls. |
+| Situation                                                                                   | Why omo, exactly                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dt.agents.waiting()` reads open questions of parked sessions                               | Only omo writes session records with each open question and its request id; another agent's question is visible only while its terminal is live and on screen.                       |
+| `dt.agents.answer()` answers a session                                                      | omo's thread SDK checks the request is still open, then delivers the answer once, keyed by the request id, so a retry never answers twice. Typing into a terminal has no such check. |
+| Telling a live session from one that was replaced                                           | omo's thread list says which session is current; answering a replaced one would wake it into an old task.                                                                            |
+| Starting a lane that should work on its own (`box.spawn("omo", ...)` in `orchestration.md`) | omo stays interactive under hc, reports `working`/`blocked`/`done` the app reads, and checkpoints long work, so the lane can be watched, steered and resumed.                        |
+| Agent sessions through thread tools (`SKILL.md`, "Agent sessions")                          | The thread tools exist only inside an omo session; elsewhere use the SDK's terminal calls.                                                                                           |
 
 An error from one of these calls on a machine without omo carries a `hint` that starts
 `this needs omo` and names the reason for that call.

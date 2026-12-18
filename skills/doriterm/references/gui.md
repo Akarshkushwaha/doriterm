@@ -9,25 +9,27 @@ screen-use slot, after checking the frontmost app and that Calculator is not alr
 `box` below is the chosen machine handle. Do not quit an app someone else started.
 
 ```js
-const frontmost = 'tell application "System Events" to get bundle identifier of first application process whose frontmost is true'
-const running = 'tell application "System Events" to exists (application processes whose bundle identifier is "com.apple.calculator")'
+const frontmost =
+  'tell application "System Events" to get bundle identifier of first application process whose frontmost is true';
+const running =
+  'tell application "System Events" to exists (application processes whose bundle identifier is "com.apple.calculator")';
 for (const source of [frontmost, running]) {
-  const before = await box.exec(["osascript", "-e", source])
-  if (before.exitCode !== 0 || before.timedOut || before.truncated) throw new Error("Probe failed")
-  console.log(before.stdout)
-  if (source === running && JSON.parse(before.stdout) !== false) throw new Error("Calculator is not ours")
+  const before = await box.exec(["osascript", "-e", source]);
+  if (before.exitCode !== 0 || before.timedOut || before.truncated) throw new Error("Probe failed");
+  console.log(before.stdout);
+  if (source === running && JSON.parse(before.stdout) !== false) throw new Error("Calculator is not ours");
 }
-const term = await box.spawn(["open", "-W", "-a", "Calculator"], { name: "gui-example" })
+const term = await box.spawn(["open", "-W", "-a", "Calculator"], { name: "gui-example" });
 try {
-  console.log((await term.get()).state) // live, independently of the launch call
-  console.log(await box.exec(["osascript", "-e", running]))
-  console.log(await box.exec(["osascript", "-e", 'tell application id "com.apple.calculator" to activate']))
+  console.log((await term.get()).state); // live, independently of the launch call
+  console.log(await box.exec(["osascript", "-e", running]));
+  console.log(await box.exec(["osascript", "-e", 'tell application id "com.apple.calculator" to activate']));
   // Do the guarded input example below here, if needed.
 } finally {
-  const quit = await box.exec(["osascript", "-e", 'tell application id "com.apple.calculator" to quit'])
-  if (quit.exitCode !== 0 || quit.timedOut || quit.truncated) throw new Error("Quit failed")
-  console.log(await term.wait({ timeoutSeconds: 10 }))
-  await term.close()
+  const quit = await box.exec(["osascript", "-e", 'tell application id "com.apple.calculator" to quit']);
+  if (quit.exitCode !== 0 || quit.timedOut || quit.truncated) throw new Error("Quit failed");
+  console.log(await term.wait({ timeoutSeconds: 10 }));
+  await term.close();
 }
 ```
 
@@ -47,12 +49,11 @@ const guarded = `tell application "System Events"
   if actual is not "com.apple.calculator" then error "REFUSED: frontmost=" & actual
   keystroke "1"
   return "typed 1 into " & actual
-end tell`
-const input = await box.exec(["osascript", "-e", guarded])
-console.log(input)
-if (input.exitCode !== 0 || input.timedOut || input.truncated) throw new Error("Input not confirmed")
+end tell`;
+const input = await box.exec(["osascript", "-e", guarded]);
+console.log(input);
+if (input.exitCode !== 0 || input.timedOut || input.truncated) throw new Error("Input not confirmed");
 ```
 
 If macOS requests Accessibility, Automation or Keychain approval, stop and ask the owner;
 do not dismiss the prompt or bypass it.
-

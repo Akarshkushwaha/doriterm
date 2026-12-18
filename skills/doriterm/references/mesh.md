@@ -12,13 +12,13 @@ Below, `dt` is the SDK (`references/sdk.md`). Every call goes to the host's `hos
 
 `dt.host.status()` and `dt.mesh.status()` give the relay state and each mesh member with its line.
 
-| Line | Meaning |
-|---|---|
-| `self` | this machine |
-| `connected` | reachable through the mesh now |
-| `connecting` | being dialed; a new member takes about 20 seconds |
-| `absent` | no line right now; normal for a phone or browser that is closed |
-| `unreachable`, `hc_missing`, `incompatible` | broken, with the reason beside it |
+| Line                                        | Meaning                                                         |
+| ------------------------------------------- | --------------------------------------------------------------- |
+| `self`                                      | this machine                                                    |
+| `connected`                                 | reachable through the mesh now                                  |
+| `connecting`                                | being dialed; a new member takes about 20 seconds               |
+| `absent`                                    | no line right now; normal for a phone or browser that is closed |
+| `unreachable`, `hc_missing`, `incompatible` | broken, with the reason beside it                               |
 
 `dt.mesh.status()` keeps each line from its last roster check, so a member can read `connecting` there
 while `dt.machines.list()` already shows it `connected`. The machine list is the current one.
@@ -47,8 +47,8 @@ then `~/.local/state/doriface-host`. When both dirs hold the same file, the setu
 ### It only has ssh: enroll
 
 ```js
-await dt.mesh.enroll("user@box", { dryRun: true }) // action: none, join, or install+join
-await dt.mesh.enroll("user@box")
+await dt.mesh.enroll("user@box", { dryRun: true }); // action: none, join, or install+join
+await dt.mesh.enroll("user@box");
 ```
 
 The options are `dryRun`, `allowRoot`, `timeoutSeconds` (120), `stateDir` (the remote state
@@ -91,8 +91,8 @@ For the host to survive logout it needs lingering; the installer turns that on o
 ### No ssh between them: an invite file
 
 ```js
-await dt.mesh.invite(`${process.env.HOME}/doriterm-invite`) // on a member: { fingerprint, expires, file }, never the link
-await dt.mesh.join(`${process.env.HOME}/doriterm-invite`)   // in a session on the joining machine
+await dt.mesh.invite(`${process.env.HOME}/doriterm-invite`); // on a member: { fingerprint, expires, file }, never the link
+await dt.mesh.join(`${process.env.HOME}/doriterm-invite`); // in a session on the joining machine
 ```
 
 `invite` writes a new 0600 file: a path that already holds a file or a link, or a folder that
@@ -129,15 +129,15 @@ a phone or browser for 10 minutes. `dt.host.devices()` lists what is paired, and
 
 ## When something is off
 
-| What you see | What to do |
-|---|---|
-| `relay` is `reconnecting`, or a member stuck `connecting` | Read the host log (`~/Library/Logs/doriface-host.log`, or `journalctl --user -u doriface-host`). The host retries by itself; outbound HTTPS to the relay has to be allowed. |
-| `relay` is undefined | The SDK found no relay line in the logs it reads (the host's logs under `~/Library/Logs/` and the setup skill's log in `~/.local/state/doriterm-setup/`). On Linux the host logs to journald: read `journalctl --user -u doriface-host`. |
-| `host_unreachable` | Nothing answers on `host.sock`: no host here, or it is stopped. Install or start one, above. |
-| `no_mesh` | This host is in no mesh yet. The first invite it writes starts one. |
-| `unreachable` from `enroll` | hc could not log in over ssh without a prompt. Fix the key or the alias, then run it again. |
-| `host_unreadable` from `enroll` | The remote has a host that did not answer, a host binary with no keys, or a second host state that holds a mesh. Start that host there (and leave its mesh, if it is a second one), then run it again. |
-| `enroll_failed` | The message has the remote step's last line. Exit 7 means the installer could not be downloaded. "The member has not appeared" means the remote finished: read `dt.mesh.status()` again shortly. |
-| `no_host_keys` from `invite` | This host has no keys in its state dir yet. Start the host once. |
-| A machine is missing from `machines` | Check `dt.mesh.status()` on a member: revoked members are listed at the end, and a revoked machine has to join again. |
-| `no systemd user manager answers` | Log in over ssh or at the console and run again; `sudo` and `su` sessions have none. |
+| What you see                                              | What to do                                                                                                                                                                                                                               |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `relay` is `reconnecting`, or a member stuck `connecting` | Read the host log (`~/Library/Logs/doriface-host.log`, or `journalctl --user -u doriface-host`). The host retries by itself; outbound HTTPS to the relay has to be allowed.                                                              |
+| `relay` is undefined                                      | The SDK found no relay line in the logs it reads (the host's logs under `~/Library/Logs/` and the setup skill's log in `~/.local/state/doriterm-setup/`). On Linux the host logs to journald: read `journalctl --user -u doriface-host`. |
+| `host_unreachable`                                        | Nothing answers on `host.sock`: no host here, or it is stopped. Install or start one, above.                                                                                                                                             |
+| `no_mesh`                                                 | This host is in no mesh yet. The first invite it writes starts one.                                                                                                                                                                      |
+| `unreachable` from `enroll`                               | hc could not log in over ssh without a prompt. Fix the key or the alias, then run it again.                                                                                                                                              |
+| `host_unreadable` from `enroll`                           | The remote has a host that did not answer, a host binary with no keys, or a second host state that holds a mesh. Start that host there (and leave its mesh, if it is a second one), then run it again.                                   |
+| `enroll_failed`                                           | The message has the remote step's last line. Exit 7 means the installer could not be downloaded. "The member has not appeared" means the remote finished: read `dt.mesh.status()` again shortly.                                         |
+| `no_host_keys` from `invite`                              | This host has no keys in its state dir yet. Start the host once.                                                                                                                                                                         |
+| A machine is missing from `machines`                      | Check `dt.mesh.status()` on a member: revoked members are listed at the end, and a revoked machine has to join again.                                                                                                                    |
+| `no systemd user manager answers`                         | Log in over ssh or at the console and run again; `sudo` and `su` sessions have none.                                                                                                                                                     |

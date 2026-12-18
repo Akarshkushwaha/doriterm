@@ -25,21 +25,21 @@ not, a prefixed target (`build/t3`) that is also the name of a local tab is `amb
 prefixed target is also `ambiguous` when `machine` is named and a tab there has the whole
 prefixed text as its name, and any name two tabs share is `ambiguous`: use the tab id.
 
-| Call | Does |
-|---|---|
-| `dt.workspace.spaces()` | spaces, tabs and their terminals; each terminal has `known`, `opener` (`person` or `agent`, who opened it; undefined when the core no longer knows it) and `protected` (true when a person opened it, and for one the core no longer knows) |
-| `dt.workspace.ensureSpace(name, { folder, before, after, at })` | creates the space when absent, at that place; with a place, an existing space is moved there |
-| `dt.workspace.open(folder, { on, name, dryRun })` | opens an absolute folder (a git worktree, say) as a space, as Doriterm's Worktrees tab does: when a space already shows it (its first terminal is in that folder, else its own folder is) nothing changes and the note names that space; else a shell starts there and a new space holds its tab, one journaled change |
-| `dt.workspace.moveSpace(name, { before, after, at })` | moves a space; a place is required |
-| `dt.workspace.show(terminal, space, { name, before, after, at })` | shows a terminal as a tab, once, at that place; the person's own is refused |
-| `dt.workspace.hide(tab)` | removes the tab; the terminal keeps running |
-| `dt.workspace.move(tabs, space, { create, before, after, at, asked })` | moves tabs as one block in the order given; a missing space is refused without `create`; `asked` lets the person's own tabs move |
-| `dt.workspace.renameTab(tab, name)` | renames one tab |
-| `dt.workspace.renameSpace(from, to)` | renames a space that shows none of the person's terminals |
-| `dt.workspace.removeSpace(name)` | removes an empty space |
-| `dt.workspace.syncNames()` | names each lane's tab after its terminal |
-| `dt.workspace.organize({ prune })` | sorts lanes into spaces, then syncs names |
-| `dt.workspace.undo()`, `dt.workspace.redo()`, `dt.workspace.history()` | the change journal for that machine |
+| Call                                                                   | Does                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dt.workspace.spaces()`                                                | spaces, tabs and their terminals; each terminal has `known`, `opener` (`person` or `agent`, who opened it; undefined when the core no longer knows it) and `protected` (true when a person opened it, and for one the core no longer knows)                                                                            |
+| `dt.workspace.ensureSpace(name, { folder, before, after, at })`        | creates the space when absent, at that place; with a place, an existing space is moved there                                                                                                                                                                                                                           |
+| `dt.workspace.open(folder, { on, name, dryRun })`                      | opens an absolute folder (a git worktree, say) as a space, as Doriterm's Worktrees tab does: when a space already shows it (its first terminal is in that folder, else its own folder is) nothing changes and the note names that space; else a shell starts there and a new space holds its tab, one journaled change |
+| `dt.workspace.moveSpace(name, { before, after, at })`                  | moves a space; a place is required                                                                                                                                                                                                                                                                                     |
+| `dt.workspace.show(terminal, space, { name, before, after, at })`      | shows a terminal as a tab, once, at that place; the person's own is refused                                                                                                                                                                                                                                            |
+| `dt.workspace.hide(tab)`                                               | removes the tab; the terminal keeps running                                                                                                                                                                                                                                                                            |
+| `dt.workspace.move(tabs, space, { create, before, after, at, asked })` | moves tabs as one block in the order given; a missing space is refused without `create`; `asked` lets the person's own tabs move                                                                                                                                                                                       |
+| `dt.workspace.renameTab(tab, name)`                                    | renames one tab                                                                                                                                                                                                                                                                                                        |
+| `dt.workspace.renameSpace(from, to)`                                   | renames a space that shows none of the person's terminals                                                                                                                                                                                                                                                              |
+| `dt.workspace.removeSpace(name)`                                       | removes an empty space                                                                                                                                                                                                                                                                                                 |
+| `dt.workspace.syncNames()`                                             | names each lane's tab after its terminal                                                                                                                                                                                                                                                                               |
+| `dt.workspace.organize({ prune })`                                     | sorts lanes into spaces, then syncs names                                                                                                                                                                                                                                                                              |
+| `dt.workspace.undo()`, `dt.workspace.redo()`, `dt.workspace.history()` | the change journal for that machine                                                                                                                                                                                                                                                                                    |
 
 A place is one of `before` or `after` (a space name for spaces; a tab id, address or name in the
 destination space for tabs) or `at` (an index from 0; past the end means last). None means the
@@ -48,9 +48,9 @@ end, and two of them, or a neighbour that is itself being moved, is a `usage` er
 where it is. Put a new space directly above `~` and fill it:
 
 ```js
-await dt.workspace.ensureSpace("works", { before: "~" })
-await dt.workspace.move(["threads tool schema", "dori bot hackathon"], "works", { asked: "<their words>" })
-await dt.workspace.moveSpace("works", { at: 0 })
+await dt.workspace.ensureSpace("works", { before: "~" });
+await dt.workspace.move(["threads tool schema", "dori bot hackathon"], "works", { asked: "<their words>" });
+await dt.workspace.moveSpace("works", { at: 0 });
 ```
 
 A tab that shows the person's own terminal, or one the core no longer knows, is never changed,
@@ -97,24 +97,24 @@ reads as one changed by hand. A pane is the terminal it shows (`t3`, `build/t3` 
 window) or its pane id; a tab id or name stands for a tab's only pane, and for the whole tab in
 `equalize` and `setAxis`.
 
-| Call | Does |
-|---|---|
-| `dt.workspace.split(pane, terminal, { side })` | halves the pane and shows `terminal` (shown nowhere yet) on `side`: `right` (default), `left`, `up`, `down` |
-| `dt.workspace.resizePane(pane, share, { axis })` | gives the pane `share` (0 to 1) of its nearest row or column (`axis` picks one); the others keep their proportions |
-| `dt.workspace.equalize(tab)` | shares every row and column of the tab evenly |
-| `dt.workspace.setAxis(target, axis)` | lays out the tab's top split, or the split holding a pane, as a `row` or a `column`; any other axis, or a pane alone in its tab, is `usage` |
-| `dt.workspace.movePane(pane, beside, { side })` | moves a pane beside another, in its tab or another; a tab left empty goes |
-| `dt.workspace.swapPanes(a, b)` | trades two panes' places, in one tab or across two |
-| `dt.workspace.hidePane(pane)` | takes the pane out; its terminal keeps running |
+| Call                                             | Does                                                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dt.workspace.split(pane, terminal, { side })`   | halves the pane and shows `terminal` (shown nowhere yet) on `side`: `right` (default), `left`, `up`, `down`                                 |
+| `dt.workspace.resizePane(pane, share, { axis })` | gives the pane `share` (0 to 1) of its nearest row or column (`axis` picks one); the others keep their proportions                          |
+| `dt.workspace.equalize(tab)`                     | shares every row and column of the tab evenly                                                                                               |
+| `dt.workspace.setAxis(target, axis)`             | lays out the tab's top split, or the split holding a pane, as a `row` or a `column`; any other axis, or a pane alone in its tab, is `usage` |
+| `dt.workspace.movePane(pane, beside, { side })`  | moves a pane beside another, in its tab or another; a tab left empty goes                                                                   |
+| `dt.workspace.swapPanes(a, b)`                   | trades two panes' places, in one tab or across two                                                                                          |
+| `dt.workspace.hidePane(pane)`                    | takes the pane out; its terminal keeps running                                                                                              |
 
 Every pane call takes `{ on, dryRun, asked }`, is one journal entry, and comes back with
 `undo`. A tab that shows the person's own terminal changes only with `asked`; `split` shows their
 terminal only with it too, and `hidePane` never hides their own pane.
 
 ```js
-await dt.workspace.split("t3", "t8", { side: "down" })   // t8 under t3, half each
-await dt.workspace.resizePane("t8", 0.3)                 // t8 takes 30% of that column
-await dt.workspace.setAxis("api", "row")                 // the whole tab side by side
+await dt.workspace.split("t3", "t8", { side: "down" }); // t8 under t3, half each
+await dt.workspace.resizePane("t8", 0.3); // t8 takes 30% of that column
+await dt.workspace.setAxis("api", "row"); // the whole tab side by side
 ```
 
 `split` and `hidePane` are `dt.panes` calls for a terminal pane (below); `split` keeps its refusal of a terminal that
@@ -149,10 +149,10 @@ Every write is one journal entry, so `dt.workspace.undo()` takes it back. The CL
 `panes_open`, `panes_split`, `panes_close`, `panes_focus` and `panes_list` run the same calls.
 
 ```ts
-const { pane } = await dt.panes.open({ kind: "browser", url: "http://localhost:5173", beside: "t3" })
-await dt.panes.split(pane, { kind: "viewer", path: "~/site/README.md", side: "down" })
-await dt.panes.list()      // [{ pane, kind: "terminal", target: "t3", ... }, { pane, kind: "browser", ... }, ...]
-await dt.panes.close(pane)
+const { pane } = await dt.panes.open({ kind: "browser", url: "http://localhost:5173", beside: "t3" });
+await dt.panes.split(pane, { kind: "viewer", path: "~/site/README.md", side: "down" });
+await dt.panes.list(); // [{ pane, kind: "terminal", target: "t3", ... }, { pane, kind: "browser", ... }, ...]
+await dt.panes.close(pane);
 ```
 
 ## Devices hub
@@ -217,9 +217,9 @@ like every `dt.workspace` call: journaled, and `dt.workspace.undo()` takes them 
 `open`, `list` and `close` are `dt.panes` calls for kinds `file`, `image` and `pdf`.
 
 ```ts
-const { pane } = await dt.viewer.open("~/site/hero.png", { beside: "t3" })
-await dt.viewer.list()               // [{ pane, as: "image", path: "~/site/hero.png", tab: "web", ... }]
-await dt.viewer.close(pane)
+const { pane } = await dt.viewer.open("~/site/hero.png", { beside: "t3" });
+await dt.viewer.list(); // [{ pane, as: "image", path: "~/site/hero.png", tab: "web", ... }]
+await dt.viewer.close(pane);
 ```
 
 What a person does inside a viewer is the viewer's props, which the app follows on every device; each call below is
@@ -257,8 +257,8 @@ returns the state after it with `written`; the Files calls also take `folder` (d
 - `dt.files.filter(query)` filters the tree; `""` clears it.
 
 ```ts
-await dt.files.reveal("/srv/site/src/app.ts", { space: "site" })
-await dt.inspector.show({ space: "site", tab: "changes" })
+await dt.files.reveal("/srv/site/src/app.ts", { space: "site" });
+await dt.inspector.show({ space: "site", tab: "changes" });
 ```
 
 The app reads `expanded` when a tree first draws; a tree already on screen follows later `expand`, `collapse` and
@@ -296,4 +296,3 @@ the last few seconds shows "<agent> opened <name>, Go" instead of moving, so an 
 someone typing. A pane that is not in the window is `missing`.
 
 The CLI's `panels holds|hold|release|focus` and the MCP tools `panels_*` run the same calls.
-
