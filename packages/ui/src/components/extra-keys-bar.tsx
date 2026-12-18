@@ -5,6 +5,7 @@ import { DIRECTION_PAD_WIDTH_PX as PAD_WIDTH_PX, DirectionPad } from "./directio
 import { DEFAULT_EXTRA_KEYS } from "./extra-keys-defaults.tsx";
 import { idleKey, keepFocus, KeyButton, keyTarget as key, latchedKey } from "./extra-key-button.tsx";
 import { KeyStrip } from "./key-strip.tsx";
+import type { PadOffset } from "./pad-handle.tsx";
 
 export { keepFocus };
 export { KeyboardButton, type KeyboardButtonProps } from "./keyboard-button.tsx";
@@ -36,6 +37,11 @@ export interface ExtraKeysBarProps {
   readonly onPad?: () => void;
   /** An arrow of the open pad, by id (up, down, left, right). */
   readonly onPadKey?: (id: string) => void;
+  /** Where the person moved the open pad, and whether it is pinned there (#2616); set with onPadMove to draw its grabber. */
+  readonly padOffset?: PadOffset;
+  readonly padLocked?: boolean;
+  readonly onPadMove?: (offset: PadOffset) => void;
+  readonly onPadLock?: (locked: boolean) => void;
   readonly onPaste?: () => void;
   /** The strip's Return: a terminal key that presses Return in the program, never a send of the card's draft. */
   readonly onReturn?: () => void;
@@ -167,6 +173,10 @@ export function ExtraKeysBar(props: ExtraKeysBarProps) {
       {place === null ? null : (
         <DirectionPad
           {...(props.onPadKey === undefined ? {} : { onKey: props.onPadKey })}
+          {...(props.padOffset === undefined ? {} : { offset: props.padOffset })}
+          {...(props.padLocked === undefined ? {} : { locked: props.padLocked })}
+          {...(props.onPadMove === undefined ? {} : { onMove: props.onPadMove })}
+          {...(props.onPadLock === undefined ? {} : { onLock: props.onPadLock })}
           tail={place.tail}
           style={{ left: place.left, width: PAD_WIDTH_PX }}
           className="absolute bottom-full z-10"
