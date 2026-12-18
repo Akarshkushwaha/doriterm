@@ -149,10 +149,15 @@ describe("resuming pending Ends", () => {
     ends.add(end);
     const { asked, calls } = recorder();
     let current = true;
-    await resumeEnds(ends, async () => {
-      current = false;
-      return facts("live", 9);
-    }, calls, () => current);
+    await resumeEnds(
+      ends,
+      async () => {
+        current = false;
+        return facts("live", 9);
+      },
+      calls,
+      () => current,
+    );
     expect(asked).toEqual([]);
     expect(ends.list()).toEqual([end]);
   });
