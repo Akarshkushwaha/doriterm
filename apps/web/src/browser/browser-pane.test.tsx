@@ -21,50 +21,6 @@ function Pending({ wait }: { readonly wait: Promise<void> }) {
   return null;
 }
 
-test("a discarded address never initializes the native view or receives native focus", async () => {
-  const first = Promise.withResolvers<string>();
-  const focus = new Set<(id: string) => void>();
-  const focused: string[] = [];
-  const browser: DesktopBrowser = {
-    show: async (_id, url) => first.resolve(url),
-    hide: async () => undefined,
-    close: async () => undefined,
-    command: async () => undefined,
-    onState: () => () => undefined,
-    onFocus: (receive) => {
-      focus.add(receive);
-      return () => void focus.delete(receive);
-    },
-  };
-  const prior = Object.getOwnPropertyDescriptor(globalThis, "doriface");
-  Object.defineProperty(globalThis, "doriface", { value: { browser }, configurable: true });
-  const box = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 640, 480));
-  const root = createRoot(document.createElement("div"));
-  const pane = (url: string, wait?: Promise<void>) => (
-    <>
-      <BrowserPane id="p1" url={url} shown via={null} onFocus={() => focused.push(url)} onNavigated={() => undefined} />
-      {wait && <Pending wait={wait} />}
-    </>
-  );
-  try {
-    await act(async () => root.render(pane("")));
-    const pending = Promise.withResolvers<void>();
-    await act(async () => startTransition(() => root.render(pane("https://pending.test", pending.promise))));
-    for (const notify of focus) notify("p1");
-    await act(async () => root.render(pane("https://visible.test")));
-    await act(async () => {
-      expect(await first.promise).toBe("https://visible.test");
-    });
-    for (const notify of focus) notify("p1");
-    expect(focused).toEqual(["", "https://visible.test"]);
-  } finally {
-    await act(async () => root.unmount());
-    box.mockRestore();
-    if (prior) Object.defineProperty(globalThis, "doriface", prior);
-    else Reflect.deleteProperty(globalThis, "doriface");
-  }
-});
-
 test("a late focus reply cannot select a reopened Find field", async () => {
   const requests: ReturnType<typeof Promise.withResolvers<void>>[] = [];
   const browser: DesktopBrowser = {
@@ -116,5 +72,49 @@ test("a late focus reply cannot select a reopened Find field", async () => {
   } finally {
     await act(async () => root.unmount());
     host.remove();
+  }
+});
+
+test("a discarded address never initializes the native view or receives native focus", async () => {
+  const first = Promise.withResolvers<string>();
+  const focus = new Set<(id: string) => void>();
+  const focused: string[] = [];
+  const browser: DesktopBrowser = {
+    show: async (_id, url) => first.resolve(url),
+    hide: async () => undefined,
+    close: async () => undefined,
+    command: async () => undefined,
+    onState: () => () => undefined,
+    onFocus: (receive) => {
+      focus.add(receive);
+      return () => void focus.delete(receive);
+    },
+  };
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "doriface");
+  Object.defineProperty(globalThis, "doriface", { value: { browser }, configurable: true });
+  const box = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 640, 480));
+  const root = createRoot(document.createElement("div"));
+  const pane = (url: string, wait?: Promise<void>) => (
+    <>
+      <BrowserPane id="p1" url={url} shown via={null} onFocus={() => focused.push(url)} onNavigated={() => undefined} />
+      {wait && <Pending wait={wait} />}
+    </>
+  );
+  try {
+    await act(async () => root.render(pane("")));
+    const pending = Promise.withResolvers<void>();
+    await act(async () => startTransition(() => root.render(pane("https://pending.test", pending.promise))));
+    for (const notify of focus) notify("p1");
+    await act(async () => root.render(pane("https://visible.test")));
+    await act(async () => {
+      expect(await first.promise).toBe("https://visible.test");
+    });
+    for (const notify of focus) notify("p1");
+    expect(focused).toEqual(["", "https://visible.test"]);
+  } finally {
+    await act(async () => root.unmount());
+    box.mockRestore();
+    if (prior) Object.defineProperty(globalThis, "doriface", prior);
+    else Reflect.deleteProperty(globalThis, "doriface");
   }
 });
