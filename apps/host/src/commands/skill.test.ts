@@ -107,7 +107,7 @@ describe("doriface-host skill", () => {
 describe("skill-changed on the control socket", () => {
   test("a running host is told, and answers that it wrote its facts again", async () => {
     const stateDir = join(home, "state");
-    mkdirSync(stateDir);
+    mkdirSync(stateDir, { mode: 0o700 });
     const seen: ControlRequest[] = [];
     const listener = listenControl(stateDir, async (request) => {
       seen.push(request);
