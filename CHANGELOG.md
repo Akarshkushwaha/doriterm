@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## v0.1.96 - 2026-12-18
+
+### Terminal
+
+- Restoring a window now applies buffered output on both sides of a terminal resize before the first paint. (#4337)
+
+### Web app
+
+- Restoring a wide window from a tablet rail now resizes each terminal once instead of once per sidebar animation frame. (#3581)
+- Mermaid diagrams in Markdown previews show clearer outlines around nodes and groups in light and dark themes. (#4358)
+- After a hardware keyboard is detected on an Android tablet, tapping a terminal keeps the on-screen keyboard down. Show keyboard still opens it. (#2639)
+
 ## v0.1.95 - 2026-12-18
 
 ### Terminal
