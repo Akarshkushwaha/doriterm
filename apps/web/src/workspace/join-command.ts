@@ -36,6 +36,25 @@ export function joinCommand(link: string): string {
   return `curl -fsSL ${INSTALL_SCRIPT_URL} | DORIFACE_JOIN='${link.replaceAll("'", "'\\''")}' sh`;
 }
 
+/** The system of the computer to add: the install line runs on macOS and Linux; Windows joins in the app (#3416). */
+export type JoinSystem = "unix" | "windows";
+
+/** What the computer to add is handed: the install line, or on Windows the invite its Doriterm app opens. */
+export function joinShown(system: JoinSystem, offer: { readonly command: string; readonly link: string }) {
+  return system === "windows"
+    ? {
+        label: "Join invite",
+        text: offer.link,
+        where:
+          "On the Windows PC, install Doriterm from get.doriterm.com, then open this invite there (or paste it into Connect a device) and choose Join this computer:",
+      }
+    : {
+        label: "Join command",
+        text: offer.command,
+        where: "On the machine to add, run this. It joins without asking:",
+      };
+}
+
 export type JoinOffer =
   | { readonly phase: "asking" }
   | { readonly phase: "ready"; readonly command: string; readonly link: string; readonly expiresAt: number }

@@ -16,7 +16,8 @@ import { useSpaceClosing } from "./space-close-context.ts";
 import { PushedScreen } from "./pushed-screen.tsx";
 import { useNow } from "./use-now.ts";
 import { useKeptScroll } from "./kept-scroll.ts";
-import { NotNowLine, notNowText } from "./not-now-line.tsx";
+import { notNowText } from "./connection-notices.ts";
+import { NotNowLine } from "./not-now-line.tsx";
 
 export interface PhoneSpaceProps {
   /** The connection the panes' last lines are read on. */
