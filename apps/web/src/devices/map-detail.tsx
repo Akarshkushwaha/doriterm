@@ -21,7 +21,8 @@ export type MapSubject =
 
 export interface DetailActions {
   readonly addMachine: () => void;
-  readonly revoke: (device: DesktopPairedDevice) => void;
+  /** Asks before a paired device is revoked; null where this client cannot revoke (no desktop shell, #2002). */
+  readonly revoke: ((device: DesktopPairedDevice) => void) | null;
   /** Asks before a mesh member leaves the mesh (#3439); null where this page can reach no revoke. */
   readonly disconnect: ((row: MachineRow) => void) | null;
 }
@@ -117,17 +118,18 @@ function DetailBody({ subject, actions }: { readonly subject: MapSubject; readon
                 status={{ label: DEVICE_STATE_LABEL[subject.row.state], tone: DEVICE_STATE_TONE[subject.row.state] }}
               />
             ),
-            action: (
-              <Button
-                size="sm"
-                disabled={subject.stored === null}
-                onClick={() => {
-                  if (subject.stored !== null) actions.revoke(subject.stored);
-                }}
-              >
-                Revoke…
-              </Button>
-            ),
+            action:
+              actions.revoke === null ? null : (
+                <Button
+                  size="sm"
+                  disabled={subject.stored === null}
+                  onClick={() => {
+                    if (subject.stored !== null) actions.revoke?.(subject.stored);
+                  }}
+                >
+                  Revoke…
+                </Button>
+              ),
           };
   return (
     <div data-slot="dmap-detail" className="dmap-detail">

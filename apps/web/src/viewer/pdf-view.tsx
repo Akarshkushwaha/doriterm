@@ -3,6 +3,7 @@ import { FindBar, IconButton, useCommittedRef } from "@doriface/ui";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import { Search } from "lucide-react";
 import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useViewerValue } from "./use-viewer-value.ts";
 import { ViewerHeader } from "./viewer-header.tsx";
 import { formatSize } from "./viewer-kind.ts";
 import type { PageMatch } from "./pdf-match-rects.ts";
@@ -57,10 +58,8 @@ function usePdfDocument(data: Uint8Array) {
 }
 
 function usePdfZoom(control: ViewerControl, fit: number) {
-  const [pendingZoom, setPendingZoom] = useState<ViewerZoom | null>(null);
-  const savedZoom = control.state?.zoom;
-  if (pendingZoom !== null && savedZoom === pendingZoom) setPendingZoom(null);
-  const factor = effectiveFactor(pendingZoom ?? savedZoom ?? "fit", fit);
+  const [stored = "fit", setPendingZoom] = useViewerValue(control.state?.zoom);
+  const factor = effectiveFactor(stored, fit);
   const zoomTo = (zoom: ViewerZoom) => {
     setPendingZoom(zoom);
     control.onChange({ zoom });
@@ -175,6 +174,14 @@ export function PdfView({
     run();
   };
   const find = usePdfFind(doc, (next) => goTo(next, true));
+  // Navigation belongs to the viewer. Wait until the new match is drawn before scrolling to it.
+  const revealFirst = useEffectEvent(() => {
+    const first = find.matches[0];
+    if (first !== undefined) goTo(first.page, true);
+  });
+  useEffect(() => {
+    revealFirst();
+  }, [find.matches]);
   const meta = pages === 0 ? formatSize(size) : `Page ${page} of ${pages}`;
   return (
     <>

@@ -77,9 +77,15 @@ export function Sidebar({
   // person's own toggle still slides.
   const tier = useWidthTier();
   const [drawnTier, setDrawnTier] = useState(tier);
-  useEffect(() => setDrawnTier(tier), [tier]);
   const tierChanging = drawnTier !== tier;
   const aside = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!tierChanging) return;
+    // React can run this effect before the browser resolves the new width. Commit the transition-free style first,
+    // or restoring width transitions here can animate the rail back to full width and refit the PTY on every frame.
+    if (aside.current !== null) void getComputedStyle(aside.current).transitionProperty;
+    setDrawnTier(tier);
+  }, [tier, tierChanging]);
   useLeaveMotion(aside, SLIDE_OUT, () => !drawer && hiddenByToggle());
   // Hold terminal grids across rail <-> full width transitions so wterm refits once at rest, never on every frame (#3586).
   const railMoveSource = useRef({});

@@ -37,7 +37,7 @@ export function JoinEntry({ onOffer }: { readonly onOffer: (offer: PairingOffer)
   const marked = mark.kind !== "new" && connection.phase === "unconfigured";
   const restoreFirst = marked && mark.kind === "cleared";
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-5 px-4 py-10 md:px-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[calc(var(--container-measure)+3rem)] flex-col justify-center gap-5 px-4 py-10 text-base md:px-6">
       <h1 className="text-2xl font-semibold text-balance">Join a mesh</h1>
       <p className="max-w-measure text-base text-muted-foreground">
         Open an invite from a machine you can see, or ask a member for one by a call or in person.
