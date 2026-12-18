@@ -6,6 +6,7 @@ import { act, startTransition, use } from "react";
 import { createRoot } from "react-dom/client";
 import type { DesktopBrowser } from "./browser-bridge.ts";
 import { BrowserPane } from "./browser-pane.tsx";
+import { useBrowserKeys } from "./use-browser-keys.ts";
 
 beforeAll(() => {
   GlobalRegistrator.register();
@@ -21,6 +22,60 @@ function Pending({ wait }: { readonly wait: Promise<void> }) {
   use(wait);
   return null;
 }
+
+test("a late focus reply cannot select a reopened Find field", async () => {
+  const requests: ReturnType<typeof Promise.withResolvers<void>>[] = [];
+  const browser: DesktopBrowser = {
+    show: async () => undefined,
+    hide: async () => undefined,
+    close: async () => undefined,
+    command: async (_, command) => {
+      if (command.kind !== "focus" || command.on !== "app") return;
+      const request = Promise.withResolvers<void>();
+      requests.push(request);
+      await request.promise;
+    },
+    onState: () => () => undefined,
+  };
+  function Find() {
+    const keys = useBrowserKeys(browser, "pane", true, 1, () => undefined);
+    return (
+      <>
+        <button type="button" onClick={() => keys.run("find")}>
+          Find
+        </button>
+        {keys.find && <input ref={keys.findInput} defaultValue="word" />}
+        <button type="button" onClick={keys.closeFind}>
+          Close
+        </button>
+      </>
+    );
+  }
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<Find />));
+    const [open, close] = host.querySelectorAll("button");
+    await act(async () => open?.click());
+    await act(async () => close?.click());
+    await act(async () => open?.click());
+    const field = host.querySelector("input");
+    expect(field).toBeInstanceOf(HTMLInputElement);
+    expect(requests).toHaveLength(2);
+    await act(async () => requests[0]?.resolve());
+    expect(document.activeElement === field).toBe(false);
+    await act(async () => requests[1]?.resolve());
+    expect(document.activeElement === field).toBe(true);
+    field?.setSelectionRange(1, 1);
+    await act(async () => open?.click());
+    expect(requests).toHaveLength(3);
+    await act(async () => requests[2]?.resolve());
+    expect([field?.selectionStart, field?.selectionEnd]).toEqual([0, 4]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
 
 test("a discarded address never initializes the native view or receives native focus", async () => {
   const first = Promise.withResolvers<string>();
