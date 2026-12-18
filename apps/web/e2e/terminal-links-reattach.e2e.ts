@@ -30,7 +30,11 @@ const opened = (page: Page): Promise<string[]> =>
  */
 async function sizeControl(page: Page): Promise<boolean> {
   const view = page.locator("[data-size-control]").last();
-  await expect(view).toHaveAttribute("data-size-control", /^(on|off)$/, { timeout: 15_000 });
+  // The size-control CI job sets this, so a core that failed to negotiate cannot pass there on the fallback.
+  const expected = process.env["E2E_EXPECT_SIZE_CONTROL"];
+  await expect(view).toHaveAttribute("data-size-control", expected === undefined ? /^(on|off)$/ : expected, {
+    timeout: 15_000,
+  });
   return (await view.getAttribute("data-size-control")) === "on";
 }
 
