@@ -6,7 +6,7 @@ import { admit, found, revoke, withChainNumbers } from "../../../packages/mesh/t
 import { keyOf, signScenario } from "../../../packages/mesh/test/fixtures/signed.ts";
 import { contextOf, type TestDevice, testDevice } from "../../../packages/vault/src/testing.ts";
 import { vaultHandlers } from "../src/main/ipc-vault-handlers.ts";
-import { type VaultPin, vaultPolicy } from "../src/main/vault-policy.ts";
+import { type KeyChange, type VaultPin, vaultPolicy } from "../src/main/vault-policy.ts";
 
 const ORIGIN = "app://doriface";
 const app = { senderFrame: { url: `${ORIGIN}/settings` } };
@@ -33,9 +33,12 @@ async function announced(doc: VaultDoc, device: TestDevice, name: string, id: st
   return maintain(doc, ctx);
 }
 
-async function rig(opts: { anchor?: string | undefined; confirm?: boolean } = { anchor: keyOf("host").pub }) {
+async function rig(
+  opts: { anchor?: string | undefined; confirm?: boolean; acceptKeyChange?: boolean } = { anchor: keyOf("host").pub },
+) {
   const computer = await testDevice();
   const asked: VaultPin[] = [];
+  const keyChanges: KeyChange[] = [];
   const served = serveKeyholder(localKeyholder(computer.deviceKey));
   let pin: VaultPin | undefined;
   const policy = vaultPolicy({
@@ -51,10 +54,14 @@ async function rig(opts: { anchor?: string | undefined; confirm?: boolean } = { 
       asked.push(next);
       return opts.confirm === true;
     },
+    confirmKeyChange: async (change) => {
+      keyChanges.push(change);
+      return opts.acceptKeyChange === true;
+    },
   });
   const handlers = vaultHandlers({ origin: ORIGIN, serve: async () => served, policy });
   const tier = Object(await handlers.keyholder(app, { op: "generate", gen: 1 }));
-  return { computer, handlers, tierId: String(tier.id), asked, pin: () => pin };
+  return { computer, handlers, tierId: String(tier.id), asked, pin: () => pin, keyChanges };
 }
 
 describe("the vault keyholder over IPC", () => {
@@ -216,7 +223,7 @@ describe("the pin's trust root (#2828 security read)", () => {
 
     const real = mesh();
     await handlers.context(app, { mesh: real.id, self: keyOf("laptop").pub, records: real.records, doc: EMPTY_VAULT });
-    expect(pin()).toEqual({ mesh: real.id, self: keyOf("laptop").pub });
+    expect(pin()).toMatchObject({ mesh: real.id, self: keyOf("laptop").pub });
   });
 
   test("a mesh this computer's host is a member of is pinned without asking", async () => {
@@ -224,7 +231,7 @@ describe("the pin's trust root (#2828 security read)", () => {
     const { records, id } = mesh();
     await handlers.context(app, { mesh: id, self: keyOf("laptop").pub, records, doc: EMPTY_VAULT });
     expect(asked).toEqual([]);
-    expect(pin()).toEqual({ mesh: id, self: keyOf("laptop").pub });
+    expect(pin()).toMatchObject({ mesh: id, self: keyOf("laptop").pub });
   });
 
   test("with no host key here, the pin waits for the owner's confirmation in main's dialog", async () => {
@@ -236,6 +243,88 @@ describe("the pin's trust root (#2828 security read)", () => {
     expect(refused.pin()).toBeUndefined();
     const confirmed = await rig({ anchor: undefined, confirm: true });
     await confirmed.handlers.context(app, { mesh: id, self: keyOf("laptop").pub, records, doc: EMPTY_VAULT });
-    expect(confirmed.pin()).toEqual({ mesh: id, self: keyOf("laptop").pub });
+    expect(confirmed.pin()).toMatchObject({ mesh: id, self: keyOf("laptop").pub });
+  });
+});
+
+describe("another member's changed vault key (#2828 part 2)", () => {
+  test("main keeps wrapping to the pinned key, never the new one, until the owner confirms the change", async () => {
+    const { handlers, tierId, keyChanges } = await rig();
+    const { records, id } = mesh();
+    const members = [keyOf("host").pub, keyOf("laptop").pub, keyOf("phone").pub];
+    const phone = await testDevice();
+    const first = await announced(EMPTY_VAULT, phone, "phone", id, members);
+    await handlers.context(app, { mesh: id, self: keyOf("laptop").pub, records, doc: first });
+
+    const replaced = await testDevice();
+    const later = await announced(first, replaced, "phone", id, members);
+    await handlers.context(app, { mesh: id, self: keyOf("laptop").pub, records, doc: later });
+
+    expect(
+      await handlers.keyholder(app, { op: "wrap", id: tierId, recipient: phone.deviceKey.recipient }),
+    ).toBeInstanceOf(Uint8Array);
+    await expect(
+      handlers.keyholder(app, { op: "wrap", id: tierId, recipient: replaced.deviceKey.recipient }),
+    ).rejects.toThrow("not a member");
+    expect(keyChanges).toEqual([
+      {
+        member: keyOf("phone").pub,
+        name: expect.any(String),
+        from: phone.deviceKey.recipient,
+        to: replaced.deviceKey.recipient,
+      },
+    ]);
+  });
+});
+
+describe("the owner's answer on a changed key (#2828 part 2)", () => {
+  test("a change the owner confirms in main's dialog is adopted, and the old key gets no more wraps", async () => {
+    const { handlers, tierId, keyChanges } = await rig({ anchor: keyOf("host").pub, acceptKeyChange: true });
+    const { records, id } = mesh();
+    const members = [keyOf("host").pub, keyOf("laptop").pub, keyOf("phone").pub];
+    const phone = await testDevice();
+    const first = await announced(EMPTY_VAULT, phone, "phone", id, members);
+    await handlers.context(app, { mesh: id, self: keyOf("laptop").pub, records, doc: first });
+    const replaced = await testDevice();
+    await handlers.context(app, {
+      mesh: id,
+      self: keyOf("laptop").pub,
+      records,
+      doc: await announced(first, replaced, "phone", id, members),
+    });
+    expect(keyChanges).toHaveLength(1);
+    expect(
+      await handlers.keyholder(app, { op: "wrap", id: tierId, recipient: replaced.deviceKey.recipient }),
+    ).toBeInstanceOf(Uint8Array);
+    await expect(
+      handlers.keyholder(app, { op: "wrap", id: tierId, recipient: phone.deviceKey.recipient }),
+    ).rejects.toThrow("not a member");
+  });
+
+  test("revoking the member drops its pin in main: it gets no wrap, and nobody is asked", async () => {
+    const { handlers, tierId, keyChanges, pin } = await rig();
+    const scenario = signScenario(
+      withChainNumbers([
+        found("f", "host"),
+        admit("a", "host", "laptop", ["f"]),
+        admit("b", "host", "phone", ["a"]),
+        revoke("r", "host", ["phone"], ["b"]),
+      ]),
+    );
+    const [first] = scenario.records;
+    if (first === undefined) throw new Error("no found record");
+    const id = meshIdOf(first);
+    const phone = await testDevice();
+    const members = [keyOf("host").pub, keyOf("laptop").pub, keyOf("phone").pub];
+    const doc = await announced(EMPTY_VAULT, phone, "phone", id, members);
+    const before = scenario.records.slice(0, 3);
+    await handlers.context(app, { mesh: id, self: keyOf("laptop").pub, records: before, doc });
+    expect(pin()?.recipients?.[keyOf("phone").pub]).toBe(phone.deviceKey.recipient);
+    await handlers.context(app, { mesh: id, self: keyOf("laptop").pub, records: scenario.records, doc });
+    expect(pin()?.recipients?.[keyOf("phone").pub]).toBeUndefined();
+    expect(keyChanges).toEqual([]);
+    await expect(
+      handlers.keyholder(app, { op: "wrap", id: tierId, recipient: phone.deviceKey.recipient }),
+    ).rejects.toThrow("not a member");
   });
 });

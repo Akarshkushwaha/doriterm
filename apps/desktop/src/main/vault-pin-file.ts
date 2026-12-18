@@ -16,7 +16,11 @@ export function vaultPinFile(path: string): VaultPinStore {
       const mesh: unknown = typeof value === "object" && value !== null ? Reflect.get(value, "mesh") : undefined;
       const self: unknown = typeof value === "object" && value !== null ? Reflect.get(value, "self") : undefined;
       if (!text(mesh) || !text(self)) throw new Error(`${path} is not a vault pin`);
-      return { mesh, self };
+      const raw2: unknown = typeof value === "object" && value !== null ? Reflect.get(value, "recipients") : undefined;
+      const recipients: Record<string, string> = {};
+      if (typeof raw2 === "object" && raw2 !== null)
+        for (const [member, recipient] of Object.entries(raw2)) if (text(recipient)) recipients[member] = recipient;
+      return { mesh, self, recipients };
     },
     async save(pin: VaultPin) {
       await writeFile(`${path}.tmp`, JSON.stringify(pin), { mode: 0o600 });

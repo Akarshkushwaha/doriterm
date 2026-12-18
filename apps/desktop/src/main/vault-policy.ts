@@ -5,6 +5,17 @@ import { parseVaultDoc, readDevice } from "@doriface/vault";
 export interface VaultPin {
   readonly mesh: string;
   readonly self: string;
+  /** Each other member's vault key as first seen (TOFU), by member signing key; changed only by the owner in main. */
+  readonly recipients?: Readonly<Record<string, string>>;
+}
+
+/** A member whose signed device record now names a different vault key than the one pinned for it. */
+export interface KeyChange {
+  readonly member: string;
+  /** The member's mesh name from the signed records main checked, for the owner's dialog. */
+  readonly name: string;
+  readonly from: string;
+  readonly to: string;
 }
 
 export interface VaultPinStore {
@@ -41,7 +52,18 @@ export function vaultPolicy(deps: {
   readonly anchor: () => Promise<string | undefined>;
   /** Asks the owner, in a dialog main owns, to keep the vault for this mesh; only for a mesh the host is not in. */
   readonly confirm: (pin: VaultPin) => Promise<boolean>;
+  /** Asks the owner, in a dialog main owns, whether a member's changed vault key is really theirs. */
+  readonly confirmKeyChange: (change: KeyChange) => Promise<boolean>;
 }): VaultPolicy {
+  // A change the owner declined is not asked again in this launch; the device keeps sealing to the pinned key.
+  const declined = new Set<string>();
+  const askInTurn = async (changes: readonly KeyChange[]): Promise<(readonly [KeyChange, boolean])[]> => {
+    const [change, ...rest] = changes;
+    if (change === undefined) return [];
+    const key = `${change.member} ${change.to}`;
+    const accepted = !declined.has(key) && (await deps.confirmKeyChange(change));
+    return [[change, accepted], ...(await askInTurn(rest))];
+  };
   let allowed: ReadonlySet<string> = new Set();
   // Every record a context brought, kept for the launch: a page that leaves a revoke out of a later context cannot
   // make a removed member's key a recipient again once this process has seen the revoke.
@@ -72,14 +94,34 @@ export function vaultPolicy(deps: {
         const hosted = host !== undefined && view.members.has(host) && !view.revoked.has(host);
         if (!hosted && !(await deps.confirm({ mesh, self })))
           throw new Error("refused: this computer's host is not in that mesh, and the owner did not confirm it");
-        await deps.pins.save({ mesh, self });
       }
+      // A revoked member's pin is dropped, so revoke + re-add (a new member key) is the only reset, seen here in main.
+      const pins: Record<string, string> = {};
+      for (const [member, recipient] of Object.entries(pinned?.recipients ?? {}))
+        if (!view.revoked.has(member)) pins[member] = recipient;
       const next = new Set([await deps.ownRecipient()]);
+      const changes: KeyChange[] = [];
       for (const [signPub, record] of Object.entries(parseVaultDoc(rawDoc).devices)) {
         if (signPub === self || !view.members.has(signPub) || view.revoked.has(signPub)) continue;
         const body = readDevice(record, mesh);
-        if (body !== undefined && body.signPub === signPub) next.add(body.recipient);
+        if (body === undefined || body.signPub !== signPub) continue;
+        const was = pins[signPub];
+        if (was === undefined || was === body.recipient) {
+          pins[signPub] = body.recipient;
+          next.add(body.recipient);
+        } else {
+          const name = view.name.get(signPub) ?? signPub.slice(0, 12);
+          changes.push({ member: signPub, name, from: was, to: body.recipient });
+        }
       }
+      // The owner answers one dialog at a time; until a change is confirmed the member keeps its pinned key only.
+      for (const [change, accepted] of await askInTurn(changes)) {
+        const key = `${change.member} ${change.to}`;
+        if (!accepted) declined.add(key);
+        pins[change.member] = accepted ? change.to : change.from;
+        next.add(pins[change.member] ?? change.from);
+      }
+      await deps.pins.save({ mesh, self, recipients: pins });
       // Only records of the pinned mesh that passed every check are kept for later contexts.
       seen = known;
       allowed = next;

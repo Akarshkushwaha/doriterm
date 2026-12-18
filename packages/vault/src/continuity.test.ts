@@ -17,7 +17,15 @@ describe("a member's vault key changes only with continuity (#2828)", () => {
 
     // Whoever holds the laptop's mesh card key (the page, #2828) signs a new device record with its own recipient.
     const forged = await signRecord(
-      { v: 1, type: "vault-device", mesh: MESH, signPub: laptop.signPub, recipient: ATTACKER_RECIPIENT, protection: "non-extractable", at: "2026-11-25T00:00:00.000Z" },
+      {
+        v: 1,
+        type: "vault-device",
+        mesh: MESH,
+        signPub: laptop.signPub,
+        recipient: ATTACKER_RECIPIENT,
+        protection: "non-extractable",
+        at: "2026-11-25T00:00:00.000Z",
+      },
       laptop.signer,
     );
     const swapped = mergeVaults(doc, { ...EMPTY_VAULT, devices: { [laptop.signPub]: forged } }, MESH);
@@ -53,7 +61,9 @@ describe("a member's vault key changes only with continuity (#2828)", () => {
     doc = await maintain(doc, contextOf({ ...laptop, key: (await testDevice()).key }, members));
     resolveVault(doc, contextOf(phone, members));
     expect(phone.pins.confirm(laptop.signPub, ATTACKER_RECIPIENT)).toBe(false);
-    expect(resolveVault(doc, contextOf(phone, members)).devices.get(laptop.signPub)?.recipient).toBe(laptop.deviceKey.recipient);
+    expect(resolveVault(doc, contextOf(phone, members)).devices.get(laptop.signPub)?.recipient).toBe(
+      laptop.deviceKey.recipient,
+    );
   });
 
   test("after the member is revoked and added again, its next vault key is pinned as new", async () => {
@@ -64,6 +74,8 @@ describe("a member's vault key changes only with continuity (#2828)", () => {
     const rejoined = { ...laptop, key: (await testDevice()).key };
     doc = await maintain(doc, contextOf(rejoined, members));
     phone.pins.reset(laptop.signPub);
-    expect(resolveVault(doc, contextOf(phone, members)).devices.get(laptop.signPub)?.recipient).toBe(rejoined.key.recipient);
+    expect(resolveVault(doc, contextOf(phone, members)).devices.get(laptop.signPub)?.recipient).toBe(
+      rejoined.key.recipient,
+    );
   });
 });
