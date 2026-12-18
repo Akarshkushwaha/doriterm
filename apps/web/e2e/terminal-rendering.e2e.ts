@@ -9,6 +9,7 @@ interface Fiber {
   readonly sibling: Fiber | null;
   readonly flags: number;
   readonly tag: number;
+  readonly type: unknown;
 }
 
 /**
@@ -33,13 +34,30 @@ function countRenders([frames, shownIn, waitForPaint = false]: readonly [
   let previous = new WeakSet<Fiber>();
   let current = new WeakSet<Fiber>();
   let fresh = 0;
+  // The first components a counted commit ran, kept for any commit over the limit: a whole-workspace render then names
+  // where it started (#3004).
+  let names: string[] = [];
+  const over: { readonly runs: number; readonly first: readonly string[] }[] = [];
+  Reflect.set(window, "__terminalOverRuns", over);
+  const componentName = (fiber: Fiber): string => {
+    const type = fiber.type;
+    if (typeof type === "function") return type.name || "anonymous";
+    if (typeof type === "object" && type !== null) {
+      const inner: unknown = Reflect.get(type, "render") ?? Reflect.get(type, "type");
+      if (typeof inner === "function") return inner.name || "anonymous";
+    }
+    return "?";
+  };
   const walk = (fiber: Fiber | null): number => {
     let count = 0;
     for (let f = fiber; f !== null; f = f.sibling) {
       current.add(f);
       if ([0, 11, 14, 15].includes(f.tag) && (f.flags & 1) !== 0) {
         count += 1;
-        if (!previous.has(f)) fresh += 1;
+        if (!previous.has(f)) {
+          fresh += 1;
+          names.push(componentName(f));
+        }
       }
       count += walk(f.child);
     }
@@ -52,11 +70,13 @@ function countRenders([frames, shownIn, waitForPaint = false]: readonly [
     onCommitFiberRoot: (_id: number, root: { current: Fiber }) => {
       current = new WeakSet<Fiber>();
       fresh = 0;
+      names = [];
       const ran = walk(root.current.child);
       previous = current;
       if (armed) {
         counts.push(ran);
         freshCounts.push(fresh);
+        if (fresh > 80) over.push({ runs: fresh, first: names.slice(0, 30) });
       }
     },
     onCommitFiberUnmount: () => undefined,
@@ -188,6 +208,7 @@ for (const type of ["foreground", "title"] as const) {
       painted: Reflect.get(window, "__terminalPainted"),
       retainedFlags: Reflect.get(window, "__terminalRuns"),
       runs: Reflect.get(window, "__terminalFreshRuns"),
+      over: Reflect.get(window, "__terminalOverRuns"),
     }));
     release();
     releaseFacts();
@@ -197,7 +218,10 @@ for (const type of ["foreground", "title"] as const) {
     expect(evidence.runs.length).toBeGreaterThanOrEqual(6);
     // What shows the terminal runs and nothing else: its pane (about 23 components) and its sidebar row with the row's
     // labelled actions (about 39), against about 550 when the whole shell ran (#2607).
-    expect(Math.max(...evidence.runs)).toBeLessThanOrEqual(80);
+    expect(
+      Math.max(...evidence.runs),
+      `components that ran first: ${JSON.stringify(evidence.over)}`,
+    ).toBeLessThanOrEqual(80);
   });
 }
 
