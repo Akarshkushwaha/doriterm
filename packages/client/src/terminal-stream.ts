@@ -24,6 +24,7 @@ export interface StreamWire {
   /** A channel's CLOSE, which a closed or dead link just skips. */
   sendClose(channel: number): void;
   unregister(channel: number): void;
+  retireViewer(channel: number): void;
   /** The link went silent: true when it takes the loss and the connection stays (see ByteLink.lost). */
   lost?(reason: Error): boolean;
 }
@@ -179,6 +180,12 @@ export class TerminalStream implements ChannelHandler {
     return this.#closed.promise;
   }
 
+  /** Retire a stale relayed viewer locally. Even CLOSE can be lost before the core swaps its line (#4113). */
+  retireForReconnect(): void {
+    if (this.#state !== "open") return;
+    this.#finish(closeFromPayload(new Uint8Array(), true), true);
+  }
+
   frame(frame: Frame): void {
     switch (frame.kind) {
       case FrameKind.Data:
@@ -280,12 +287,13 @@ export class TerminalStream implements ChannelHandler {
     }
   }
 
-  #finish(info: StreamClose): void {
+  #finish(info: StreamClose, retire = false): void {
     if (this.#state === "closed") return;
     this.#state = "closed";
     this.#returned.discard();
     this.#closeInfo = info;
-    this.#wire.unregister(this.channel);
+    if (retire) this.#wire.retireViewer(this.channel);
+    else this.#wire.unregister(this.channel);
     this.#closeListeners.emit(info);
     this.#closed.resolve(info);
   }
