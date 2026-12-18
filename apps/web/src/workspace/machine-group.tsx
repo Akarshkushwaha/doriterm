@@ -40,10 +40,9 @@ export interface RowReorder {
   readonly onBlur: (event: FocusEvent<HTMLButtonElement>) => void;
 }
 
-/** The header button's part in a reorder: its ref, the move keys and the focus tracking. */
+/** The header button identifies the reorder key target and tracks focus across moves. */
 export interface HeaderButton {
   readonly ref: (element: HTMLButtonElement | null) => void;
-  readonly onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   readonly onFocus: () => void;
   readonly onBlur: (event: FocusEvent<HTMLButtonElement>) => void;
   readonly "data-reorder-keys": "";
@@ -77,7 +76,8 @@ export function MachineGroup({ core, name, reorder, header, onRemove, children }
       </section>
     );
   }
-  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.target !== button.current) return;
     const step = reorderStep(event, currentPlatform(), keymap);
     if (step === null) return;
     event.preventDefault();
@@ -90,6 +90,7 @@ export function MachineGroup({ core, name, reorder, header, onRemove, children }
       data-machine-row
       onPointerDown={reorder.onPointerDown}
       onClickCapture={reorder.onClickCapture}
+      onKeyDown={onKeyDown}
       onTouchStart={skipMenuHandler}
       onContextMenu={(event: MouseEvent<HTMLDivElement>) => {
         if (!reorder.touching()) return;
@@ -102,7 +103,6 @@ export function MachineGroup({ core, name, reorder, header, onRemove, children }
           button.current = element;
           reorder.buttonRef(element);
         },
-        onKeyDown,
         onFocus: reorder.onFocus,
         onBlur: reorder.onBlur,
         "data-reorder-keys": "",
