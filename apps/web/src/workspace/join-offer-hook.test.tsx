@@ -49,6 +49,7 @@ type Fake = HcConnection & {
   subscribes: number;
   failing: number;
   failingReads: number;
+  holdReads: Promise<void> | undefined;
   reads: number;
   end: (reason: string) => void;
   open: () => number;
@@ -60,6 +61,7 @@ const connectionTo = (): Fake => {
     subscribes: 0,
     failing: 0,
     failingReads: 0,
+    holdReads: undefined as Promise<void> | undefined,
     reads: 0,
     open: () => feeds.filter((each) => each.open).length,
     end: (reason: string) => {
@@ -88,6 +90,7 @@ const connectionTo = (): Fake => {
     call: async (method: string, params: { value?: { request: string } }) => {
       if (method === "doc.get") {
         connection.reads += 1;
+        if (connection.holdReads) await connection.holdReads;
         if (connection.failingReads > 0) {
           connection.failingReads -= 1;
           throw new Error("doc.get failed");
@@ -274,4 +277,26 @@ test("a connection that closed is not read again while it waits to be replaced (
   await step(30_000);
   // The one reread already waiting when it closed may still go; none follows it.
   expect(connection.reads - before).toBeLessThanOrEqual(1);
+});
+
+
+test("closing after two overlapping offer reads fail cancels both retries (#2323)", async () => {
+  jest.useFakeTimers();
+  const connection = connectionTo();
+  await act(async () => root.render(<Dialog connection={connection} />));
+
+  const pending = Promise.withResolvers<void>();
+  connection.holdReads = pending.promise;
+  connection.failingReads = 2;
+  const before = connection.reads;
+  await act(async () => connection.end("closed_by_core"));
+  await act(async () => connection.end("closed_by_core"));
+  await step(250);
+  expect(connection.reads).toBe(before + 2);
+
+  await act(async () => pending.resolve());
+  await act(async () => root.render(null));
+  await step(500);
+  expect(connection.open()).toBe(0);
+  expect(connection.reads).toBe(before + 2);
 });
