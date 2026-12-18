@@ -1,10 +1,11 @@
 import { ArrowLeft, ArrowRight, ArrowRightToLine, CopyX, Pencil, Pin, PinOff, Plus, X } from "lucide-react";
-import { memo, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { memo, type PointerEvent, type ReactNode, useRef } from "react";
 import { cn } from "../lib/cn.ts";
 import { IconButton } from "./icon-button.tsx";
 import { ContextMenu, MenuItem, MenuSeparator } from "./menu.tsx";
 import { skipMenuHandler } from "./menu-events.ts";
 import { StatusIndicator, type AgentStatus } from "./status.tsx";
+import { TabLabel } from "./tab-label.tsx";
 
 export interface WorkspaceTab {
   readonly id: string;
@@ -74,32 +75,6 @@ export interface TabItemProps {
   readonly actions: TabActions;
 }
 
-/**
- * A tab's title, cut at 170 px with an ellipsis, so a tab with its close button is no wider than the selected tab was
- * before every tab had one (herdr-app's cap, tab-strip-herdr.e2e.ts); only a title cut short carries a tooltip with the whole of it (an agent's
- * long name, #1541), so a title that fits has none (#478).
- */
-function TabLabel({ text }: { readonly text: string }) {
-  const [clipped, setClipped] = useState(false);
-  const label = useRef<HTMLSpanElement>(null);
-  // Measured again for a new title, whose box can keep its width while the text inside it grows past it.
-  useLayoutEffect(() => {
-    const element = label.current;
-    if (element === null) return undefined;
-    const check = (): void => setClipped(element.scrollWidth > element.clientWidth + 1);
-    const observer = new ResizeObserver(check);
-    observer.observe(element);
-    check();
-    return () => observer.disconnect();
-  }, [text]);
-  return (
-    // Positioned above the tab button's hit layer (its ::after), so a pointer over the label reaches this title (#1530).
-    <span ref={label} title={clipped ? text : undefined} className="relative z-[1] max-w-[170px] truncate">
-      {text}
-    </span>
-  );
-}
-
 const sameTab = (a: WorkspaceTab, b: WorkspaceTab): boolean =>
   a.id === b.id &&
   a.title === b.title &&
@@ -143,6 +118,8 @@ export const TabItem = memo(function TabItem(props: TabItemProps) {
   const { tab, local, active, offers, actions } = props;
   const pinned = tab.pinned === true;
   const menu = useRef<HTMLDivElement | null>(null);
+  // A middle click closes an unpinned tab as its close button does, so a busy close still waits (#2913).
+  const middleCloses = (button: number): boolean => button === 1 && !pinned && offers.close;
   const item = (
     <div
       data-tab-id={tab.id}
@@ -150,6 +127,15 @@ export const TabItem = memo(function TabItem(props: TabItemProps) {
       {...(props.lifted ? { "data-lifted": "" } : {})}
       {...(props.arrived ? { "data-arrived": "" } : {})}
       onPointerDown={(event) => actions.pointerDown(event, tab.id, local, pinned)}
+      // The press's default would start autoscroll, or paste on Linux, before the auxclick closes the tab.
+      onMouseDown={(event) => {
+        if (middleCloses(event.button)) event.preventDefault();
+      }}
+      onAuxClick={(event) => {
+        if (!middleCloses(event.button)) return;
+        event.preventDefault();
+        actions.close(tab.id);
+      }}
       onTouchStart={skipMenuHandler}
       onContextMenu={(event) => {
         if (!actions.touching()) return;

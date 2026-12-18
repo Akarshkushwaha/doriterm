@@ -79,6 +79,7 @@ function LocalFirstRun({ bridge, offline }: { readonly bridge: DesktopBridge; re
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-10 md:px-6">
       <EmptyState
+        size="screen"
         icon={<Monitor />}
         title="Use this computer or pair a host"
         description="Doriterm can run the terminals and agents on this computer, or show the ones on another computer you pair."
