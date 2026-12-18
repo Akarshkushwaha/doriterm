@@ -17,6 +17,7 @@ import { type Host, HOST_VERSION, type HostOptions } from "./host-types.ts";
 import { listenError, StartupError } from "./startup-error.ts";
 import { type StartedPart, stopStarted } from "./stop-started.ts";
 import { assertListenAllowed, formatHost } from "./listen.ts";
+import { isManualFile } from "./mcp/lines.ts";
 import { ownHostNames } from "./request-guard.ts";
 import { HostUplink } from "./relay/host-uplink.ts";
 import { openRelayPasses } from "./relay/relay-passes.ts";
@@ -158,7 +159,8 @@ async function serve(
   });
   started("speculative hello", () => speculative.stop());
   // The skill reaches MCP sessions as their manual; it is loaded here, as the skill command loads it, not at import.
-  const skill = (await import("./commands/skill.ts")).BUNDLED_SKILL.files;
+  // Only its Markdown is the manual: the SDK's sources under scripts/ are for agents that have the skill installed.
+  const skill = (await import("./commands/skill.ts")).BUNDLED_SKILL.files.filter(isManualFile);
   const meshJoined = writers.startIfInMesh;
   const surfaces = ownerSurfaces({ options, e2ee, push, meshStatus, refreshMeshLines, skill, meshJoined, telemetry });
   const gateway = createGateway({
