@@ -9,7 +9,7 @@ import {
 } from "@doriface/crypto";
 import { JoinRefused, type JoinTarget, type MeshInvite, meshInviteOf } from "@doriface/mesh/join";
 import { CloseCode, connectRelayClient } from "@doriface/relay-client";
-import { BROWSER_DEPS, deviceKeyFor, type RelayDeps } from "../connection/relay-deps.ts";
+import { BROWSER_DEPS, type RelayDeps } from "../connection/relay-deps.ts";
 import { resolveRelayTraffic } from "../connection/relay-traffic.ts";
 import type { SuitePins } from "../connection/suite-pins.ts";
 import { slotOf } from "../pair/code.ts";
@@ -113,6 +113,12 @@ interface Dialed {
   readonly device: StaticKey;
 }
 
+/** First-use signing can create a device key too. Without Web Locks, the device load must finish first. */
+async function joinIdentity(deps: JoinDeps) {
+  const device = await deps.loadDeviceKey();
+  return { device, sign: await deps.loadSignKey() };
+}
+
 async function dialInviter(offer: PairingOffer, name: string, deps: JoinDeps): Promise<Dialed> {
   const { secret } = offer;
   const pairing: PairingSecret =
@@ -130,11 +136,17 @@ async function dialInviter(offer: PairingOffer, name: string, deps: JoinDeps): P
   }).catch((error: unknown) => {
     throw refusalOf(secret.mode, error) ?? new JoinRefused(UNREACHABLE, { cause: error });
   });
-  const device = await deviceKeyFor(link, deps);
-  const sign = await deps.loadSignKey().catch((error: unknown) => {
+  // The pin is independent, but even a failed pin must let the identity load finish before enrollment can end.
+  const [identity, pin] = await Promise.allSettled([joinIdentity(deps), deps.pins.quietSuite(offer.hostId)]);
+  if (identity.status === "rejected") {
     link.close();
-    throw error;
-  });
+    throw identity.reason;
+  }
+  if (pin.status === "rejected") {
+    link.close();
+    throw pin.reason;
+  }
+  const { device, sign } = identity.value;
   try {
     const secure = await secureLink(link, {
       role: "initiator",
@@ -143,7 +155,7 @@ async function dialInviter(offer: PairingOffer, name: string, deps: JoinDeps): P
       remoteStatic: offer.noiseStaticPub,
       pairing,
       stream: "mesh",
-      suite: await deps.pins.quietSuite(offer.hostId),
+      suite: pin.value,
     });
     await deps.pins.remember(offer.hostId, secure.suiteRecord);
     return { secure, sign, device };
