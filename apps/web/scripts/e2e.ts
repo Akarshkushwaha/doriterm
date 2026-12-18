@@ -56,7 +56,10 @@ async function playwright(args: readonly string[], env: Record<string, string | 
   process.on("SIGINT", onInt);
   process.on("SIGTERM", onTerm);
   try {
-    const output = quiet ? (await new Response(child.stdout).text()) + (await new Response(child.stderr).text()) : "";
+    // Drain both pipes while the child runs. A full stderr can block it before it closes stdout.
+    const output = quiet
+      ? (await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])).join("")
+      : "";
     return { code: await child.exited, output };
   } finally {
     process.off("SIGINT", onInt);
@@ -67,8 +70,12 @@ async function playwright(args: readonly string[], env: Record<string, string | 
 async function main(args: readonly string[]): Promise<number> {
   const report = process.env["E2E_JSON_REPORT"];
   const rest = await playwright(restArgs(args), { ...process.env });
+  return runRemaining(args, report, rest.code);
+}
+
+async function runRemaining(args: readonly string[], report: string | undefined, restCode: number): Promise<number> {
   const listed = await playwright(["--list", ...aloneArgs(args)], { ...process.env, E2E_JSON_REPORT: undefined }, true);
-  if (listedTests(listed.output) === 0) return rest.code;
+  if (listedTests(listed.output) === 0) return restCode;
   const outputDir = process.env["E2E_OUTPUT_DIR"] ?? "test-results";
   const aloneReport = report === undefined ? undefined : `${report}.runs-alone.json`;
   const alone = await playwright(aloneArgs(args), {
@@ -81,7 +88,7 @@ async function main(args: readonly string[]): Promise<number> {
     writeFileSync(report, JSON.stringify(mergeReports(readReport(report), readReport(aloneReport))));
     rmSync(aloneReport);
   }
-  return worstExit(rest.code, alone.code);
+  return worstExit(restCode, alone.code);
 }
 
 if (import.meta.main) process.exitCode = await main(Bun.argv.slice(2));
