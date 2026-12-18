@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useId, type KeyboardEvent, type Ref } from "react";
 import { cn } from "../lib/cn.ts";
 import { IconButton } from "./icon-button.tsx";
-import { fieldLabelClass } from "./input.tsx";
+import { fieldLabelClass } from "./control-styles.ts";
 
 export interface FindBarProps {
   readonly query: string;

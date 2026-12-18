@@ -45,9 +45,9 @@ export {
   type ApprovalOption,
   type ApprovalPrompt,
 } from "./components/approval-prompt.ts";
-export { Badge, badgeVariants, type BadgeProps } from "./components/badge.tsx";
+export { Badge, type BadgeProps } from "./components/badge.tsx";
 export { WaitingKeysCard, type WaitingKey, type WaitingKeysCardProps } from "./components/waiting-keys-card.tsx";
-export { Button, buttonVariants, type ButtonProps } from "./components/button.tsx";
+export { Button, type ButtonProps } from "./components/button.tsx";
 export { ColorSwatch, type ColorSwatchProps } from "./components/color-swatch.tsx";
 export { CommandPalette, type Command, type CommandPaletteProps } from "./components/command-palette.tsx";
 export { CopyBlock, type CopyBlockProps } from "./components/copy-block.tsx";
@@ -67,14 +67,13 @@ export { Fingerprint, type FingerprintProps } from "./components/fingerprint.tsx
 export { FontFamilyList, type FontFamilyListProps } from "./components/font-family-list.tsx";
 export { IconButton, type IconButtonProps } from "./components/icon-button.tsx";
 export {
-  Field,
+  badgeVariants,
+  buttonVariants,
   fieldLabelClass,
   groupHeadingClass,
-  Input,
   inputClass,
-  type FieldProps,
-  type InputProps,
-} from "./components/input.tsx";
+} from "./components/control-styles.ts";
+export { Field, Input, type FieldProps, type InputProps } from "./components/input.tsx";
 export { Kbd, type KbdProps } from "./components/kbd.tsx";
 export {
   type ListDrag,

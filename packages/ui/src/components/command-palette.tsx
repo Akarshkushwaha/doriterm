@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
 import { Button } from "./button.tsx";
-import { fieldLabelClass } from "./input.tsx";
+import { fieldLabelClass } from "./control-styles.ts";
 import { Kbd } from "./kbd.tsx";
 import { overlaySurface } from "./overlay.ts";
 import { matches } from "./palette-match.ts";
