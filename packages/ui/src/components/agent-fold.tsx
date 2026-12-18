@@ -34,7 +34,7 @@ const COUNT_TONE: Readonly<Record<AgentStatus, string>> = {
  * (plus a Needs you corner badge whenever any hidden child session is blocked) when folded.
  */
 export function AgentFold(props: AgentFoldProps) {
-  const { folded, disabled = false, count, blocked, urgency, onToggle, labeled = false, style, className } = props;
+  const { folded, disabled = false, urgency, onToggle, labeled = false, style, className } = props;
   const label = agentFoldLabel(props);
   const neutralTone = !folded || (urgency !== "blocked" && urgency !== "working");
   return (
@@ -66,44 +66,48 @@ export function AgentFold(props: AgentFoldProps) {
         labeled
           ? "after:absolute after:-inset-x-3 after:-inset-y-[13px]"
           : "after:absolute after:inset-0 coarse:after:inset-y-[min(0px,calc(50%-1.375rem))] coarse:after:-right-0.5 coarse:after:left-[min(-0.25rem,calc(100%-2.75rem+0.125rem))] coarse:after:min-h-11",
-        disabled
-          ? "cursor-default text-disabled-glyph"
-          : folded && !labeled
-            ? COUNT_TONE[urgency]
-            : folded && blocked > 0
-              ? "text-status-blocked-text"
-              : "text-muted-foreground",
+        foldTone(props),
         !disabled && neutralTone && "hover:text-foreground",
         className,
       )}
     >
-      {labeled ? (
-        <>
-          {folded && blocked > 0 ? <StatusIndicator status="blocked" className="pointer-events-none" /> : null}
-          <span data-numeric className="tabular-nums">
-            {childSessions(count)}
-          </span>
-          {folded ? (
-            <ChevronRight aria-hidden className="size-3 shrink-0 opacity-75" />
-          ) : (
-            <ChevronDown aria-hidden className="size-3 shrink-0 opacity-75" />
-          )}
-        </>
-      ) : folded ? (
-        <>
-          <span data-numeric className="text-2xs leading-none font-semibold tabular-nums">
-            {count}
-          </span>
-          {blocked > 0 ? (
-            <StatusIndicator
-              status="blocked"
-              className="pointer-events-none absolute top-0.5 right-0 size-2.5 [&>span]:text-[9px]"
-            />
-          ) : null}
-        </>
-      ) : (
-        <ChevronDown aria-hidden className="size-3 shrink-0" />
-      )}
+      {foldContent(props)}
     </button>
+  );
+}
+
+function foldTone({ disabled, folded, labeled, urgency, blocked }: AgentFoldProps): string {
+  if (disabled) return "cursor-default text-disabled-glyph";
+  if (folded && !labeled) return COUNT_TONE[urgency];
+  return folded && blocked > 0 ? "text-status-blocked-text" : "text-muted-foreground";
+}
+
+function foldContent({ labeled, folded, blocked, count }: AgentFoldProps) {
+  return labeled ? (
+    <>
+      {folded && blocked > 0 ? <StatusIndicator status="blocked" className="pointer-events-none" /> : null}
+      <span data-numeric className="tabular-nums">
+        {childSessions(count)}
+      </span>
+      {folded ? (
+        <ChevronRight aria-hidden className="size-3 shrink-0 opacity-75" />
+      ) : (
+        <ChevronDown aria-hidden className="size-3 shrink-0 opacity-75" />
+      )}
+    </>
+  ) : folded ? (
+    <>
+      <span data-numeric className="text-2xs leading-none font-semibold tabular-nums">
+        {count}
+      </span>
+      {blocked > 0 ? (
+        <StatusIndicator
+          status="blocked"
+          className="pointer-events-none absolute top-0.5 right-0 size-2.5 [&>span]:text-[9px]"
+        />
+      ) : null}
+    </>
+  ) : (
+    <ChevronDown aria-hidden className="size-3 shrink-0" />
   );
 }
