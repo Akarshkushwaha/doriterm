@@ -41,7 +41,7 @@ const PIXELS = Buffer.from(
 
 const README = `# Release notes
 
-Some **bold** text, a [web link](https://example.com) and a [trap](javascript:window.__ran=true).
+Some **bold** text, a [web link](https://example.com), a [file link](notes.md) and a [trap](javascript:window.__ran=true).
 
 | Step | Machine |
 | ---- | ------- |
@@ -219,7 +219,22 @@ test("a Markdown file opens rendered by Pierre's Words and safe, with Pierre's h
   await expect(preview.getByRole("heading", { level: 1, name: "Release notes" })).toBeVisible({ timeout: 15_000 });
   await expect(preview.getByRole("cell", { name: "build-box" })).toBeVisible();
   await expect(preview.getByRole("checkbox")).toBeChecked();
-  await expect(preview.getByRole("link", { name: "web link" })).toHaveAttribute("href", "https://example.com");
+  const external = preview.getByRole("link", { name: "web link" });
+  await expect(external).toHaveAttribute("href", "https://example.com");
+  const original = page.url();
+  const opened = await page.evaluateHandle(() => {
+    const links: string[] = [];
+    window.open = (url) => {
+      links.push(String(url));
+      return null;
+    };
+    return links;
+  });
+  await external.press("Enter");
+  await external.click();
+  await preview.getByRole("link", { name: "file link" }).press("Enter");
+  expect(await opened.jsonValue()).toEqual(["https://example.com", "https://example.com"]);
+  expect(page.url()).toBe(original);
   const trap = preview.getByText("trap", { exact: true });
   await expect(trap).toBeVisible();
   expect(await trap.evaluate((link) => link.getAttribute("href"))).toBeNull();

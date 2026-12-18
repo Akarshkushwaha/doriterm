@@ -1,6 +1,6 @@
 import { File as PierreFile } from "@pierre/diffs";
 import { Spinner } from "@doriface/ui";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CODE_CLASS, CODE_OPTIONS } from "../code/code-theme.ts";
 import { besideFile, isExternal, type ReadImage } from "./markdown-links.ts";
 import { fenceLanguage, renderMarkdown } from "./markdown-render.ts";
@@ -81,11 +81,10 @@ function loadImages(root: HTMLElement, path: string, readImage: ReadImage): () =
 }
 
 /** A link inside the preview never moves the app: a web or mail link opens outside it, a file link does nothing yet. */
-function onLink(event: MouseEvent<HTMLDivElement>): void {
-  if (!(event.target instanceof Element)) return;
-  const link = event.target.closest("a");
-  if (link === null) return;
+function onLink(event: MouseEvent): void {
   event.preventDefault();
+  const link = event.currentTarget;
+  if (!(link instanceof Element)) return;
   const href = link.getAttribute("href") ?? "";
   if (isExternal(href)) window.open(href, "_blank", "noopener,noreferrer");
 }
@@ -113,6 +112,12 @@ export default function MarkdownView({
     };
   }, [text]);
   const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (html === null) return;
+    const links = ref.current?.querySelectorAll("a");
+    links?.forEach((link) => link.addEventListener("click", onLink));
+    return () => links?.forEach((link) => link.removeEventListener("click", onLink));
+  }, [html]);
   useEffect(() => {
     const root = ref.current;
     if (root === null || html === null) return;
@@ -136,7 +141,6 @@ export default function MarkdownView({
         ref={ref}
         className="dt-markdown"
         data-full-width={fullWidth ? "" : undefined}
-        onClick={onLink}
         dangerouslySetInnerHTML={{ __html: html }}
       />
     </div>
