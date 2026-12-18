@@ -4,10 +4,13 @@ import { ApprovalBanner, type ApprovalPrompt, approvalAnnouncement } from "@dori
 import { type ReactNode, useEffect, useState } from "react";
 import type { Session } from "../workspace/model.ts";
 import { useAnswerable } from "./answer-ready.ts";
-import { canOpenFile, FileView } from "./file-view.tsx";
+import { FileView } from "./file-view.tsx";
 import { useApproval } from "./use-approval.ts";
 import { WAITING_ANNOUNCEMENT, waitsOnKeys } from "./waiting-keys.ts";
 import { WaitingKeysStrip } from "./waiting-keys-strip.tsx";
+
+/** A path the card can open: absolute, or relative to the agent's directory. `~` is the agent's shell's, not hc's. */
+const canOpenFile = (path: string): boolean => path !== "" && !path.startsWith("~");
 
 /**
  * Laid out under the output on every layout, over a phone's key bar and inside a desktop or iPad pane (Notion mockup P4,
