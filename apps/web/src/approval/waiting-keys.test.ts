@@ -107,6 +107,15 @@ describe("the line a waiting agent asks on, as its card shows it (#3269)", () =>
     expect(promptLine(["Continue?", "", "", "", ""].join("\n"), 4)).toBeUndefined();
     expect(promptLine("x".repeat(200), 0)).toBeUndefined();
   });
+
+  test("skips bare prompt sigils and stops at horizontal box rules", () => {
+    expect(promptLine(["Continue? [Y/n]", ">"].join("\n"), 1)).toBe("Continue? [Y/n]");
+    expect(promptLine(["────────────────────", "Continue? [Y/n]", ">"].join("\n"), 2)).toBe("Continue? [Y/n]");
+    expect(
+      promptLine(["Finished deploy.", "────────────────────", ">", "────────────────────"].join("\n"), 2),
+    ).toBeUndefined();
+    expect(promptLine(["❯"].join("\n"), 0)).toBeUndefined();
+  });
 });
 
 /** A press whose call is settled by hand, and the failure flags the tracker reported, in order. */
