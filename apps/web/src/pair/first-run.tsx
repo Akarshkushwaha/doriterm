@@ -8,7 +8,7 @@ import { desktopBridge, type DesktopBridge, type HostStartFailure } from "../des
 import { startFailure, startThisComputer } from "../desktop/local-host.ts";
 import { trackHostStart, trackOnboardingStep } from "../telemetry/track.ts";
 import { preloadable } from "../routes/preloadable.tsx";
-import { QuietBusy } from "../terminal/quiet-busy.tsx";
+import { LoadingStatus } from "../terminal/loading-status.tsx";
 import { HostStartNotice } from "./host-start-notice.tsx";
 
 const joinLanding = preloadable(() => import("./join-landing.tsx").then((module) => module.JoinLanding));
@@ -110,7 +110,7 @@ export function FirstRun({ offline = false }: { readonly offline?: boolean }) {
   const bridge = desktopBridge();
   if (bridge !== null) return <LocalFirstRun bridge={bridge} offline={offline} />;
   return (
-    <Suspense fallback={<QuietBusy label="Opening setup" text="Opening setup…" className="h-dvh bg-background" />}>
+    <Suspense fallback={<LoadingStatus label="Opening setup" text="Opening setup…" className="h-dvh bg-background" />}>
       <JoinLanding />
     </Suspense>
   );
