@@ -1,6 +1,12 @@
-import type { MeshStatus, RelayUsageDoc, SoloJoins } from "@doriface/protocol";
+import type { MeshStatus, PairedDevicesDoc, RelayUsageDoc, SoloJoins } from "@doriface/protocol";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./hc-machines.ts";
-import { docStoreOf, publishMeshStatus, publishRelayUsage, publishSoloJoins } from "./status-doc.ts";
+import {
+  docStoreOf,
+  publishMeshStatus,
+  publishPairedDevices,
+  publishRelayUsage,
+  publishSoloJoins,
+} from "./status-doc.ts";
 
 /**
  * The panel in Settings reads the document every 10 s (`MACHINE_REFRESH_MS`), so a tick at that cadence keeps what a
@@ -38,6 +44,8 @@ export function publishMeshStatusOnCore(
   joins: () => SoloJoins | undefined = () => undefined,
   /** What this host passed through its relay (#3489), written in the same tick, in a mesh or not. */
   relayUsage: () => RelayUsageDoc | undefined = () => undefined,
+  /** The devices paired to this host (#2002), written in the same tick, in a mesh or not. */
+  pairedDevices: () => PairedDevicesDoc | undefined = () => undefined,
 ): MeshStatusPublisher {
   let stopped = false;
   let child: KillableLink | undefined;
@@ -68,6 +76,7 @@ export function publishMeshStatusOnCore(
           await publishMeshStatus(store, current, self);
           await publishSoloJoins(store, joins, self);
           await publishRelayUsage(store, relayUsage, self);
+          await publishPairedDevices(store, pairedDevices, self);
           lastError = undefined;
         } finally {
           connection.close();
