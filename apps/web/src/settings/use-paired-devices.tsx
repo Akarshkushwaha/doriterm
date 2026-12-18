@@ -1,4 +1,4 @@
-import { MESH_STATUS_DOC } from "@doriface/protocol";
+import { MESH_STATUS_DOC, PAIRED_DEVICES_DOC, parsePairedDevicesDoc } from "@doriface/protocol";
 import { Button, Dialog } from "@doriface/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConnection } from "../connection/store.ts";
@@ -16,11 +16,25 @@ export interface PairedDevices {
   readonly revoking: DesktopPairedDevice | null;
   readonly ask: (device: DesktopPairedDevice | null) => void;
   readonly revoke: (device: DesktopPairedDevice) => Promise<void>;
+  /**
+   * Whether this client can revoke: only the desktop app on the computer the devices were paired to. Elsewhere the list
+   * is read from the host's `doriface-devices` document and has no revoke (#2002).
+   */
+  readonly canRevoke: boolean;
+}
+
+/** The list as the host's own `doriface-devices` document has it, for a client with no desktop shell (#2002). */
+export async function devicesFromDoc(readDoc: (name: string) => Promise<unknown>): Promise<DesktopDevicesAnswer> {
+  const parsed = parsePairedDevicesDoc(await readDoc(PAIRED_DEVICES_DOC));
+  return parsed === undefined
+    ? { state: "unavailable", reason: "This computer's host has not listed its paired devices yet." }
+    : { state: "listed", devices: parsed.devices };
 }
 
 /**
- * The list comes from the shell, which asks the running host over its token-guarded loopback, so a member revokes a lost
- * phone from the computer it was paired to, with no terminal. Outside the desktop app the view is `unsupported` (#2002).
+ * In the desktop app the list comes from the shell, which asks the running host over its token-guarded loopback, so a
+ * member revokes a lost phone from the computer it was paired to, with no terminal. Any other client of the host reads
+ * the same list from the host's `doriface-devices` document, over whatever transport it came, and cannot revoke (#2002).
  * It is listed again whenever this computer's mesh status changes and after a gap in its feed, so a device taken into
  * the mesh while the list is shown appears in it (#3271).
  */
@@ -35,24 +49,29 @@ export function usePairedDevices(): PairedDevices {
   // before a revoke never puts the revoked device back.
   const asked = useRef(0);
   useEffect(() => {
-    if (devices === null) return;
+    if (devices === null && connection === null) return;
     let live = true;
     const list = (): void => {
       asked.current += 1;
       const mine = asked.current;
       const shown = (answer: DesktopDevicesAnswer): void =>
         live && mine === asked.current ? setPaired(answer) : undefined;
-      devices
-        .list()
-        .then(shown, (error: unknown) =>
-          shown({ state: "unavailable", reason: error instanceof Error ? error.message : String(error) }),
-        );
+      (devices !== null
+        ? devices.list()
+        : devicesFromDoc(async (name) =>
+            connection === null ? null : (await connection.call("doc.get", { name })).value,
+          )
+      ).then(shown, (error: unknown) =>
+        shown({ state: "unavailable", reason: error instanceof Error ? error.message : String(error) }),
+      );
     };
     list();
     const roster = connection === null ? undefined : rosterFor(connection);
     const stops = [
       roster?.onGap(list),
-      roster?.onDoc((machine, name) => (machine === null && name === MESH_STATUS_DOC ? list() : undefined)),
+      roster?.onDoc((machine, name) =>
+        machine === null && (name === MESH_STATUS_DOC || name === PAIRED_DEVICES_DOC) ? list() : undefined,
+      ),
     ];
     return () => {
       live = false;
@@ -78,7 +97,15 @@ export function usePairedDevices(): PairedDevices {
     }
   };
 
-  return { view: pairedDevicesView(paired, devices !== null), note, revoking, ask: setRevoking, revoke };
+  const canRevoke = devices !== null;
+  return {
+    view: pairedDevicesView(paired, canRevoke || connection !== null),
+    note,
+    revoking,
+    ask: (device) => setRevoking(canRevoke ? device : null),
+    revoke,
+    canRevoke,
+  };
 }
 
 /** The question before a revoke: it cannot be undone, so Cancel is the default and Revoke names its outcome. */
