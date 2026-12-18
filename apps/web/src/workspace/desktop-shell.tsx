@@ -139,12 +139,8 @@ export function DesktopShell(props: DesktopShellProps) {
   const medium = tier === "medium";
   const railed = medium || rail;
   const shown = medium || sidebar;
-  const [drawer, setDrawer] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!medium) setDrawer(false);
-  }, [medium]);
   const sidebarKeys = useActionKeys("layout.toggle:sidebar");
   const newTabKeys = useActionKeys("tab.new");
   const openFileKeys = useActionKeys("app.open_file");
@@ -188,34 +184,10 @@ export function DesktopShell(props: DesktopShellProps) {
     connection,
     folder: focusedTerminal === undefined ? null : (focusedTerminal.foreground?.cwd ?? focusedTerminal.cwd),
   });
-  const inspectorOpen = inspector?.context.state.open === true;
-  const panels = resolveMediumPanels({ medium, sidebarDrawerOpen: drawer, inspectorOpen });
-  // Strict mutual exclusion in medium tier (600-1023 px): opening the inspector closes the left sidebar drawer,
-  // and opening the left sidebar drawer closes the inspector so they never overlap or squeeze the terminal.
-  const prevInspectorOpen = useRef(inspectorOpen);
-  useEffect(() => {
-    const opened = !prevInspectorOpen.current && inspectorOpen;
-    prevInspectorOpen.current = inspectorOpen;
-    if (medium && opened) setDrawer(false);
-  }, [medium, inspectorOpen]);
-  useEffect(() => {
-    if (!medium || (!drawer && !inspectorOpen)) return undefined;
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.defaultPrevented || behindModal()) return;
-      event.preventDefault();
-      if (drawer) setDrawer(false);
-      else inspector?.close();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [medium, drawer, inspectorOpen, inspector]);
-  const openDrawer = (): void => {
-    inspector?.close();
-    setDrawer(true);
-  };
+  const { drawer, openDrawer, closeDrawer, inspectorOpen, panels } = useDesktopDrawers(medium, inspector);
   const toggleSidebar = (): void => {
     if (medium) {
-      if (drawer) setDrawer(false);
+      if (drawer) closeDrawer();
       else openDrawer();
     } else {
       setSidebar((open) => !open);
@@ -223,7 +195,7 @@ export function DesktopShell(props: DesktopShellProps) {
   };
   const toggleInspector = (): void => {
     if (inspector === null) return;
-    if (medium && !inspectorOpen) setDrawer(false);
+    if (medium && !inspectorOpen) closeDrawer();
     inspector.toggle();
   };
   // The filter key shows the whole sidebar (out of hiding, off the rail) with its field focused. Behind a modal dialog
@@ -316,7 +288,7 @@ export function DesktopShell(props: DesktopShellProps) {
   };
   const openFromDrawer = (address: string): void => {
     openTerminal(address);
-    setDrawer(false);
+    closeDrawer();
   };
   useRenameMigration(loaded && layout.restored, layout.tabs, terminals, connection);
   useArrivalReady(
@@ -447,7 +419,7 @@ export function DesktopShell(props: DesktopShellProps) {
               active={focusedAddress}
               onOpen={openFromDrawer}
               onPalette={onPalette}
-              onClose={() => setDrawer(false)}
+              onClose={closeDrawer}
             />
           ) : null}
           {panels.showInspectorDrawer && inspector !== null ? (
@@ -655,4 +627,33 @@ export function DesktopShell(props: DesktopShellProps) {
       </TerminalDragProvider>
     </div>
   );
+}
+
+/** Opening the sidebar can precede the saved inspector close. Only a later inspector opening dismisses the sidebar. */
+function useDesktopDrawers(medium: boolean, inspector: ReturnType<typeof useInspector>) {
+  const inspectorOpen = inspector?.context.state.open === true;
+  const [sidebar, setSidebar] = useState<"closed" | "closing-inspector" | "open">("closed");
+  if (!medium && sidebar !== "closed") setSidebar("closed");
+  else if (sidebar === "closing-inspector" && !inspectorOpen) setSidebar("open");
+  else if (sidebar === "open" && inspectorOpen) setSidebar("closed");
+
+  const drawer = medium && sidebar !== "closed";
+  const panels = resolveMediumPanels({ medium, sidebarDrawerOpen: drawer, inspectorOpen });
+  const closeDrawer = (): void => setSidebar("closed");
+  const openDrawer = (): void => {
+    inspector?.close();
+    setSidebar(inspectorOpen ? "closing-inspector" : "open");
+  };
+  useEffect(() => {
+    if (!medium || (!drawer && !inspectorOpen)) return undefined;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" || event.defaultPrevented || behindModal()) return;
+      event.preventDefault();
+      if (drawer) setSidebar("closed");
+      else inspector?.close();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [medium, drawer, inspectorOpen, inspector]);
+  return { drawer, openDrawer, closeDrawer, inspectorOpen, panels };
 }

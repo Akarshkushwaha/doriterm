@@ -148,6 +148,20 @@ export class Wire {
     this.#channels.set(channel, handler);
   }
 
+  /** A relayed viewer may still route to the dead line. Do not keep the old renderer or wait for its reply.
+   * If the core resumes that viewer and sends a frame, close it on the restored line as well. */
+  retireViewer(channel: number): void {
+    if (this.#closeState !== undefined) return;
+    this.register(channel, {
+      frame: ({ kind }) => {
+        this.unregister(channel);
+        if (kind !== FrameKind.Close) this.sendClose(channel);
+      },
+      connectionClosed: () => {},
+    });
+    this.sendClose(channel);
+  }
+
   unregister(channel: number): void {
     this.#channels.delete(channel);
   }

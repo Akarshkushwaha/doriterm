@@ -152,13 +152,13 @@ jobs:
         if: always() && steps.landing.outputs.changed == 'true'
         run: echo "Landing e2e (Chromium and WebKit) — ${{ steps.landing-e2e.outcome }}" >> "$GITHUB_STEP_SUMMARY"
 
-  skill-doriterm-ultimate:
-    # The doriterm-ultimate skill (skills/doriterm-ultimate) keeps its own toolchain: its verify runs codegen, vendor,
+  skill-doriterm:
+    # The doriterm skill's SDK (skills/doriterm/scripts) keeps its own toolchain: its verify runs codegen, vendor,
     # typecheck, lint, format, size, docs and its tests. Not a required check.
-    name: Skill (doriterm-ultimate)
+    name: Skill (doriterm)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: >-
-      ${{ vars.DORITERM_CI_E2B == 'on' && github.run_attempt == 1 && (github.event_name == 'schedule' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev')) && fromJSON(format('["self-hosted","e2b","linux","x64","8c","doriterm-ci-{0}-skill-doriterm-ultimate"]', github.run_id)) ||
+      ${{ vars.DORITERM_CI_E2B == 'on' && github.run_attempt == 1 && (github.event_name == 'schedule' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev')) && fromJSON(format('["self-hosted","e2b","linux","x64","8c","doriterm-ci-{0}-skill-doriterm"]', github.run_id)) ||
           (contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) ||
            (github.event_name == 'pull_request' && github.repository &&
             github.event.pull_request.head.repo.full_name == github.repository &&
@@ -167,7 +167,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: skills/doriterm-ultimate/scripts
+        working-directory: skills/doriterm/scripts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -786,6 +786,92 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-e2e-${{ matrix.shard }}
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          if-no-files-found: ignore
+          retention-days: 1
+
+  web-e2e-size-control:
+    # The reattach and size specs on a herdr-core that offers ordered size control (#4098), built from the herdr-core
+    # commit that added it: the pinned 0.1.22 takes the fallback path, which the Web e2e shards check. Until a release
+    # carries the commit and .github/core-pins.json pins it, this job is the only one that runs the negotiated path.
+    # E2E_EXPECT_SIZE_CONTROL makes the specs fail if a view did not negotiate, so a core without the feature cannot pass.
+    name: Web e2e (size control core)
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    # As the Web e2e shards pick their runner: InstaBox for this repository's own events, a hosted runner for a fork.
+    runs-on: >-
+      ${{ (contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) ||
+           (github.event_name == 'pull_request' && github.repository &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            contains(fromJSON('["OWNER","MEMBER"]'), github.event.pull_request.author_association)))
+          && 'instabox-large' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      HERDR_CORE_REF: 469c7c30663f08b63f82c1929af21112eeddea74
+      ZIG_URL: https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz
+      ZIG_SHA256: 70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: herdrdev/herdr-core
+          ref: ${{ env.HERDR_CORE_REF }}
+          path: .herdr-core
+          submodules: recursive
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - name: Restore the built herdr-core
+        id: core-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/hc/herdr-core
+          key: herdr-core-${{ runner.os }}-${{ env.HERDR_CORE_REF }}
+      - name: Build herdr-core at the size-control commit
+        if: steps.core-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/zig" "$RUNNER_TEMP/hc"
+          curl -fsSL "$ZIG_URL" -o "$RUNNER_TEMP/zig.tar.xz"
+          echo "$ZIG_SHA256  $RUNNER_TEMP/zig.tar.xz" | sha256sum --check --strict
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
+          export PATH="$RUNNER_TEMP/zig:$PATH"
+          cargo build --release --manifest-path .herdr-core/Cargo.toml
+          cp .herdr-core/target/release/herdr-core "$RUNNER_TEMP/hc/herdr-core"
+      - name: Use it as hc
+        run: |
+          ln -sf herdr-core "$RUNNER_TEMP/hc/hc"
+          echo "$RUNNER_TEMP/hc" >> "$GITHUB_PATH"
+          echo "HC_BIN=$RUNNER_TEMP/hc/hc" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/hc/hc" --version
+      - run: bun install --frozen-lockfile
+      - name: Install Chromium
+        working-directory: apps/web
+        timeout-minutes: 12
+        # The system packages as the Web e2e shards install them: apt bounded by its acquire timeouts (doriterm#914, #1012).
+        run: |
+          bash "$GITHUB_WORKSPACE/.github/scripts/playwright-linux-deps.sh" "$HOME/.cache/playwright-apt"
+          timeout 600 bunx playwright install chromium
+      - name: The size specs against a core with size control
+        working-directory: apps/web
+        env:
+          CI: "1"
+          E2E_EXPECT_SIZE_CONTROL: "on"
+        run: |
+          specs="e2e/terminal-links-reattach.e2e.ts e2e/attach-two-sizes.e2e.ts e2e/pane-resize-viewers.e2e.ts e2e/phone-retarget.e2e.ts e2e/divider-drag-resize.e2e.ts e2e/resize-veil.e2e.ts e2e/split-resize.e2e.ts e2e/terminal-resize-scroll.e2e.ts"
+          # A name that matches no file would run nothing and still pass.
+          for spec in $specs; do test -f "$spec" || { echo "::error::$spec does not exist"; exit 1; }; done
+          bun run test:e2e $specs
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-e2e-size-control
           path: |
             apps/web/playwright-report
             apps/web/test-results
