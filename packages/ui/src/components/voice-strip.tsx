@@ -3,7 +3,7 @@ import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from "r
 import { cn } from "../lib/cn.ts";
 import { Button } from "./button.tsx";
 import { IconButton } from "./icon-button.tsx";
-import { fieldLabelClass, inputClass } from "./input.tsx";
+import { fieldLabelClass, inputClass } from "./control-styles.ts";
 import { Notice } from "./notice.tsx";
 import { Spinner } from "./spinner.tsx";
 import { VOICE_ERROR_COPY, type VoiceError } from "./voice-copy.ts";

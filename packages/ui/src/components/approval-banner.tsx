@@ -4,7 +4,8 @@ import { cn } from "../lib/cn.ts";
 import { answerBlock, answerFrame, answerKeyChip } from "./answer-frame.ts";
 import { Badge } from "./badge.tsx";
 import { Button } from "./button.tsx";
-import { fieldLabelClass, Input } from "./input.tsx";
+import { fieldLabelClass } from "./control-styles.ts";
+import { Input } from "./input.tsx";
 import { Kbd } from "./kbd.tsx";
 import { StatusIndicator } from "./status.tsx";
 import {
