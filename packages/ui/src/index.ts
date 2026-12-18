@@ -54,6 +54,7 @@ export { CopyBlock, type CopyBlockProps } from "./components/copy-block.tsx";
 export { Dialog, DialogClose, DialogPanel, type DialogPanelProps, type DialogProps } from "./components/dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state.tsx";
 export { DirectionPad, type DirectionPadProps } from "./components/direction-pad.tsx";
+export { clampOffset, NO_OFFSET, type PadOffset } from "./components/pad-position.ts";
 export {
   ExtraKeysBar,
   KeyboardButton,

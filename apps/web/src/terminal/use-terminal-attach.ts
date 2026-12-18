@@ -1,5 +1,5 @@
 import type { HcConnection, TerminalStream } from "@doriface/client";
-import type { OutputPosition } from "@doriface/protocol";
+import type { OutputPosition, SizeControlNotice } from "@doriface/protocol";
 import { useToastManager } from "@doriface/ui";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
@@ -302,6 +302,9 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           return undefined;
         }
         stream.current = attached;
+        // Which size path this view took: "on" when the core negotiated ordered size control (#4098), whose paints keep
+        // soft wraps; "off" on a core without it, which repaints hard-wrapped rows.
+        ready.element.dataset["sizeControl"] = attached.sizeControl ? "on" : "off";
         let catchingUp: Promise<Backfill> | null = null;
         // Ask for history before sending the view's latest size. The read may still race output (#3655) or a
         // resize, so match it against the first paint at the size in the attach reply, even if the stream resizes.
@@ -318,8 +321,8 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           repaint = new RepaintLines(attached.terminal);
           catchingUp = catchUp(connection, address, leftOff, repaint.lines, attached);
         }
-        // A watching view draws at the pty's grid (D1), before its first paint; later changes come from the core's size
-        // events (usePtySize). The roster holds the newest size this page has heard: hc writes the size events an attach
+        // A watching view draws at the pty's grid (D1), before its first paint; later changes come from the stream's
+        // SIZE_CONTROL notices where the attach negotiated them (#4098), else from the core's size events (usePtySize). The roster holds the newest size this page has heard: hc writes the size events an attach
         // causes ahead of its answer, and one heard since, as another viewer leaving, is newer than the answer (#2390).
         // A reattach says whether this view is the one in use.
         const heard = rosterFor(connection).live.get(address);
@@ -393,7 +396,17 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         const credit = (count: number): void => {
           creditReturn.add(count);
         };
-        const waiting: { readonly bytes: Uint8Array; readonly credited: boolean }[] = [];
+        const waiting: (
+          | { readonly bytes: Uint8Array; readonly credited: boolean }
+          | { readonly notice: SizeControlNotice }
+        )[] = [];
+        /** A SIZE_CONTROL notice takes effect between the output before it and after it, as the pacer writes them (#4098). */
+        const sizeTo = (notice: SizeControlNotice): void =>
+          pacer.inOrder(() => hostSize.ptySized(attached, ready, notice, notice.leads));
+        const flush = (entry: (typeof waiting)[number]): void => {
+          if ("notice" in entry) sizeTo(entry.notice);
+          else deliver(entry.bytes, entry.credited);
+        };
         /** `credited`: the stream already had its credit back for these bytes (read while the repaint was collected). */
         const deliver = (bytes: Uint8Array, credited = false): void => {
           // A cursor reset (the attach replay starts with one) means the default shape: the configured cursor-style,
@@ -409,6 +422,11 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           });
         };
         let paintChunks = 0;
+        // Subscribed ahead of the output: the notice the core sends before its first paint is held with that paint.
+        attached.onSizeControl((notice) => {
+          if (catchingUp === null) sizeTo(notice);
+          else waiting.push({ notice });
+        });
         attached.onData((bytes) => {
           if (catchingUp === null) deliver(bytes);
           else {
@@ -439,13 +457,16 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             replay();
           };
           if (paintChunks > 0 && ready.rows > attached.terminal.rows) {
+            const withPaint = waiting.splice(0, paintChunks);
             hostSize.repaintAt(ready, attached.terminal, () => {
               begin();
-              for (const { bytes } of waiting.splice(0, paintChunks)) deliver(bytes, true);
+              for (const entry of withPaint) if (!("notice" in entry)) deliver(entry.bytes, true);
               pacer.writePending();
             });
+            // repaintAt puts the grid back as it was, so a notice that came with the paint applies after it.
+            for (const entry of withPaint) if ("notice" in entry) sizeTo(entry.notice);
           } else begin();
-          for (const { bytes, credited } of waiting.splice(0)) deliver(bytes, credited);
+          for (const entry of waiting.splice(0)) flush(entry);
           return undefined;
         });
         attached.onClose((close) => {
@@ -457,6 +478,12 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             stream.current = null;
             // A core paint this stream was bringing will not close now: it is drawn as it stands (#2794).
             pacer.streamClosed();
+            // A viewer detached while its pane is still mounted is being renewed for held input.
+            // The next attach checks the program identity before releasing the queue (#4113).
+            if (close.by === "viewer" && !unmounted.current && !connection.closed) {
+              setLostStreams((count) => count + 1);
+              return;
+            }
           }
           const end = terminalEnd(close);
           onEndNow.current?.(address, end);

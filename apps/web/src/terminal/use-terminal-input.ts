@@ -82,9 +82,11 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
       new HeldInput(
         unprovenLinks,
         () => latest.current.connection,
-        () => (stream.current === null ? null : streamSink(stream.current)),
+        () => (stream.current?.state === "open" ? streamSink(stream.current) : null),
         {
           lines: machineLines,
+          // Closing the old viewer on the wire can go unanswered. Retire it locally before draining.
+          renewViewer: () => stream.current?.retireForReconnect(),
           machine: () => machineOf(latest.current.address),
           dropped: (why, machine) => unsentInput.note(latest.current.address, notSent(why, machine)),
         },
