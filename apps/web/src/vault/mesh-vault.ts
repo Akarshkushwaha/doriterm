@@ -2,6 +2,7 @@ import {
   type EntryRead,
   holderMemory,
   strangerMemory,
+  recipientPins,
   type Keyholder,
   type KeyProtection,
   maintain,
@@ -12,6 +13,7 @@ import {
   type VaultContext,
   type VaultDoc,
   writeEntry,
+  type RecipientPinsSnapshot,
 } from "@doriface/vault";
 import { RevisionLedger } from "typevault/core";
 import type { KeyValueStore } from "../storage/idb.ts";
@@ -102,6 +104,7 @@ export interface SonioxKey {
 const LEDGER = "vault-ledger";
 const HOLDERS = "vault-holders";
 const STRANGERS = "vault-strangers";
+const PINS = "vault-recipient-pins";
 const INITIAL: MeshVaultSnapshot = { phase: "loading", soniox: { kind: "none" }, members: [], protection: undefined };
 
 function ledgerOf(value: unknown): Record<string, number> {
@@ -116,6 +119,12 @@ function stringsOf(value: unknown): Record<string, string> {
   return Object.fromEntries(
     Object.entries(value).filter((pair): pair is [string, string] => typeof pair[1] === "string"),
   );
+}
+
+function pinsOf(value: unknown): RecipientPinsSnapshot {
+  if (typeof value !== "object" || value === null) return { pinned: {}, pending: {} };
+  const record = value as Record<string, unknown>;
+  return { pinned: stringsOf(record["pinned"]), pending: stringsOf(record["pending"]) };
 }
 
 function holdersOf(value: unknown): Record<string, string[]> {
@@ -146,6 +155,7 @@ export class MeshVault {
   #ledger: RevisionLedger | undefined;
   #memory: ReturnType<typeof holderMemory> | undefined;
   #strangers: ReturnType<typeof strangerMemory> | undefined;
+  #pins: ReturnType<typeof recipientPins> | undefined;
 
   constructor(deps: MeshVaultDeps) {
     this.#deps = deps;
@@ -208,6 +218,7 @@ export class MeshVault {
     this.#ledger ??= new RevisionLedger(ledgerOf(await this.#deps.storage.get(LEDGER)));
     this.#memory ??= holderMemory(holdersOf(await this.#deps.storage.get(HOLDERS)));
     this.#strangers ??= strangerMemory(stringsOf(await this.#deps.storage.get(STRANGERS)));
+    this.#pins ??= recipientPins(pinsOf(await this.#deps.storage.get(PINS)));
     const { records: _records, ...membership } = member;
     const ctx = {
       ...membership,
@@ -215,6 +226,7 @@ export class MeshVault {
       ledger: this.#ledger,
       memory: this.#memory,
       strangers: this.#strangers,
+      pins: this.#pins,
       now: this.#deps.now,
     };
     return { ctx, scope };
@@ -243,6 +255,7 @@ export class MeshVault {
       }
       if (this.#memory !== undefined) await this.#deps.storage.put(HOLDERS, this.#memory.snapshot());
       if (this.#strangers !== undefined) await this.#deps.storage.put(STRANGERS, this.#strangers.snapshot());
+      if (this.#pins !== undefined) await this.#deps.storage.put(PINS, this.#pins.snapshot());
       this.#set(await this.#view(doc, ctx));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);

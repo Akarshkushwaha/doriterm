@@ -14,3 +14,4 @@ export { type KeyholderRequest, remoteKeyholder, serveKeyholder } from "./keyhol
 export { type DeviceBody, readDevice, type SignedRecord } from "./records.ts";
 export { openersOf, type ResolvedTier, type ResolvedVault } from "./resolve.ts";
 export { type EntryRead, maintain, readEntry, resolveVault, writeEntry } from "./vault.ts";
+export { recipientPins, type RecipientPins, type RecipientPinsSnapshot } from "./pins.ts";
