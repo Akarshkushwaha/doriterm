@@ -1,11 +1,11 @@
-# The doriterm-ultimate SDK
+# The Doriterm SDK
 
 Bun 1.4 runs the `.ts` sources directly, with nothing to install (the same calls also run as a
 command line and an MCP server: "CLI and MCP server" below). In a Bun TypeScript script:
 
 ```js
-const { connect, isKind } = await import(`${process.env.HOME}/.agents/skills/doriterm-ultimate/scripts/sdk.ts`)
-const { connect: connectFleet } = await import(`${process.env.HOME}/.agents/skills/doriterm-ultimate/scripts/herdr-bunshin.ts`)
+const { connect, isKind } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`)
+const { connect: connectFleet } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/herdr-bunshin.ts`)
 await using dt = connect()
 await using bunshin = connectFleet()
 ```
@@ -372,7 +372,7 @@ The guard runs under all of it: the person's terminals are `protected` here too.
   a failure prints `error: <kind>: <message>` and a hint on stderr and exits 1 (2 for a usage
   error).
 - MCP over stdio: `bun cli.ts mcp`. A client config:
-  `{ "command": "bun", "args": ["<home>/.agents/skills/doriterm-ultimate/scripts/cli.ts", "mcp"] }`.
+  `{ "command": "bun", "args": ["<home>/.agents/skills/doriterm/scripts/cli.ts", "mcp"] }`.
 - MCP over HTTP: `bun cli.ts mcp --http --token-env NAME [--port 0] [--path /mcp]` prints its URL
   on stderr and serves until SIGINT or SIGTERM. It serves loopback only, and every request must
   carry `Authorization: Bearer <$NAME>` (`--token-env` is required); a foreign `Origin` is refused.
@@ -388,7 +388,7 @@ The SDK itself still never listens or starts a process; only `cli.ts` does, when
 ## Changing the scripts
 
 ```sh
-cd ~/.agents/skills/doriterm-ultimate/scripts && bun install && bun run verify
+cd ~/.agents/skills/doriterm/scripts && bun install && bun run verify
 ```
 
 The CLI and MCP layer is vendored from agent-skills `skill-creator/surface` into

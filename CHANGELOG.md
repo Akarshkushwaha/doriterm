@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Agent skill
+
+- The Doriterm SDK is part of the `doriterm` skill: installing `doriterm` gives an agent the `hc` manual and the SDK
+  (`~/.agents/skills/doriterm/scripts/sdk.ts`) in one skill. The host no longer installs a separate `doriterm-ultimate`,
+  and removes a copy an older host wrote there; a copy changed by hand is left alone and named. The website's skill
+  download carries the SDK too. (#4339)
+
 ## v0.1.93 - 2026-12-18
 
 ### Web app

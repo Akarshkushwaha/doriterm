@@ -31,7 +31,7 @@ const own = (path: string): string => {
 let root: string | undefined;
 
 export const scratchDir = (): string => {
-  root ??= own(mkdtempSync(join(tmpdir(), "doriterm-ultimate-test-")));
+  root ??= own(mkdtempSync(join(tmpdir(), "doriterm-skill-test-")));
   return mkdtempSync(join(root, "t-"));
 };
 

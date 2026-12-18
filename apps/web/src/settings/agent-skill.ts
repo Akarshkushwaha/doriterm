@@ -24,7 +24,10 @@ export interface SkillLine {
 const versioned = (word: string, version: string | undefined): string =>
   version === undefined ? word : `${word} v${version}`;
 
-/** How a person knows each skill: `doriterm` is the agent skill, `doriterm-ultimate` the SDK skill. */
+/**
+ * How a person knows each skill: `doriterm` is the agent skill, and `doriterm-ultimate`, which a host older than the
+ * fold into `doriterm` (#4339) still reports, the SDK skill.
+ */
 export const skillLabel = (name: string): string =>
   name === "doriterm" ? "Agent skill" : name === "doriterm-ultimate" ? "SDK skill" : `${name} skill`;
 

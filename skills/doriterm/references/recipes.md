@@ -7,7 +7,7 @@ authority for what each call returns; this file shows how the calls fit together
 Set up once per script or eval cell, and close in a `finally`:
 
 ```js
-const SKILL = `${process.env.HOME}/.agents/skills/doriterm-ultimate/scripts`
+const SKILL = `${process.env.HOME}/.agents/skills/doriterm/scripts`
 const { connect } = await import(`${SKILL}/sdk.ts`)
 const dt = connect()
 try {
@@ -121,7 +121,7 @@ for what fits (the `timeoutSeconds: 240` above). For a longer wait, run the wait
 program in the background and let a monitor wake you:
 
 ```sh
-bun ~/.agents/skills/doriterm-ultimate/scripts/examples/long-job.ts wait mac/t3r9
+bun ~/.agents/skills/doriterm/scripts/examples/long-job.ts wait mac/t3r9
 ```
 
 In omo, start it with `tool.monitor` given that command and the filter `^JOB_END`, then keep

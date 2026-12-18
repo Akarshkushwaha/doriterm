@@ -1,5 +1,5 @@
 {
-  "name": "doriterm-ultimate",
+  "name": "doriterm-skill",
   "private": true,
   "description": "SDK over herdr-core (hc) and the Doriterm host: machines, fan-out, terminals, workspace tidying with undo, and mesh membership; served as a CLI and an MCP server from the same definition (cli.ts). No runtime dependencies; runs on Bun >= 1.4 straight from the .ts sources.",
   "type": "module",
