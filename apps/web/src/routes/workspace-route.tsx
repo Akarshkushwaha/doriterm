@@ -20,7 +20,7 @@ import { restoreMembership } from "../mesh/membership-lifecycle.ts";
 import { useBrowserMembership, useMembershipFailure } from "../mesh/membership-state.ts";
 
 import { preloadable } from "./preloadable.tsx";
-import { UpdateBanner } from "../update/update-banner.tsx";
+import { UpdateBannerSlot } from "../update/update-banner-slot.tsx";
 
 const workspace = preloadable(() => import("../workspace/workspace.tsx").then((module) => module.Workspace));
 const Workspace = workspace.Component;
@@ -139,7 +139,7 @@ export function WorkspaceRoute() {
   }
 
   const launchBanner = (
-    <UpdateBanner className="fixed inset-x-0 top-(--safe-top) z-30 pl-(--titlebar-inset-start,0.75rem) [-webkit-app-region:no-drag]" />
+    <UpdateBannerSlot className="fixed inset-x-0 top-(--safe-top) z-30 pl-(--titlebar-inset-start,0.75rem) [-webkit-app-region:no-drag]" />
   );
 
   if (state.phase === "host-failed")

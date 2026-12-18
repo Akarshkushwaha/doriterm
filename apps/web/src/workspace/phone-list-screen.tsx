@@ -20,7 +20,7 @@ import { RovingLists } from "./roving-lists.tsx";
 import type { MachineIds } from "./tab-keys.ts";
 import { TerminalsLoadError } from "./terminals-load-error.tsx";
 import { restorable } from "../sessions/restorable.ts";
-import { UpdateBanner } from "../update/update-banner.tsx";
+import { UpdateBannerSlot } from "../update/update-banner-slot.tsx";
 import { useMachinesContext } from "./use-machines.ts";
 
 /** The lists this screen draws; Devices and Sessions are panes, drawn in the phone's pane frame (phone-pane-screen.tsx). */
@@ -95,7 +95,7 @@ export function PhoneListScreen(props: PhoneListScreenProps) {
         />
         <PhoneSettingsButton />
       </PhoneRootHeader>
-      <UpdateBanner />
+      <UpdateBannerSlot />
       <ConnectionLine />
       {/* The page's one main landmark: the list, under the header (#1378). */}
       <main className="flex min-h-0 flex-1 flex-col">

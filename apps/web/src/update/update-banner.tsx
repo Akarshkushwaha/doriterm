@@ -1,7 +1,6 @@
 import { Button, cn, IconButton } from "@doriface/ui";
 import { ArrowUpCircle, X } from "lucide-react";
-import { useSyncExternalStore } from "react";
-import { type UpdateStore, updateStore } from "./update-store.ts";
+import { type UpdateStore, updateStore, useUpdateBanner } from "./update-store.ts";
 
 export interface UpdateBannerProps {
   readonly className?: string;
@@ -13,11 +12,7 @@ export interface UpdateBannerProps {
  * Renders nothing when up to date or when dismissed for the session or this version.
  */
 export function UpdateBanner({ className, store = updateStore }: UpdateBannerProps) {
-  const update = useSyncExternalStore(
-    store.subscribe,
-    () => store.bannerUpdate,
-    () => store.bannerUpdate,
-  );
+  const update = useUpdateBanner(store);
   if (update === null) return null;
 
   const restart = update.apply === "restart";
