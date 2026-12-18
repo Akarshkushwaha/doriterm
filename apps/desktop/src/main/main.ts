@@ -297,6 +297,8 @@ function ready(): void {
     cwd: context.home,
     env: () => hostTelemetryChildEnv(hostChildEnv(context), readSavedDesktopTelemetry(telemetryFile)),
     log: (line) => console.log(line),
+    // Where a host the install line runs as a service listens (#2805): the app pairs with it instead of starting another.
+    stateDir: () => defaultStateDir(hostChildEnv(context)),
   });
   app.on("will-quit", () => void localHost.stop());
   // The direct path is off (#2070), so the shell resolves no machine's direct address and forwards to none. Turning it on

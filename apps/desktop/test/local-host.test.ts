@@ -4,6 +4,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHcSession, type HcSession } from "../../host/src/testing/hc-session.ts";
+import { loadHostIdentity } from "../../host/src/state/host-keys.ts";
 import { LocalHost, LocalHostStartError } from "../src/main/local-host.ts";
 import type { LocalHostFailure } from "../src/shared/bridge.ts";
 
@@ -221,8 +222,8 @@ describe("LocalHost when doriface-host cannot start", () => {
   });
 });
 
-describe("a host already running as a service (#2805)", () => {
-  test("the app connects to it without starting a second host, and quitting the app leaves it running", async () => {
+describe("a host already running as a service (#2805, LEAD ruling C)", () => {
+  test("the app starts no second host, gets that host's device offer to pair with, and quitting leaves the service", async () => {
     const own = createHcSession("doriface-desktop-2805");
     const stateDir = realpathSync(mkdtempSync(join(tmpdir(), "dh2805-")));
     const env = { ...own.env, DORIFACE_HOST_STATE_DIR: stateDir };
@@ -249,9 +250,20 @@ describe("a host already running as a service (#2805)", () => {
         cwd: tmpdir(),
         env,
         log: () => undefined,
+        stateDir: () => stateDir,
       });
-      const endpoint = await app.start();
-      expect(endpoint.url).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\/v1\/hc$/);
+      const failure = await app.start().then(
+        () => undefined,
+        (error: unknown) => (error instanceof LocalHostStartError ? error.failure : undefined),
+      );
+      // The app holds no endpoint and no host token: it pairs with the running host as a device instead.
+      expect(app.runningEndpoint()).toBeUndefined();
+      expect(failure?.code).toBe("already-running");
+      expect(failure?.offer).toMatchObject({
+        hostId: loadHostIdentity(stateDir).hostId,
+        link: expect.stringContaining("#"),
+        slot: expect.stringMatching(/^(pending|registered|unavailable)$/),
+      });
       await app.stop();
       expect(service.exitCode).toBeNull();
     } finally {

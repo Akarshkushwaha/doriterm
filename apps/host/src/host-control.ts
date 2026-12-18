@@ -4,6 +4,7 @@ import { listenControl } from "./control.ts";
 import type { e2eeDeps } from "./host-e2ee.ts";
 import type { HostPush } from "./push/host-push.ts";
 import type { RelayUsage } from "./relay/relay-usage.ts";
+import type { PairOffers } from "./pair-surface.ts";
 import { pendingToWire } from "./state/pairing.ts";
 import type { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 
@@ -21,6 +22,8 @@ export function openControl(
   telemetry?: HostTelemetrySurface,
   usage?: Pick<RelayUsage, "status">,
   audit?: Pick<AuditLog, "status">,
+  /** The offers the app's own `/v1/pair` opens, for `pair-offer` (#2805). */
+  pair?: Pick<PairOffers, "open">,
 ) {
   return listenControl(stateDir, async (request, closed, confirm) => {
     switch (request.op) {
@@ -41,6 +44,11 @@ export function openControl(
         return e2ee.sessions.closeRevoked();
       case "pair":
         return pendingToWire(await e2ee.hostMesh.pairDevice());
+      // The answer the loopback `POST /v1/pair` gives the app that runs the host: a pending offer with its link, so the
+      // desktop app on a machine whose host runs as a service pairs with it as a device (#2805, ruling C). It never
+      // receives the host's client token; the pairing makes it a listed, revocable device.
+      case "pair-offer":
+        return pair === undefined ? { state: "none" } : pair.open(false);
       case "mesh-pair":
         return pendingToWire(await e2ee.hostMesh.pair(request.auto));
       case "mesh-pending":
@@ -95,6 +103,7 @@ export function openHostControl(
   telemetry?: HostTelemetrySurface,
   usage?: Pick<RelayUsage, "status">,
   audit?: Pick<AuditLog, "status">,
+  pair?: Pick<PairOffers, "open">,
 ): ReturnType<typeof openControl> | undefined {
   if (stateDir === undefined || e2ee === undefined) return undefined;
   const status =
@@ -115,6 +124,7 @@ export function openHostControl(
       telemetry,
       usage,
       audit,
+      pair,
     );
   } catch (error) {
     throw new Error(`cannot open the control socket that devices revoke uses: ${String(error)}`, { cause: error });

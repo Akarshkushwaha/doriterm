@@ -378,6 +378,11 @@ export interface LocalHostFailure {
   readonly searched?: readonly string[];
   /** The host's own output, for a Details disclosure; never its usage text. */
   readonly details: string;
+  /**
+   * For `already-running`: the device offer of the host already running as a service on this computer (#2805), which
+   * the page pairs with as a device instead of starting a second host.
+   */
+  readonly offer?: PairOffer;
 }
 
 /** A release the updater downloaded and staged: Restart to update installs it. */

@@ -20,6 +20,8 @@ export interface HostStartFailure {
   /** For `hc-binary-missing`: the folders the shell searched for hc after PATH, on this platform. */
   readonly searched?: readonly string[];
   readonly details: string;
+  /** For `already-running`: the device-offer link of the host already running as a service here (#2805). */
+  readonly offerLink?: string;
 }
 
 export class HostStartError extends Error {
@@ -51,6 +53,8 @@ function failureOf(value: unknown): HostStartFailure | undefined {
   const searched: unknown = Reflect.get(failure, "searched");
   const folders =
     Array.isArray(searched) && searched.every((dir): dir is string => typeof dir === "string") ? searched : undefined;
+  const offer: unknown = Reflect.get(failure, "offer");
+  const offerLink: unknown = typeof offer === "object" && offer !== null ? Reflect.get(offer, "link") : undefined;
   if (typeof code !== "string" || typeof message !== "string" || typeof details !== "string") return undefined;
   if (path === null || address === null || version === null) return undefined;
   return {
@@ -61,6 +65,7 @@ function failureOf(value: unknown): HostStartFailure | undefined {
     ...(address === undefined ? {} : { address }),
     ...(version === undefined ? {} : { version }),
     ...(folders === undefined ? {} : { searched: folders }),
+    ...(typeof offerLink === "string" ? { offerLink } : {}),
   };
 }
 
