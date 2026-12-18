@@ -2,7 +2,8 @@ import { ArrowLeft, ArrowRight, ArrowRightToLine, CopyX, Pencil, Pin, PinOff, Pl
 import { memo, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn.ts";
 import { IconButton } from "./icon-button.tsx";
-import { ContextMenu, MenuItem, MenuSeparator, skipMenuHandler } from "./menu.tsx";
+import { ContextMenu, MenuItem, MenuSeparator } from "./menu.tsx";
+import { skipMenuHandler } from "./menu-events.ts";
 import { StatusIndicator, type AgentStatus } from "./status.tsx";
 
 export interface WorkspaceTab {

@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactElement, type ReactNode, useLayoutEffect, useRef } from "react";
 import { cn } from "../lib/cn.ts";
-import { ContextMenu, skipMenuHandler, skipTouchMenu } from "./menu.tsx";
+import { ContextMenu } from "./menu.tsx";
+import { skipMenuHandler, skipTouchMenu } from "./menu-events.ts";
 
 export interface RowWithActionsProps {
   /** The row's own button; it stays the list's stop, and ArrowRight reaches the actions (see the sidebar's roving). */

@@ -1,23 +1,4 @@
-import { cn } from "../lib/cn.ts";
-import { caretLeft, type DragState, landingLeft, type Settle, shiftOf } from "./tab-drop-geometry.ts";
-
-const MOTION = "transition-[translate,opacity] duration-(--duration-micro) ease-out";
-
-/** Where a tab is drawn while a drag or its settle is under way, and how it gets there. */
-export function placement(id: string, index: number, drag: DragState | null, settle: Settle | null) {
-  if (settle?.id === id) {
-    return settle.running
-      ? { offset: 0, className: cn(MOTION, "motion-reduce:translate-none!") }
-      : { offset: settle.offset, className: "motion-reduce:translate-none! motion-reduce:opacity-0" };
-  }
-  if (drag === null) return { offset: 0, className: "" };
-  if (drag.id === id)
-    return {
-      offset: drag.offset,
-      className: "z-10 cursor-grabbing border-border bg-raised shadow-overlay hover:bg-raised",
-    };
-  return { offset: shiftOf(drag, index), className: cn(MOTION, "motion-reduce:translate-none!") };
-}
+import { caretLeft, type DragState, landingLeft } from "./tab-drop-geometry.ts";
 
 /** The landing place: the gap neighbours open, or a caret where they stay put under reduced motion. */
 export function DropIndicator({ drag }: { readonly drag: DragState }) {

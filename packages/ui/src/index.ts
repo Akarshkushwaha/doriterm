@@ -36,16 +36,15 @@ export {
   drawnDepth,
   type AgentTreeGuide,
 } from "./components/agent-tree-geometry.ts";
+export { ApprovalBanner, type ApprovalBannerProps } from "./components/approval-banner.tsx";
 export {
-  ApprovalBanner,
   approvalAnnouncement,
   choiceLabel,
-  type ApprovalBannerProps,
   type ApprovalBannerState,
   type ApprovalChoice,
   type ApprovalOption,
   type ApprovalPrompt,
-} from "./components/approval-banner.tsx";
+} from "./components/approval-prompt.ts";
 export { Badge, badgeVariants, type BadgeProps } from "./components/badge.tsx";
 export { WaitingKeysCard, type WaitingKey, type WaitingKeysCardProps } from "./components/waiting-keys-card.tsx";
 export { Button, buttonVariants, type ButtonProps } from "./components/button.tsx";
@@ -84,7 +83,8 @@ export {
   ROW_TOUCH_HOLD_MS,
   useListDrag,
 } from "./components/list-drag.ts";
-export { RowDropCaret, RowDropIndicator, rowPlacement } from "./components/list-drop.tsx";
+export { rowPlacement } from "./components/drop-placement.ts";
+export { RowDropCaret, RowDropIndicator } from "./components/list-drop.tsx";
 export {
   type ListDragState,
   type ListSettle,
@@ -94,7 +94,7 @@ export {
   rowLandingTop,
   rowShiftOf,
 } from "./components/list-drop-geometry.ts";
-export { skipMenuHandler, skipTouchMenu } from "./components/menu.tsx";
+export { skipMenuHandler, skipTouchMenu } from "./components/menu-events.ts";
 export { menuReturnsFocus } from "./components/menu-focus.ts";
 export {
   ContextMenu,
@@ -132,8 +132,9 @@ export { SettingRow, type SettingReason, type SettingRowProps } from "./componen
 export { Sheet, SheetPanel, type SheetProps } from "./components/sheet.tsx";
 export { SidebarSection, type SidebarSectionProps } from "./components/sidebar-section.tsx";
 export { Skeleton, type SkeletonProps } from "./components/skeleton.tsx";
-export { SpaceRow, type Space, type SpaceGit, type SpaceRowProps } from "./components/space-row.tsx";
-export { AVATAR_COLORS, SpaceAvatar, type AvatarColor, type SpaceAvatarProps } from "./components/space-avatar.tsx";
+export { AVATAR_COLORS, type AvatarColor, type SpaceGit } from "./components/space-details.ts";
+export { SpaceRow, type Space, type SpaceRowProps } from "./components/space-row.tsx";
+export { SpaceAvatar, type SpaceAvatarProps } from "./components/space-avatar.tsx";
 export { RowWithActions, type RowWithActionsProps } from "./components/row-actions.tsx";
 export { MachineHeader, type MachineHeaderProps } from "./components/machine-header.tsx";
 export { McpClientRow, type McpClientRowProps } from "./components/mcp-client-row.tsx";
