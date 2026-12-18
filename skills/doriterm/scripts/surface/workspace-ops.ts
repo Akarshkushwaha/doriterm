@@ -156,7 +156,7 @@ export const workspaceOps = (dt: Doriterm) => {
     }),
     organize: op({
       description:
-        "Sort lanes into their <project>-dori spaces by the rules in ~/.config/doriterm-ultimate/organize.json, then sync names. Run with dryRun first and read the plan.",
+        "Sort lanes into their <project>-dori spaces by the rules in ~/.config/doriterm/organize.json, then sync names. Run with dryRun first and read the plan.",
       input: s.object({
         prune: s.optional(
           s.boolean({

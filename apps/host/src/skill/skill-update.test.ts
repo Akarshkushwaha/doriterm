@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installSkill, type SkillBundle, type SkillTarget } from "./agent-skill.ts";
@@ -26,53 +26,17 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const at = (target: SkillTarget, name: string, path: string) => join(target.path, name, path);
 
-describe("a skill this host no longer carries", () => {
-  test("an older host's unchanged copy is removed after an update, one changed by hand stays (#4339)", async () => {
-    await installSkill(skill("doriterm-ultimate", "0.1.36"), [agents, claude], clock);
-    writeFileSync(at(claude, "doriterm-ultimate", "SKILL.md"), "mine\n");
-    const host = agentSkill([skill("doriterm", "0.1.37")], () => [agents, claude], clock, fileUpdateStore(root), [
-      "doriterm-ultimate",
-    ]);
-
-    await host.refreshOutdated();
-    const retired = await host.retire();
-
-    expect(retired).toEqual([
-      {
-        skill: "doriterm-ultimate",
-        results: [
-          { dir: "~/.agents/skills", action: "removed" },
-          { dir: "~/.claude/skills", action: "foreign" },
-        ],
-      },
-    ]);
-    expect(existsSync(join(agents.path, "doriterm-ultimate"))).toBe(false);
-    expect(readFileSync(at(claude, "doriterm-ultimate", "SKILL.md"), "utf8")).toBe("mine\n");
-  });
-
-  test("install writes the carried skill and removes the retired one in the same request", async () => {
-    await installSkill(skill("doriterm-ultimate", "0.1.36"), [agents], clock);
-    const host = agentSkill([skill("doriterm", "0.1.37")], () => [agents], clock, fileUpdateStore(root), [
-      "doriterm-ultimate",
-    ]);
-
-    expect((await host.install()).failures).toEqual([]);
-    expect(existsSync(at(agents, "doriterm", "SKILL.md"))).toBe(true);
-    expect(existsSync(join(agents.path, "doriterm-ultimate"))).toBe(false);
-  });
-});
-
 describe("an update after the app updated", () => {
   test("an unchanged copy is updated, a copy changed by hand and one no host wrote stay byte for byte, each named", async () => {
     await installSkill(skill("doriterm", "0.1.36"), [agents, claude], clock);
     writeFileSync(at(claude, "doriterm", "references/hc.md"), "my own notes\n");
     mkdirSync(join(root, "clone"));
-    writeFileSync(join(root, "clone", "SKILL.md"), "---\nname: doriterm-ultimate\n---\nfrom git\n");
+    writeFileSync(join(root, "clone", "SKILL.md"), "---\nname: extra\n---\nfrom git\n");
     mkdirSync(agents.path, { recursive: true });
-    symlinkSync(join(root, "clone"), join(agents.path, "doriterm-ultimate"));
+    symlinkSync(join(root, "clone"), join(agents.path, "extra"));
     const store = fileUpdateStore(root);
     const host = agentSkill(
-      [skill("doriterm", "0.1.37"), skill("doriterm-ultimate", "0.1.37")],
+      [skill("doriterm", "0.1.37"), skill("extra", "0.1.37")],
       () => [agents, claude],
       clock,
       store,
@@ -90,7 +54,7 @@ describe("an update after the app updated", () => {
       updated: [{ skill: "doriterm", dir: "~/.agents/skills" }],
       kept: [
         { skill: "doriterm", dir: "~/.claude/skills", kept: "edited" },
-        { skill: "doriterm-ultimate", dir: "~/.agents/skills", kept: "unmanaged" },
+        { skill: "extra", dir: "~/.agents/skills", kept: "unmanaged" },
       ],
     });
     expect((await host.status()).skills?.[0]?.dirs[1]).toEqual({
