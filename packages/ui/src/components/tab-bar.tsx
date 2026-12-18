@@ -78,8 +78,8 @@ export interface TabBarProps {
 
 /**
  * herdr-app's tab strip: raised pill for the active tab, which alone shows its close button; status glyph instead of
- * colour bars, and a tooltip only on a title cut short; tabs reorder by drag, a wheel's notches step through them, and a tab's
- * menu renames, adds or closes.
+ * colour bars, and a tooltip only on a title cut short; tabs reorder by drag, a wheel's notches step through them, a middle
+ * click closes an unpinned tab, and a tab's menu renames, adds or closes.
  */
 export function TabBar({
   tabs: given,

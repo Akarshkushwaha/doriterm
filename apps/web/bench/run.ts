@@ -17,6 +17,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { inOrder } from "./in-order.ts";
 import { type BenchRun, type Thresholds, compareRuns, renderTable, renderVerdict } from "./render-stats.ts";
 
 const { values } = parseArgs({
@@ -79,28 +80,31 @@ function mergedRuns(dirs: readonly string[]): BenchRun[] {
   return all.toSorted((a, b) => (a.build === b.build ? a.panes - b.panes : a.build < b.build ? -1 : 1));
 }
 
-for (let round = 0; round < (merging ? 0 : rounds); round += 1) {
-  const order = round % 2 === 0 ? builds : builds.toReversed();
-  for (const build of order) {
-    console.log(`render bench: round ${round + 1}/${rounds}, ${build.label}`);
-    const env: Record<string, string | undefined> = {
-      ...process.env,
-      BENCH_BUILD: build.label,
-      BENCH_OUT: runsDir,
-      BENCH_PANES: values.panes,
-      BENCH_PLAYWRIGHT_DIR: join(out, "playwright", `${round}-${build.label}`),
-    };
-    if (build.dist === "") delete env["BENCH_WEB_DIST"];
-    else env["BENCH_WEB_DIST"] = build.dist;
-    // oxlint-disable-next-line no-await-in-loop -- runs are sequential: two at once would share the machine
-    const code = await Bun.spawn(["bunx", "playwright", "test", "-c", "bench/playwright.config.ts"], {
-      cwd: WEB,
-      env,
-      stdio: ["inherit", "inherit", "inherit"],
-    }).exited;
-    if (code !== 0) throw new Error(`the render bench failed for ${build.label} in round ${round + 1} (exit ${code})`);
-  }
-}
+await inOrder(
+  Array.from({ length: merging ? 0 : rounds }, (_, round) => round),
+  async (round) => {
+    const order = round % 2 === 0 ? builds : builds.toReversed();
+    await inOrder(order, async (build) => {
+      console.log(`render bench: round ${round + 1}/${rounds}, ${build.label}`);
+      const env: Record<string, string | undefined> = {
+        ...process.env,
+        BENCH_BUILD: build.label,
+        BENCH_OUT: runsDir,
+        BENCH_PANES: values.panes,
+        BENCH_PLAYWRIGHT_DIR: join(out, "playwright", `${round}-${build.label}`),
+      };
+      if (build.dist === "") delete env["BENCH_WEB_DIST"];
+      else env["BENCH_WEB_DIST"] = build.dist;
+      const code = await Bun.spawn(["bunx", "playwright", "test", "-c", "bench/playwright.config.ts"], {
+        cwd: WEB,
+        env,
+        stdio: ["inherit", "inherit", "inherit"],
+      }).exited;
+      if (code !== 0)
+        throw new Error(`the render bench failed for ${build.label} in round ${round + 1} (exit ${code})`);
+    });
+  },
+);
 
 const runs = merging ? mergedRuns(values.merge) : readRuns(runsDir);
 const sections = [`## Render bench\n\n${renderTable(runs)}`];

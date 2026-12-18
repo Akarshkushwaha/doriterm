@@ -4,7 +4,7 @@ import { act, createElement, type RefObject } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { type HoldSignal, useGridHold } from "./grid-hold.ts";
 import type { HostSize } from "./host-size.ts";
-import type { ResizeVeilState } from "./resize-veil.tsx";
+import type { ResizeVeilState } from "./resize-veil-state.ts";
 
 /**
  * The veil over a networked terminal held through a move (#3744), driven through the real useGridHold: it comes only

@@ -136,6 +136,7 @@ async function tickUntilBack(spent = TICK_MS): Promise<void> {
 
 test("keys typed while the machine's line is down are held, said so, and reach it once, in the order typed (#2303)", async () => {
   const out = await bytesReader("held", 10);
+  await page.evaluate(() => Reflect.set(window, "__dorifaceAttachLog", []));
   await ask("STOP");
   // Soft, so a page that never says it still types the keys below and shows where they went.
   await expect.soft(notice()).toBeVisible({ timeout: 15_000 });
@@ -170,6 +171,10 @@ test("keys typed while the machine's line is down are held, said so, and reach i
   }
   // o m o ㅐ 한, then Ctrl+C, in the order typed, each exactly once: nothing dropped, nothing twice, nothing reordered.
   expect(hex(out)).toBe("6f6d6fe38590ed959c03");
+  // A connected machine can still have a viewer on its old line (#4113).
+  // Even when the core wins that race, the page must have obtained a fresh viewer.
+  const address = await terminal.getAttribute("data-terminal");
+  expect(await page.evaluate(() => Reflect.get(window, "__dorifaceAttachLog"))).toEqual([address]);
 });
 
 test("keys held past the limit are dropped and said to be not sent, and later keys go through", async () => {

@@ -5,7 +5,7 @@
     "bun.lock",
     "LICENSE",
     "docs/keymap-herdr-app.md",
-    "skills/doriterm-ultimate/**",
+    "skills/doriterm/scripts/**",
     ".github/scripts/vendor-sink-guard/**"
   ]
 }

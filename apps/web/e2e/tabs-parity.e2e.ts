@@ -333,7 +333,7 @@ test("5: a tab moved in the strip keeps its place in the document, and another d
   await other.context().close();
 });
 
-test("6 (B, D): every tab has its close button, so selecting one resizes no tab; a middle-click closes nothing; a space's last tab asks Close space? and closes the space", async ({
+test("6 (B, D): every tab has its close button, so selecting one resizes no tab; a middle-click closes like its close button (#3291); a space's last tab asks Close space? and closes the space", async ({
   page,
 }) => {
   const { shells } = twoSpaces();
@@ -356,10 +356,6 @@ test("6 (B, D): every tab has its close button, so selecting one resizes no tab;
   await expect(twoClose).toHaveCSS("opacity", "1");
   expect(await widths()).toEqual(before);
 
-  await tabItem(page, "b-two").click({ button: "middle" });
-  await expect(tabBar(page)).toHaveText([/b-one/, /b-two/]);
-  expect(live(shells.b2)).toBe(true);
-
   // Its menu closes any tab, as herdr-app's tab menu (Rename, New tab, Close), then pins it or closes the tabs around it
   // (#1561).
   await tabItem(page, "b-two").click({ button: "right" });
@@ -376,6 +372,15 @@ test("6 (B, D): every tab has its close button, so selecting one resizes no tab;
   await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
   await expect(tabBar(page)).toHaveText([/b-one/], { timeout: 15_000 });
   await expect.poll(() => live(shells.b2), { timeout: 15_000 }).toBe(false);
+
+  // A middle click runs the tab's close action (#3291, carries #2979): on the space's last tab that asks first, as its
+  // close button does, and a Cancel keeps it.
+  await tabItem(page, "b-one").click({ button: "middle" });
+  const middle = page.getByRole("dialog", { name: "Close space?" });
+  await expect(middle).toContainText("beta \u2014 1 tab, 1 terminal");
+  await middle.getByRole("button", { name: "Cancel" }).click();
+  await expect(middle).toBeHidden();
+  expect(live(shells.b1)).toBe(true);
 
   // The space's last tab takes the space with it, and asks first, naming its tabs and terminals (herdr-app space.close).
   await paneOf(page, shells.b1).getByRole("textbox").focus();
