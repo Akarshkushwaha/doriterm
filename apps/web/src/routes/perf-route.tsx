@@ -120,19 +120,14 @@ export function PerfRoute() {
   useEffect(() => {
     let cancelled = false;
     let stopProbe: (() => void) | null = null;
-    let timer: number | null = null;
-
-    const clearActive = (): void => {
-      if (timer !== null) window.clearTimeout(timer);
-      timer = null;
-      stopProbe?.();
-      stopProbe = null;
-    };
+    let timer: number | undefined;
+    let workerCanvas: HTMLCanvasElement | undefined;
 
     const runPhase = (stop: () => void, after: () => void): void => {
       stopProbe = stop;
       timer = window.setTimeout(() => {
-        clearActive();
+        stopProbe = null;
+        stop();
         if (!cancelled) after();
       }, PHASE_MS);
     };
@@ -150,7 +145,8 @@ export function PerfRoute() {
         height: CANVAS_H,
         className: "block h-full w-full",
       });
-      host.replaceChildren(canvas);
+      workerCanvas = canvas;
+      host.append(canvas);
 
       const stop = startOffscreenProbe(canvas, (fps) => {
         if (cancelled) return;
@@ -184,8 +180,9 @@ export function PerfRoute() {
 
     return () => {
       cancelled = true;
-      clearActive();
-      workerHostRef.current?.replaceChildren();
+      window.clearTimeout(timer);
+      stopProbe?.();
+      workerCanvas?.remove();
     };
   }, [runId]);
 
