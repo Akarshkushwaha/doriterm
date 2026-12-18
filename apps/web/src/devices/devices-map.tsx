@@ -1,6 +1,7 @@
 import { Input } from "@doriface/ui";
 import { Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { useSteady } from "../workspace/steady.ts";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { DEVICE_STATE_LABEL, STATE_LABEL, type DeviceRow, type MachineRow } from "./devices-model.ts";
 import { MapLegend, MapStats } from "./map-chrome.tsx";
@@ -25,9 +26,8 @@ const NAME_ALL_UP_TO = 8;
 
 /** The layout, redone when who is on the map, its width or its mode changes, never on a state change alone. */
 function useLayout(entries: readonly MapEntry[], width: number, mode: MapMode): OrbitLayout | null {
-  const shape = JSON.stringify(entries);
-  // `shape` stands for the entries: the array is new on every render, its content is not.
-  return useMemo(() => (width === 0 ? null : layoutOrbit(entries, width, mode)), [shape, width, mode]);
+  const nodes = useSteady(entries);
+  return useMemo(() => (width === 0 ? null : layoutOrbit(nodes, width, mode)), [nodes, width, mode]);
 }
 
 /** The person's first job on the map: a machine that needs them, else this device. */
