@@ -2,8 +2,10 @@ import { type ComponentProps, Fragment, useRef } from "react";
 import { cn } from "../lib/cn.ts";
 import { AgentMark } from "./agent-mark.tsx";
 import type { Agent } from "./agent-row.tsx";
-import { brandKindOf, OwnerlessMark, PinnedMark, TodoProgress } from "./agent-row-parts.tsx";
-import { guideCells, PhoneTreeGutter } from "./agent-tree-guides.tsx";
+import { brandKindOf } from "./agent-marks.ts";
+import { OwnerlessMark, PinnedMark, TodoProgress } from "./agent-row-parts.tsx";
+import { guideCells } from "./agent-tree-geometry.ts";
+import { PhoneTreeGutter } from "./agent-tree-guides.tsx";
 import { useRowFloors } from "./row-floors.ts";
 import { StatusChip, StatusIndicator } from "./status.tsx";
 

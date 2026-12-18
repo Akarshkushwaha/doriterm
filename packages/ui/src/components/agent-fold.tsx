@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { CSSProperties } from "react";
 import { cn } from "../lib/cn.ts";
+import { agentFoldLabel, childSessions } from "./agent-labels.ts";
 import { StatusIndicator, type AgentStatus } from "./status.tsx";
 
 export interface AgentFoldProps {
@@ -28,38 +29,13 @@ const COUNT_TONE: Readonly<Record<AgentStatus, string>> = {
   unknown: "text-muted-foreground",
 };
 
-const childSessions = (count: number): string => `${count} ${count === 1 ? "child session" : "child sessions"}`;
-
-/** Accessible name for the fold toggle, announcing hidden count and any blocked child sessions. */
-export function agentFoldLabel(name: string, folded: boolean, count: number, blocked: number): string {
-  if (!folded) return `Hide ${childSessions(count)} of ${name}`;
-  const base = `Show ${childSessions(count)} of ${name}`;
-  if (blocked <= 0) return base;
-  return `${base}, ${blocked} ${blocked === 1 ? "needs you" : "need you"}`;
-}
-
 /**
  * Leading fold control for an agent row with child sessions: a chevron when open, or the hidden count tinted by urgency
  * (plus a Needs you corner badge whenever any hidden child session is blocked) when folded.
  */
-export function AgentFold({
-  name,
-  folded,
-  disabled = false,
-  count,
-  blocked,
-  urgency,
-  onToggle,
-  labeled = false,
-  style,
-  className,
-}: AgentFoldProps) {
-  // The card's disclosure row reads as Settings' does: "15 child sessions, collapsed"; the bare fold names its parent.
-  const needs = blocked > 0 && folded ? `, ${blocked} ${blocked === 1 ? "needs you" : "need you"}` : "";
-  const baseLabel = labeled
-    ? `${childSessions(count)}, ${folded ? "collapsed" : "expanded"}${needs}`
-    : agentFoldLabel(name, folded, count, blocked);
-  const label = disabled ? `${baseLabel} (unavailable while one of them is open)` : baseLabel;
+export function AgentFold(props: AgentFoldProps) {
+  const { folded, disabled = false, count, blocked, urgency, onToggle, labeled = false, style, className } = props;
+  const label = agentFoldLabel(props);
   const neutralTone = !folded || (urgency !== "blocked" && urgency !== "working");
   return (
     <button

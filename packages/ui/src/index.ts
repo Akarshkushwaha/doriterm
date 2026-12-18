@@ -35,7 +35,7 @@ export {
   agentRowLead,
   drawnDepth,
   type AgentTreeGuide,
-} from "./components/agent-tree-guides.tsx";
+} from "./components/agent-tree-geometry.ts";
 export {
   ApprovalBanner,
   approvalAnnouncement,
@@ -139,16 +139,8 @@ export { MachineHeader, type MachineHeaderProps } from "./components/machine-hea
 export { McpClientRow, type McpClientRowProps } from "./components/mcp-client-row.tsx";
 export { SidebarFooter, SidebarFooterItem, type SidebarFooterItemProps } from "./components/sidebar-footer.tsx";
 export { Spinner, DelayedSpinner, type SpinnerProps } from "./components/spinner.tsx";
-export {
-  STATUS_LABEL,
-  STATUS_ORDER,
-  statusRank,
-  StatusChip,
-  StatusIndicator,
-  type AgentStatus,
-  type StatusChipProps,
-  type StatusIndicatorProps,
-} from "./components/status.tsx";
+export { STATUS_LABEL, STATUS_ORDER, statusRank, type AgentStatus } from "./components/agent-status.ts";
+export { StatusChip, StatusIndicator, type StatusChipProps, type StatusIndicatorProps } from "./components/status.tsx";
 export { StatusBar, StatusBarItem, type StatusBarProps } from "./components/status-bar.tsx";
 export { Switch, type SwitchProps } from "./components/switch.tsx";
 export { TechnicalDetails, type TechnicalDetailsProps } from "./components/technical-details.tsx";
