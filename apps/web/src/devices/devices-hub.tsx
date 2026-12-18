@@ -128,7 +128,7 @@ export function DevicesHub({
               stored={(id) => listed.find((device) => device.id === id) ?? null}
               actions={{
                 addMachine: () => machines.openConnect("computer"),
-                revoke: (device) => paired.ask(device),
+                revoke: paired.canRevoke ? (device) => paired.ask(device) : null,
                 disconnect: revoke === null ? null : setLeaving,
               }}
             />

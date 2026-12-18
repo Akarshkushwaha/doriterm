@@ -89,8 +89,8 @@ const SOURCE = /\.(?:[cm]?[jt]s|tsx)$/;
 // Generated sources are rewritten by their generator, so their disable comments are not new code:
 // files under a `__generated__` directory are not ratcheted. Any other file still is.
 const GENERATED = /(?:^|\/)__generated__\//;
-// The doriterm-ultimate skill keeps its own lint config and gate (its verify, the Skill job in ci.yml).
-const OWN_GATE = /^skills\/doriterm-ultimate\//;
+// The doriterm skill's SDK (scripts/) keeps its own lint config and gate (its verify, the Skill job in ci.yml).
+const OWN_GATE = /^skills\/doriterm\/scripts\//;
 export const ratchetedFiles = (files: readonly string[]): string[] =>
   files.filter((file) => SOURCE.test(file) && !GENERATED.test(file) && !OWN_GATE.test(file));
 
