@@ -127,7 +127,8 @@ export function RowWithActions({
       // once, as the tab's menu once did (#590). Otherwise the row's own button gets it back.
       finalFocus={() => {
         const holder = document.activeElement;
-        if (holder instanceof HTMLElement && holder.closest('[role="dialog"]') !== null) return false;
+        if (holder instanceof HTMLElement && holder.closest('dialog[open][aria-modal="true"],[role="dialog"]') !== null)
+          return false;
         return box.current?.querySelector("button") ?? true;
       }}
     >

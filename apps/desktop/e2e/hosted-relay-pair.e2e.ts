@@ -3,13 +3,21 @@
 // encodes, the hosted web app's pair page, checks the key, pairs and types into a terminal on this computer. Nothing is
 // stood in: the host dials relay-doriface.omo.dev and the page is doriface.omo.dev, as for a user. The release smoke
 // runs it against the downloaded AppImage, and the From zero workflow against a packed build.
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PAIRING_WEB_ORIGIN } from "../src/config/deep-link.ts";
 import { type DrivenApp, launchApp } from "./app-driver.ts";
 import { keepAppLog } from "./app-log.ts";
+import { watchPairingFailure } from "./pairing-failure.ts";
 import { scratchHcSession } from "./hc-session.ts";
 import { appDir, pressNewTab } from "./launch.ts";
 
@@ -56,7 +64,10 @@ test("a fresh browser pairs with the desktop app through the hosted relay and ty
   );
   app = await launchApp([`--user-data-dir=${profile}`], { env });
   // Keep the host relay lines in the failure artifact, including output during shutdown.
-  log = keepAppLog(app.process(), test.info().outputPath("desktop-main.log"));
+  let inviteClosedAt: number | undefined;
+  log = keepAppLog(app.process(), test.info().outputPath("desktop-main.log"), () => {
+    inviteClosedAt ??= Date.now();
+  });
   const page = await app.firstWindow();
   const started = page.getByRole("button", { name: "Use this computer" });
   const workspace = page
@@ -96,6 +107,15 @@ test("a fresh browser pairs with the desktop app through the hosted relay and ty
   phoneProfile = mkdtempSync(join(tmpdir(), "dd-hosted-phone-"));
   phone = await electron.launch({ args: [BROWSER_APP, phoneUrl.toString(), `--user-data-dir=${phoneProfile}`], env });
   const browser = await phone.firstWindow();
+  await watchPairingFailure(
+    browser,
+    () => inviteClosedAt,
+    (body) => test.info().attach("pairing-crash", { body, contentType: "text/plain" }),
+    () => completePairing(browser, dialog, fingerprint),
+  );
+});
+
+async function completePairing(browser: Page, dialog: Locator, fingerprint: string): Promise<void> {
   // A fresh browser on the hosted web app is a first visit: with telemetry on there (#3652) it asks the first-run
   // telemetry choice over the pair page, and a user answers it, as this browser does. The dialog loads in a chunk of its
   // own, so it can mount before or after the pair page: the handler answers it whenever it shows, through pairing.
@@ -138,4 +158,4 @@ test("a fresh browser pairs with the desktop app through the hosted relay and ty
   await browser.keyboard.type("echo hosted-relay-$((40+2))");
   await browser.keyboard.press("Enter");
   await expect(terminal).toContainText("hosted-relay-42", { timeout: 60_000 });
-});
+}

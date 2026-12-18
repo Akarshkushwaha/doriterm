@@ -35,7 +35,7 @@ interface Still {
  */
 const overlayOpen = (): boolean =>
   document.querySelector(
-    '[role="dialog"], [role="menu"], [role="listbox"], [data-slot="popover"], [data-pane-dragging]',
+    'dialog[open][aria-modal="true"],[role="dialog"], [role="menu"], [role="listbox"], [data-slot="popover"], [data-pane-dragging]',
   ) !== null;
 
 /**
@@ -107,7 +107,7 @@ function useViewOverBox(
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["role", "hidden"],
+      attributeFilter: ["role", "hidden", "open", "aria-modal"],
     });
     window.addEventListener("resize", place);
     place();
