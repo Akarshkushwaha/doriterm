@@ -4,7 +4,9 @@ import {
   FrameKind,
   readPosition,
   readResize,
+  readSizeControl,
   type AttachResult,
+  type SizeControlNotice,
   type OutputPosition,
   type Display,
   type Frame,
@@ -26,6 +28,10 @@ export interface StreamWire {
   lost?(reason: Error): boolean;
 }
 
+interface ViewerWire extends StreamWire {
+  retireViewer(channel: number): void;
+}
+
 export interface TerminalSize {
   readonly cols: number;
   readonly rows: number;
@@ -34,7 +40,8 @@ export interface TerminalSize {
 type Queued =
   | { readonly kind: "data"; readonly bytes: Uint8Array }
   | { readonly kind: "resize"; readonly size: TerminalSize }
-  | { readonly kind: "position"; readonly position: OutputPosition };
+  | { readonly kind: "position"; readonly position: OutputPosition }
+  | { readonly kind: "sizeControl"; readonly notice: SizeControlNotice };
 
 const INPUT_CHUNK_BYTES = 16 * 1024;
 const MAX_U16 = 0xffff;
@@ -50,11 +57,14 @@ export class TerminalStream implements ChannelHandler {
   readonly attachResult: AttachResult;
   /** True when keystroke-free answers may go out as AUTOMATIC_INPUT (kind 6) instead of DATA. */
   readonly automaticInput: boolean;
+  /** True when the attach negotiated ordered size control: SIZE_CONTROL notices come in order with the output (#4098). */
+  readonly sizeControl: boolean;
   readonly autoCredit: boolean;
-  readonly #wire: StreamWire;
+  readonly #wire: ViewerWire;
   readonly #returned: CreditReturn;
   readonly #data = new Listeners<Uint8Array>();
   readonly #resize = new Listeners<TerminalSize>();
+  readonly #sizeControl = new Listeners<SizeControlNotice>();
   readonly #closeListeners = new Listeners<StreamClose>();
   readonly #closed = Promise.withResolvers<StreamClose>();
   #queue: Queued[] | undefined = [];
@@ -64,13 +74,20 @@ export class TerminalStream implements ChannelHandler {
   #state: "open" | "closing" | "closed" = "open";
   #closeInfo: StreamClose | undefined;
 
-  constructor(wire: StreamWire, result: AttachResult, automaticInput: boolean, autoCredit: boolean) {
+  constructor(
+    wire: ViewerWire,
+    result: AttachResult,
+    automaticInput: boolean,
+    autoCredit: boolean,
+    sizeControl = false,
+  ) {
     this.#wire = wire;
     this.channel = result.channel;
     this.#returned = new CreditReturn(result.channel, (frame) => wire.sendBytes(frame));
     this.terminal = result.terminal;
     this.attachResult = result;
     this.automaticInput = automaticInput;
+    this.sizeControl = sizeControl;
     this.autoCredit = autoCredit;
     this.#size = { cols: result.terminal.cols, rows: result.terminal.rows };
   }
@@ -103,6 +120,14 @@ export class TerminalStream implements ChannelHandler {
   /** Core-to-observer RESIZE (granted `resize_notifications`): apply it before later data. */
   onResize(listener: (size: TerminalSize) => void): Unsubscribe {
     return this.#resize.add(listener);
+  }
+
+  /**
+   * SIZE_CONTROL on a negotiated stream: the pty's grid and whether this viewer leads, delivered between the DATA before
+   * and after it. Subscribe before {@link onData}: notices that arrived first are held with the output and come in order.
+   */
+  onSizeControl(listener: (notice: SizeControlNotice) => void): Unsubscribe {
+    return this.#sizeControl.add(listener);
   }
 
   onClose(listener: (close: StreamClose) => void): Unsubscribe {
@@ -158,6 +183,12 @@ export class TerminalStream implements ChannelHandler {
     return this.#closed.promise;
   }
 
+  /** Retire a stale relayed viewer locally. Even CLOSE can be lost before the core swaps its line (#4113). */
+  retireForReconnect(): void {
+    if (this.#state !== "open") return;
+    this.#finish(closeFromPayload(new Uint8Array(), true), true);
+  }
+
   frame(frame: Frame): void {
     switch (frame.kind) {
       case FrameKind.Data:
@@ -169,7 +200,12 @@ export class TerminalStream implements ChannelHandler {
         }
         return;
       case FrameKind.Position:
-        if (this.#state === "open" && frame.payload.byteLength === 16) {
+        if (this.#state !== "open") return;
+        if (this.sizeControl) {
+          if (frame.payload.byteLength === 5) {
+            this.#deliver({ kind: "sizeControl", notice: readSizeControl(frame.payload) });
+          }
+        } else if (frame.payload.byteLength === 16) {
           this.#deliver({ kind: "position", position: readPosition(frame.payload) });
         }
         return;
@@ -211,6 +247,10 @@ export class TerminalStream implements ChannelHandler {
         this.#size = item.size;
         this.#resize.emit(item.size);
         return;
+      case "sizeControl":
+        this.#size = { cols: item.notice.cols, rows: item.notice.rows };
+        this.#sizeControl.emit(item.notice);
+        return;
     }
   }
 
@@ -250,12 +290,13 @@ export class TerminalStream implements ChannelHandler {
     }
   }
 
-  #finish(info: StreamClose): void {
+  #finish(info: StreamClose, retire = false): void {
     if (this.#state === "closed") return;
     this.#state = "closed";
     this.#returned.discard();
     this.#closeInfo = info;
-    this.#wire.unregister(this.channel);
+    if (retire) this.#wire.retireViewer(this.channel);
+    else this.#wire.unregister(this.channel);
     this.#closeListeners.emit(info);
     this.#closed.resolve(info);
   }
