@@ -119,6 +119,21 @@ async function joinIdentity(deps: JoinDeps) {
   return { device, sign: await deps.loadSignKey() };
 }
 
+/** After a successful dial, the open link belongs to this step until all handshake inputs are ready. */
+async function joinInputs(link: { close(): void }, hostId: string, deps: JoinDeps) {
+  // The pin is independent, but even a failed pin must let the identity load finish before enrollment can end.
+  const [identity, pin] = await Promise.allSettled([joinIdentity(deps), deps.pins.quietSuite(hostId)]);
+  if (identity.status === "rejected") {
+    link.close();
+    throw identity.reason;
+  }
+  if (pin.status === "rejected") {
+    link.close();
+    throw pin.reason;
+  }
+  return { ...identity.value, suite: pin.value };
+}
+
 async function dialInviter(offer: PairingOffer, name: string, deps: JoinDeps): Promise<Dialed> {
   const { secret } = offer;
   const pairing: PairingSecret =
@@ -136,17 +151,7 @@ async function dialInviter(offer: PairingOffer, name: string, deps: JoinDeps): P
   }).catch((error: unknown) => {
     throw refusalOf(secret.mode, error) ?? new JoinRefused(UNREACHABLE, { cause: error });
   });
-  // The pin is independent, but even a failed pin must let the identity load finish before enrollment can end.
-  const [identity, pin] = await Promise.allSettled([joinIdentity(deps), deps.pins.quietSuite(offer.hostId)]);
-  if (identity.status === "rejected") {
-    link.close();
-    throw identity.reason;
-  }
-  if (pin.status === "rejected") {
-    link.close();
-    throw pin.reason;
-  }
-  const { device, sign } = identity.value;
+  const { device, sign, suite } = await joinInputs(link, offer.hostId, deps);
   try {
     const secure = await secureLink(link, {
       role: "initiator",
@@ -155,7 +160,7 @@ async function dialInviter(offer: PairingOffer, name: string, deps: JoinDeps): P
       remoteStatic: offer.noiseStaticPub,
       pairing,
       stream: "mesh",
-      suite: pin.value,
+      suite,
     });
     await deps.pins.remember(offer.hostId, secure.suiteRecord);
     return { secure, sign, device };
