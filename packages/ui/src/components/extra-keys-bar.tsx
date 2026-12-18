@@ -5,7 +5,7 @@ import { DIRECTION_PAD_WIDTH_PX as PAD_WIDTH_PX, DirectionPad } from "./directio
 import { DEFAULT_EXTRA_KEYS } from "./extra-keys-defaults.tsx";
 import { idleKey, keepFocus, KeyButton, keyTarget as key, latchedKey } from "./extra-key-button.tsx";
 import { KeyStrip } from "./key-strip.tsx";
-import type { PadOffset } from "./pad-handle.tsx";
+import type { PadOffset } from "./pad-position.ts";
 
 export { keepFocus };
 export { KeyboardButton, type KeyboardButtonProps } from "./keyboard-button.tsx";
@@ -153,7 +153,7 @@ export function ExtraKeysBar(props: ExtraKeysBarProps) {
   // A scroll closes the pad only once it has moved its key: a scroll that lands as the pad opens (a fling's tail, a
   // scroll-into-view before the tap) leaves the pad where it was drawn.
   const closeIfMoved = (): void => {
-    if (place === null) return;
+    if (place === null || props.padLocked) return;
     const now = padPlace(arrows.current, bar.current);
     if (Math.abs(now.left + now.tail - place.left - place.tail) > 4) props.onPad?.();
   };

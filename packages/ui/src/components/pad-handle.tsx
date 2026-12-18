@@ -1,37 +1,11 @@
 import { GripHorizontal, Lock, LockOpen } from "lucide-react";
-import { type PointerEvent, type RefObject, useRef } from "react";
+import { type PointerEvent, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { fitPad, observePad, type PadOffset } from "./pad-position.ts";
 import { cn } from "../lib/cn.ts";
-import { keepFocus } from "./extra-key-button.tsx";
-
-/** How far the arrow pad sits from where it opens, in CSS px. */
-export interface PadOffset {
-  readonly x: number;
-  readonly y: number;
-}
-
-export const NO_OFFSET: PadOffset = { x: 0, y: 0 };
-
-/**
- * The offset that keeps `box` (the pad and its handle as drawn at `from`) wholly inside the viewport once moved to
- * `to`: a drag past an edge stops at it (#2616).
- */
-export function clampOffset(
-  box: DOMRect,
-  from: PadOffset,
-  to: PadOffset,
-  viewport: { width: number; height: number },
-): PadOffset {
-  const left = box.left - from.x;
-  const top = box.top - from.y;
-  const x = Math.min(Math.max(to.x, -left), viewport.width - box.width - left);
-  const y = Math.min(Math.max(to.y, -top), viewport.height - box.height - top);
-  return { x: Math.round(x), y: Math.round(y) };
-}
 
 export interface PadHandleProps {
-  /** The pad and its handle together: what the drag keeps on screen. */
-  readonly moving: RefObject<HTMLElement | null>;
   readonly offset: PadOffset;
+  readonly saved: PadOffset;
   readonly locked: boolean;
   /** Each step of a drag, to draw the pad there. */
   readonly onDrag: (offset: PadOffset) => void;
@@ -44,7 +18,7 @@ export interface PadHandleProps {
  * The bar over the arrow pad (#2616, the owner's reference): a grabber that drags the pad with one finger, and a padlock
  * that pins it. A drag sends no key and moves the focus nowhere, so the keyboard stays up.
  */
-export function PadHandle({ moving, offset, locked, onDrag, onMove, onLock }: PadHandleProps) {
+export function PadHandle({ offset, saved, locked, onDrag, onMove, onLock }: PadHandleProps) {
   const drag = useRef<{
     readonly pointer: number;
     readonly x: number;
@@ -53,37 +27,59 @@ export function PadHandle({ moving, offset, locked, onDrag, onMove, onLock }: Pa
     to: PadOffset;
   } | null>(null);
   const handle = useRef<HTMLDivElement | null>(null);
+  // A smaller viewport limits only the displayed position. Keep the saved offset for when it grows again.
+  const fit = useEffectEvent(() => {
+    const bar = handle.current;
+    const pad = bar?.parentElement;
+    if (!pad || !bar) return;
+    const next = fitPad(pad, bar, offset, drag.current?.to ?? saved);
+    if (next.x !== offset.x || next.y !== offset.y) onDrag(next);
+  });
+  // The keys bar can move during a React commit without resizing (e.g. the soft keyboard rises).
+  useLayoutEffect(() => {
+    fit();
+  });
+  useLayoutEffect(() => {
+    const pad = handle.current?.parentElement;
+    if (!pad) return undefined;
+    return observePad(pad, () => fit());
+  }, []);
+
   const place = (event: PointerEvent<HTMLElement>): PadOffset | null => {
     const started = drag.current;
-    const pad = moving.current?.getBoundingClientRect();
-    const bar = handle.current?.getBoundingClientRect();
-    if (started === null || started.pointer !== event.pointerId || pad === undefined || bar === undefined) return null;
-    // The handle sits above the pad, outside its box: both stay on screen.
-    const top = Math.min(pad.top, bar.top);
-    const box = new DOMRect(pad.left, top, pad.width, pad.bottom - top);
+    const bar = handle.current;
+    const pad = bar?.parentElement;
+    if (started === null || started.pointer !== event.pointerId || !pad || !bar) return null;
     const to = { x: started.from.x + event.clientX - started.x, y: started.from.y + event.clientY - started.y };
-    return clampOffset(box, offset, to, { width: window.innerWidth, height: window.innerHeight });
+    return fitPad(pad, bar, offset, to);
   };
   const end = (event: PointerEvent<HTMLElement>): void => {
     const started = drag.current;
     if (started === null || started.pointer !== event.pointerId) return;
     drag.current = null;
+    if (
+      event.type === "pointercancel" ||
+      locked ||
+      (started.to.x === started.from.x && started.to.y === started.from.y)
+    ) {
+      onDrag(saved);
+      return;
+    }
     onMove(started.to);
   };
   return (
     <div
       ref={handle}
       data-slot="pad-handle"
-      onMouseDown={keepFocus}
       className="absolute inset-x-0 bottom-full mb-1 flex h-12 items-center gap-1 rounded-xl border border-border bg-popover px-1 shadow-lg"
     >
-      <div
-        role="button"
+      <button
+        type="button"
         tabIndex={-1}
         aria-label="Move arrow keys"
         aria-disabled={locked}
         onPointerDown={(event) => {
-          if (locked) return;
+          if (locked || !event.isPrimary || event.button !== 0) return;
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, from: offset, to: offset };
@@ -97,19 +93,19 @@ export function PadHandle({ moving, offset, locked, onDrag, onMove, onLock }: Pa
         onPointerUp={end}
         onPointerCancel={end}
         className={cn(
-          "flex h-full flex-1 touch-none items-center justify-center rounded-lg text-muted-foreground [&_svg]:size-5",
+          "flex h-full flex-1 touch-none items-center justify-center rounded-lg text-muted-foreground [&_svg:not([data-slot=spinner])]:size-5",
           locked ? "opacity-40" : "cursor-grab active:cursor-grabbing",
         )}
       >
         <GripHorizontal aria-hidden />
-      </div>
+      </button>
       <button
         type="button"
         aria-label="Lock arrow keys in place"
         aria-pressed={locked}
         onClick={() => onLock(!locked)}
         className={cn(
-          "flex size-11 shrink-0 items-center justify-center rounded-lg outline-none [&_svg]:size-4",
+          "flex size-11 shrink-0 items-center justify-center rounded-lg outline-none [&_svg:not([data-slot=spinner])]:size-4",
           "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
           locked ? "bg-selected text-foreground" : "text-muted-foreground active:bg-selected",
         )}

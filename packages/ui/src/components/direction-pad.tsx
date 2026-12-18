@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerDownLeft, Delete, Eraser } from "lucide-react";
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { cn } from "../lib/cn.ts";
 import { keepFocus } from "./extra-key-button.tsx";
-import { NO_OFFSET, type PadOffset, PadHandle } from "./pad-handle.tsx";
+import { PadHandle } from "./pad-handle.tsx";
+import { NO_OFFSET, type PadOffset } from "./pad-position.ts";
 
 interface PadKey {
   readonly id: string;
@@ -57,13 +58,11 @@ export function DirectionPad({
   onMove,
   onLock,
 }: DirectionPadProps) {
-  const self = useRef<HTMLDivElement | null>(null);
   const [dragged, setDragged] = useState<PadOffset | null>(null);
   const at = dragged ?? offset;
   const moved = at.x !== 0 || at.y !== 0;
   return (
     <div
-      ref={self}
       role="group"
       aria-label="Arrow keys"
       data-moved={moved || undefined}
@@ -96,9 +95,9 @@ export function DirectionPad({
       )}
       {onMove === undefined ? null : (
         <PadHandle
-          moving={self}
           // The pad's box is drawn at the drag's live place, so the clamp reads it from there.
           offset={at}
+          saved={offset}
           locked={locked}
           onDrag={setDragged}
           onMove={(to) => {
