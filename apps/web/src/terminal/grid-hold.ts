@@ -128,6 +128,38 @@ export function registerGridHoldSignal(signal: HoldSignal): () => void {
   };
 }
 
+/** A pane signal can also be shared. Subscribe once and keep it until both sources release it. */
+function followGridSignals(hold: GridHold, signals: readonly HoldSignal[]): () => void {
+  const stops = new Map<HoldSignal, () => void>();
+  const attach = (signal: HoldSignal): void => {
+    if (stops.has(signal)) return;
+    if (signal.active()) hold.start(signal);
+    stops.set(
+      signal,
+      signal.subscribe(() => (signal.active() ? hold.start(signal) : hold.end(signal))),
+    );
+  };
+  const detach = (signal: HoldSignal): void => {
+    const stop = stops.get(signal);
+    if (stop === undefined) return;
+    stops.delete(signal);
+    stop();
+    hold.end(signal);
+  };
+  for (const signal of signals) attach(signal);
+  for (const signal of sharedHoldSignals) attach(signal);
+  const onRegistry = (signal: HoldSignal, added: boolean): void => {
+    if (added) attach(signal);
+    else if (!signals.includes(signal)) detach(signal);
+  };
+  sharedSignalListeners.add(onRegistry);
+  return () => {
+    sharedSignalListeners.delete(onRegistry);
+    for (const stop of stops.values()) stop();
+    stops.clear();
+  };
+}
+
 /** Snapshot of currently registered shared hold signals (for tests). */
 export const registeredGridHoldSignals = (): ReadonlySet<HoldSignal> => sharedHoldSignals;
 
@@ -221,33 +253,9 @@ export function useGridHold(
       },
       frame: (run) => void requestAnimationFrame(run),
     });
-    const stops = new Map<HoldSignal, () => void>();
-    const attach = (signal: HoldSignal): void => {
-      if (stops.has(signal)) return;
-      if (signal.active()) hold.start(signal);
-      stops.set(
-        signal,
-        signal.subscribe(() => (signal.active() ? hold.start(signal) : hold.end(signal))),
-      );
-    };
-    const detach = (signal: HoldSignal): void => {
-      const stop = stops.get(signal);
-      if (stop === undefined) return;
-      stops.delete(signal);
-      stop();
-      hold.end(signal);
-    };
-    for (const signal of signals) attach(signal);
-    for (const signal of sharedHoldSignals) attach(signal);
-    const onRegistry = (signal: HoldSignal, added: boolean): void => {
-      if (added) attach(signal);
-      else if (!signals.includes(signal)) detach(signal);
-    };
-    sharedSignalListeners.add(onRegistry);
+    const stopFollowing = followGridSignals(hold, signals);
     return () => {
-      sharedSignalListeners.delete(onRegistry);
-      for (const stop of stops.values()) stop();
-      stops.clear();
+      stopFollowing();
       observer.disconnect();
       hold.dispose();
     };
