@@ -21,6 +21,9 @@ const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes)
 // The SDK's tests, evals, tools and dev dependencies stay in the repository, as they do when the host installs the skill.
 const devOnly = (path: string): boolean => /^(?:evals|scripts\/(?:tests|tools|lint|node_modules))\//.test(path);
 
+/** The skill's manual, which the page renders: SKILL.md and its references. */
+const manual = (name: string): boolean => name === "SKILL.md" || /^references\/[^/]+\.md$/.test(name);
+
 /** The repository's skills/doriterm files that ship: what the site must serve, byte for byte. */
 function repoFiles(dir: string, into: Record<string, Uint8Array> = {}): Record<string, Uint8Array> {
   for (const name of readdirSync(dir)) {
@@ -80,7 +83,6 @@ test("the page renders SKILL.md and each reference inside the docs chrome, with 
   expect(page).toContain("<title>The Doriterm skill · Doriterm docs</title>");
   expect(page).toContain('href="/skill/SKILL.md"');
   expect(page).toContain(`href="/skill/${ARCHIVE}"`);
-  const manual = (name: string): boolean => name === "SKILL.md" || /^references\/[^/]+\.md$/.test(name);
   for (const path of Object.keys(repoFiles(SOURCE)).filter(manual)) {
     expect(page).toContain(`href="/skill/${path}"`);
   }
