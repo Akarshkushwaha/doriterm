@@ -14,8 +14,7 @@ import {
   phoneParent,
   spaceBackDepth,
 } from "./phone-route.ts";
-import type { SpaceTab } from "./space-nav.tsx";
-import { lastSpaceTab, rememberSpaceTab, spaceTabRoute } from "./space-segment-memory.ts";
+import { type SpaceTab, lastSpaceTab, rememberSpaceTab, spaceTabRoute } from "./space-segment-memory.ts";
 import { type MachineIds, storedTerminalKey, tabAddress, tabKey } from "./tab-keys.ts";
 
 /** The phone's navigation: what it shows, from the route, and the moves between its screens. */

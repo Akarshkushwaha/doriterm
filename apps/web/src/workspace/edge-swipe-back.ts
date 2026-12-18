@@ -2,7 +2,8 @@ import { reducedMotion, SPRING, springTiming, useCommittedRef } from "@doriface/
 import { type RefObject, useEffect } from "react";
 import { SWIPED } from "./leave-motion.ts";
 import { motionsOf } from "./motion-target.ts";
-import { PARALLAX, type PeekBack, usePeekBack } from "./push-stack.tsx";
+import { PARALLAX } from "./push-motion.ts";
+import { type PeekBack, usePeekBack } from "./peek-back.ts";
 
 /** How close to the screen's leading edge a swipe has to start, in CSS px (the system's own edge on iOS is ~20). */
 const EDGE = 20;

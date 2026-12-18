@@ -139,7 +139,7 @@ export function PhonePaneScreen(props: {
 }
 
 /** The screen of the pane the phone's route names, from the layout; null when no pane is named or it is gone. */
-export function phonePanelView(view: {
+function phonePanelView(view: {
   readonly layout: Layout;
   readonly place: PanelPlace | null;
   readonly connection: HcConnection;
@@ -176,7 +176,7 @@ const SECTION_MODS: Partial<Record<PhoneSection, string>> = { sessions: PANEL_MO
  * the layout's pane of that kind when a tab has one (its Close takes it out), else the kind drawn with no pane behind
  * it; Sessions is reached from elsewhere and goes Back to Agents. Null for the lists that are not a pane (Agents, Spaces).
  */
-export function phoneSectionView(view: {
+function phoneSectionView(view: {
   readonly layout: Layout;
   readonly section: PhoneSection;
   readonly connection: HcConnection;

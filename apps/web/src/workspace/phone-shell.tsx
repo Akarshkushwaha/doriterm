@@ -9,8 +9,8 @@ import { TabPanel } from "./phone-bottom-bar.tsx";
 import { PhoneListScreen } from "./phone-list-screen.tsx";
 import { usePhonePaneViews } from "./phone-pane-screen.tsx";
 import { PhoneTabBar } from "./phone-tab-bar.tsx";
-import type { SpaceTab } from "./space-nav.tsx";
-import { folderUp, PhoneSpaceScreen } from "./phone-space-screen.tsx";
+import type { SpaceTab } from "./space-segment-memory.ts";
+import { PhoneSpaceScreen } from "./phone-space-screen.tsx";
 import { PhoneSpaceLoading } from "./phone-space.tsx";
 import { PhoneTerminal } from "./phone-terminal.tsx";
 import type { PhoneShellProps } from "./phone-shell-props.ts";
@@ -255,4 +255,10 @@ export function PhoneShell(props: PhoneShellProps) {
       />
     );
   }
+}
+
+/** The name Back from a Files folder shows: the folder it is in, or the space at the space's own folder. */
+function folderUp(folder: string, space: string): string {
+  const up = folder.slice(0, folder.lastIndexOf("/"));
+  return up === "" ? space : fileName(up);
 }

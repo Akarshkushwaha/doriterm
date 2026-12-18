@@ -9,13 +9,7 @@ import { ancestorsOf, hiddenUnder } from "./agent-tree.ts";
 import { spaceOfAddress } from "./model.ts";
 import { filterAgentGroups } from "./sidebar-filter.ts";
 import { type AgentGroup, agentGroups, type AgentSort, foldAgentGroups } from "./sidebar-model.ts";
-import {
-  filteredGroups,
-  IdleFold,
-  PhoneAgentSection,
-  type PhoneAgentFilter,
-  PhoneFilterPills,
-} from "./phone-agent-sections.tsx";
+import { IdleFold, PhoneAgentSection, type PhoneAgentFilter, PhoneFilterPills } from "./phone-agent-sections.tsx";
 import { RAIL_GROUP_GAP } from "./sidebar-split.tsx";
 import { useAgentSort, useFolded, useSpaceColors } from "./sidebar-prefs.ts";
 import { useSpaceSelection } from "./space-selection.ts";
@@ -25,6 +19,9 @@ import { useAgentPlaces } from "./use-agent-places.ts";
 import { useMachinesContext } from "./use-machines.ts";
 import { useNow } from "./use-now.ts";
 import { useShown } from "./use-shown.ts";
+
+// A renamed row leaves the sort menu as drawn (#2607).
+const sortMenu = <SortMenu />;
 
 /** Idle agents up to this many are listed as they are; more fold behind "Show N idle terminals" (P1). */
 const IDLE_SHOWN_UP_TO = 3;
@@ -94,8 +91,6 @@ export function AgentsGroup({
   );
   // A row's place follows its state, never its title, so it is read from the list as shaped.
   const places = useAgentPlaces(listed);
-  // One element for the life of the list: a renamed row leaves the sort menu as drawn (#2607).
-  const sortMenu = useMemo(() => <SortMenu />, []);
   const open = useStableCallback(onOpen);
   const built = useMemo(
     () =>
@@ -184,7 +179,7 @@ export function AgentsGroup({
   };
   if (!heading) {
     // The phone (P1): filter pills over one card per state; under All the idle agents fold behind one button.
-    const shown = filteredGroups(groups, filter);
+    const shown = filter === "all" ? groups : groups.filter((group) => group.key === filter);
     return (
       <section aria-label="Agents" className="flex flex-col gap-5 pt-1">
         {groups.length === 0 ? null : <PhoneFilterPills groups={groups} filter={filter} onFilter={setFilter} />}
