@@ -234,20 +234,20 @@ export function useLayout(
         const held = keys.map((key) => ({ key, address: tabAddress(key, now) }));
         const before = held.flatMap(({ address }) => (address === undefined ? [] : [address]));
         const after = typeof change === "function" ? change(before) : change;
+        const next = new Set(after);
+        const previous = new Set(before);
         // A key whose machine machine.list does not name now stays until it does.
-        const kept = held
-          .filter(({ address }) => address === undefined || after.includes(address))
-          .map(({ key }) => key);
-        const added = after.filter((address) => !before.includes(address)).map((address) => terminalKey(address, now));
+        const kept = held.filter(({ address }) => address === undefined || next.has(address)).map(({ key }) => key);
+        const added = after.filter((address) => !previous.has(address)).map((address) => terminalKey(address, now));
         return [...kept, ...added];
       });
     },
     [idsNow],
   );
-  const mounts = useRef(newMounts());
+  const [mounts] = useState(newMounts);
   const tabs = useMemo(
-    () => keepMounts(buildTabs(layouts, terminals, loose), mounts.current, ids),
-    [layouts, terminals, loose, ids],
+    () => keepMounts(buildTabs(layouts, terminals, loose), mounts, ids),
+    [layouts, terminals, loose, ids, mounts],
   );
   const { active, focused, zoomed } = pick(tabs, view, fresh);
   // Read when a start answers, which can be after the person picked another tab: the tab in view now, not then.
@@ -278,9 +278,14 @@ export function useLayout(
   const afterReconnect = useRef<Pending[]>([]);
   const inFlight = useRef(new Set<Pending>());
   const linkUpNow = useCommittedRef(linkUp);
+  const byMachine = useMemo(() => {
+    const index = new Map<string | null, MachineLayout>();
+    for (const layout of layouts) if (!index.has(layout.machine)) index.set(layout.machine, layout);
+    return index;
+  }, [layouts]);
   const layoutOf = useCallback(
     (machine: string | null) => {
-      const layout = layouts.find((each) => each.machine === machine);
+      const layout = byMachine.get(machine);
       if (layout === undefined) return undefined;
       const edit = (change: DocEdit): Promise<boolean> => {
         const pending: Pending = { machine, change, interrupted: !linkUpNow.current, tries: 0 };
@@ -296,7 +301,7 @@ export function useLayout(
       };
       return { ...layout, edit };
     },
-    [failed, layouts, linkUpNow],
+    [byMachine, failed, linkUpNow],
   );
   useEffect(() => {
     if (!linkUp) {
@@ -311,7 +316,7 @@ export function useLayout(
     }
     for (const pending of afterReconnect.current.splice(0)) {
       const { machine, change } = pending;
-      const layout = layouts.find((each) => each.machine === machine);
+      const layout = byMachine.get(machine);
       // The reconnect reads the document again first: the edit waits until it is loaded and takes edits.
       if (layout === undefined || !layout.loaded || layout.readOnly !== null) afterReconnect.current.push(pending);
       else {
@@ -324,7 +329,7 @@ export function useLayout(
         });
       }
     }
-  }, [failed, layouts, linkUp]);
+  }, [byMachine, failed, linkUp]);
 
   // Panes focused per tab, oldest first, as herdr-app's `before`: moving focus prefers the pane left last.
   const history = useRef(new Map<string, string[]>());
@@ -524,17 +529,17 @@ export function useLayout(
   const renameTab = useCallback(
     async (key: string, name: string): Promise<void> => {
       const tab = tabs.find((each) => each.key === key);
-      const layout = tab === undefined ? undefined : layouts.find((each) => each.machine === tab.machine);
+      const layout = tab === undefined ? undefined : byMachine.get(tab.machine);
       if (tab === undefined || tab.transient || layout === undefined) throw new Error("This tab is not saved yet.");
       if (layout.readOnly !== null) throw new Error(layout.readOnly);
       await layout.edit((doc) => (doc === null ? null : renameDocTab(doc, tab.id, name)));
     },
-    [layouts, tabs],
+    [byMachine, tabs],
   );
   const pinTab = useCallback(
     async (key: string, pinned: boolean): Promise<void> => {
       const tab = tabs.find((each) => each.key === key);
-      const layout = tab === undefined ? undefined : layouts.find((each) => each.machine === tab.machine);
+      const layout = tab === undefined ? undefined : byMachine.get(tab.machine);
       if (tab === undefined || tab.transient || layout === undefined) throw new Error("This tab is not saved yet.");
       if (layout.readOnly !== null) throw new Error(layout.readOnly);
       if (layout.editPins === undefined) throw new Error("The pins of this machine cannot take changes now.");
@@ -545,18 +550,18 @@ export function useLayout(
         layout.edit((doc) => (doc === null ? null : placePinned(doc, tab.id, pins))),
       ]);
     },
-    [layouts, tabs],
+    [byMachine, tabs],
   );
   const closeSetOf = useCallback(
     (key: string, which: "right" | "others"): readonly string[] => {
       const tab = tabs.find((each) => each.key === key);
-      const doc = tab === undefined ? null : (layouts.find((each) => each.machine === tab.machine)?.doc ?? null);
+      const doc = tab === undefined ? null : (byMachine.get(tab.machine)?.doc ?? null);
       if (tab === undefined || doc === null) return [];
       const pins = new Set(tabs.filter((each) => each.machine === tab.machine && each.pinned).map((each) => each.id));
       const closing = new Set(closeSet(doc, tab.id, which, pins));
       return tabs.filter((each) => each.spaceKey === tab.spaceKey && closing.has(each.id)).map((each) => each.key);
     },
-    [layouts, tabs],
+    [byMachine, tabs],
   );
 
   return {
