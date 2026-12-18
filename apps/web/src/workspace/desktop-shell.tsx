@@ -43,7 +43,7 @@ import { Sidebar } from "./sidebar.tsx";
 import { BRAND_BUTTON } from "./titlebar-brand.tsx";
 import { useSidebarSlide } from "./use-sidebar-slide.ts";
 import { SidebarDrawer } from "./sidebar-drawer.tsx";
-import { sidebarFilter } from "./sidebar-filter-field.tsx";
+import { sidebarFilter } from "./sidebar-filter-store.ts";
 import { SkipLinks } from "./skip-links.tsx";
 import { Titled } from "./tab-live.tsx";
 import { useShown } from "./use-shown.ts";
