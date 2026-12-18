@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.93 - 2026-12-18
+
+### Web app
+
+- Finding text in a PDF right after turning pages keeps the matched page and highlight in view instead of jumping back
+  when an earlier page save finishes. (#4084)
+
 ## v0.1.92 - 2026-12-18
 
 ### Machine mesh
