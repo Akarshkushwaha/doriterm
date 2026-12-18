@@ -47,6 +47,11 @@ export function PdfView({
     control.onChange({ zoom });
   };
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPages = useRef<number[]>([]);
+  const savedPage = useRef<number | undefined>(control.state?.page);
+  savedPage.current = control.state?.page;
+  const saveChange = useRef(control.onChange);
+  saveChange.current = control.onChange;
   useEffect(
     () => () => {
       if (settle.current !== null) clearTimeout(settle.current);
@@ -56,6 +61,7 @@ export function PdfView({
   useEffect(() => {
     let current = true;
     let task: PDFDocumentLoadingTask | undefined;
+    pendingPages.current = [];
     const open = async () => {
       const [pdfjs, { BundledFonts, STANDARD_FONTS }] = await Promise.all([
         import("pdfjs-dist"),
@@ -84,21 +90,40 @@ export function PdfView({
     };
   }, [data]);
   const pages = doc?.numPages ?? 0;
-  const show = (target: number) => {
+  const savePage = (target: number) => {
+    const queue = pendingPages.current;
+    const latest = queue.at(-1) ?? savedPage.current;
+    if (target === latest) return;
+    queue.push(target);
+    saveChange.current({ page: target });
+  };
+  const show = (target: number, preferMatch = false) => {
     // A page asked for wins over the page a scroll was about to save (its settle would page back there).
     if (settle.current !== null) clearTimeout(settle.current);
     settle.current = null;
     setPage(target);
-    scroller.current?.querySelector(`[data-page="${target}"]`)?.scrollIntoView({ block: "start" });
+    const sheet = scroller.current?.querySelector(`[data-page="${target}"]`);
+    const match = preferMatch ? sheet?.querySelector('[data-slot="pdf-find-current"]') : null;
+    if (match !== null && match !== undefined) match.scrollIntoView({ block: "center" });
+    else sheet?.scrollIntoView({ block: "start" });
   };
-  const goTo = (next: number) => {
+  const goTo = (next: number, preferMatch = false) => {
     const target = clampPage(next, pages);
-    show(target);
-    if (target !== control.state?.page) control.onChange({ page: target });
+    show(target, preferMatch);
+    savePage(target);
   };
   const wanted = control.state?.page;
   useEffect(() => {
-    if (doc !== null && wanted !== undefined && wanted !== page) show(clampPage(wanted, doc.numPages));
+    if (wanted === undefined) return;
+    const queue = pendingPages.current;
+    // Ignore echoes of our own queued page writes so an earlier in-flight write cannot page back over a newer jump (#4084).
+    const hit = queue.indexOf(wanted);
+    if (hit !== -1) {
+      queue.splice(0, hit + 1);
+      return;
+    }
+    queue.length = 0;
+    if (doc !== null && wanted !== page) show(clampPage(wanted, doc.numPages));
   }, [doc, wanted]);
   const onScroll = () => {
     const element = scroller.current;
@@ -112,7 +137,7 @@ export function PdfView({
     setPage(now);
     if (settle.current !== null) clearTimeout(settle.current);
     settle.current = setTimeout(() => {
-      if (now !== control.state?.page) control.onChange({ page: now });
+      savePage(now);
     }, SCROLL_SETTLE_MS);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -136,7 +161,7 @@ export function PdfView({
     event.preventDefault();
     run();
   };
-  const find = usePdfFind(doc, goTo);
+  const find = usePdfFind(doc, (next) => goTo(next, true));
   const meta = pages === 0 ? formatSize(size) : `Page ${page} of ${pages}`;
   return (
     <>
