@@ -1,8 +1,9 @@
 import { TabBar, type TabBarProps, type TabDragOut, useCommittedRef } from "@doriface/ui";
 import { useMemo, useRef } from "react";
-import { spaceAt, type SpaceDragState, useSpaceDrag } from "./space-drop.tsx";
+import { type SpaceDragState, useSpaceDrag } from "./space-drop.tsx";
 import { useSpaceSelection } from "./space-selection.ts";
-import { tabDragItem, useStripDropSlot, useTabStripDropTarget, useTerminalDragSession } from "./terminal-drag.tsx";
+import { tabDragItem } from "./tab-identifiers.ts";
+import { useStripDropSlot, useTabStripDropTarget, useTerminalDragSession } from "./terminal-drag.tsx";
 import type { Layout } from "./use-layout.ts";
 
 export interface WorkspaceTabBarProps extends Omit<TabBarProps, "barRef" | "onDragOut" | "dropSlot"> {
@@ -87,4 +88,14 @@ export function WorkspaceTabBar({ layout, tabs, ...props }: WorkspaceTabBarProps
       dropSlot={dropSlot}
     />
   );
+}
+
+/** The space row under a point, as SpaceList marks its rows: its key and the name it shows. */
+function spaceAt(x: number, y: number): { readonly key: string; readonly name: string } | null {
+  for (const element of document.elementsFromPoint(x, y)) {
+    const row = element.closest<HTMLElement>("[data-space-key]");
+    const key = row?.dataset["spaceKey"];
+    if (row !== null && key !== undefined) return { key, name: row.dataset["spaceName"] ?? "" };
+  }
+  return null;
 }

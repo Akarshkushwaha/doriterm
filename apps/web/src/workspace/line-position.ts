@@ -1,3 +1,4 @@
+import type { Divider, Rect } from "../layout/rects.ts";
 import { childrenOf, MIN_SHARE, type Node, nodeAt, pathTo, weightOf } from "@doriface/protocol/layout";
 
 /** A divider's place in its row or column and how far `resizeAt` can move it, each in percent of that container. */
@@ -22,4 +23,14 @@ export function linePosition(root: Node, container: string, index: number): Line
   const [a = 0, b = 0] = [weights[index], weights[index + 1]];
   const floor = MIN_SHARE * total;
   return { now: percent(start + a), min: percent(start + floor), max: percent(start + a + b - floor) };
+}
+
+/** Hit area beyond the gap's own width on each side, so the line is easy to catch without covering the panes. */
+const REACH = 4;
+
+/** Where a line is caught in its tab's box: the gap between its two sides, and REACH into each. */
+export function hitArea({ axis, rect }: Divider): Rect {
+  return axis === "row"
+    ? { x: rect.x - REACH, y: rect.y, width: rect.width + 2 * REACH, height: rect.height }
+    : { x: rect.x, y: rect.y - REACH, width: rect.width, height: rect.height + 2 * REACH };
 }
