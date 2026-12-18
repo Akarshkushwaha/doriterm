@@ -1,6 +1,7 @@
+import { useCommittedRef } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal } from "@doriface/protocol";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { type PendingEnd, type PendingEnds, resumeOf, routedPendingEnds } from "./pending-ends.ts";
 import { endSession, isGone, sessionCalls, type SessionCalls } from "./session-actions.ts";
 
@@ -23,7 +24,10 @@ export async function resumeEnds(
       ends.remove(end.address, end);
     } catch (cause) {
       if (isGone(cause)) ends.remove(end.address, end);
-      else console.error(`finish the End of ${end.address} later: ${String(cause)}`);
+      else {
+        const reason = cause instanceof Error ? cause.message : String(cause);
+        console.error(`finish the End of ${end.address} later: ${reason}`);
+      }
     }
   };
   // One session at a time, each read from the core just before it is acted on.
@@ -51,8 +55,7 @@ export function recordedEnd(ends: PendingEnds, end: PendingEnd, calls: SessionCa
  */
 export function useResumeEnds(connection: HcConnection, machines: readonly MachineView[] | undefined): void {
   const listed = machines !== undefined;
-  const route = useRef(machines);
-  route.current = machines;
+  const route = useCommittedRef(machines);
   useEffect(() => {
     if (!listed) return undefined;
     let current = true;
@@ -65,5 +68,5 @@ export function useResumeEnds(connection: HcConnection, machines: readonly Machi
     return () => {
       current = false;
     };
-  }, [connection, listed]);
+  }, [connection, listed, route]);
 }

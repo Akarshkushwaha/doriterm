@@ -1,6 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal } from "@doriface/protocol";
-import { Button, Dialog, Notice } from "@doriface/ui";
+import { Button, Dialog, Notice, useCommittedRef } from "@doriface/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTerminalConfig } from "../ghostty/config-store.ts";
 import { single } from "../ghostty/config.ts";
@@ -59,8 +59,7 @@ export function SessionDialogs({
   // Whether the failed End still ended the program (its removal failed): the notice says so, not that it keeps running.
   const [endedDespite, setEndedDespite] = useState(false);
   // The question open now: an action settles into the question that started it, never into a later one.
-  const askNow = useRef(ask);
-  askNow.current = ask;
+  const askNow = useCommittedRef(ask);
   const listed = ask === null ? undefined : terminals.find((entry) => entry.address === ask.address);
   const [terminal] = useShown(listed === undefined ? [] : [listed], titleAndProgram);
   const live = terminal?.state === "live";

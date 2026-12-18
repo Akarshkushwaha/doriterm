@@ -1,7 +1,8 @@
+import { useStableCallback } from "./use-stable-callback.ts";
 import type { Terminal } from "@doriface/protocol";
 import { agentRowLead, cn, IconButton, Menu, MenuRadioGroup, MenuRadioItem, SidebarSection } from "@doriface/ui";
 import { Clock, Layers } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AgentItem } from "./agent-item.tsx";
 import { publishAgentOrder } from "./agent-order.ts";
 import { ancestorsOf, hiddenUnder } from "./agent-tree.ts";
@@ -95,9 +96,7 @@ export function AgentsGroup({
   const places = useAgentPlaces(listed);
   // One element for the life of the list: a renamed row leaves the sort menu as drawn (#2607).
   const sortMenu = useMemo(() => <SortMenu />, []);
-  const opener = useRef(onOpen);
-  opener.current = onOpen;
-  const open = useCallback((address: string) => opener.current(address), []);
+  const open = useStableCallback(onOpen);
   const built = useMemo(
     () =>
       agentGroups(terminals, now, sort, places).map((group) =>
@@ -129,9 +128,7 @@ export function AgentsGroup({
   );
   const fedAddresses = useMemo(() => new Set(listed.map((terminal) => terminal.address)), [listed]);
   const [folded, toggleFold] = useFolded(listedAddresses, fedAddresses, terminalsLoaded, addedMachines);
-  const foldToggler = useRef(toggleFold);
-  foldToggler.current = toggleFold;
-  const onToggleFold = useCallback((address: string) => foldToggler.current(address), []);
+  const onToggleFold = useStableCallback(toggleFold);
   // A query shows a matching sub-agent with the agents above it, so nothing is folded away while one is typed.
   const narrowed = useMemo(() => filterAgentGroups(all, query, active), [all, query, active]);
   const queryBlank = narrowed === all;

@@ -1,3 +1,4 @@
+import { useCommittedRef } from "@doriface/ui";
 import type { Terminal } from "@doriface/protocol";
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -30,7 +31,7 @@ import {
   newMounts,
   selectionOf,
 } from "./layout-model.ts";
-import { type MachineIds, storedTerminalKey, tabAddress, tabKey as terminalKey, terminalKeyOn } from "./tab-keys.ts";
+import { storedTerminalKey, tabAddress, tabKey as terminalKey, terminalKeyOn } from "./tab-keys.ts";
 import { usePaneMoves, type PaneMoves } from "./use-pane-moves.ts";
 import { splitLanding } from "./split-landing.ts";
 import type { TabMove } from "./tab-order.ts";
@@ -164,7 +165,8 @@ export function useLayout(
   machinesListed = true,
 ): Layout {
   const [view, setView] = useState<View>(() => loadView(core));
-  const idsNow = useRef<MachineIds>({ byName: new Map(), byId: new Map() });
+  const ids = useMemo(() => layoutIds(layouts), [layouts]);
+  const idsNow = useCommittedRef(ids);
   const [fresh, setFresh] = useState<string | null>(null);
   const [claimed, setClaimed] = useState<string | null>(null);
   // A finish this screen has shown is noted with what it asked from (its turn, or when it finished), so the agent stops
@@ -172,11 +174,10 @@ export function useLayout(
   // Marks are kept by machine id (#2537): `idsNow` names the machines as this page addresses them when a mark is made.
   const remember = useCallback(
     (marks: Seen): void => setView((prev) => rememberSeen(prev, storedSeen(marks, core, idsNow.current))),
-    [core],
+    [core, idsNow],
   );
   // Read through a ref: the toast it raises re-renders the workspace, which must not count as another write.
-  const tellUnsaved = useRef(unsaved);
-  tellUnsaved.current = unsaved;
+  const tellUnsaved = useCommittedRef(unsaved);
   const refused = useRef(false);
   const dropped = useRef(false);
   // The route can move mid-session (a drop that reconnects through another host): the view in memory is keyed for the
@@ -199,7 +200,7 @@ export function useLayout(
       refused.current = true;
       tellUnsaved.current(reason);
     }
-  }, [core, view, keyedFor]);
+  }, [core, view, keyedFor, tellUnsaved]);
   // Terminals opened while their machine's layout took no edits; this screen shows them as tabs of its own. Each is kept
   // by what its terminal is remembered by (tab-keys.ts), as a document tab is, so a machine rename moves it to the new
   // address instead of leaving it on one that no longer exists (#459). `setLoose` takes and gives addresses.
@@ -210,8 +211,6 @@ export function useLayout(
     setLooseFor(core);
     setLooseKeys((keys) => keys.map((key) => terminalKeyOn(storedTerminalKey(key, looseFor), core)));
   }
-  const ids = useMemo(() => layoutIds(layouts), [layouts]);
-  idsNow.current = ids;
   const seen = useMemo(() => seenOn(view.seen, core, ids), [view.seen, core, ids]);
   // A mark made before its machine was named kept its address; once the list names it, it is kept by id (#2538 review).
   useEffect(() => {
@@ -228,18 +227,23 @@ export function useLayout(
       }),
     [looseKeys, ids],
   );
-  const setLoose = useCallback((change: SetStateAction<readonly string[]>): void => {
-    setLooseKeys((keys) => {
-      const now = idsNow.current;
-      const held = keys.map((key) => ({ key, address: tabAddress(key, now) }));
-      const before = held.flatMap(({ address }) => (address === undefined ? [] : [address]));
-      const after = typeof change === "function" ? change(before) : change;
-      // A key whose machine machine.list does not name now stays until it does.
-      const kept = held.filter(({ address }) => address === undefined || after.includes(address)).map(({ key }) => key);
-      const added = after.filter((address) => !before.includes(address)).map((address) => terminalKey(address, now));
-      return [...kept, ...added];
-    });
-  }, []);
+  const setLoose = useCallback(
+    (change: SetStateAction<readonly string[]>): void => {
+      setLooseKeys((keys) => {
+        const now = idsNow.current;
+        const held = keys.map((key) => ({ key, address: tabAddress(key, now) }));
+        const before = held.flatMap(({ address }) => (address === undefined ? [] : [address]));
+        const after = typeof change === "function" ? change(before) : change;
+        // A key whose machine machine.list does not name now stays until it does.
+        const kept = held
+          .filter(({ address }) => address === undefined || after.includes(address))
+          .map(({ key }) => key);
+        const added = after.filter((address) => !before.includes(address)).map((address) => terminalKey(address, now));
+        return [...kept, ...added];
+      });
+    },
+    [idsNow],
+  );
   const mounts = useRef(newMounts());
   const tabs = useMemo(
     () => keepMounts(buildTabs(layouts, terminals, loose), mounts.current, ids),
@@ -247,8 +251,7 @@ export function useLayout(
   );
   const { active, focused, zoomed } = pick(tabs, view, fresh);
   // Read when a start answers, which can be after the person picked another tab: the tab in view now, not then.
-  const activeNow = useRef(active);
-  activeNow.current = active;
+  const activeNow = useCommittedRef(active);
   // A loose tab can inherit the mount of a refused write. Keep selecting it by that mount: the saved tab will inherit
   // the same mount, not the loose key. Only the saved tab has a new key worth remembering across reloads.
   const takenOver =
@@ -274,8 +277,7 @@ export function useLayout(
   type Pending = { readonly machine: string | null; readonly change: DocEdit; interrupted: boolean; tries: number };
   const afterReconnect = useRef<Pending[]>([]);
   const inFlight = useRef(new Set<Pending>());
-  const linkUpNow = useRef(linkUp);
-  linkUpNow.current = linkUp;
+  const linkUpNow = useCommittedRef(linkUp);
   const layoutOf = useCallback(
     (machine: string | null) => {
       const layout = layouts.find((each) => each.machine === machine);
@@ -294,7 +296,7 @@ export function useLayout(
       };
       return { ...layout, edit };
     },
-    [failed, layouts],
+    [failed, layouts, linkUpNow],
   );
   useEffect(() => {
     if (!linkUp) {
@@ -326,30 +328,32 @@ export function useLayout(
 
   // Panes focused per tab, oldest first, as herdr-app's `before`: moving focus prefers the pane left last.
   const history = useRef(new Map<string, string[]>());
-  const picked = useRef({ tabs, focused: view.focused });
-  picked.current = { tabs, focused: view.focused };
-  const show = useCallback((key: string, pane: string | null, select = true): void => {
-    // Picking a tab claims the pane it focuses, so that terminal takes the keyboard from the tab left behind (#1704).
-    const landing = pane ?? landingPane(picked.current.tabs, picked.current.focused, key);
-    const tab = select ? picked.current.tabs.find((each) => each.key === key) : undefined;
-    const selected = tab === undefined ? key : selectionOf(tab);
-    if (landing !== null && !placingQuietly) setClaimed(landing);
-    if (pane !== null) {
-      const visited = (history.current.get(key) ?? []).filter((id) => id !== pane);
-      history.current.set(key, [...visited, pane].slice(-HISTORY));
-    }
-    setView((prev) => {
-      // Focus leaving a zoomed pane shows every pane again, as herdr-app and Ghostty unzoom on a focus move or a split,
-      // so focus never sits on a pane the zoom hides and a close never acts on one out of view.
-      const { [key]: inTab, ...others } = prev.zoomed;
-      return {
-        ...prev,
-        active: select ? selected : prev.active,
-        focused: pane === null ? prev.focused : { ...prev.focused, [key]: pane },
-        zoomed: pane === null || inTab === undefined || inTab === pane ? prev.zoomed : others,
-      };
-    });
-  }, []);
+  const picked = useCommittedRef({ tabs, focused: view.focused });
+  const show = useCallback(
+    (key: string, pane: string | null, select = true): void => {
+      // Picking a tab claims the pane it focuses, so that terminal takes the keyboard from the tab left behind (#1704).
+      const landing = pane ?? landingPane(picked.current.tabs, picked.current.focused, key);
+      const tab = select ? picked.current.tabs.find((each) => each.key === key) : undefined;
+      const selected = tab === undefined ? key : selectionOf(tab);
+      if (landing !== null && !placingQuietly) setClaimed(landing);
+      if (pane !== null) {
+        const visited = (history.current.get(key) ?? []).filter((id) => id !== pane);
+        history.current.set(key, [...visited, pane].slice(-HISTORY));
+      }
+      setView((prev) => {
+        // Focus leaving a zoomed pane shows every pane again, as herdr-app and Ghostty unzoom on a focus move or a split,
+        // so focus never sits on a pane the zoom hides and a close never acts on one out of view.
+        const { [key]: inTab, ...others } = prev.zoomed;
+        return {
+          ...prev,
+          active: select ? selected : prev.active,
+          focused: pane === null ? prev.focused : { ...prev.focused, [key]: pane },
+          zoomed: pane === null || inTab === undefined || inTab === pane ? prev.zoomed : others,
+        };
+      });
+    },
+    [picked],
+  );
 
   /**
    * The pane asked for (`asked`) is shown at `there` in the document of the machine `machineId` instead: its terminal
@@ -376,7 +380,7 @@ export function useLayout(
       setLoose((prev) => (prev.includes(address) ? prev : [...prev, address]));
       show(looseKey(address, idsNow.current), TRANSIENT);
     },
-    [setLoose, show],
+    [idsNow, setLoose, show],
   );
 
   const { addTab, openTerminal, placeTerminal } = useTabOpening({
@@ -397,7 +401,7 @@ export function useLayout(
       void addTab(address, false, undefined, undefined, asked !== null && stillInView(asked, activeNow.current));
       told("The pane you split had closed, so the new terminal opened in a new tab.");
     },
-    [addTab, told],
+    [activeNow, addTab, told],
   );
   const selectSpace = useCallback(
     (key: string): void => {
@@ -473,7 +477,7 @@ export function useLayout(
       // its pane in this tab, but their pick stays in view (#1539).
       return show(tab.key, pane, stillInView(tab, activeNow.current));
     },
-    [active, addTab, focused, goInstead, keepHere, layoutOf, show, tabInstead, tabs],
+    [active, activeNow, addTab, focused, goInstead, keepHere, layoutOf, show, tabInstead, tabs],
   );
 
   // As herdr-app's remove_pane: focus goes back to the pane focused before the closed one that is still there. A write
