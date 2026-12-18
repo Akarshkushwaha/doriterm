@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.97 - 2026-12-18
+
+### Host
+
+- A mesh connection now exits if the calling process goes away while output is still waiting for a reader. (#1829)
+
 ## v0.1.96 - 2026-12-18
 
 ### Terminal
