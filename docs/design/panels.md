@@ -175,7 +175,7 @@ the tabs around it, because edits replace only the nodes on their path and `pane
    or reach another device goes through `setPanelProps`, never into component state alone.
 4. **Open** it: a call on the machines context or an action in `apps/web/src/keys/actions.ts` (it then appears in the
    command palette), using `openPanel(mod, name, props)`.
-5. **Agents**: a `dt.<area>.show()` (or `open`) in the doriterm SDK (sisyphuslabs/doriterm-ultimate), going through
+5. **Agents**: a `dt.<area>.show()` (or `open`) in the doriterm SDK (skills/doriterm/scripts), going through
    the workspace journal so `dt.workspace.undo()` takes it back, as `dt.devices.show()` does
    (`scripts/src/devices.ts`). Every UI action has an SDK call.
 6. **Links**: if a kind of link should open in it, add the link kind and target in `apps/web/src/links/link-targets.ts`

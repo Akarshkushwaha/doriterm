@@ -4,7 +4,7 @@ import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useState } from "react";
 import { machineOf } from "../workspace/model.ts";
 import type { HostSize } from "./host-size.ts";
-import { ResizeVeilState } from "./resize-veil.tsx";
+import { ResizeVeilState } from "./resize-veil-state.ts";
 
 /** What a hold does to one terminal, apart from when it does it. */
 export interface GridHoldParts {
@@ -174,7 +174,7 @@ export const localTerminal = (remote: boolean | undefined, address: string): boo
 /**
  * Holds this terminal's grid and its host size while any of `signals` moves its box, and settles them once when every
  * move is over: one hold per terminal, however many kinds of move drive it. A `networked` terminal's held grid shows the
- * veil this returns once the hold has lasted VEIL_TIMING (resize-veil.tsx). The hold also keeps the shared WebGL
+ * veil this returns once the hold has lasted VEIL_TIMING (resize-veil-state.ts). The hold also keeps the shared WebGL
  * target's size (Renderer.holdGpuTarget), so the redraw that settles the move does not grow it again from an idle trim.
  * Starting a hold reads the box the element's resize observer last saw (only a terminal that mounts during a move,
  * before its first observation, measures itself), and every terminal's pin makes its reads before any pin is written

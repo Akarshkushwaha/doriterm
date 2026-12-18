@@ -118,7 +118,7 @@
   --pele-line: var(--muted-foreground);
   --pele-surface: var(--muted);
   --pele-surface-alt: var(--raised);
-  --pele-border: var(--border);
+  --pele-border: var(--input);
   --pele-accent: var(--brand);
   --pele-font: var(--font-ui);
   --pele-radius: var(--radius-sm);
