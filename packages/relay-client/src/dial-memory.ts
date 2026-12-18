@@ -12,10 +12,15 @@ export interface DialMemory {
   remember(relayUrl: string, index: number): void;
   /** The network changed: every remembered winner is forgotten. */
   networkChanged(): void;
+  /** A dial whose remembered winner failed or was slow, so the other sockets were opened too. */
+  fellBack(): void;
+  /** How many dials fell back since this was last asked; asking resets it. */
+  takeFallbacks(): number;
 }
 
 export function createDialMemory(now: () => number = Date.now): DialMemory {
   const winners = new Map<string, { readonly index: number; readonly at: number }>();
+  let fallbacks = 0;
   return {
     winner(relayUrl) {
       const won = winners.get(relayUrl);
@@ -29,6 +34,14 @@ export function createDialMemory(now: () => number = Date.now): DialMemory {
     },
     networkChanged() {
       winners.clear();
+    },
+    fellBack() {
+      fallbacks += 1;
+    },
+    takeFallbacks() {
+      const taken = fallbacks;
+      fallbacks = 0;
+      return taken;
     },
   };
 }

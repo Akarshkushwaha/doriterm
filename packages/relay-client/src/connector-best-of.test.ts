@@ -237,7 +237,9 @@ describe("a dial that remembers the last winner on this network", () => {
     const memory = createDialMemory();
     await dialWith(relay, memory);
     const winner = (await dialWith(relay, memory))[0] ?? "";
+    expect(memory.takeFallbacks()).toBe(0);
     const fallback = await dialWith(relay, memory, winner);
+    expect(memory.takeFallbacks()).toBe(1);
     expect(fallback.slice(0, 1)).toEqual([winner]);
     expect(fallback.slice(1).toSorted()).toEqual(["", "2053", "8443"]);
   });

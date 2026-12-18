@@ -126,10 +126,16 @@ export async function connectRelayClient(options: ClientConnectOptions): Promise
   ]);
   clearTimeout(timer);
   if (hedge.kind === "open") return hedge.link;
+  memory.fellBack();
   return race(options, count, memory, hedge.kind === "slow" ? new Map([[remembered, first]]) : new Map());
 }
 
 let defaultMemory: DialMemory | undefined;
+
+/** How many of this page's or process's dials fell back from their remembered winner since this was last asked. */
+export function takeDialFallbacks(): number {
+  return defaultMemory?.takeFallbacks() ?? 0;
+}
 
 type Entrant = {
   readonly opened: Promise<WebSocketLink>;
