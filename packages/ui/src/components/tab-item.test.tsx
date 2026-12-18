@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { MouseEvent, ReactElement } from "react";
+import { renderToString } from "react-dom/server";
 import { type TabActions, TabItem, type TabItemProps, type TabOffers, type WorkspaceTab } from "./tab-item.tsx";
 
 const OFFERS: TabOffers = { move: false, rename: true, newTab: true, pin: true, close: true, closeSet: true };
@@ -49,8 +50,20 @@ interface TabRoot {
   readonly onAuxClick?: (event: MouseEvent<HTMLElement>) => void;
 }
 
-/** The tab's own element, as its strip draws it: without a Move offer there is no menu around it. */
-const rootOf = (item: TabItemProps): TabRoot => (TabItem.type(item) as ReactElement<TabRoot>).props;
+/**
+ * The tab's own element, as its strip draws it: without a Move offer there is no menu around it. TabItem holds hooks,
+ * so it is called inside a render (a server render: its handlers are read, not run).
+ */
+const rootOf = (item: TabItemProps): TabRoot => {
+  let root: TabRoot | undefined;
+  function Probe(): null {
+    root = (TabItem.type(item) as ReactElement<TabRoot>).props;
+    return null;
+  }
+  renderToString(<Probe />);
+  if (root === undefined) throw new Error("the tab was not drawn");
+  return root;
+};
 
 /** A mouse event with the given button, and whether its default was prevented. */
 function press(button: number): { readonly event: MouseEvent<HTMLElement>; readonly prevented: () => boolean } {
