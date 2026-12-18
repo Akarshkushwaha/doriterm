@@ -162,10 +162,39 @@ test("booting with sidebar closed slides cleanly with GridHold on first Show (#3
   const closedGrid = await gridSize(term);
   const before = await termRect(page);
   const sentBefore = resizesIn(link.sentFrames());
-  await page.getByRole("button", { name: "Show sidebar" }).click();
-  await page.locator("[data-sidebar-sliding]").waitFor();
-  expect(await gridSize(term), "0 cols/rows change mid-first-show").toBe(closedGrid);
-  expect(resizesIn(link.sentFrames()) - sentBefore, "0 host RESIZE frames mid-first-show").toBe(0);
+  // The first slide can finish between Playwright finding the marker and reading the grid.
+  // Pause its transforms halfway, then resume them for the independent settle assertions below.
+  const slide = await page.evaluateHandle(() => {
+    const paused: Animation[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (!(target instanceof HTMLElement) || !target.hasAttribute("data-sidebar-sliding")) continue;
+        for (const animation of target.getAnimations({ subtree: true })) {
+          const effect = animation.effect;
+          if (!(effect instanceof KeyframeEffect) || !effect.getKeyframes().some((frame) => frame["transform"]))
+            continue;
+          const duration = effect.getTiming().duration;
+          if (typeof duration !== "number" || !Number.isFinite(effect.getComputedTiming().endTime)) continue;
+          animation.pause();
+          animation.currentTime = duration / 2;
+          paused.push(animation);
+        }
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ["data-sidebar-sliding"], subtree: true });
+    return paused;
+  });
+  try {
+    await page.getByRole("button", { name: "Show sidebar" }).click();
+    await page.locator("[data-sidebar-sliding]").waitFor();
+    expect(await slide.evaluate((motions) => motions.length)).toBeGreaterThan(0);
+    expect(await gridSize(term), "0 cols/rows change mid-first-show").toBe(closedGrid);
+    expect(resizesIn(link.sentFrames()) - sentBefore, "0 host RESIZE frames mid-first-show").toBe(0);
+  } finally {
+    await slide.evaluate((motions) => motions.forEach((motion) => motion.play()));
+    await slide.dispose();
+  }
   await atRest(page);
   await expect.poll(() => resizesIn(link.sentFrames()) - sentBefore).toBe(1);
   await expect
