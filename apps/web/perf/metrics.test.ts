@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { budgetInput, runInput } from "./report-input.ts";
 import { compareRuns, median } from "./compare.ts";
 import { frameMetrics, missedFrames } from "./frame-metrics.ts";
 import type { ScenarioRun } from "./measure.ts";
@@ -146,4 +147,19 @@ describe("compareRuns", () => {
     expect(verdict.unmatched).toEqual(["chromium agent-open"]);
     expect(verdict.rows.every((row) => row.scenario === "agents-fling")).toBe(true);
   });
+});
+
+test("a misspelled metric or invalid threshold cannot silently disable a comparison", () => {
+  expect(() => budgetInput.parse({ gates: { cpums: gates.cpuMs } })).toThrow();
+  expect(() => budgetInput.parse({ gates: { cpuMs: { ratio: "bad", floor: 100 } } })).toThrow();
+  const budget = budgetInput.parse({ gates });
+  const result = compareRuns([run("base", 100)], [run("next", 10000)], budget.gates ?? {});
+  expect(result.regressions.map((row) => row.metric)).toEqual(["cpuMs"]);
+});
+
+test("a missing CPU sample is null, never a string or an absent field", () => {
+  const sample = { ...run("base", 0), cpuMs: null };
+  expect(runInput.parse(sample)).toEqual(sample);
+  expect(() => runInput.parse({ ...sample, cpuMs: "missing" })).toThrow();
+  expect(() => runInput.parse({ ...sample, cpuMs: undefined })).toThrow();
 });
