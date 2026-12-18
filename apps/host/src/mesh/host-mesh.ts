@@ -192,13 +192,13 @@ export class HostMesh {
    * Opens a device offer, which replaces any mesh offer: that offer's pending joins expire with it. An agent offer's
    * device waits for an owner's approval before it is stored (#2939).
    */
-  pairDevice(agent = false): Promise<PendingPairing> {
+  pairDevice(agent = false, ttlMs?: number): Promise<PendingPairing> {
     this.#refuseLocalOnly();
     this.pending.expireAll();
     // The device offer replaces the mesh offer, and an --auto window ends with the offer it was opened for (#2993).
     this.pending.setAuto(0);
     this.resumes.clear();
-    return this.#options.slots.open(false, agent);
+    return this.#options.slots.open(false, agent, ttlMs);
   }
 
   /** A `mesh join` withdrew this host's mesh offer: its pending joins expire with it and its relay slot is released. */

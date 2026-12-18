@@ -122,9 +122,12 @@ export class PairingStore {
     this.#lockTimeoutMs = options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
   }
 
-  offer(now = Date.now(), mesh = false, agent = false): PendingPairing {
+  /** `ttlMs` shortens the offer's life below the default (`PAIRING_TTL_MS`), never lengthens it. */
+  offer(now = Date.now(), mesh = false, agent = false, ttlMs?: number): PendingPairing {
+    const created = createPairingOffer(now);
     const pending = {
-      ...createPairingOffer(now),
+      ...created,
+      ...(ttlMs === undefined ? {} : { expiresAt: Math.min(created.expiresAt, now + ttlMs) }),
       slot: "pending" as const,
       codeAttempts: 0,
       mesh,

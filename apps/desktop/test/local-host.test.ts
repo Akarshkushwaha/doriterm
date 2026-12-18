@@ -243,7 +243,6 @@ describe("a host already running as a service (#2805, LEAD ruling C)", () => {
         if (done) break;
         seen += new TextDecoder().decode(value);
       }
-      reader.releaseLock();
       const app = new LocalHost({
         command: { file: process.execPath, args: [cli] },
         hc: () => own.hc,
@@ -259,13 +258,31 @@ describe("a host already running as a service (#2805, LEAD ruling C)", () => {
       // The app holds no endpoint and no host token: it pairs with the running host as a device instead.
       expect(app.runningEndpoint()).toBeUndefined();
       expect(failure?.code).toBe("already-running");
-      expect(failure?.offer).toMatchObject({
-        hostId: loadHostIdentity(stateDir).hostId,
-        link: expect.stringContaining("#"),
-        slot: expect.stringMatching(/^(pending|registered|unavailable)$/),
-      });
+      // Read the fields once: bun's toMatchObject writes its matchers into the object it checks.
+      const offer = failure?.offer;
+      const offerLink = offer?.link ?? "";
+      const offerCode = offer?.code ?? "unset";
+      expect({
+        hostId: offer?.hostId,
+        hasFragment: offerLink.includes("#"),
+        slot: ["pending", "registered", "unavailable"].includes(offer?.slot ?? ""),
+      }).toEqual({ hostId: loadHostIdentity(stateDir).hostId, hasFragment: true, slot: true });
+      // Short-lived (LEAD read): at most two minutes from now.
+      expect((offer?.expiresAt ?? 0) - Date.now()).toBeLessThanOrEqual(2 * 60 * 1000);
       await app.stop();
       expect(service.exitCode).toBeNull();
+      service.kill("SIGTERM");
+      await service.exited;
+      // The host logged the offer, and never its link or code.
+      let log = seen;
+      for (;;) {
+        // oxlint-disable-next-line no-await-in-loop -- reads the rest of the host's stderr after it exited
+        const { value, done } = await reader.read();
+        if (done) break;
+        log += new TextDecoder().decode(value);
+      }
+      expect(log).toContain("control: pair-offer opened a single-use device offer");
+      expect([log.includes(offerLink.slice(offerLink.indexOf("#"))), log.includes(offerCode)]).toEqual([false, false]);
     } finally {
       service.kill("SIGTERM");
       await service.exited;
