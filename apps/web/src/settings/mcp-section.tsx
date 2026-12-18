@@ -20,6 +20,16 @@ export interface McpClientsProps {
   readonly onDisconnect: (client: DesktopMcpClient) => void;
 }
 
+/** The host names a device, not a session. Count its sessions independently of other devices arriving or leaving. */
+function sessionRows(clients: readonly DesktopMcpClient[]) {
+  const sessions = new Map<string, number>();
+  return clients.map((client) => {
+    const session = sessions.get(client.id) ?? 0;
+    sessions.set(client.id, session + 1);
+    return { client, key: `${client.id}-${session}` };
+  });
+}
+
 /** The section as it reads for one state; the state comes from the host, and every act is a callback. */
 export function McpClients({ view, busy, note, onSwitch, onConnect, onDisconnect }: McpClientsProps) {
   const connect =
@@ -65,10 +75,9 @@ export function McpClients({ view, busy, note, onSwitch, onConnect, onDisconnect
             </h3>
             {connect}
           </div>
-          {view.clients.map((client, index) => (
+          {sessionRows(view.clients).map(({ client, key }) => (
             <McpClientRow
-              // One device may hold several sessions, so the id alone does not name a row.
-              key={`${client.id}-${index}`}
+              key={key}
               name={clientName(client)}
               connected="Connected now"
               onDisconnect={() => onDisconnect(client)}
