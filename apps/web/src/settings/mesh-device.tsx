@@ -3,6 +3,7 @@ import { Monitor, Server } from "lucide-react";
 import type { MemberEntry } from "../connection/mesh-connections.ts";
 import type { ConnectionState } from "../connection/store.ts";
 import { formatAge } from "../workspace/model.ts";
+import { sortedMachines } from "./machine-choice.ts";
 import { AgentSkill } from "./agent-skill-line.tsx";
 import { measuredConnection, useHostRoundTrip } from "./use-host-round-trip.ts";
 
@@ -39,16 +40,6 @@ export function MeshDevice({
       }
       control={<Button onClick={onLeave}>Leave this mesh</Button>}
     />
-  );
-}
-
-/** The ordering used by both the machine list and the default invitation machine. */
-export function sortedMachines(entries: readonly MemberEntry[]): readonly MemberEntry[] {
-  return entries.toSorted(
-    (a, b) =>
-      Number(b.state.phase === "open") - Number(a.state.phase === "open") ||
-      a.target.hostName.localeCompare(b.target.hostName) ||
-      a.target.hostId.localeCompare(b.target.hostId),
   );
 }
 
