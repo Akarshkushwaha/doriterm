@@ -43,6 +43,22 @@ test("a new device starts with today's row and no pack tabs", () => {
     packs: [],
     activePack: null,
     favorites: [],
+    pad: { x: 0, y: 0, locked: false },
+  });
+});
+
+test("the arrow pad's place and padlock survive a reload; a place that is no number reads as the pad at its key (#2616)", () => {
+  const stored = { version: KEYBAR_VERSION, keys: ["esc"], packs: [], activePack: null, favorites: [] };
+  expect(reviveSettings({ ...stored, pad: { x: -84, y: -210, locked: true } }).pad).toEqual({
+    x: -84,
+    y: -210,
+    locked: true,
+  });
+  expect(reviveSettings(stored).pad).toEqual({ x: 0, y: 0, locked: false });
+  expect(reviveSettings({ ...stored, pad: { x: "left", y: 1.5, locked: true } }).pad).toEqual({
+    x: 0,
+    y: 0,
+    locked: false,
   });
 });
 
@@ -60,6 +76,7 @@ test("a stored bar survives a reload, and an empty one stays empty", () => {
     packs: ["tmux"],
     activePack: "tmux",
     favorites: [],
+    pad: { x: 0, y: 0, locked: false },
   });
   expect(reviveSettings({ version: 2, keys: [], packs: [] }).keys).toEqual([]);
 });
