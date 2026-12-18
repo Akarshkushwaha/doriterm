@@ -47,6 +47,7 @@ import { registerMeshRevokeIpc } from "./ipc-mesh-revoke.ts";
 import { registerOpenPathIpc } from "./ipc-open-path.ts";
 import { openVaultKey } from "./vault-key.ts";
 import { vaultPinFile } from "./vault-pin-file.ts";
+import { keyChangeDialog, USE_NEW_KEY } from "./key-change-dialog.ts";
 import { vaultPolicy } from "./vault-policy.ts";
 import { localHostSignPub } from "./local-host-key.ts";
 import { localKeyholder, serveKeyholder } from "@doriface/vault";
@@ -147,6 +148,7 @@ const liveWindow = (): BrowserWindow | undefined =>
 const { views: browserViews, agents: paneCdp } = browserPanes(liveWindow);
 
 /** The app has one window: brings it back when it exists and creates it, at `path`, only when it does not. */
+
 function showWindow(path = "/"): BrowserWindow {
   // Keep running in the background took the Dock icon away when the last window closed; the window brings it back.
   if (platform === "darwin" && app.dock?.isVisible() === false) {
@@ -409,6 +411,8 @@ function ready(): void {
             detail: `This computer's host is not a member of mesh ${pin.mesh.slice(0, 12)}. Allow it only if you joined that mesh from this app yourself.`,
           })
         ).response === 0,
+      confirmKeyChange: async (change) =>
+        (await dialog.showMessageBox(keyChangeDialog(change))).response === USE_NEW_KEY,
     }),
   });
   registerLocalFilesIpc({ origin, hc, env: hostChildEnv(context) });
