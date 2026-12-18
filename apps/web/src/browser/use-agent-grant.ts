@@ -30,14 +30,12 @@ export function useAgentGrant(
   useEffect(() => {
     if (key === null || !placed || browser?.grant === undefined) return;
     let live = true;
-    void browser.grant(id, key).then(
-      ({ port }) => {
-        if (live) publish(key, { port, app: APP_INSTANCE });
-      },
-      (error: unknown) => {
+    void browser
+      .grant(id, key)
+      .then(({ port }) => (live ? publish(key, { port, app: APP_INSTANCE }) : undefined))
+      .catch((error: unknown) => {
         if (live) console.error(`browser pane ${id}: the agent's grant was not opened: ${String(error)}`);
-      },
-    );
+      });
     return () => {
       live = false;
       // End this request before its replacement starts. A late reply must never revoke a newer grant.
