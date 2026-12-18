@@ -155,7 +155,7 @@ function PairedDevicesSection() {
                   key={device.id}
                   title={device.name}
                   description={deviceSummary(device)}
-                  control={<Button onClick={() => paired.ask(device)}>Revoke</Button>}
+                  control={paired.canRevoke ? <Button onClick={() => paired.ask(device)}>Revoke</Button> : null}
                 />
               ))
             : null}
