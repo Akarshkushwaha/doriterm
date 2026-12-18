@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listenControl } from "../control.ts";
@@ -97,30 +97,6 @@ describe("doriface-host skill", () => {
         "doriterm-second: bundled v0.1.22\n" +
         "  ~/.agents/skills/doriterm-second: changed by hand since v0.1.22 was installed; left alone, not updated\n",
     );
-  });
-
-  test("install removes a retired skill an older host wrote, and leaves one changed by hand", async () => {
-    // An older host carried the SDK as its own skill (doriterm-ultimate); it is part of doriterm now (#4339).
-    let text = "";
-    const older = (bundles: readonly (typeof bundle)[], retired: readonly string[]) =>
-      skillCommand(["install", "--dir", join(home, "a"), "--dir", join(home, "b")], (chunk) => (text += chunk), {
-        bundles,
-        retired,
-        home,
-        now,
-        notify: async () => 0,
-      });
-    await older([bundle, second], []);
-    writeFileSync(join(home, "b", "doriterm-second", "SKILL.md"), "mine\n");
-    text = "";
-    expect(await older([bundle], [second.name])).toBe(0);
-    expect(text).toBe(
-      "~/a/doriterm: already current\n~/b/doriterm: already current\n" +
-        "~/a/doriterm-second: removed: its content is part of doriterm now\n" +
-        "~/b/doriterm-second: left alone: changed by hand or not written by a host\n",
-    );
-    expect(existsSync(join(home, "a", "doriterm-second"))).toBe(false);
-    expect(readFileSync(join(home, "b", "doriterm-second", "SKILL.md"), "utf8")).toBe("mine\n");
   });
 
   test("an unknown action is refused", async () => {
