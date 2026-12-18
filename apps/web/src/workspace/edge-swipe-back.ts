@@ -1,5 +1,5 @@
-import { reducedMotion, SPRING, springTiming } from "@doriface/ui";
-import { type RefObject, useEffect, useRef } from "react";
+import { reducedMotion, SPRING, springTiming, useCommittedRef } from "@doriface/ui";
+import { type RefObject, useEffect } from "react";
 import { SWIPED } from "./leave-motion.ts";
 import { motionsOf } from "./motion-target.ts";
 import { PARALLAX, type PeekBack, usePeekBack } from "./push-stack.tsx";
@@ -150,11 +150,8 @@ function settle(screen: HTMLElement, swipe: Swipe, velocity: number, back: () =>
  * settles without travel.
  */
 export function useEdgeSwipeBack(of: HTMLElement | null | RefObject<HTMLElement | null>, back: () => void): void {
-  const latest = useRef(back);
-  latest.current = back;
-  const peekBack = usePeekBack();
-  const peek = useRef(peekBack);
-  peek.current = peekBack;
+  const latest = useCommittedRef(back);
+  const peek = useCommittedRef(usePeekBack());
   useEffect(() => {
     const screen = of === null || of instanceof HTMLElement ? of : of.current;
     if (screen === null || !matchMedia("(pointer: coarse)").matches) return;
@@ -241,5 +238,5 @@ export function useEdgeSwipeBack(of: HTMLElement | null | RefObject<HTMLElement 
       screen.removeEventListener("touchcancel", end, { capture: true });
       view.removeEventListener("popstate", onPopState);
     };
-  }, [of]);
+  }, [of, latest, peek]);
 }

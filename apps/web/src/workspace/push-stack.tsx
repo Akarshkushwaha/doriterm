@@ -1,4 +1,4 @@
-import { MOTION, reducedMotion } from "@doriface/ui";
+import { MOTION, reducedMotion, useCommittedRef } from "@doriface/ui";
 import { createContext, type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LeaveCommit, useLeaveCommit } from "./leave-motion.ts";
@@ -202,8 +202,7 @@ function useLayers(screen: PhoneScreen, retained = false) {
     turning?.rest();
   }, [state, retained, peeking]);
   // The peek in the page now, read by a swipe that starts while the last one's spring still holds it under the screen.
-  const peekingNow = useRef(peeking);
-  peekingNow.current = peeking;
+  const peekingNow = useCommittedRef(peeking);
   const peek = useMemo<PeekBack>(
     () => ({
       show: () => {
@@ -221,7 +220,7 @@ function useLayers(screen: PhoneScreen, retained = false) {
         setPeeking(null);
       },
     }),
-    [back],
+    [back, peekingNow],
   );
   return { shown, elements, peek, base };
 }
