@@ -128,7 +128,7 @@ export const machineFor = (rpc: Rpc, name: string, caller?: string): Machine => 
   };
   const terminals: MachineTerminals = Object.assign(listOnMachine, {
     list: listOnMachine,
-    get: (id: string) => getTerminal(rpc, addressOn(name, local, id)),
+    get: async (id: string) => getTerminal(rpc, addressOn(name, local, id)),
   });
   const handle: Machine = {
     name,
