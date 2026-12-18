@@ -28,6 +28,10 @@ export interface StreamWire {
   lost?(reason: Error): boolean;
 }
 
+interface ViewerWire extends StreamWire {
+  retireViewer(channel: number): void;
+}
+
 export interface TerminalSize {
   readonly cols: number;
   readonly rows: number;
@@ -56,7 +60,7 @@ export class TerminalStream implements ChannelHandler {
   /** True when the attach negotiated ordered size control: SIZE_CONTROL notices come in order with the output (#4098). */
   readonly sizeControl: boolean;
   readonly autoCredit: boolean;
-  readonly #wire: StreamWire;
+  readonly #wire: ViewerWire;
   readonly #returned: CreditReturn;
   readonly #data = new Listeners<Uint8Array>();
   readonly #resize = new Listeners<TerminalSize>();
@@ -71,7 +75,7 @@ export class TerminalStream implements ChannelHandler {
   #closeInfo: StreamClose | undefined;
 
   constructor(
-    wire: StreamWire,
+    wire: ViewerWire,
     result: AttachResult,
     automaticInput: boolean,
     autoCredit: boolean,
@@ -179,6 +183,12 @@ export class TerminalStream implements ChannelHandler {
     return this.#closed.promise;
   }
 
+  /** Retire a stale relayed viewer locally. Even CLOSE can be lost before the core swaps its line (#4113). */
+  retireForReconnect(): void {
+    if (this.#state !== "open") return;
+    this.#finish(closeFromPayload(new Uint8Array(), true), true);
+  }
+
   frame(frame: Frame): void {
     switch (frame.kind) {
       case FrameKind.Data:
@@ -280,12 +290,13 @@ export class TerminalStream implements ChannelHandler {
     }
   }
 
-  #finish(info: StreamClose): void {
+  #finish(info: StreamClose, retire = false): void {
     if (this.#state === "closed") return;
     this.#state = "closed";
     this.#returned.discard();
     this.#closeInfo = info;
-    this.#wire.unregister(this.channel);
+    if (retire) this.#wire.retireViewer(this.channel);
+    else this.#wire.unregister(this.channel);
     this.#closeListeners.emit(info);
     this.#closed.resolve(info);
   }
