@@ -24,9 +24,12 @@ export interface StreamWire {
   /** A channel's CLOSE, which a closed or dead link just skips. */
   sendClose(channel: number): void;
   unregister(channel: number): void;
-  retireViewer(channel: number): void;
   /** The link went silent: true when it takes the loss and the connection stays (see ByteLink.lost). */
   lost?(reason: Error): boolean;
+}
+
+interface ViewerWire extends StreamWire {
+  retireViewer(channel: number): void;
 }
 
 export interface TerminalSize {
@@ -57,7 +60,7 @@ export class TerminalStream implements ChannelHandler {
   /** True when the attach negotiated ordered size control: SIZE_CONTROL notices come in order with the output (#4098). */
   readonly sizeControl: boolean;
   readonly autoCredit: boolean;
-  readonly #wire: StreamWire;
+  readonly #wire: ViewerWire;
   readonly #returned: CreditReturn;
   readonly #data = new Listeners<Uint8Array>();
   readonly #resize = new Listeners<TerminalSize>();
@@ -72,7 +75,7 @@ export class TerminalStream implements ChannelHandler {
   #closeInfo: StreamClose | undefined;
 
   constructor(
-    wire: StreamWire,
+    wire: ViewerWire,
     result: AttachResult,
     automaticInput: boolean,
     autoCredit: boolean,
