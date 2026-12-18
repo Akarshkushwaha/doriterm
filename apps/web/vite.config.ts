@@ -81,6 +81,18 @@ const buildInfo: Plugin = {
   },
 };
 
+// Discovery clients read both names. Emit the legacy path from the same document on every platform.
+const catalogAlias: Plugin = {
+  name: "doriface-catalog-alias",
+  generateBundle() {
+    this.emitFile({
+      type: "asset",
+      fileName: ".well-known/ard.json",
+      source: readFileSync(new URL("./public/.well-known/ai-catalog.json", import.meta.url)),
+    });
+  },
+};
+
 export default defineConfig({
   // Settings > This device > Build names the bundle a Home Screen app runs, the same version and commit as /build.json.
   define: {
@@ -95,6 +107,7 @@ export default defineConfig({
     react(),
     themeColor,
     buildInfo,
+    catalogAlias,
     cspSentryOrigin(process.env),
     tailwindcss(),
     VitePWA({

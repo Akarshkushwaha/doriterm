@@ -31,7 +31,11 @@ declare const self: ServiceWorkerGlobalScope & {
 const { precache, iconFonts } = splitIconFonts(self.__WB_MANIFEST, self.location.href);
 precacheAndRoute(precache);
 cleanupOutdatedCaches();
-registerRoute(new NavigationRoute(createHandlerBoundToURL("index.html")));
+registerRoute(
+  new NavigationRoute(createHandlerBoundToURL("index.html"), {
+    denylist: [/^\/(?:llms\.txt|robots\.txt|\.well-known\/(?:ai-catalog|ard)\.json)(?:\?|$)/],
+  }),
+);
 
 registerRoute(
   ({ url }) => url.origin === self.location.origin && isIconFont(url),
