@@ -1,5 +1,6 @@
+import { type PeekBack, PeekContext } from "./peek-back.ts";
 import { MOTION, reducedMotion, useCommittedRef } from "@doriface/ui";
-import { createContext, type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LeaveCommit, useLeaveCommit } from "./leave-motion.ts";
 import { motionsOf } from "./motion-target.ts";
@@ -38,19 +39,6 @@ interface Layer {
   readonly node: ReactNode;
   readonly role: Role;
 }
-
-/** The edge swipe's handle on the screen under the one it drags (edge-swipe-back.ts). */
-export interface PeekBack {
-  /** Mounts the screen Back returns to under the current one, now, and returns its layer; null when there is none. */
-  readonly show: () => HTMLElement | null;
-  readonly hide: () => void;
-}
-
-/** The peek of the screens under a swipe: the screen stack's, and the workspace's under the phone's Settings sheet. */
-export const PeekContext = createContext<PeekBack | null>(null);
-
-/** The peek for a swipe from a screen inside a stack or a sheet; null outside both. */
-export const usePeekBack = (): PeekBack | null => useContext(PeekContext);
 
 /** Back's motion: it plays on touch screens only, as the push's own cover does on every screen. */
 const backMoves = (): boolean => matchMedia("(pointer: coarse)").matches && !reducedMotion();
