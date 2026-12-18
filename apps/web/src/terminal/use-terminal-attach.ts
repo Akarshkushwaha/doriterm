@@ -302,6 +302,9 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           return undefined;
         }
         stream.current = attached;
+        // Which size path this view took: "on" when the core negotiated ordered size control (#4098), whose paints keep
+        // soft wraps; "off" on a core without it, which repaints hard-wrapped rows.
+        ready.element.dataset["sizeControl"] = attached.sizeControl ? "on" : "off";
         let catchingUp: Promise<Backfill> | null = null;
         // Ask for history before sending the view's latest size. The read may still race output (#3655) or a
         // resize, so match it against the first paint at the size in the attach reply, even if the stream resizes.
