@@ -4449,3 +4449,28 @@ index 581372e..e32cae7 100644
          this.element.ownerDocument.removeEventListener("copy", this._onCopy);
          this.element.ownerDocument.removeEventListener("visibilitychange", this._onVisibilityChange);
          this.element.ownerDocument.removeEventListener("keydown", this._onModifierChange);
+diff --git a/src/terminal.css b/src/terminal.css
+index f6e216811bfde7dee96c02347c1cce55b91a498d..641be338b382a3e97c55721934763984a9e74031 100644
+--- a/src/terminal.css
++++ b/src/terminal.css
+@@ -477,3 +477,20 @@
+   /* Above the grid rows, below images, search marks and selection. */
+   z-index: 0;
+ }
++
++/* The WebGL frame covers the live rows while it is shown and its canvas holds a frame and sits over them
++   (term-gpu-framed: a copy into it, placed from rows laid out), so they paint nothing under it: no tiles are
++   rasterised for text nobody sees. The cells are clipped, not hidden: every row keeps its box and text for selection,
++   copy, find and assistive technology, and the row and a link's own box stay what a pointer lands on. A selection's
++   own highlight (a row's ::after) still shows. A printout, the first DOM frame and a canvas sized anew, released or lost
++   (each takes the class away) show the cells again. */
++@media screen {
++  .term-grid.term-gpu-active.term-gpu-framed > .term-row:not(.term-scrollback-row) {
++    background: none !important;
++  }
++
++  .term-grid.term-gpu-active.term-gpu-framed > .term-row:not(.term-scrollback-row) > :not(.term-link),
++  .term-grid.term-gpu-active.term-gpu-framed > .term-row:not(.term-scrollback-row) > .term-link > * {
++    clip-path: inset(50%);
++  }
++}
