@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type RefObject,
   type SyntheticEvent,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -27,6 +28,8 @@ export interface MenuProps {
   readonly className?: string;
   readonly defaultOpen?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
+  /** Before an enabled item handles a pointer or keyboard activation, including in a submenu. */
+  readonly onItemPress?: (popup: HTMLElement) => void;
   /** Keeps the requested side even near a viewport edge; for static previews. */
   readonly fixedSide?: boolean;
   /** Where focus goes once it closes (Base UI's finalFocus); by default back to the trigger. */
@@ -61,6 +64,7 @@ export function Menu(props: MenuProps) {
     className,
     defaultOpen,
     onOpenChange,
+    onItemPress,
     fixedSide = false,
     finalFocus,
     popupRef,
@@ -71,6 +75,7 @@ export function Menu(props: MenuProps) {
   const actions = useRef<BaseMenu.Root.Actions | null>(null);
   const anchor = useRef<HTMLButtonElement>(null);
   const surface = useSurfaceRef("floating", popup, anchor);
+  const close = useCallback(() => actions.current?.close(), []);
   return (
     <BaseMenu.Root
       actionsRef={actions}
@@ -93,10 +98,17 @@ export function Menu(props: MenuProps) {
               surface(element);
               if (popupRef !== undefined) popupRef.current = element;
             }}
+            onClickCapture={(event) => {
+              if (onItemPress === undefined || !(event.target instanceof Element)) return;
+              const item = event.target.closest('[role="menuitem"]');
+              if (item !== null && !item.matches('[aria-disabled="true"],[data-disabled]')) {
+                onItemPress(event.currentTarget);
+              }
+            }}
             {...(finalFocus === undefined ? {} : { finalFocus })}
             className={cn(overlaySurface, "min-w-48 p-1", bounded, className)}
           >
-            <CloseMenu.Provider value={() => actions.current?.close()}>{children}</CloseMenu.Provider>
+            <CloseMenu.Provider value={close}>{children}</CloseMenu.Provider>
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
