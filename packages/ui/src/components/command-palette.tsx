@@ -8,7 +8,8 @@ import { overlaySurface } from "./overlay.ts";
 import { matches } from "./palette-match.ts";
 import { agentCount, shownStatus, statusCounts, withStatus } from "./palette-status.ts";
 import { SegmentedControl } from "./segmented-control.tsx";
-import { STATUS_LABEL, StatusIndicator, type AgentStatus } from "./status.tsx";
+import { STATUS_LABEL } from "./agent-status.ts";
+import { StatusIndicator, type AgentStatus } from "./status.tsx";
 
 const ALL = "all";
 

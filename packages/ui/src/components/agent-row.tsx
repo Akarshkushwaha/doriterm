@@ -1,18 +1,21 @@
 import { useRef, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
 import { ROW_FEEL } from "../lib/row-feel.ts";
+import { todoLabel } from "./agent-labels.ts";
 import { AgentMark } from "./agent-mark.tsx";
-import { brandKindOf, OwnerlessMark, PinnedMark, TodoProgress, todoLabel } from "./agent-row-parts.tsx";
+import { brandKindOf } from "./agent-marks.ts";
+import { OwnerlessMark, PinnedMark, TodoProgress } from "./agent-row-parts.tsx";
 import {
   AGENT_TREE_DISCLOSURE_PX,
   AGENT_TREE_GUIDE_PX,
-  AgentTreeGutter,
   guideCells,
   type AgentTreeGuide,
-} from "./agent-tree-guides.tsx";
+} from "./agent-tree-geometry.ts";
+import { AgentTreeGutter } from "./agent-tree-guides.tsx";
 import { useRowFloors } from "./row-floors.ts";
 import type { AvatarColor } from "./space-avatar.tsx";
-import { STATUS_LABEL, StatusChip, StatusIndicator, type AgentStatus } from "./status.tsx";
+import { STATUS_LABEL } from "./agent-status.ts";
+import { StatusChip, StatusIndicator, type AgentStatus } from "./status.tsx";
 
 export interface Agent {
   readonly id: string;
