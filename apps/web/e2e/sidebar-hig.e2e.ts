@@ -56,12 +56,9 @@ test("toggling the sidebar keeps 0 px vertical delta and 0 mid-slide cols/host r
   const sentBeforeHide = resizesIn(link.sentFrames());
   await startFrameSampler(page);
   await page.getByRole("button", { name: "Hide sidebar" }).click();
-  await page.locator("[data-sidebar-sliding]").waitFor();
-  expect(await gridSize(term), "0 cols/rows change mid-hide").toBe(openGrid);
-  expect(resizesIn(link.sentFrames()) - sentBeforeHide, "0 host RESIZE frames mid-hide").toBe(0);
   await atRest(page);
-  expectSteadySlide(await stopFrameSampler(page), "hide", baseline.vert, baseline.held);
   await expect.poll(() => resizesIn(link.sentFrames()) - sentBeforeHide).toBe(1);
+  expectSteadySlide(await stopFrameSampler(page, "hide", openGrid), "hide", baseline.vert, baseline.held);
   await expect.poll(() => gridSize(term), { message: "cols refits wider once hide settles" }).not.toBe(openGrid);
   const closedGrid = await gridSize(term);
   expect((await termRect(page)).atBottom, "prompt stays anchored at bottom after hide settle").toBe(true);
@@ -73,12 +70,9 @@ test("toggling the sidebar keeps 0 px vertical delta and 0 mid-slide cols/host r
   const sentBeforeShow = resizesIn(link.sentFrames());
   await startFrameSampler(page);
   await page.getByRole("button", { name: "Show sidebar" }).click();
-  await page.locator("[data-sidebar-sliding]").waitFor();
-  expect(await gridSize(term), "0 cols/rows change mid-show").toBe(closedGrid);
-  expect(resizesIn(link.sentFrames()) - sentBeforeShow, "0 host RESIZE frames mid-show").toBe(0);
   await atRest(page);
-  expectSteadySlide(await stopFrameSampler(page), "show", baseline.vert, closedHeld);
   await expect.poll(() => resizesIn(link.sentFrames()) - sentBeforeShow).toBe(1);
+  expectSteadySlide(await stopFrameSampler(page, "show", closedGrid), "show", baseline.vert, closedHeld);
   await expect.poll(() => gridSize(term), { message: "cols restores to open width once show settles" }).toBe(openGrid);
   expect((await termRect(page)).atBottom, "prompt stays anchored at bottom after show settle").toBe(true);
 });
@@ -162,12 +156,11 @@ test("booting with sidebar closed slides cleanly with GridHold on first Show (#3
   const closedGrid = await gridSize(term);
   const before = await termRect(page);
   const sentBefore = resizesIn(link.sentFrames());
+  await startFrameSampler(page);
   await page.getByRole("button", { name: "Show sidebar" }).click();
-  await page.locator("[data-sidebar-sliding]").waitFor();
-  expect(await gridSize(term), "0 cols/rows change mid-first-show").toBe(closedGrid);
-  expect(resizesIn(link.sentFrames()) - sentBefore, "0 host RESIZE frames mid-first-show").toBe(0);
   await atRest(page);
   await expect.poll(() => resizesIn(link.sentFrames()) - sentBefore).toBe(1);
+  await stopFrameSampler(page, "first-show", closedGrid);
   await expect
     .poll(() => gridSize(term), { message: "cols refits narrower once first Show settles" })
     .not.toBe(closedGrid);
