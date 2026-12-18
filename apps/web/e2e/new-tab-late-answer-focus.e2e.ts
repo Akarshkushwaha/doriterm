@@ -171,3 +171,17 @@ test("New tab's menu open with the keyboard on its trigger stays open once a tab
   await expect(newTab).toHaveAttribute("aria-expanded", "true");
   await expect(terminal).toBeVisible();
 });
+
+test("Escape returns focus to New tab after a press on a disabled item", async ({ page }) => {
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "New tab", exact: true });
+  await trigger.press("Enter");
+  await opened(page.getByRole("menu"));
+  const file = page.getByRole("menuitem", { name: "File", exact: true });
+  await expect(file).toHaveAttribute("aria-disabled", "true");
+  // Playwright normally refuses clicks on aria-disabled rows. A pointer can still reach one.
+  await file.click({ force: true });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});

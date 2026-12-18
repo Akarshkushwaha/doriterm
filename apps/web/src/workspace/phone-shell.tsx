@@ -1,3 +1,4 @@
+import { useStableCallback } from "./use-stable-callback.ts";
 import { useMachineName } from "../connection/attached-name.ts";
 import { type ReactNode, useRef, useState } from "react";
 import { folderPath } from "../files/phone-files-place.ts";
@@ -8,8 +9,8 @@ import { TabPanel } from "./phone-bottom-bar.tsx";
 import { PhoneListScreen } from "./phone-list-screen.tsx";
 import { usePhonePaneViews } from "./phone-pane-screen.tsx";
 import { PhoneTabBar } from "./phone-tab-bar.tsx";
-import type { SpaceTab } from "./space-nav.tsx";
-import { folderUp, PhoneSpaceScreen } from "./phone-space-screen.tsx";
+import type { SpaceTab } from "./space-segment-memory.ts";
+import { PhoneSpaceScreen } from "./phone-space-screen.tsx";
 import { PhoneSpaceLoading } from "./phone-space.tsx";
 import { PhoneTerminal } from "./phone-terminal.tsx";
 import type { PhoneShellProps } from "./phone-shell-props.ts";
@@ -38,13 +39,10 @@ export function PhoneShell(props: PhoneShellProps) {
   const terminal = terminals.find((entry) => entry.address === open);
   // The status bar's tap takes the list in view to its top; a terminal keeps the document as its keyboard leaves it.
   useStatusBarTop(terminal === undefined);
-  // The terminal the phone shows now, for callbacks that settle after the render that made them (onEnded).
-  const openNow = useRef(open);
-  openNow.current = open;
-  // The leave of this render, for the same reason: an End settles about one RPC after the render that registered it, and
-  // a switch sheet opened or closed meanwhile changes how the phone leaves (#2177).
-  const leaveNow = useRef(onLeave);
-  leaveNow.current = onLeave;
+  // A sheet can change how to leave while End is in flight. A switch to another terminal stands (#2177, #1478).
+  const ended = useStableCallback((address: string) => {
+    if (open === address) onLeave();
+  });
   // A screen pushed after the first loaded paint arrives with motion (DESIGN.md 6); the first screen does not.
   useArrivalReady(machines.terminalsLoaded);
   const { sectionView, panelView } = usePhonePaneViews(props);
@@ -247,12 +245,7 @@ export function PhoneShell(props: PhoneShellProps) {
         backTo={backTo}
         onOpen={onOpen}
         onBack={onBack}
-        onEnded={(address) => {
-          // Read at the moment the End settles, not at the render that registered it: by then a close from the sheet
-          // may have moved the phone to the tab that took its place, and that move stands (#1478).
-          if (openNow.current !== address) return;
-          leaveNow.current();
-        }}
+        onEnded={ended}
         onCloseTab={onCloseTab}
         onNewInSpace={onNewInSpace}
         sheet={sheet}
@@ -262,4 +255,10 @@ export function PhoneShell(props: PhoneShellProps) {
       />
     );
   }
+}
+
+/** The name Back from a Files folder shows: the folder it is in, or the space at the space's own folder. */
+function folderUp(folder: string, space: string): string {
+  const up = folder.slice(0, folder.lastIndexOf("/"));
+  return up === "" ? space : fileName(up);
 }

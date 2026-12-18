@@ -103,13 +103,30 @@ test("a fresh browser pairs with the desktop app through the hosted relay and ty
   await browser.addLocatorHandler(consent, (choice) => choice.getByRole("button", { name: "Decline all" }).click(), {
     times: 1,
   });
-  await expect(browser.getByRole("heading", { name: "Check the host's key" })).toBeVisible({ timeout: 120_000 });
-  await expect(browser.locator("body")).toContainText(fingerprint.slice(0, 4));
-  await browser.getByRole("button", { name: "They match", exact: true }).click();
+  const alert = browser.getByRole("alert");
+  const checkKey = browser.getByRole("heading", { name: "Check the host's key" });
+  const match = browser.getByRole("button", { name: "They match", exact: true });
+  try {
+    await expect(checkKey.or(alert).first()).toBeVisible({ timeout: 120_000 });
+    expect(await alert.allInnerTexts()).toEqual([]);
+    // Run actionability checks (including the consent handler) without accepting the key yet.
+    await match.click({ trial: true });
+    await expect(consent).toBeHidden();
+    await expect(browser.locator("main figure p")).toHaveText(fingerprint);
+    await match.click();
+  } catch (cause) {
+    // The pairing secret lives in the URL fragment.
+    const { origin, pathname } = new URL(browser.url());
+    const headings = await browser.getByRole("heading").allInnerTexts();
+    const alerts = await alert.allInnerTexts();
+    throw new Error(`Host key check failed at ${origin}${pathname}: ${JSON.stringify({ headings, alerts })}`, {
+      cause,
+    });
+  }
   // The pair page answers within seconds either way; a refusal is reported as itself, not as a 120 s timeout (#3520).
   const paired = browser.getByText("Paired", { exact: true });
-  await expect(paired.or(browser.getByRole("alert"))).toBeVisible({ timeout: 120_000 });
-  expect(await browser.getByRole("alert").allInnerTexts()).toEqual([]);
+  await expect(paired.or(alert)).toBeVisible({ timeout: 120_000 });
+  expect(await alert.allInnerTexts()).toEqual([]);
   await expect(paired).toBeVisible();
   await expect(dialog.getByText(/^Paired with .+/)).toBeVisible({ timeout: 60_000 });
 

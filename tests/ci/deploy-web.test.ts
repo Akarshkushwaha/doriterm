@@ -623,3 +623,31 @@ test("a deploy job replaced while it waits records no deployment; one that runs 
   });
   expect(["success", "failure", "cancelled"].map(finalState)).toEqual(["success", "failure", "inactive"]);
 });
+
+// 2026-12-18: CI's in_progress event fires once per started job, so one commit started up to 14 Deploy web runs, each
+// with an E2B sandbox for its gate, check and build: with a dev burst they filled the team's 100-sandbox limit.
+test("a commit's newer run takes over its older runs' gate, check and build; other commits and manual runs keep theirs", () => {
+  for (const name of ["gate", "check", "build"]) {
+    const job = workflow.jobs[name];
+    if (job?.concurrency === undefined) throw new Error(`deploy-web.yml's ${name} job has no concurrency group`);
+    const { concurrency } = job;
+    const groupOf = (event: Event): Value => filled(concurrency.group, event);
+    // Every event of one dev commit lands in one group, which cancels the older copy.
+    const ciSha = String(
+      (ciStarted.github["event"] as { workflow_run: { head_sha: string } } | undefined)?.workflow_run.head_sha ?? "",
+    );
+    const pushOfThatCommit: Event = { ...push, github: { ...push.github, sha: ciSha } };
+    const sameCommit = [pushOfThatCommit, ciStarted, ciRun("success"), ciRun("failure")].map(groupOf);
+    expect(ciSha, name).toHaveLength(40);
+    // Another commit is another group.
+    expect(groupOf(push), name).not.toBe(sameCommit[0]);
+    expect(new Set(sameCommit).size, name).toBe(1);
+    expect(concurrency["cancel-in-progress"], name).toBe(true);
+    // A manual run has a group of its own run.
+    const manual = dispatch("refs/heads/dev", true);
+    expect(groupOf(manual), name).toBe(`deploy-web-${name}-${String(manual.github["run_id"])}`);
+  }
+  // The deploys themselves are never cancelled by it.
+  for (const name of ["staging", "production"])
+    expect(workflow.jobs[name]?.concurrency?.["cancel-in-progress"], name).toBe(false);
+});

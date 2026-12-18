@@ -1,16 +1,8 @@
 import { useState } from "react";
 import { FontFamilyList, NumberStepper, PaletteEditor, SegmentedControl, SettingRow } from "../../src/index.ts";
 import { Group } from "./settings-sections.tsx";
-import {
-  Header,
-  Mono,
-  Rows,
-  Swatch,
-  ThemePair,
-  Toggle,
-  terminalColors,
-  useFontStack,
-} from "./settings-terminal-parts.tsx";
+import { Header, Mono, Rows, Swatch, ThemePair, Toggle } from "./settings-terminal-parts.tsx";
+import { terminalColors, useFontStack } from "./terminal-preview-state.ts";
 
 export function TerminalSection() {
   const colors = terminalColors();

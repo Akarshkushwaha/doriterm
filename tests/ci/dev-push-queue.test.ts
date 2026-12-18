@@ -220,7 +220,7 @@ const prEvent = (draft: boolean): Event => ({
 /**
  * The name a job reports under. A running job's name that is one expression is evaluated; a skipped job's is not:
  * GitHub reports it as the expression's text (seen on #3241's draft run). A name with a matrix value inside ("Web e2e
- * (${{ matrix.shard }}/4)") is never a merge check, so it is kept as written.
+ * (${{ matrix.shard }}/6)") is never a merge check, so it is kept as written.
  */
 const nameOf = (id: string, job: Job, event: Event, runs: boolean): string => {
   const name = job.name?.trim() ?? id;

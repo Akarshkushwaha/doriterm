@@ -1,11 +1,11 @@
 import { useMachineName } from "../connection/attached-name.ts";
 import type { TerminalRunParams } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
-import { useToastManager } from "@doriface/ui";
+import { useToastManager, useCommittedRef } from "@doriface/ui";
 import { inspectorOf, readUiDoc, withInspector } from "@doriface/protocol/panels";
 import { phoneInspectorView } from "../inspector/phone-inspector.tsx";
 import { spaceIdOfKey } from "../layout/view.ts";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { connectionStore } from "../connection/store.ts";
 import { useActionHandler } from "../keys/dispatcher.ts";
 import { ShortcutsHelp } from "../keys/shortcuts-dialog.tsx";
@@ -278,12 +278,11 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   };
   // The latest `opened`, into a named space: a tab started from a space screen goes after that space's selected tab once
   // it is the selected one (addTab's `near`), and into that space even when it has no tab to select.
-  const openInSpace = useRef<(address: string, key: string) => Promise<unknown>>(() => Promise.resolve());
-  openInSpace.current = (address, key) => {
+  const openInSpace = useStableCallback((address: string, key: string) => {
     const saving = openInLayout(address, false, key);
     showOnPhone(address);
     return saving;
-  };
+  });
   // The listed space a new terminal is started for, with its id in its machine's document (a tab of it names that).
   const startSpace = (key: string | undefined): StartSpace | undefined => {
     const shown = spaces.find((each) => each.id === key);
@@ -293,12 +292,13 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   };
   const newTabIn = (key: string): void => {
     const space = spaces.find((each) => each.id === key);
-    const near = terminals.find((terminal) => terminal.state === "live" && space?.addresses.includes(terminal.address));
+    const addresses = new Set(space?.addresses);
+    const near = terminals.find((terminal) => terminal.state === "live" && addresses.has(terminal.address));
     // The terminal being started holds the keyboard (use-type-ahead): the space's tab in view must not claim it.
     withoutClaim(() => layout.selectSpace(key));
     runs.start(runParamsFor(near, startSpace(key)), (address) => {
       guideStore.opened(address, ids);
-      return openInSpace.current(address, key);
+      return openInSpace(address, key);
     });
   };
   const split = (axis: Axis, target?: PaneTarget): void => {
@@ -381,7 +381,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
     // The question is gone, answered or cancelled; a close that went ahead has already taken its move (closed).
     afterClose.current = null;
     setAsk(null);
-  }, []);
+  }, [afterClose]);
   const pin = useCallback<PinTerminal>(
     (address, pinned) => {
       const labels = { [PIN_LABEL]: pinned ? "1" : "" };
@@ -414,8 +414,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   );
   // Read when a start is asked for, so the run is placed by that render's closure (see useMachineRuns), while the
   // machines context keeps its value across terminal events (#2086).
-  const inNewSpaceNow = useRef(inNewSpace);
-  inNewSpaceNow.current = inNewSpace;
+  const inNewSpaceNow = useCommittedRef(inNewSpace);
   const machines = useMemo(
     () => ({
       entries,
@@ -452,6 +451,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
       remove,
       refresh,
       moveMachine,
+      inNewSpaceNow,
       runs,
     ],
   );

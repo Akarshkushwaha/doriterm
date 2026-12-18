@@ -151,7 +151,23 @@ test("keys typed while the machine's line is down are held, said so, and reach i
   await page.clock.resume();
 
   // The reader ends once its 10 bytes arrived, so its marker is the delivery itself; the bytes are then read once.
-  await expect(terminal).toContainText("held-done-42", { timeout: 15_000 });
+  try {
+    await expect(terminal).toContainText("held-done-42", { timeout: 15_000 });
+  } catch (error) {
+    // Read before teardown; a failed diagnostic must not replace the original assertion failure (#4113).
+    const [received, rendered] = await Promise.allSettled([
+      Promise.resolve().then(() => hex(out)),
+      terminal.evaluateAll((nodes) => nodes.map((node) => node.textContent ?? "").join("\n")),
+    ]);
+    // head may buffer partial input: this counts bytes in the file, not everything the PTY has consumed.
+    console.error("held-input delivery diagnostics", {
+      hex: received.status === "fulfilled" ? received.value : String(received.reason),
+      byteLength: received.status === "fulfilled" ? received.value.length / 2 : null,
+      terminalText:
+        rendered.status === "fulfilled" ? rendered.value.replaceAll(out, "<reader-output>") : String(rendered.reason),
+    });
+    throw error;
+  }
   // o m o ㅐ 한, then Ctrl+C, in the order typed, each exactly once: nothing dropped, nothing twice, nothing reordered.
   expect(hex(out)).toBe("6f6d6fe38590ed959c03");
 });

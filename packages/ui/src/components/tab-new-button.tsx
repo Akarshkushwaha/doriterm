@@ -53,23 +53,16 @@ export function TabNewButton({ onNew, disabled, menu, keys }: TabNewButtonProps)
         if (movedOn) return false;
         return chose.current ? (handedTo.current ?? false) : true;
       }}
+      onItemPress={(popup) => {
+        chose.current = true;
+        const record = (focus: FocusEvent): void => {
+          if (focus.target instanceof HTMLElement && !popup.contains(focus.target)) handedTo.current = focus.target;
+        };
+        // Keep listening through the item's queued focus handoff, then stop before the next task.
+        document.addEventListener("focusin", record, { capture: true, signal: AbortSignal.timeout(0) });
+      }}
     >
-      <div
-        className="contents"
-        onClickCapture={(event) => {
-          chose.current = true;
-          const popup = event.currentTarget;
-          const record = (focus: FocusEvent): void => {
-            if (focus.target instanceof HTMLElement && !popup.contains(focus.target)) handedTo.current = focus.target;
-          };
-          document.addEventListener("focusin", record, true);
-          // Removed once the whole click has been dispatched (microtasks would run between its listeners, before the
-          // item's own handler focuses anything).
-          setTimeout(() => document.removeEventListener("focusin", record, true), 0);
-        }}
-      >
-        {menu}
-      </div>
+      {menu}
     </Menu>
   );
 }

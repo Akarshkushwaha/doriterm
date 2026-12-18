@@ -129,6 +129,14 @@ export function AppearanceSection() {
   const systemDark = useDarkScheme();
   const picker = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const importTheme = async (file: File): Promise<void> => {
+    try {
+      await importThemeFile(file);
+      setImportError(null);
+    } catch (cause) {
+      setImportError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
   const options: ThemeOption[] = [...themeChoices(appearance.custom)].map(([id, { name, source, theme }]) => ({
     id,
     name,
@@ -136,10 +144,10 @@ export function AppearanceSection() {
     theme,
   }));
   /** The picks the terminals draw with: only the dark one while they stay dark. */
-  const terminalPicks = appearance.terminal === "dark" ? [appearance.dark] : [appearance.dark, appearance.light];
+  const includesLight = appearance.terminal === "app";
   /** Picks whose ANSI text colours fall under 3:1 on their own background, as their project ships them. */
   const faint = options
-    .filter((option) => terminalPicks.includes(option.id))
+    .filter((option) => option.id === appearance.dark || (includesLight && option.id === appearance.light))
     .filter((option) => ansiTextContrast(option.theme) < AA_GRAPHIC)
     .map((option) => option.name);
   const shownKind = appearance.mode === "system" ? (systemDark ? "dark" : "light") : appearance.mode;
@@ -228,11 +236,7 @@ export function AppearanceSection() {
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
-                if (file === undefined) return;
-                importThemeFile(file, appearance).then(
-                  () => setImportError(null),
-                  (cause: unknown) => setImportError(cause instanceof Error ? cause.message : String(cause)),
-                );
+                if (file !== undefined) void importTheme(file);
               }}
             />
             <Button onClick={() => picker.current?.click()}>Choose file…</Button>

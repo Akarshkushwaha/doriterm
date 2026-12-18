@@ -21,13 +21,12 @@ import { linePosition } from "./line-position.ts";
 import { arriveFrom } from "./tab-arrive-from.ts";
 import { landsAfter } from "./terminal-drop.ts";
 import { targetIn, usePaneDrag } from "./use-pane-drag.ts";
-import { draggedTab, useTabStripDrop, useTerminalDrag, useTerminalDropSurface } from "./terminal-drag.tsx";
+import { draggedTab, panelId } from "./tab-identifiers.ts";
+import { useTabStripDrop, useTerminalDrag, useTerminalDropSurface } from "./terminal-drag.tsx";
 import type { Layout, PaneTarget } from "./use-layout.ts";
 
 /** Space between panes, px: the gap shows the canvas, so panes read as separate cards. */
 export const PANE_GAP = 8;
-
-export const panelId = (tab: string): string => `tab-panel-${tab}`;
 
 export interface SplitPanesProps {
   readonly connection: HcConnection;
@@ -100,9 +99,7 @@ export function SplitPanes(props: SplitPanesProps) {
   const segments = useViewportSegments();
   const [held, setPreview] = useState<Preview | null>(null);
   const preview = shownPreview(held, layout.tabs);
-  useEffect(() => {
-    if (held !== null && preview === null) setPreview(null);
-  }, [held, preview]);
+  if (held !== null && preview === null) setPreview(null);
   /** The tree a tab is laid out from: a divider drag in progress applied to it, and stacked in portrait. */
   const rootOf = (tab: LayoutTab): Node => {
     const dragged =

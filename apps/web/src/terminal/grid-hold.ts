@@ -4,7 +4,7 @@ import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useState } from "react";
 import { machineOf } from "../workspace/model.ts";
 import type { HostSize } from "./host-size.ts";
-import { ResizeVeilState } from "./resize-veil.tsx";
+import { ResizeVeilState } from "./resize-veil-state.ts";
 
 /** What a hold does to one terminal, apart from when it does it. */
 export interface GridHoldParts {
@@ -128,6 +128,38 @@ export function registerGridHoldSignal(signal: HoldSignal): () => void {
   };
 }
 
+/** A pane signal can also be shared. Subscribe once and keep it until both sources release it. */
+function followGridSignals(hold: GridHold, signals: readonly HoldSignal[]): () => void {
+  const stops = new Map<HoldSignal, () => void>();
+  const attach = (signal: HoldSignal): void => {
+    if (stops.has(signal)) return;
+    if (signal.active()) hold.start(signal);
+    stops.set(
+      signal,
+      signal.subscribe(() => (signal.active() ? hold.start(signal) : hold.end(signal))),
+    );
+  };
+  const detach = (signal: HoldSignal): void => {
+    const stop = stops.get(signal);
+    if (stop === undefined) return;
+    stops.delete(signal);
+    stop();
+    hold.end(signal);
+  };
+  for (const signal of signals) attach(signal);
+  for (const signal of sharedHoldSignals) attach(signal);
+  const onRegistry = (signal: HoldSignal, added: boolean): void => {
+    if (added) attach(signal);
+    else if (!signals.includes(signal)) detach(signal);
+  };
+  sharedSignalListeners.add(onRegistry);
+  return () => {
+    sharedSignalListeners.delete(onRegistry);
+    for (const stop of stops.values()) stop();
+    stops.clear();
+  };
+}
+
 /** Snapshot of currently registered shared hold signals (for tests). */
 export const registeredGridHoldSignals = (): ReadonlySet<HoldSignal> => sharedHoldSignals;
 
@@ -142,7 +174,7 @@ export const localTerminal = (remote: boolean | undefined, address: string): boo
 /**
  * Holds this terminal's grid and its host size while any of `signals` moves its box, and settles them once when every
  * move is over: one hold per terminal, however many kinds of move drive it. A `networked` terminal's held grid shows the
- * veil this returns once the hold has lasted VEIL_TIMING (resize-veil.tsx). The hold also keeps the shared WebGL
+ * veil this returns once the hold has lasted VEIL_TIMING (resize-veil-state.ts). The hold also keeps the shared WebGL
  * target's size (Renderer.holdGpuTarget), so the redraw that settles the move does not grow it again from an idle trim.
  * Starting a hold reads the box the element's resize observer last saw (only a terminal that mounts during a move,
  * before its first observation, measures itself), and every terminal's pin makes its reads before any pin is written
@@ -221,33 +253,9 @@ export function useGridHold(
       },
       frame: (run) => void requestAnimationFrame(run),
     });
-    const stops = new Map<HoldSignal, () => void>();
-    const attach = (signal: HoldSignal): void => {
-      if (stops.has(signal)) return;
-      if (signal.active()) hold.start(signal);
-      stops.set(
-        signal,
-        signal.subscribe(() => (signal.active() ? hold.start(signal) : hold.end(signal))),
-      );
-    };
-    const detach = (signal: HoldSignal): void => {
-      const stop = stops.get(signal);
-      if (stop === undefined) return;
-      stops.delete(signal);
-      stop();
-      hold.end(signal);
-    };
-    for (const signal of signals) attach(signal);
-    for (const signal of sharedHoldSignals) attach(signal);
-    const onRegistry = (signal: HoldSignal, added: boolean): void => {
-      if (added) attach(signal);
-      else if (!signals.includes(signal)) detach(signal);
-    };
-    sharedSignalListeners.add(onRegistry);
+    const stopFollowing = followGridSignals(hold, signals);
     return () => {
-      sharedSignalListeners.delete(onRegistry);
-      for (const stop of stops.values()) stop();
-      stops.clear();
+      stopFollowing();
       observer.disconnect();
       hold.dispose();
     };

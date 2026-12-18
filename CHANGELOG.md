@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+## v0.1.93 - 2026-12-18
+
+### Web app
+
+- Finding text in a PDF right after turning pages keeps the matched page and highlight in view instead of jumping back
+  when an earlier page save finishes. (#4084)
+
+## v0.1.92 - 2026-12-18
+
+### Machine mesh
+
+- The mesh vault keeps the key it first saw for each member. If a member's vault key later changes, your devices keep
+  sealing to the old one until you confirm the new key in the desktop app, which shows short fingerprints of both.
+  Revoking the member and adding it again starts over. (#4094)
+
+### Web app
+
+- When a member's vault key change is waiting, Settings says so and the web app keeps using the old key until a
+  desktop confirms it. (#4094)
+
+### Connections
+
+- A machine that stays connected to the relay but stops answering no longer makes the app redial it every few seconds:
+  its redials now back off the way they do for an offline machine. (#4097)
+- Reconnecting to the relay opens one connection instead of three: the app reuses the route that answered fastest last
+  time on the same network, and races all three again when that route fails or the network changes. (#4100)
+
 ## v0.1.91 - 2026-12-18
 
 ### Web app

@@ -1,8 +1,8 @@
-import { cn } from "@doriface/ui";
+import { cn, useCommittedRef } from "@doriface/ui";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { setPaneResizing } from "../layout/pane-resizing.ts";
 import type { Divider, Rect } from "../layout/rects.ts";
-import type { LinePosition } from "./line-position.ts";
+import { hitArea, type LinePosition } from "./line-position.ts";
 import { RESIZE_STEP } from "./use-pane-moves.ts";
 
 export interface PaneDividerProps {
@@ -19,16 +19,6 @@ export interface PaneDividerProps {
   readonly onResize: (delta: number) => void;
   /** A double-click: the two sides share the line's row or column evenly. */
   readonly onEqualize: () => void;
-}
-
-/** Hit area beyond the gap's own width on each side, so the line is easy to catch without covering the panes. */
-const REACH = 4;
-
-/** Where a line is caught in its tab's box: the gap between its two sides, and REACH into each. */
-export function hitArea({ axis, rect }: Divider): Rect {
-  return axis === "row"
-    ? { x: rect.x - REACH, y: rect.y, width: rect.width + 2 * REACH, height: rect.height }
-    : { x: rect.x, y: rect.y - REACH, width: rect.width, height: rect.height + 2 * REACH };
 }
 
 /**
@@ -65,8 +55,7 @@ export function PaneDivider(props: PaneDividerProps) {
     if (moved !== null && moved !== 0) onDrop(moved);
     else onPreview(null);
   };
-  const cancel = useRef(end);
-  cancel.current = end;
+  const cancel = useCommittedRef(end);
   // Escape during a drag puts the line back, and goes no further: the terminal under the pointer never reads it.
   useEffect(() => {
     if (!dragging) return undefined;
@@ -78,7 +67,7 @@ export function PaneDivider(props: PaneDividerProps) {
     };
     window.addEventListener("keydown", onEscape, true);
     return () => window.removeEventListener("keydown", onEscape, true);
-  }, [dragging]);
+  }, [dragging, cancel]);
   const finish = (event: PointerEvent<HTMLDivElement>, commit: boolean): void => {
     if (start.current !== null) end(commit ? delta(event) : null);
   };
