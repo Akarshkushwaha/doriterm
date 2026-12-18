@@ -72,6 +72,8 @@ export type {
   FileWritten,
   LineRange,
   Machine,
+  MachineListOptions,
+  MachineTerminals,
   SpawnOptions,
 } from "./src/machine.ts";
 export type { Fetched, FileRef } from "./src/file-ref.ts";
@@ -118,8 +120,8 @@ export const connect = (options: ConnectOptions = {}) => {
   const home = options.home ?? homedir();
   const stateDir =
     options.skillStateDir ??
-    process.env["DORITERM_ULTIMATE_STATE"] ??
-    join(home, ".local", "state", "doriterm-ultimate");
+    process.env["DORITERM_SKILL_STATE"] ??
+    join(home, ".local", "state", "doriterm");
   const where = { home, env: process.env, exists: existsSync };
   const hostState = () => locateStateDir(where, options.hostStateDir);
   const control = hostControl(hostState);
@@ -142,7 +144,7 @@ export const connect = (options: ConnectOptions = {}) => {
   const { focus, ...panels } = panelsApi(rpc, caller);
   const inspector = inspectorApi(rpc);
   const workspace = {
-    ...workspaceApi(windowDeps, join(home, ".config", "doriterm-ultimate", "organize.json")),
+    ...workspaceApi(windowDeps, join(home, ".config", "doriterm", "organize.json")),
     focus,
   };
   const panes = panesApi(windowDeps, focus);

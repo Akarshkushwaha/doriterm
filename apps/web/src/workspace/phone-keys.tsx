@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { activeEntries, specialEntries } from "../keybar/entries.ts";
 import { toExtra } from "../keybar/render.tsx";
 import { rowOf } from "../keybar/settings.ts";
-import { useKeyBarSettings } from "../keybar/store.ts";
+import { keyBarStore, useKeyBarSettings } from "../keybar/store.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import type { HostPlatform } from "../terminal/keys.ts";
 import type { TerminalPort } from "../terminal/terminal-port.ts";
@@ -184,6 +184,11 @@ export function PhoneKeys(props: PhoneKeysProps) {
       padOpen={pad}
       onPad={() => onPad(!pad)}
       onPadKey={sticky.press}
+      // Moved and pinned per device, kept with this device's keys bar (#2616).
+      padOffset={settings.pad}
+      padLocked={settings.pad.locked}
+      onPadMove={({ x, y }) => void keyBarStore.update((bar) => ({ ...bar, pad: { ...bar.pad, x, y } }))}
+      onPadLock={(locked) => void keyBarStore.update((bar) => ({ ...bar, pad: { ...bar.pad, locked } }))}
       onPaste={sticky.paste}
       onReturn={() => sticky.press("enter")}
       inputBox={card}

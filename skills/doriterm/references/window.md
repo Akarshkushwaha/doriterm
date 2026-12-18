@@ -66,7 +66,7 @@ means, so read `notes`.
 `syncNames` and `organize` act on lanes in the unnamed space and in `Home`, `dori` and `*-dori`
 spaces; a space the person named is left alone. `organize` picks a lane's space from the first of: a name
 rule, the lane's own `workspace=` or `space=` label ending in `-dori`, the fallback. With none,
-the lane stays and the report says so. Rules live in `~/.config/doriterm-ultimate/organize.json`
+the lane stays and the report says so. Rules live in `~/.config/doriterm/organize.json`
 (example: `scripts/examples/organize.json`). Every rule's `space` and the `fallback` must be a
 `*-dori` name; a file that breaks that, or does not parse, is `usage` (code `config`), not "no
 rules":
@@ -82,7 +82,7 @@ plan.
 One call is one journal entry. Undo replays the inverse of the last entry against the document as
 it is now; a step whose tab or space changed since, or that would touch the person's terminal, is
 left out and listed. When every step is left out, nothing is written and the entry is still
-passed over (`notes` says so), so the change before it can be undone next. The journal (`~/.local/state/doriterm-ultimate/journal.json`, last 50 changes
+passed over (`notes` says so), so the change before it can be undone next. The journal (`~/.local/state/doriterm/journal.json`, last 50 changes
 per machine) is shared by every session here, so read `history()` or run `undo({ dryRun: true })`
 first when another session may have changed the window. A journal file that does not parse is
 kind `bug` (code `journal`) and names the file; nothing overwrites it. So is a journal folder that cannot
@@ -261,8 +261,8 @@ await dt.files.reveal("/srv/site/src/app.ts", { space: "site" });
 await dt.inspector.show({ space: "site", tab: "changes" });
 ```
 
-The app reads `expanded` when a tree first draws; a tree already on screen follows later `expand`, `collapse` and
-`filter` once the app's Files observer lands (sisyphuslabs/doriterm-ultimate#82). The CLI's `inspector` and `files`
+The app reads `expanded` when a tree first draws, and a tree already on screen follows later `expand`, `collapse` and
+`filter`. The CLI's `inspector` and `files`
 commands and the MCP tools `inspector_*` and `files_*` run the same calls. `dt.files.fetch` and `parseRef`
 (`sdk.md`) move file contents between machines; they share the `dt.files` name, not this state.
 

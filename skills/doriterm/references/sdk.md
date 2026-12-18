@@ -16,8 +16,8 @@ state dir. Nothing starts `hc`, `doriface-host`, ssh or tar. The core socket is,
 default for the session; a `session` option picks that session's own socket and skips the two
 in the middle. `connect({ hc: { socket, session }, rpc, events, caller, home, hostStateDir,
 skillStateDir })` makes a second client, for a test core, another home or another host state
-dir. The undo journal is `journal.json` in `skillStateDir`, else in `$DORITERM_ULTIMATE_STATE`, else
-in `~/.local/state/doriterm-ultimate`; `references/mesh.md` has the order for the host state dir.
+dir. The undo journal is `journal.json` in `skillStateDir`, else in `$DORITERM_SKILL_STATE`, else
+in `~/.local/state/doriterm`; `references/mesh.md` has the order for the host state dir.
 
 Below, `box` is a machine handle (`await dt.machines.get(name)`), `term` a terminal handle
 (`dt.terminal(address)`) and `m` a herdr-bunshin machine (`await bunshin.machines.get(name)`).
@@ -101,7 +101,8 @@ skipped); a skipped machine's `reason` is its roster state (`connecting`, `needs
 - `box.exec(command, { cwd, env, stdin, timeoutSeconds })` runs a command to its end and returns
   `{ exitCode, signal, stdout, stderr, timedOut, truncated, elapsedMs }`. A string goes to the
   machine's shell; an array is argv and no shell reads it. A non-zero exit is a result, not an
-  error. hc ends the command and everything it started after 60 s by default and 600 s at most.
+  error. hc ends the command and everything it started after 60 s by default and 600 s at most,
+  and caps captured output at 8 MiB (`truncated: true` when cut).
   The command gets that core's environment, so test for a tool with `command -v` or call it by
   full path. A core runs at most 16 execs at once; past that, `exec`, `stats` and every call built
   on exec are `busy` (code `exec_slots_full`) while the machine still answers
@@ -156,8 +157,9 @@ skipped); a skipped machine's `reason` is its roster state (`connecting`, `needs
   `dt.hc.terminal.run`, herdr-bunshin `m.spawn` and a long `m.exec`) sends hc
   `outlive_parent: true`, where hc alone would end it with its parent. Pass
   `outliveParent: false` (`outlive_parent: false` to `dt.hc`) only for a child that must end
-  with you. `box.terminals({ all, labels })` lists that machine's terminals, live ones unless
-  `all`; it is a call itself, not a namespace with a list in it.
+  with you. `box.terminals({ all, labels })` (also `box.terminals.list({ all, labels })`) lists
+  that machine's terminals, live ones unless `all`; `box.terminals.get(id)` reads one terminal on
+  that machine.
 
 ## Terminals
 

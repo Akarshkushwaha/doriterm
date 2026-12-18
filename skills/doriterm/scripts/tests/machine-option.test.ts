@@ -30,6 +30,16 @@ const refusal = (work: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => (error instanceof DoritermError ? [error.kind, error.code] : error),
   );
 
+const refusalError = async (work: () => unknown): Promise<DoritermError> => {
+  try {
+    await work();
+  } catch (error) {
+    if (error instanceof DoritermError) return error;
+    throw error;
+  }
+  throw new Error("expected DoritermError");
+};
+
 const addresses = (rows: readonly { readonly address: string }[]) => rows.map((r) => r.address);
 
 describe("terminals.list({ on }) (#64)", () => {
@@ -52,21 +62,46 @@ describe("terminals.list({ on }) (#64)", () => {
       "machine_unknown",
     ]);
   });
+
+  test("common machine guesses point to { on } instead of leaving callers guessing", async () => {
+    const dt = connect({ rpc: core().rpc });
+    const callList = (arg: unknown) =>
+      Reflect.apply(Reflect.get(dt.terminals, "list"), dt.terminals, [arg]);
+
+    const byMachine = await refusalError(() => callList({ machine: "build" }));
+    expect([byMachine.kind, byMachine.code]).toEqual(["usage", "unknown_option"]);
+    expect(byMachine.hint).toContain("use on");
+
+    const byString = await refusalError(() => callList("build"));
+    expect([byString.kind, byString.code]).toEqual(["usage", "bad_options"]);
+    expect(byString.hint).toContain('pass { on: "build" }');
+  });
 });
 
 describe("box.terminals (#64)", () => {
-  test("takes the options terminals.list takes, for its own machine", async () => {
+  test("takes the options terminals.list takes, via box.terminals() or box.terminals.list()", async () => {
     const box = await connect({ rpc: core().rpc }).machines.get("build");
 
     expect(addresses(await box.terminals({ all: true }))).toEqual(["build/t5", "build/t6"]);
+    expect(addresses(await box.terminals.list({ all: true }))).toEqual(["build/t5", "build/t6"]);
+    expect(addresses(await box.terminals.list())).toEqual(["build/t5"]);
   });
 
-  test("box.terminals.list() is refused with the call to make", async () => {
+  test("box.terminals.get resolves a terminal on that machine and refuses another machine's address", async () => {
     const box = await connect({ rpc: core().rpc }).machines.get("build");
 
-    const list = () => Reflect.apply(Reflect.get(box.terminals, "list"), box.terminals, []);
+    expect((await box.terminals.get("t5")).address).toBe("build/t5");
+    expect((await box.terminals.get("build/t5")).address).toBe("build/t5");
+    expect(await refusal(box.terminals.get("local/t1"))).toEqual(["usage", "invalid_params"]);
+  });
 
-    expect(await refusal(Promise.resolve().then(list))).toEqual(["usage", "wrong_name"]);
+  test("box.terminals refuses a machine option and points out the handle already names its machine", async () => {
+    const box = await connect({ rpc: core().rpc }).machines.get("build");
+    const call = (arg: unknown) => Reflect.apply(box.terminals, box, [arg]);
+
+    const refused = await refusalError(() => call({ machine: "other" }));
+    expect([refused.kind, refused.code]).toEqual(["usage", "unknown_option"]);
+    expect(refused.hint).toContain("already names its machine");
   });
 });
 

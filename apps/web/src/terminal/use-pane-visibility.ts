@@ -12,7 +12,7 @@ import type { OutputPacer } from "./output-pacer.ts";
 export function usePaneVisibility(wt: WTerm | null, pacer: OutputPacer): boolean {
   const [shown, setShown] = useState(false);
   useEffect(() => (wt === null ? undefined : observePane(wt, pacer, setShown)), [wt, pacer]);
-  useEffect(() => followPageVisibility(pacer), [pacer]);
+  useEffect(() => followPageVisibility(pacer, wt), [pacer, wt]);
   return shown;
 }
 
@@ -58,15 +58,20 @@ function observePane(wt: WTerm, pacer: OutputPacer, setShown: (visible: boolean)
   };
 }
 
-function followPageVisibility(pacer: OutputPacer): () => void {
-  // The app in the background runs no animation frame: the pacer drains on a timer then, and writes what is left at once
-  // when it comes back, so returning shows the screen as it is now in one paint (D5).
+function followPageVisibility(pacer: OutputPacer, wt: WTerm | null): () => void {
+  // Drain every pane before any renderer handles visibility. On macOS the window
+  // can be exposed before the next animation frame delivers a scheduled draw.
   const follow = (): void => pacer.setHidden(document.visibilityState === "hidden");
+  const draw = (): void => {
+    if (document.visibilityState === "visible") wt?.renderNow();
+  };
   follow();
-  document.addEventListener("visibilitychange", follow);
+  document.addEventListener("visibilitychange", follow, true);
+  document.addEventListener("visibilitychange", draw);
   addEventListener("pageshow", follow);
   return () => {
-    document.removeEventListener("visibilitychange", follow);
+    document.removeEventListener("visibilitychange", follow, true);
+    document.removeEventListener("visibilitychange", draw);
     removeEventListener("pageshow", follow);
   };
 }

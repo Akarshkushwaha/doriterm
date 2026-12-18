@@ -4,11 +4,9 @@ import {
   type DirResult,
   type InstallAction,
   installSkill,
-  retireSkill,
   type SkillBundle,
   skillStatus,
   type SkillTarget,
-  type UninstallAction,
 } from "./agent-skill.ts";
 import { memoryUpdateStore, type SkillRefresh, type UpdateStore, updateOf } from "./skill-update.ts";
 
@@ -29,17 +27,9 @@ export interface AgentSkill {
    * What it did is kept as the status's `update` when it did something new.
    */
   refreshOutdated(): Promise<readonly SkillRefresh[]>;
-  /** Removes the copies an older host wrote of the skills this host no longer carries. */
-  retire(): Promise<readonly SkillRetired[]>;
 }
 
-/** What retiring one skill did in each directory. */
-export interface SkillRetired {
-  readonly skill: string;
-  readonly results: readonly DirResult<UninstallAction>[];
-}
-
-const failuresOf = (results: readonly DirResult<InstallAction | UninstallAction>[]): string[] =>
+const failuresOf = (results: readonly DirResult<InstallAction>[]): string[] =>
   results.filter((result) => result.action === "failed").map((result) => `${result.dir}: ${result.error ?? "failed"}`);
 
 /** Every skill's status in one: the first skill at the top level, as an older client reads it, and all in `skills`. */
@@ -76,19 +66,8 @@ export function agentSkill(
   targets: () => readonly SkillTarget[],
   now: () => Date = () => new Date(),
   store: UpdateStore = memoryUpdateStore(),
-  retired: readonly string[] = [],
 ): AgentSkill {
   const carried = bundles.filter((bundle) => bundle.files.length > 0);
-  const retire = async (): Promise<SkillRetired[]> => {
-    const version = carried[0]?.version;
-    if (version === undefined) return [];
-    const out: SkillRetired[] = [];
-    for (const skill of retired) {
-      // oxlint-disable-next-line no-await-in-loop -- one skill after another, as the directories are within each
-      out.push({ skill, results: await retireSkill(skill, version, targets()) });
-    }
-    return out;
-  };
   let queue: Promise<unknown> = Promise.resolve();
   const serial = <T>(run: () => Promise<T>): Promise<T> => {
     const next = queue.then(run, run);
@@ -100,12 +79,9 @@ export function agentSkill(
     install: () =>
       serial(async () => {
         const refreshes = await eachSkill(carried, (bundle) => installSkill(bundle, targets(), now));
-        const removed = await retire();
         return {
           status: await statusOf(bundles, targets(), store),
-          failures: [...refreshes, ...removed].flatMap(({ skill, results }) =>
-            failuresOf(results).map((line) => `${skill} ${line}`),
-          ),
+          failures: refreshes.flatMap(({ skill, results }) => failuresOf(results).map((line) => `${skill} ${line}`)),
         };
       }),
     refreshOutdated: () =>
@@ -117,7 +93,6 @@ export function agentSkill(
         if (update !== undefined) await store.write(update);
         return refreshes;
       }),
-    retire: () => serial(retire),
   };
 }
 
@@ -150,15 +125,6 @@ export function skillHooks(skill: AgentSkill, refreshInfo: () => void, log: (lin
           if (action === "foreign") log(`agent skill: left ${name} in ${dir} as it is: Doriterm did not install it`);
           changed ||= action === "updated" || action === "edited" || action === "foreign";
         }
-      }
-      try {
-        for (const { skill: name, results } of await skill.retire()) {
-          for (const failure of failuresOf(results)) log(`agent skill: cannot remove ${name} in ${failure}`);
-          for (const { dir } of results.filter((result) => result.action === "removed"))
-            log(`agent skill: removed ${name} in ${dir}: its content is part of the doriterm skill now`);
-        }
-      } catch (error) {
-        log(`agent skill: cannot remove the skills this host no longer carries: ${String(error)}`);
       }
       if (changed) refreshInfo();
     },

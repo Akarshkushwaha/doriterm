@@ -51,7 +51,13 @@ const normalised = (code: string): string =>
 const own = (root: unknown, path: readonly string[]): boolean => {
   let at: unknown = root;
   for (const name of path) {
-    if (typeof at !== "object" || at === null || !Object.hasOwn(at, name)) return false;
+    if (
+      (typeof at !== "object" && typeof at !== "function") ||
+      at === null ||
+      !Object.hasOwn(at, name)
+    ) {
+      return false;
+    }
     const member = Object.getOwnPropertyDescriptor(at, name);
     if (member?.get !== undefined) return true;
     at = member?.value;

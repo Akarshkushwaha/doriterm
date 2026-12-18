@@ -29,8 +29,8 @@ const roster = await dt.machines.list();
 
 ```json
 [
-  { "name": "local", "host": "workstation", "state": "connected", "version": "0.1.22", "local": true },
-  { "name": "build", "host": "build", "state": "connected", "version": "0.1.22", "local": false },
+  { "name": "local", "host": "workstation", "state": "connected", "version": "0.1.23", "local": true },
+  { "name": "build", "host": "build", "state": "connected", "version": "0.1.23", "local": false },
   { "name": "old-vm", "host": "old-vm", "state": "unreachable", "version": "0.1.21", "local": false }
 ]
 ```
@@ -135,7 +135,9 @@ first wait, both machines gave:
 - `box.terminals()` lists live terminals only. A job that has ended is found by its label with
   `dt.terminals.list({ all: true, labels: { "dori.job": "nightly-export" } })`, which is what
   `stopJob` does before it calls `term.close()` on each. The person's own terminals are refused
-  (`protected`), even when they carry the label.
+  (`protected`), even when they carry the label. Note that `term.close()` ends the terminal's
+  program and foreground process group, not descendants it deliberately detached (such as e2e web
+  servers or child daemons); sweep those separately (see "Teardown with a receipt" below).
 
 ## Waiting past the cell's budget
 
