@@ -102,6 +102,7 @@ function MachineMutes({
   const ordered = useMachineOrder(connection, entries).entries;
   const self = connection.hello.core.id;
   const muted = useMemo(() => migrateMuted(prefs.muted, routeCores(self, views)), [prefs.muted, self, views]);
+  const mutedKeys = useMemo(() => new Set(muted), [muted]);
   const machines = ordered.map((entry) => ({ id: entry.id, key: muteKey(entry.core), name: entry.name }));
   const setMuted = (key: string, heard: boolean): void => {
     const next = heard ? muted.filter((entry) => entry !== key) : [...muted, key];
@@ -123,7 +124,7 @@ function MachineMutes({
                 aria-label={`Notifications from ${machine.name}`}
                 data-push-machine={machine.key}
                 disabled={disabled}
-                checked={!muted.includes(machine.key)}
+                checked={!mutedKeys.has(machine.key)}
                 onCheckedChange={(heard) => setMuted(machine.key, heard)}
               />
             }
