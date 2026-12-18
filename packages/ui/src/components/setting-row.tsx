@@ -32,9 +32,16 @@ interface DisabledSettingRow extends SettingRowBase {
 
 export type SettingRowProps = EnabledSettingRow | DisabledSettingRow;
 
-/** A control React renders as nothing, as `cond && <X />` gives: such a row gets no control slot (#2570). */
+/**
+ * A control React renders as nothing, as `cond && <X />` or `cond || <X />` gives: null, undefined, a boolean, "", or a
+ * list of only such. A row with one gets no control slot (#2570, #2597).
+ */
 const isEmptyControl = (control: ReactNode): boolean =>
-  control === null || control === undefined || control === false || control === "";
+  control === null ||
+  control === undefined ||
+  typeof control === "boolean" ||
+  control === "" ||
+  (Array.isArray(control) && control.every(isEmptyControl));
 
 /** A settings line: what it is on the left, the control on the right; stacks under 480 px unless inline. */
 export function SettingRow(props: SettingRowProps) {
