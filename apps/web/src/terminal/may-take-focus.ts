@@ -6,7 +6,8 @@ const BEHIND_MODAL = '[aria-hidden="true"], [inert]';
  * Layers that hold the keyboard while open: dialogs and alert dialogs (the palette is a dialog too), menus, which
  * Base UI opens without hiding the page, and a field edited in place (`data-holds-keyboard`, a space's name).
  */
-const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-holds-keyboard]';
+const LAYERS =
+  'dialog[open][aria-modal="true"],[role="dialog"], [role="alertdialog"], [role="menu"], [data-holds-keyboard]';
 /**
  * A trigger whose menu is open: Base UI leaves the keyboard on it until the menu takes it, and the menu is not modal, so
  * the keyboard leaving the trigger closes it (#4061).

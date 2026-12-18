@@ -1,3 +1,5 @@
+import { menuReturnsFocus } from "@doriface/ui";
+import { mayTakeFocus } from "../terminal/may-take-focus.ts";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { act, startTransition, use } from "react";
@@ -58,6 +60,54 @@ test("a discarded address never initializes the native view or receives native f
     expect(focused).toEqual(["", "https://visible.test"]);
   } finally {
     await act(async () => root.unmount());
+    box.mockRestore();
+    if (prior) Object.defineProperty(globalThis, "doriface", prior);
+    else Reflect.deleteProperty(globalThis, "doriface");
+  }
+});
+
+test("a native settings dialog hides the browser view and retains the keyboard until it closes", async () => {
+  const visible = Promise.withResolvers<void>();
+  const hidden = Promise.withResolvers<void>();
+  const returned = Promise.withResolvers<void>();
+  let visits = 0;
+  const browser: DesktopBrowser = {
+    show: async () => {
+      if (++visits === 1) visible.resolve();
+      else returned.resolve();
+    },
+    hide: async () => hidden.resolve(),
+    close: async () => undefined,
+    command: async () => undefined,
+    onState: () => () => undefined,
+    onFocus: () => () => undefined,
+  };
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "doriface");
+  Object.defineProperty(globalThis, "doriface", { value: { browser }, configurable: true });
+  const box = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 640, 480));
+  const root = createRoot(document.createElement("div"));
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-modal", "true");
+  const field = document.createElement("input");
+  dialog.append(field);
+  document.body.append(dialog);
+  try {
+    await act(async () =>
+      root.render(<BrowserPane id="p1" url="https://visible.test" shown via={null} onNavigated={() => undefined} />),
+    );
+    await act(async () => visible.promise);
+    dialog.open = true;
+    expect(menuReturnsFocus(null)).toBe(false);
+    field.focus();
+    expect(mayTakeFocus(document.createElement("div"))).toBe(false);
+    await act(async () => hidden.promise);
+    dialog.open = false;
+    field.blur();
+    await act(async () => returned.promise);
+    expect(menuReturnsFocus(null)).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    dialog.remove();
     box.mockRestore();
     if (prior) Object.defineProperty(globalThis, "doriface", prior);
     else Reflect.deleteProperty(globalThis, "doriface");
