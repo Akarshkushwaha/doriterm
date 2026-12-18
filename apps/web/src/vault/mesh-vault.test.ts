@@ -23,7 +23,13 @@ async function device(replica: VaultReplica, members: () => readonly string[]) {
   const base = contextOf(me, []);
   const deps: MeshVaultDeps = {
     scope: async () => ({
-      member: { mesh: base.mesh, members: new Set(members()), removed: new Set<string>(), self: me.signer },
+      member: {
+        mesh: base.mesh,
+        members: new Set(members()),
+        removed: new Set<string>(),
+        records: [],
+        self: me.signer,
+      },
       replicas: async () => [replica],
     }),
     key: async () => me.key,
@@ -67,6 +73,7 @@ describe("the Soniox entry through the mesh vault", () => {
           mesh: contextOf(laptop.me, []).mesh,
           members: new Set(signPubs),
           removed: new Set<string>(),
+          records: [],
           self: laptop.me.signer,
         },
         replicas: async () => [shared],

@@ -17,6 +17,8 @@ import {
   shell,
   systemPreferences,
 } from "electron";
+// The state folder alone, not the package root, whose server modules need Bun (main-bundle-node.test.ts).
+import { defaultStateDir } from "@doriface/host/state-dir";
 import { installHc } from "@doriface/host/hc-install";
 import electronUpdater from "electron-updater";
 import { existsSync } from "node:fs";
@@ -44,6 +46,9 @@ import { registerMeshJoinIpc } from "./ipc-mesh-join.ts";
 import { registerMeshRevokeIpc } from "./ipc-mesh-revoke.ts";
 import { registerOpenPathIpc } from "./ipc-open-path.ts";
 import { openVaultKey } from "./vault-key.ts";
+import { vaultPinFile } from "./vault-pin-file.ts";
+import { vaultPolicy } from "./vault-policy.ts";
+import { localHostSignPub } from "./local-host-key.ts";
 import { localKeyholder, serveKeyholder } from "@doriface/vault";
 import { LocalHost } from "./local-host.ts";
 import { menuTemplate } from "./menu.ts";
@@ -366,20 +371,43 @@ function ready(): void {
   else applyDevCsp(session.defaultSession, origin, csp);
   showMenu(new Map());
   let vaultServe: Promise<(request: unknown) => Promise<unknown>> | undefined;
+  const serveVault = () => {
+    vaultServe ??= openVaultKey(app.getPath("userData"), {
+      available: () => safeStorage.isEncryptionAvailable(),
+      backend: () => (process.platform === "linux" ? safeStorage.getSelectedStorageBackend() : "os"),
+      encrypt: (text) => safeStorage.encryptString(text),
+      decrypt: (data) => safeStorage.decryptString(data),
+    }).then((key) => serveKeyholder(localKeyholder(key)));
+    vaultServe.catch(() => {
+      vaultServe = undefined;
+    });
+    return vaultServe;
+  };
   registerVaultIpc({
     origin,
-    serve: () => {
-      vaultServe ??= openVaultKey(app.getPath("userData"), {
-        available: () => safeStorage.isEncryptionAvailable(),
-        backend: () => (process.platform === "linux" ? safeStorage.getSelectedStorageBackend() : "os"),
-        encrypt: (text) => safeStorage.encryptString(text),
-        decrypt: (data) => safeStorage.decryptString(data),
-      }).then((key) => serveKeyholder(localKeyholder(key)));
-      vaultServe.catch(() => {
-        vaultServe = undefined;
-      });
-      return vaultServe;
-    },
+    serve: serveVault,
+    policy: vaultPolicy({
+      pins: vaultPinFile(join(app.getPath("userData"), "vault-pin.json")),
+      ownRecipient: async () => {
+        const info: unknown = await (await serveVault())({ op: "info" });
+        const recipient: unknown =
+          typeof info === "object" && info !== null ? Reflect.get(info, "recipient") : undefined;
+        if (typeof recipient !== "string") throw new Error("this computer's vault key has no recipient");
+        return recipient;
+      },
+      anchor: () => localHostSignPub(defaultStateDir(hostChildEnv(context))),
+      confirm: async (pin) =>
+        (
+          await dialog.showMessageBox({
+            type: "question",
+            buttons: ["Keep the vault here", "Cancel"],
+            defaultId: 1,
+            cancelId: 1,
+            message: "Keep this mesh's vault on this computer?",
+            detail: `This computer's host is not a member of mesh ${pin.mesh.slice(0, 12)}. Allow it only if you joined that mesh from this app yourself.`,
+          })
+        ).response === 0,
+    }),
   });
   registerLocalFilesIpc({ origin, hc, env: hostChildEnv(context) });
   registerOpenPathIpc({ origin, takeGesture: (contentsId) => gestures.take(contentsId) });

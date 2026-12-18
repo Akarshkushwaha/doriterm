@@ -73,6 +73,7 @@ const dictation: Pick<
 /** The mesh vault keyholder in the main process: the page sends it calls and gets handles, never a key. */
 const vaultKeyholder = {
   call: (request: unknown): Promise<unknown> => ipcRenderer.invoke(VaultChannel.keyholder, request),
+  context: (input: unknown): Promise<void> => ipcRenderer.invoke(VaultChannel.context, input),
 };
 
 const bridge: DorifaceBridge = {
