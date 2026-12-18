@@ -457,6 +457,12 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             stream.current = null;
             // A core paint this stream was bringing will not close now: it is drawn as it stands (#2794).
             pacer.streamClosed();
+            // A viewer detached while its pane is still mounted is being renewed for held input.
+            // The next attach checks the program identity before releasing the queue (#4113).
+            if (close.by === "viewer" && !unmounted.current && !connection.closed) {
+              setLostStreams((count) => count + 1);
+              return;
+            }
           }
           const end = terminalEnd(close);
           onEndNow.current?.(address, end);
