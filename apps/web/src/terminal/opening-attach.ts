@@ -70,8 +70,9 @@ export interface OpeningCalls {
 
 export const openingCallsOf = (connection: HcConnection): OpeningCalls => ({
   run: (params) => connection.call("terminal.run", params),
-  // Both early attaches and the view itself need a position before the first disconnect.
-  attach: (params, options) => connection.attach({ ...params, positions: true }, options),
+  // Both early attaches and the view itself need a position before the first disconnect. Every view asks for ordered size
+  // control: its paints keep soft wraps and its grid and leadership come in order with the output (#4098, #3009).
+  attach: (params, options) => connection.attach({ ...params, positions: true, size_control: true }, options),
 });
 
 /** The grid a view last fitted to: a new terminal opens where the last one was shown, so it most likely gets the same. */
