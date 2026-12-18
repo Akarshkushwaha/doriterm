@@ -3,7 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 // React and React DOM load here, before the registration below, as they do in every other file: React DOM keeps the
 // queueMicrotask and setTimeout it finds as it loads, and happy-dom's stop running once this file unregisters it, so a
 // React DOM loaded under happy-dom never flushes a render again in any file run after this one (#4043).
-import { act } from "react";
+import { act, startTransition, use } from "react";
 import { createRoot } from "react-dom/client";
 import type { HcConnection } from "@doriface/client";
 import type { Session } from "./model.ts";
@@ -119,4 +119,29 @@ test("an End for a terminal the phone no longer shows leaves nowhere: the move m
   await act(async () => ended?.("t1"));
   expect(left).toEqual([]);
   await act(async () => root.unmount());
+});
+
+test("an End that settles during a suspended switch leaves the terminal still on screen", async () => {
+  const left: string[] = [];
+  const root = createRoot(document.createElement("div"));
+  const pending = Promise.withResolvers<void>();
+  function Pending() {
+    use(pending.promise);
+    return null;
+  }
+  function screen(address: string) {
+    return (
+      <>
+        {shell(address, () => left.push(address))}
+        {address === "t2" && <Pending />}
+      </>
+    );
+  }
+  await act(async () => root.render(screen("t1")));
+  const ended = onEnded;
+  await act(async () => startTransition(() => root.render(screen("t2"))));
+  await act(async () => ended?.("t1"));
+  await act(async () => pending.resolve());
+  await act(async () => root.unmount());
+  expect(left).toEqual(["t1"]);
 });
