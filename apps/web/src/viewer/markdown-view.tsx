@@ -46,9 +46,15 @@ function highlightFences(root: HTMLElement): readonly PierreFile<undefined, unde
   });
 }
 
+function showImage(image: HTMLImageElement, blob: Blob): () => void {
+  const url = URL.createObjectURL(blob);
+  image.src = url;
+  return () => URL.revokeObjectURL(url);
+}
+
 /** Images beside the file, read from its machine; a web image loads as the page would. */
 function loadImages(root: HTMLElement, path: string, readImage: ReadImage): () => void {
-  const urls: string[] = [];
+  const releases: (() => void)[] = [];
   let shown = true;
   for (const image of root.querySelectorAll("img")) {
     const src = image.getAttribute("src");
@@ -56,21 +62,21 @@ function loadImages(root: HTMLElement, path: string, readImage: ReadImage): () =
     image.removeAttribute("src");
     const file = besideFile(path, src);
     if (file === null) continue;
-    void readImage(file).then(
-      (blob) => {
-        if (!shown || blob === null) return;
-        const url = URL.createObjectURL(blob);
-        urls.push(url);
-        image.src = url;
-      },
-      (error: unknown) => {
+    const show = async (): Promise<void> => {
+      let blob: Blob | null;
+      try {
+        blob = await readImage(file);
+      } catch (error) {
         if (shown) image.title = error instanceof Error ? error.message : "Image unavailable";
-      },
-    );
+        return;
+      }
+      if (shown && blob !== null) releases.push(showImage(image, blob));
+    };
+    void show();
   }
   return () => {
     shown = false;
-    urls.forEach((url) => URL.revokeObjectURL(url));
+    releases.forEach((release) => release());
   };
 }
 
