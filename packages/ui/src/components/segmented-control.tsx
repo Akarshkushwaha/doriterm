@@ -12,6 +12,8 @@ export interface SegmentedControlProps<T extends string> {
   readonly options: readonly SegmentOption<T>[];
   readonly value: T;
   readonly onValueChange?: (value: T) => void;
+  /** Runs after a choice made by mouse or touch, leaving keyboard navigation on the selected button. */
+  readonly onPointerPick?: () => void;
   readonly label: string;
   readonly disabled?: boolean;
   /** Tighter segments, for a row that must fit a phone at its narrowest (the palette's state row, #1454). */
@@ -30,6 +32,7 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onValueChange,
+  onPointerPick,
   label,
   disabled = false,
   compact = false,
@@ -41,14 +44,14 @@ export function SegmentedControl<T extends string>({
     options.findIndex((option) => option.value === value),
   );
   return (
-    <ToggleGroup
+    <ToggleGroup<T>
       aria-label={label}
       disabled={disabled}
       value={[value]}
-      onValueChange={(next) => {
+      onValueChange={(next, { event }) => {
         // A choice cannot be unpicked: pressing the picked one picks it again, which a caller may treat as a choice.
-        const picked = next.length === 0 ? value : options.find((option) => next.includes(option.value))?.value;
-        if (picked !== undefined && onValueChange !== undefined) onValueChange(picked);
+        onValueChange?.(next[0] ?? value);
+        if (event instanceof MouseEvent && event.detail > 0) onPointerPick?.();
       }}
       // Never wider than where it sits: choices that cannot share one line take a second (a narrow Settings card, #2914).
       className={cn(
