@@ -2,6 +2,100 @@
 
 ## Unreleased
 
+## v0.1.94 - 2026-12-18
+
+### Terminal
+
+- A terminal that starts while the workspace is still switching layouts now opens its tab in the layout on screen. (#4129)
+- Finishing an End request during a phone screen switch now leaves the terminal still on screen. Pane and space actions also follow the visible workspace while a switch is pending. (#4139)
+- Switching away from a phone tab before it opens no longer keeps a hidden copy of that screen. (#4150)
+- A key pressed while switching panes now sizes and predicts input for the terminal still on screen. (#4154)
+- After reconnecting, an agent row refreshes its task progress even when the agent’s status stayed the same. (#4177)
+- Closing the join dialog stops its pending retries even when two connection updates failed at once. (#4183)
+- Hidden terminal loading screens no longer watch for changes to motion settings. (#4188)
+- A completed approval card clears from the visible terminal even while the next screen is still loading. (#4210)
+- Relative links use the working folder of the visible terminal while a screen change is pending. (#4222)
+- Opening and closing many tabs at once takes less work, especially with several machines connected. (#4225)
+- Screen readers now announce the selected shortcut pack as a pressed button on phones. (#4232)
+- Cancelling a phone divider drag returns both panes to their previous sizes. (#4238)
+- A screen reader receives the new machine position with the saved list order. (#4252)
+- A pane waiting to close while its machine reconnects no longer redraws the workspace just to keep its place in the queue. (#4253)
+- If the connection changes while checking a pending End request, only the current connection can start ending the session. (#4259)
+- Scrolling and Find reuse their state without allocating a new store or match cache on each render. (#4271)
+- Opening a new session question no longer briefly shows an error or busy state from the previous one. (#4273)
+- When this computer reconnects and goes offline again, an earlier host restart can no longer block the next restart or show an outdated error. (#4281)
+- Hangul and other wide characters keep the correct width when composition updates overlap. (#4296)
+- A hidden pane’s late visibility report can no longer pause output in its replacement. (#4303)
+- On a phone, a selection made by holding a finger while the keyboard is up stays selected when the lift lowers the keyboard, and Copy copies it. (#4317)
+
+### Workspace
+
+- With more than one machine, a machine's header in the sidebar no longer shows 0 tabs before that machine's spaces have loaded; it shows no number until they do. (#4123)
+- While the next view loads, tab actions and drag gestures still apply to the view on screen. (#4130)
+- Escape returns the keyboard to New tab even after a click on a disabled menu item. (#4143)
+- The command palette hands typing back to search when you click a status filter, leaving clicks on empty space alone. (#4163)
+- A broken image address in a Markdown preview leaves the other images readable. (#4168)
+- When another app takes over a browser pane, the previous app releases its local connection. (#4198)
+- A browser pane opens the address that reached the screen, even when a page change was interrupted. (#4204)
+- Ending a wait as its delay changes clears the previous loading indicator. (#4206)
+- A PDF scroll or a pane resize during a screen switch now follows the viewer still on screen. (#4219)
+- Refresh in Files keeps reading the folders you see until the switch to another folder or machine finishes. (#4235)
+- A middle click on a tab closes it, as in a browser; a pinned tab stays open. Thanks to @StableFluffy. (#4241)
+- A commit message typed in Changes can no longer be saved to another space or folder while you switch views. (#4244)
+- Screen readers identify the file when you Tab into its changed lines. (#4250)
+- The Worktrees tab checks a refreshed checkout before offering Remove, even when you already have the confirmation open. (#4287)
+- After a partial Restore all failure, retrying starts only the sessions that have not yet started. (#4289)
+
+### Keys
+
+- Shortcuts keep working on the visible screen while the next screen loads. (#4142)
+
+### Phone
+
+- The terminal key bar draws its edge fades without rendering the row again. (#4134)
+- A terminal that becomes ready during a screen switch waits for its keyboard claim before raising the keyboard. (#4162)
+
+### Web app
+
+- The web app now links to its public guides and Doriterm skill from its document index and catalog. (#4136)
+- A new browser downloads less code before showing the invite field. (#4260)
+- Changing a PDF search starts at the first match. Image zoom and rotation settle in one update when saved. (#4285)
+- When the first connection fails, the heading stays in place as the retry controls appear. (#4286)
+
+### Settings
+
+- A phone or browser connected to a computer over the relay or the local network now sees that computer's paired
+  devices in Settings and Devices, as the desktop app on it does. Revoking a device stays with that computer's desktop
+  app or terminal. (#2002)
+- When you choose a second Ghostty config or keybindings file, its preview stays open even if the first file finishes reading later. Settings tells you if a file cannot be read. (#4132)
+- You can close and reopen the Soniox editor during a save. When the save finishes, the editor stays open with the saved model and a blank API key field. (#4144)
+- Machines keeps the installed skill version on screen when an older status check finishes late. (#4156)
+- Reopening Pair a device now waits for a new code before showing an offer. The previous pairing result no longer appears while you wait. (#4169)
+- New home-screen invites skip reconnecting machines. An open invite stays on the machine you are using, even if a previous machine comes back. (#4180)
+- Machines and Connections now explain why a reconnect failed while the app keeps trying. (#4189)
+- A new restore request starts with a blank comparison field, even if someone else answered the previous request while you were typing. (#4223)
+- Reordering the key bar while an earlier edit is being saved no longer brings back a removed key. (#4246)
+- When you import two themes in quick succession, both stay in your library and the last one you chose stays selected. (#4261)
+- MCP session details stay open when another device disconnects. A reconnecting host stops showing the previous connection’s round-trip time. (#4297)
+
+### Notifications
+
+- Opening a notification only requests its terminal once, even if the workspace mounts twice. (#4302)
+
+### Website
+
+- The public document index links directly to the guides, skill and privacy notices. (#4131)
+
+### Desktop
+
+- Closing and reopening Find no longer lets an earlier keyboard request select text in the new field. (#4301)
+
+### Pairing
+
+- Stop scanning releases the camera even while a QR code is being read. A result that arrives later is ignored. (#4199)
+- Desktop setup uses the full reading column on narrow windows. The join screen follows the app's text size when sizing its explanation. (#4284)
+- A delayed browser storage read can no longer restart an older join or replace the latest error when you return to the page. (#4288)
+
 ## v0.1.93 - 2026-12-18
 
 ### Web app
