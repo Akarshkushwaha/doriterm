@@ -38,7 +38,7 @@ function allow(workflow: string, label: string, jobs: string): void {
 allow(
   "ci",
   "ubuntu-latest",
-  "check skill-doriterm-ultimate install-linux macos-scope shard-plan relay-e2e-part relay-e2e web-e2e-shard web-e2e android desktop desktop-macos",
+  "check skill-doriterm install-linux macos-scope shard-plan relay-e2e-part relay-e2e web-e2e-shard web-e2e-size-control web-e2e android desktop desktop-macos",
 );
 // Out-of-scope Mac jobs skip their steps on Linux.
 allow("ci", "ubuntu-latest", "install-macos ios");
@@ -48,6 +48,8 @@ allow("ci", "macos-latest", "install-macos");
 allow("ci", "macos-latest", "desktop-macos");
 allow("ci", "macos-15", "ios");
 allow("ci", "windows-latest", "windows-private-state");
+// The via child count test needs native Windows process and pipe semantics (#3667).
+allow("via-cleanup", "windows-latest", "redial");
 allow("ci", "windows-11-arm", "windows-private-state");
 // The public release needs Windows ARM hardware and a clean Ubuntu smoke test. Both Macs build on Apple silicon (#3846).
 allow("release", "windows-11-arm", "desktop smoke-windows");

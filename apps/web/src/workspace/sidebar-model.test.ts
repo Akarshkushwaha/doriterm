@@ -231,6 +231,8 @@ const entry = (name: string, local: boolean): MachineEntry => ({
   first: undefined,
 });
 
+const readHereAndZeta = (machine: string | null) => machine === null || machine === "zeta";
+
 describe("machineGroups", () => {
   const spaces = [
     { id: "local/api", name: "api", tabs: 1 },
@@ -263,6 +265,20 @@ describe("machineGroups", () => {
       ["studio", 4],
       ["zeta", 0],
       ["box", 2],
+    ]);
+  });
+
+  test("a machine whose layout is not read yet counts no tabs, not 0; a read, empty layout counts 0 (#3256)", () => {
+    const listed = [{ id: "local/api", name: "api", tabs: 1 }];
+    const groups = machineGroups(
+      [entry("studio", true), entry("zeta", false), entry("box", false)],
+      listed,
+      readHereAndZeta,
+    );
+    expect(groups?.map((group) => [group.machine.name, group.tabs])).toEqual([
+      ["studio", 1],
+      ["zeta", 0],
+      ["box", undefined],
     ]);
   });
 });
