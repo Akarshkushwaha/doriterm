@@ -2,7 +2,7 @@ import type { ChangeStatus } from "@doriface/protocol/panels";
 import { Badge } from "@doriface/ui";
 import { FileImage, FileText, type LucideIcon } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
-import { MARK_WORDS } from "../files/file-tree-view.tsx";
+import { MARK_WORDS } from "../files/file-tree.ts";
 import { fileName, type ViewerKind } from "./viewer-kind.ts";
 import { crumbsOf } from "./viewer-place.ts";
 
