@@ -1,4 +1,4 @@
-import { Button, EmptyState } from "@doriface/ui";
+import { buttonVariants, EmptyState } from "@doriface/ui";
 import { Link2Off } from "lucide-react";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { linkTarget, parsePairingFragment } from "../pair/fragment.ts";
@@ -36,9 +36,9 @@ export function PairRoute() {
           </>
         }
         actions={
-          <Button variant="primary" size="lg" render={<a href="/pair" />}>
+          <a className={buttonVariants({ variant: "primary", size: "lg" })} href="/pair">
             Enter an invite
-          </Button>
+          </a>
         }
       />
     </main>

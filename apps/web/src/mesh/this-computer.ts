@@ -155,9 +155,9 @@ const pendingIn = (status: JsonValue, solo: JsonValue): readonly MeshPendingJoin
   parseMeshStatus(status)?.pending ?? parseSoloJoins(solo)?.pending ?? [];
 
 /** What the host wrote back about this device's join in the approval document; undefined when it names another. */
-const outcomeFor = (value: JsonValue, own: OwnJoin): HostOutcome | undefined => {
+const outcomeFor = (value: JsonValue, nonce: string): HostOutcome | undefined => {
   const answered = answeredIn(value);
-  return answered?.nonce === own.nonce && answered.verdict === "approve" ? answered.outcome : undefined;
+  return answered?.nonce === nonce && answered.verdict === "approve" ? answered.outcome : undefined;
 };
 
 function ended(outcome: HostOutcome): AdmissionEnded {
@@ -186,15 +186,19 @@ async function approveOwnJoin(calls: DocCalls, own: OwnJoin): Promise<boolean> {
     APPROVE_MS,
     "This computer's host did not show this device's join.",
   );
+  return approveMatchedJoin(calls, join.nonce, own.code);
+}
+
+/** Read the approval version only after the pending join matches this device. */
+async function approveMatchedJoin(calls: DocCalls, nonce: string, code: string): Promise<boolean> {
   const approval = await calls.get(MESH_APPROVAL_DOC);
-  const before = outcomeFor(approval.value, own);
+  const before = outcomeFor(approval.value, nonce);
   if (before !== undefined && before.kind !== "sent") throw ended(before);
-  if (before === undefined)
-    await calls.set(MESH_APPROVAL_DOC, { approve: join.nonce, code: own.code }, approval.version);
+  if (before === undefined) await calls.set(MESH_APPROVAL_DOC, { approve: nonce, code }, approval.version);
   const outcome = await calls.until(
     [MESH_APPROVAL_DOC],
     async () => {
-      const after = outcomeFor((await calls.get(MESH_APPROVAL_DOC)).value, own);
+      const after = outcomeFor((await calls.get(MESH_APPROVAL_DOC)).value, nonce);
       return after === undefined || after.kind === "sent" ? undefined : after;
     },
     APPROVE_MS,

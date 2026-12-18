@@ -15,9 +15,9 @@ export const SKILL_USAGE = `usage: doriface-host skill install [--dir <skills di
        doriface-host skill status [--json] [--dir <skills dir>]...
        doriface-host skill uninstall [--dir <skills dir>]...
 
-  Installs the agent skills this host carries (doriterm, doriterm-ultimate) into the agent skill directories found here:
-  ~/.agents/skills (made when absent) and ~/.claude/skills when Claude Code is set up, or each --dir given. A skill
-  directory the host did not write, or one it wrote that was changed since, is reported and never overwritten or removed.
+  Installs the agent skill this host carries (doriterm) into the agent skill directories found here: ~/.agents/skills
+  (made when absent) and ~/.claude/skills when Claude Code is set up, or each --dir given. A skill directory the host
+  did not write, or one it wrote that was changed since, is reported and never overwritten or removed.
 
   --dir <dir>          an agent skill directory to use instead of the ones found (repeatable)
   --json               status: print the status as JSON

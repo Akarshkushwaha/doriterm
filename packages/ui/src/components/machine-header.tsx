@@ -12,8 +12,8 @@ export interface MachineHeaderProps {
   readonly state: string;
   /** Says the state in the blocked ink: offline or needs login. */
   readonly alarm?: boolean;
-  /** The tabs of the spaces listed under it: the sum of their rows' counts. */
-  readonly tabs: number;
+  /** The tabs of the spaces listed under it: the sum of their rows' counts; undefined (not read yet) shows no number. */
+  readonly tabs: number | undefined;
   /** Its spaces are folded away under the header. */
   readonly collapsed?: boolean;
   /**
@@ -91,7 +91,11 @@ export function MachineHeader({
               {state}
             </span>
             {/* At least one digit wide, so single digits keep their column, and as wide as more digits need (#878). */}
-            <span data-numeric aria-label={`${tabs} tabs`} className="min-w-4 shrink-0 text-right whitespace-nowrap">
+            <span
+              data-numeric
+              {...(tabs === undefined ? {} : { "aria-label": `${tabs} tabs` })}
+              className="min-w-4 shrink-0 text-right whitespace-nowrap"
+            >
               {tabs}
             </span>
           </>

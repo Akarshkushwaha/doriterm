@@ -295,9 +295,11 @@ export class HostSize {
   /**
    * The pty's size as the core has it (the attach's answer, then each core RESIZE). A watching view or an unfocused /
    * background desktop pane that gave the core this size leads and follows its own box; any other size belongs to another
-   * viewer, which this view draws at so full-width TUI footers never wrap into ghost rows (#2974, #3594).
+   * viewer, which this view draws at so full-width TUI footers never wrap into ghost rows (#2974, #3594). `leads` is the
+   * core's own word on a stream with ordered size control (#4098); without it, leading is read from the sizes this view
+   * gave.
    */
-  ptySized(stream: SizedStream | null, view: ViewGrid, size: GridSize): void {
+  ptySized(stream: SizedStream | null, view: ViewGrid, size: GridSize, leads?: boolean): void {
     this.#view = view;
     if (stream === null) return;
     this.#sent = size;
@@ -306,8 +308,10 @@ export class HostSize {
     } else if (!this.#background && this.#focused && !this.#followingPty) {
       return;
     }
-    const mine = this.#given.findIndex((given) => given.cols === size.cols && given.rows === size.rows);
-    this.#leads = mine >= 0;
+    const matched = this.#given.findIndex((given) => given.cols === size.cols && given.rows === size.rows);
+    this.#leads = leads ?? matched >= 0;
+    // The core may say this view leads at a size it has not given yet (its preference applied on taking control).
+    const mine = this.#leads ? Math.max(matched, 0) : matched;
     if (!this.#leads) {
       // The core keeps the last size this view gave it, which it applies again once this view leads.
       this.#given = this.#given.slice(-1);
