@@ -1,8 +1,8 @@
 import type { ViewerZoom } from "@doriface/protocol/panels";
-import { FindBar, IconButton } from "@doriface/ui";
+import { FindBar, IconButton, useCommittedRef } from "@doriface/ui";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import { Search } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ViewerHeader } from "./viewer-header.tsx";
 import { formatSize } from "./viewer-kind.ts";
 import type { PageMatch } from "./pdf-match-rects.ts";
@@ -13,8 +13,60 @@ import { clampPage } from "./pdf-paging.ts";
 import { useBoxSize } from "./use-box-size.ts";
 import { effectiveFactor, MIN_ZOOM, stepZoom } from "./viewer-zoom.ts";
 
+const PDF_WORKER = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).href;
 const SCROLL_SETTLE_MS = 300;
 const NO_MATCHES: readonly PageMatch[] = [];
+
+function usePdfDocument(data: Uint8Array) {
+  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [pageWidth, setPageWidth] = useState<number | null>(null);
+  useEffect(() => {
+    let current = true;
+    let task: PDFDocumentLoadingTask | undefined;
+    const open = async () => {
+      const [pdfjs, { BundledFonts, STANDARD_FONTS }] = await Promise.all([
+        import("pdfjs-dist"),
+        import("./pdf-fonts.ts"),
+      ]);
+      if (current) {
+        pdfjs.GlobalWorkerOptions.workerSrc = PDF_WORKER;
+        task = pdfjs.getDocument({
+          data: new Uint8Array(data),
+          standardFontDataUrl: STANDARD_FONTS,
+          useWorkerFetch: false,
+          BinaryDataFactory: BundledFonts,
+        });
+        const opened = await task.promise;
+        if (current) {
+          setDoc(opened);
+          const first = await opened.getPage(1);
+          if (current) setPageWidth(first.getViewport({ scale: 1 }).width);
+        }
+      }
+    };
+    open().catch((error: unknown) => {
+      if (current) setFailed(error instanceof Error ? error.message : String(error));
+    });
+    return () => {
+      current = false;
+      void task?.destroy();
+    };
+  }, [data]);
+  return { doc, failed, pageWidth };
+}
+
+function usePdfZoom(control: ViewerControl, fit: number) {
+  const [pendingZoom, setPendingZoom] = useState<ViewerZoom | null>(null);
+  const savedZoom = control.state?.zoom;
+  if (pendingZoom !== null && savedZoom === pendingZoom) setPendingZoom(null);
+  const factor = effectiveFactor(pendingZoom ?? savedZoom ?? "fit", fit);
+  const zoomTo = (zoom: ViewerZoom) => {
+    setPendingZoom(zoom);
+    control.onChange({ zoom });
+  };
+  return { factor, zoomTo };
+}
 
 /** A PDF read in place: white pages in both themes, "Page N of M" in the header, keys and controls to page (screen 5). */
 export function PdfView({
@@ -30,72 +82,30 @@ export function PdfView({
   readonly size: number;
   readonly control: ViewerControl;
 }) {
-  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const { doc, failed, pageWidth } = usePdfDocument(data);
   const [page, setPage] = useState(control.state?.page ?? 1);
   const [scroller, box] = useBoxSize();
-  const [pageWidth, setPageWidth] = useState<number | null>(null);
   const fit = pageWidth === null || box.width === 0 ? 1 : Math.max(MIN_ZOOM, box.width / pageWidth);
-  const [pendingZoom, setPendingZoom] = useState<ViewerZoom | null>(null);
-  const savedZoom = control.state?.zoom;
-  useEffect(() => {
-    if (pendingZoom !== null && savedZoom === pendingZoom) setPendingZoom(null);
-  }, [savedZoom, pendingZoom]);
-  const factor = effectiveFactor(pendingZoom ?? savedZoom ?? "fit", fit);
-  const zoomTo = (zoom: ViewerZoom) => {
-    setPendingZoom(zoom);
-    control.onChange({ zoom });
-  };
+  const { factor, zoomTo } = usePdfZoom(control, fit);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingPages = useRef<number[]>([]);
-  const savedPage = useRef<number | undefined>(control.state?.page);
-  savedPage.current = control.state?.page;
-  const saveChange = useRef(control.onChange);
-  saveChange.current = control.onChange;
+  const active = useCommittedRef(control);
+  useEffect(() => {
+    pendingPages.current = [];
+  }, [data]);
   useEffect(
     () => () => {
       if (settle.current !== null) clearTimeout(settle.current);
     },
     [],
   );
-  useEffect(() => {
-    let current = true;
-    let task: PDFDocumentLoadingTask | undefined;
-    pendingPages.current = [];
-    const open = async () => {
-      const [pdfjs, { BundledFonts, STANDARD_FONTS }] = await Promise.all([
-        import("pdfjs-dist"),
-        import("./pdf-fonts.ts"),
-      ]);
-      if (!current) return;
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).href;
-      task = pdfjs.getDocument({
-        data: new Uint8Array(data),
-        standardFontDataUrl: STANDARD_FONTS,
-        useWorkerFetch: false,
-        BinaryDataFactory: BundledFonts,
-      });
-      const opened = await task.promise;
-      if (!current) return;
-      setDoc(opened);
-      const first = await opened.getPage(1);
-      if (current) setPageWidth(first.getViewport({ scale: 1 }).width);
-    };
-    open().catch((error: unknown) => {
-      if (current) setFailed(error instanceof Error ? error.message : String(error));
-    });
-    return () => {
-      current = false;
-      void task?.destroy();
-    };
-  }, [data]);
   const pages = doc?.numPages ?? 0;
   const savePage = (target: number) => {
     const queue = pendingPages.current;
-    const latest = queue.at(-1) ?? savedPage.current;
+    const latest = queue.at(-1) ?? active.current.state?.page;
     if (target === latest) return;
     queue.push(target);
-    saveChange.current({ page: target });
+    active.current.onChange({ page: target });
   };
   const show = (target: number, preferMatch = false) => {
     // A page asked for wins over the page a scroll was about to save (its settle would page back there).
@@ -112,6 +122,9 @@ export function PdfView({
     show(target, preferMatch);
     savePage(target);
   };
+  const followSavedPage = useEffectEvent((target: number, count: number) => {
+    if (target !== page) show(clampPage(target, count));
+  });
   const wanted = control.state?.page;
   useEffect(() => {
     if (wanted === undefined) return;
@@ -123,7 +136,7 @@ export function PdfView({
       return;
     }
     queue.length = 0;
-    if (doc !== null && wanted !== page) show(clampPage(wanted, doc.numPages));
+    if (doc !== null) followSavedPage(wanted, doc.numPages);
   }, [doc, wanted]);
   const onScroll = () => {
     const element = scroller.current;
