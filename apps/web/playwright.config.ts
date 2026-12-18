@@ -4,6 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { join } from "node:path";
 import { E2E_LAYOUT_PORT, E2E_WEB_PORT } from "./e2e/config.ts";
 import { declinedTelemetry } from "./e2e/telemetry-choice.ts";
+import { ciWorkers } from "./scripts/e2e-workers.ts";
 
 /** This run's build, apart from any other run's in the same checkout. */
 const WEB_OUT = join(RUN_DIR, `doriface-web-e2e-${E2E_WEB_PORT}-dist`);
@@ -51,10 +52,9 @@ export default defineConfig({
   outputDir: process.env["E2E_OUTPUT_DIR"] ?? "test-results",
   timeout: 60_000,
   // Each worker runs its own e2e host and core (e2e/worker-host.ts), so workers share no terminals. Each worker is also a
-  // browser, a host and a core at once: in CI no more workers than the runner has cores, or every spec that measures
-  // layout or waits on focus loses a race now and then (8 workers on a 4-core runner failed a different spec each run,
-  // #342).
-  workers: process.env["CI"] ? availableParallelism() : 4,
+  // browser, a host and a core at once: in CI use half the runner's cores (at least two workers) to leave CPU capacity
+  // for those processes. Eight workers on eight cores caused load timeouts across unrelated specs (#4104).
+  workers: process.env["CI"] ? ciWorkers(availableParallelism()) : 4,
   // Each worker fails the run itself when a spec leaves terminals on its core (e2e/terminal-guard.ts); this reports it.
   globalSetup: "./e2e/terminal-leaks.ts",
   globalTeardown: "./e2e/leftover-hosts.ts",
