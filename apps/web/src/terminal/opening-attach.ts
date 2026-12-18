@@ -13,8 +13,7 @@ import {
   type TerminalAttachParams,
   type TerminalRunParams,
 } from "@doriface/protocol";
-import { terminalConfigStore } from "../ghostty/config-store.ts";
-import { rendererOptions } from "../ghostty/render-options.ts";
+import { HISTORY_LINES, lineLoadingLimitStore } from "./line-loading-limit.ts";
 
 export interface OpeningAttach {
   readonly cols: number;
@@ -28,11 +27,11 @@ export interface OpeningAttach {
 /** Names this page gives the terminals it starts, so the attach can name the terminal before the run has answered. */
 export const OPENING_NAME_PREFIX = "opened-";
 
-export const HISTORY_LINES = 2_000;
+export { HISTORY_LINES };
 
-/** Configured scrollback lines to request per attach batch (falls back to the default `lineloading-limit`). */
+/** Configured scrollback lines to request per attach batch (defaults to `HISTORY_LINES`). */
 export function historyLinesLimit(): number {
-  return rendererOptions(terminalConfigStore.config).lineLoadingLimit;
+  return lineLoadingLimitStore.effective;
 }
 
 const DEFAULT_SIZE = { cols: 80, rows: 24 } as const;

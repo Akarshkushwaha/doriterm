@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createMemoryLinkPair, HcConnection } from "@doriface/client";
 import { encodeFrame, FrameDecoder, FrameKind, LineDecoder, RPC_CHANNEL } from "@doriface/protocol";
-import { withValues, withoutKey } from "../ghostty/config.ts";
-import { terminalConfigStore } from "../ghostty/config-store.ts";
 import { startTerminal } from "../workspace/start-on.ts";
 import { docCalls } from "../workspace/use-layout-docs.ts";
+import { lineLoadingLimitStore } from "./line-loading-limit.ts";
 import {
+  HISTORY_LINES,
   attachAhead,
   historyLinesLimit,
   openingCallsOf,
@@ -326,9 +326,22 @@ describe("a terminal's first reconnect on a core that counts positions", () => {
     }
   }
 
+  test("attachAhead sends HISTORY_LINES when lineloading-limit is unset", async () => {
+    lineLoadingLimitStore.reset();
+    expect(historyLinesLimit()).toBe(HISTORY_LINES);
+    const { connection, core } = await opened(true);
+    try {
+      attachAhead(connection, openingCallsOf(connection), "t-default", DISPLAY);
+      const attach = await core.request("terminal.attach");
+      expect(attach.params["history"]).toBe(HISTORY_LINES);
+      core.reply(attach.id, { result: { channel: 2, terminal: { ...TERMINAL, address: "t-default" } } });
+    } finally {
+      connection.close();
+    }
+  });
+
   test("attachAhead sends the configured lineloading-limit as history", async () => {
-    await terminalConfigStore.loaded;
-    await terminalConfigStore.update((current) => withValues(current, "lineloading-limit", ["350"]));
+    lineLoadingLimitStore.set(350);
     expect(historyLinesLimit()).toBe(350);
     const { connection, core } = await opened(true);
     try {
@@ -338,7 +351,7 @@ describe("a terminal's first reconnect on a core that counts positions", () => {
       core.reply(attach.id, { result: { channel: 2, terminal: { ...TERMINAL, address: "t-limit" } } });
     } finally {
       connection.close();
-      await terminalConfigStore.update((current) => withoutKey(current, "lineloading-limit"));
+      lineLoadingLimitStore.reset();
     }
   });
 });

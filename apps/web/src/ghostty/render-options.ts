@@ -8,8 +8,6 @@ export interface RendererOptions {
   readonly hollowCursor: boolean;
   /** Scrollback for new terminals in bytes, as the core's max_scrollback_bytes takes it. */
   readonly scrollbackBytes: number;
-  /** Maximum scrollback lines requested per batch when opening a terminal. */
-  readonly lineLoadingLimit: number;
   readonly scrollMultiplier: number;
   readonly copyOnSelect: boolean;
   readonly hideMouseWhileTyping: boolean;
@@ -35,7 +33,6 @@ export function rendererOptions(config: TerminalConfig): RendererOptions {
     cursorSequence: `\u001b[${blink === "false" ? steady : blinking} q`,
     hollowCursor: style === "block_hollow",
     scrollbackBytes: Number(single(config, "scrollback-limit")),
-    lineLoadingLimit: Number(single(config, "lineloading-limit")),
     scrollMultiplier: Number(single(config, "mouse-scroll-multiplier")),
     copyOnSelect: copyOnSelect === "true" || copyOnSelect === "clipboard",
     hideMouseWhileTyping: single(config, "mouse-hide-while-typing") === "true",

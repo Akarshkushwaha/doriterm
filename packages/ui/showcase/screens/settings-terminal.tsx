@@ -149,7 +149,6 @@ export function TerminalSection() {
         />
         <SettingRow
           title="Line loading limit"
-          configKey="lineloading-limit"
           description="Maximum scrollback lines loaded at once per batch when opening a terminal."
           control={<Mono label="Line loading limit" value="2000" width="sm:w-32" />}
         />
