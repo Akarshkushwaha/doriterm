@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v0.1.106 - 2026-12-19
+
+### CI and host
+
+- The Windows installer uses the refreshed NSIS and 7-Zip components. (#4521)
+- Local-only hosts stay offline during startup and do not contact the signed core release mirror. (#4523)
+- Agent-native mesh invites and remote localhost forwarding open in the embedded browser viewer with a visible route. (#4524)
+- Web e2e workers leave capacity for Chromium, host, and herdr-core processes during the full suite. (#4526)
+
 ## v0.1.105 - 2026-12-19
 
 ### Terminal
