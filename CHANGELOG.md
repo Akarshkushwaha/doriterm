@@ -9,6 +9,10 @@
 - Releasing a split divider while resizing the window sends each terminal its final size once, avoiding an extra redraw. (#4477)
 - Escape returns the keyboard to New tab after a click on a disabled menu item. (#4479)
 
+- Cmd+C with no terminal selection reaches programs using the Kitty keyboard protocol, so they can copy their own selection. (#4487)
+- Drop code into a terminal to paste it. Paste protection now also asks before a trailing newline can run a command. (#4487)
+- Copy on selection uses the final drag position even when you release outside the pane. (#4487)
+
 ### Host install
 
 - Building from source, running host setup and using the Doriterm SDK now require Bun 1.5.0 or newer. (#4433)

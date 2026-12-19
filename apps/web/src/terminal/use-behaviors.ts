@@ -2,6 +2,8 @@ import type { TerminalStream } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
 import { useEffect, type RefObject } from "react";
 import type { RendererOptions } from "../ghostty/render-options.ts";
+import { isBrowsing } from "./browse-mode.ts";
+import { pasteInto } from "./terminal-port.ts";
 import { copiedText } from "./copied-text.ts";
 import { copySelectionText, pulseCopy } from "./copy-pulse.ts";
 import { heldSelection } from "./held-selection.ts";
@@ -51,22 +53,32 @@ export function useBehaviors(
       true,
     );
     on("dragover", (event) => {
-      if (event.dataTransfer?.types.includes("Files") !== true) return;
+      const types = event.dataTransfer?.types;
+      if (!event.dataTransfer || (!types?.includes("Files") && !types?.includes("text/plain"))) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
+      event.dataTransfer.dropEffect = isBrowsing(element) ? "none" : "copy";
     });
     on("drop", (event) => {
       const files = filesOf(event.dataTransfer);
-      if (files.length === 0) return;
+      const text = event.dataTransfer?.getData("text/plain") ?? "";
+      if (files.length === 0 && text === "") return;
       event.preventDefault();
-      onFiles(files);
+      if (isBrowsing(element)) return;
+      if (files.length > 0) onFiles(files);
+      else pasteInto(element, text);
     });
     if (copyOnSelect) {
-      // A shift-drag's selection is the view's own (use-shift-drag-select.ts), not wterm's.
-      on("mouseup", (event) => {
+      // Register after Shift-drag's capture handler so it commits the release cell first, even outside the pane.
+      const cancel = () => window.removeEventListener("mouseup", finish);
+      const finish = (event: MouseEvent) => {
         if (event.button !== 0) return;
+        cancel();
         copySelectionText(element, wt.getSelectionText() ?? heldSelection(element)?.text ?? "", trimCopy);
+      };
+      on("mousedown", (event) => {
+        if (event.button === 0) window.addEventListener("mouseup", finish, { signal: abort.signal });
       });
+      window.addEventListener("blur", cancel, { signal: abort.signal });
     }
     if (trimCopy) {
       // The browser's own Copy (Ctrl/Cmd+C on a selection) puts the same trimmed text there as the Copy action.
@@ -93,7 +105,7 @@ export function useBehaviors(
         (event) => {
           const text = event.clipboardData?.getData("text/plain") ?? "";
           const bracketed = wt.bridge?.bracketedPaste() ?? false;
-          if (bracketed || !/[\r\n]/.test(text.replace(/[\r\n]+$/, ""))) return;
+          if (bracketed || !/[\r\n]/.test(text)) return;
           event.preventDefault();
           event.stopImmediatePropagation();
           onUnsafePaste({ text });
