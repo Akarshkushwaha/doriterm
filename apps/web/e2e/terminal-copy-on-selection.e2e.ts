@@ -139,10 +139,12 @@ test("only primary release finishes a Shift drag, at the release cell even outsi
   await page.mouse.move(left, y);
   await page.mouse.down();
   await page.mouse.move((left + right) / 2, y);
-  for (const button of [1, 2]) {
+  const releaseOther = async (button: number) => {
     await terminal.locator(".term-grid").dispatchEvent("mouseup", { button, buttons: 1, clientX: left, clientY: y });
     expect(await clipboard(page)).toBe(BEFORE);
-  }
+  };
+  await releaseOther(1);
+  await releaseOther(2);
   // No mousemove at the final coordinate. A release over another surface still belongs to the starting pane.
   await page.locator("body").dispatchEvent("mouseup", { button: 0, clientX: right, clientY: y });
   expect(await clipboard(page)).toBe(TRIMMED);
@@ -177,8 +179,21 @@ test("a trailing newline in dropped code asks before running", async ({ page }) 
   });
   const dialog = page.getByRole("dialog", { name: "Paste 2 lines?" });
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(terminal.getByRole("textbox")).toBeFocused();
   await page.keyboard.type("echo ready-$((6+3))");
   await page.keyboard.press("Enter");
   await expect(terminal).toContainText("ready-9");
   await expect(terminal).not.toContainText("dropped-8");
+});
+
+test("a Kitty TUI receives Super+C when the terminal has no selection", async ({ page }) => {
+  const terminal = await terminalWithText(page);
+  await page.keyboard.type(
+    "stty raw -echo; printf '\\033[>1uKITTY%s\\r\\n' -ON; dd bs=1 count=7 2>/dev/null | od -An -tx1; printf '\\033[<u'; stty sane",
+  );
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("KITTY-ON");
+  await page.keyboard.press("Meta+c");
+  await expect(terminal).toContainText("1b 5b 39 39 3b 39 75");
+  expect(await clipboard(page)).toBe(BEFORE);
 });
