@@ -7,6 +7,7 @@
 ### Terminal
 
 - Releasing a split divider while resizing the window sends each terminal its final size once, avoiding an extra redraw. (#4477)
+- Escape returns the keyboard to New tab after a click on a disabled menu item. (#4479)
 
 ### Host install
 
