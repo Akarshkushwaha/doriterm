@@ -195,6 +195,10 @@ export const switchChannel = () => {
 export const restartToUpdate = () => {
   watch.install();
 };
+// AutoInstall's restart after time away (apps/desktop/src/main/auto-install.ts): the same entry, asked to be quiet.
+export const autoRestart = () => {
+  watch.install(true);
+};
 export const quit = (exitCode: 0 | 1) => {
   watch.quitting(exitCode);
 };
@@ -211,6 +215,7 @@ export const readyReleaseIsTheVerifiedFileOnDisk = () =>
     passed.includes(installer) &&
     watch.ready?.version === VERSIONS[installer]);
 export const oneVerificationAtATime = () => verifications.length <= 1;
+export const installsOnlyStaged = () => installs === 0 || staged;
 export const readyOnlyWhenStaged = () => state() !== "ready" || staged;
 export const stagedReleaseStaysOffered = () => !staged || state() === "ready";
 // electron-updater installs on quit whenever autoInstallOnAppQuit is set: only a verified, staged release may be.
