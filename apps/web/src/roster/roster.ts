@@ -177,7 +177,16 @@ export class Roster {
     };
   };
 
-  readonly subscribeDisplay = displaySubscription(this.subscribe);
+  // A terminal.run reply can immediately follow a layout read. Placement must see the writable layout
+  // before that reply, or it remounts the transient view as a loose tab (#4497). Still batch roster bursts.
+  readonly subscribeDisplay = displaySubscription((defer, publishNow) => {
+    let landed = this.#snapshot.docsLanded;
+    return this.subscribe(() => {
+      if (landed === this.#snapshot.docsLanded) return defer();
+      landed = this.#snapshot.docsLanded;
+      publishNow();
+    });
+  });
 
   onChange(listener: (change: RosterChange) => void): () => void {
     this.#changes.add(listener);
