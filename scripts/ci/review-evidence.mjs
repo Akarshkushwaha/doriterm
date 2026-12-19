@@ -2,10 +2,11 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import * as NodeUtil from "node:util";
 
-const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
 const STICKY_MARKER = "<!-- sisyphus-verify-card -->";
+const DEFAULT_TLA_TIMEOUT_MS = 120_000;
+/** Marks the protocol lines of the TLA child, so anything else a spec prints to stdout is ignored. */
+const TLA_LINE_PREFIX = "@@tla ";
 
 function globToRegex(pattern) {
   const normalized = pattern.replace(/\\/g, "/").replace(/^\.\//, "");
@@ -92,6 +93,10 @@ function parseTlaManifest(rawJson, manifestPath) {
       checkDeadlock: typeof item.checkDeadlock === "boolean" ? item.checkDeadlock : false,
       workers:
         typeof item.workers === "number" && Number.isInteger(item.workers) && item.workers >= 1 ? item.workers : 1,
+      timeoutMs:
+        typeof item.timeoutMs === "number" && Number.isInteger(item.timeoutMs) && item.timeoutMs >= 1
+          ? item.timeoutMs
+          : DEFAULT_TLA_TIMEOUT_MS,
       description:
         typeof item.description === "string" && item.description.trim().length > 0
           ? item.description.trim()
@@ -165,8 +170,11 @@ const TLA_RUNNER = [
   'import { readFileSync } from "node:fs";',
   'import { pathToFileURL } from "node:url";',
   "const [tlaModPath, specsJson] = process.argv.slice(1);",
+  `const PREFIX = ${JSON.stringify(TLA_LINE_PREFIX)};`,
+  "const emit = (value) =>",
+  '  new Promise((resolve) => process.stdout.write(PREFIX + JSON.stringify(value) + "\\n", resolve));',
   'const mod = await import(tlaModPath.startsWith("/") ? pathToFileURL(tlaModPath).href : tlaModPath);',
-  "const results = [];",
+  "await emit({ ready: true });",
   "for (const spec of JSON.parse(specsJson)) {",
   "  const t0 = performance.now();",
   "  try {",
@@ -193,27 +201,110 @@ const TLA_RUNNER = [
   "    }",
   "    if (res.failure?.message) out.error = String(res.failure.message);",
   "    out.durationMs = Math.round(performance.now() - t0);",
-  "    results.push(out);",
+  "    await emit({ result: out });",
   "  } catch (err) {",
   "    const error = err instanceof Error ? err.message : String(err);",
-  '    results.push({ status: "error", error, durationMs: Math.round(performance.now() - t0) });',
+  '    await emit({ result: { status: "error", error, durationMs: Math.round(performance.now() - t0) } });',
   "  }",
   "}",
-  "process.stdout.write(JSON.stringify(results));",
 ].join("\n");
 
 /**
- * Checks the runnable models in one Node process, one after another. TLA-ts brings the TypeScript compiler with it, and
+ * Runs `batch` in one Node child, one model after another, and reports back what it got. The child prints a protocol
+ * line when TLA-ts is loaded and one per model as it finishes. Each model has its own time limit, counted from the
+ * moment the previous one finished. When the child hangs past it, exits or dies, `failure` says why and `results`
+ * holds the models that finished before; the model that was running is the one at `results.length`.
+ */
+function runTlaChild(batch, tlaModulePath) {
+  return new Promise((resolve) => {
+    const child = NodeChildProcess.spawn(
+      "node",
+      ["--input-type=module", "-e", TLA_RUNNER, tlaModulePath, JSON.stringify(batch)],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const results = [];
+    let loaded = false;
+    let settled = false;
+    let pending = "";
+    let stderr = "";
+    let timer;
+    let startedAt = Date.now();
+    let killReason;
+
+    const settle = (failure) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ results, loaded, failure, elapsedMs: Date.now() - startedAt });
+    };
+    const kill = (reason) => {
+      killReason ??= reason;
+      child.kill("SIGKILL");
+    };
+    const arm = () => {
+      clearTimeout(timer);
+      startedAt = Date.now();
+      if (results.length >= batch.length) return;
+      const limit = loaded ? batch[results.length].timeoutMs : DEFAULT_TLA_TIMEOUT_MS;
+      timer = setTimeout(() => {
+        kill(
+          loaded
+            ? `Timed out after ${limit} ms and was stopped; set "timeoutMs" on the manifest entry if it needs longer`
+            : `TLA-ts did not load within ${limit} ms`,
+        );
+      }, limit);
+    };
+    const onLine = (line) => {
+      if (!line.startsWith(TLA_LINE_PREFIX)) return;
+      let message;
+      try {
+        message = JSON.parse(line.slice(TLA_LINE_PREFIX.length));
+      } catch {
+        kill("The TLA-ts process wrote an unreadable result");
+        return;
+      }
+      if (message.ready) loaded = true;
+      else results.push(message.result);
+      arm();
+    };
+
+    arm();
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      pending += chunk;
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      lines.forEach(onLine);
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      if (stderr.length < 8000) stderr += chunk;
+    });
+    child.on("error", (err) => settle(`Could not start node: ${err.message}`));
+    child.on("close", (code, signal) => {
+      if (results.length >= batch.length) return settle(undefined);
+      const how = signal === null ? `exited with code ${code}` : `was killed by ${signal}`;
+      const errorLine = stderr.split("\n").find((line) => /error/i.test(line)) ?? stderr.trim().split("\n").at(-1);
+      const detail = errorLine ? `: ${errorLine.trim().slice(0, 300)}` : "";
+      return settle(killReason ?? `The TLA-ts process ${how} before reporting a result${detail}`);
+    });
+  });
+}
+
+/**
+ * Checks the runnable models in a Node child, one after another. TLA-ts brings the TypeScript compiler with it, and
  * importing it costs seconds of CPU and hundreds of megabytes each time, so it is imported once however many models
- * run. A model that throws is an error of its own; the others still run.
+ * run. A model that throws is an error of its own. A model that hangs past its time limit, or takes the child down, is
+ * an error of its own too: the child is replaced and the remaining models run in the new one. When TLA-ts itself will
+ * not load, every model that has not run is an error with that message.
  */
 async function runTlaModelsViaNode(specs, tlaModulePath) {
-  const { stdout } = await execFileAsync(
-    "node",
-    ["--input-type=module", "-e", TLA_RUNNER, tlaModulePath, JSON.stringify(specs)],
-    { maxBuffer: 10 * 1024 * 1024, timeout: 120_000 * specs.length },
-  );
-  return JSON.parse(stdout);
+  const { results, loaded, failure, elapsedMs } = await runTlaChild(specs, tlaModulePath);
+  if (failure === undefined) return results;
+  if (!loaded) return [...results, ...specs.slice(results.length).map(() => ({ status: "error", error: failure }))];
+  const failed = { status: "error", error: failure, durationMs: elapsedMs };
+  const rest = specs.slice(results.length + 1);
+  return [...results, failed, ...(rest.length > 0 ? await runTlaModelsViaNode(rest, tlaModulePath) : [])];
 }
 
 /** A model that needs no run (skipped, or its spec is missing) has its outcome; one that runs has where and why. */
@@ -291,22 +382,18 @@ async function runTlaVerification(params) {
     Object.assign({ entry }, planModelEntry(entry, params, changedSet, normalizedChanged)),
   );
   const runnable = plans.filter((plan) => plan.run !== undefined);
-  let results = [];
-  if (runnable.length > 0) {
-    try {
-      results = await runTlaModelsViaNode(
-        runnable.map(({ entry, run }) => ({
-          path: run.absSpec,
-          checkDeadlock: Boolean(entry.checkDeadlock),
-          workers: entry.workers ?? 1,
-        })),
-        tlaMod,
-      );
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      results = runnable.map(() => ({ status: "error", error }));
-    }
-  }
+  const results =
+    runnable.length > 0
+      ? await runTlaModelsViaNode(
+          runnable.map(({ entry, run }) => ({
+            path: run.absSpec,
+            checkDeadlock: Boolean(entry.checkDeadlock),
+            workers: entry.workers ?? 1,
+            timeoutMs: entry.timeoutMs,
+          })),
+          tlaMod,
+        )
+      : [];
   const outcomes = plans.map(
     (plan) => plan.outcome ?? modelOutcome(plan.entry, plan.run, results[runnable.indexOf(plan)]),
   );
