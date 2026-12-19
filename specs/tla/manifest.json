@@ -2,6 +2,16 @@
   "version": 1,
   "models": [
     {
+      "id": "terminal-clipboard",
+      "spec": "specs/tla/terminal-clipboard.tla.ts",
+      "watch": [
+        "apps/web/src/terminal/use-behaviors.ts",
+        "apps/web/src/terminal/use-shift-drag-select.ts",
+        "apps/web/src/terminal/use-focus-after-select.ts"
+      ],
+      "description": "Primary drag release and protected paste ownership"
+    },
+    {
       "id": "relay-attach-lifecycle",
       "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
       "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],

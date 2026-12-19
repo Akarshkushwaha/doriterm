@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
+import { pagePlatform } from "./platform-keys.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { disableCopyTrim, enableCopyOnSelection, openTerminalSettings } from "./terminal-settings.ts";
 
@@ -153,14 +154,31 @@ test("keyboard copy after drag and a plain-text code drop use the same terminal"
   const terminal = await terminalWithText(page);
   await startSelection(page, terminal);
   await page.mouse.up();
-  await page.keyboard.press("Control+Insert");
+  await page.keyboard.press((await pagePlatform(page)) === "mac" ? "Meta+c" : "Control+Insert");
   expect(await clipboard(page)).toBe(TRIMMED);
   const dropped = await terminal.locator(".term-grid").evaluate((grid) => {
     const dataTransfer = new DataTransfer();
     dataTransfer.setData("text/plain", "echo 한글-$((7*7))");
-    return ["dragover", "drop"].map((type) => !grid.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true })));
+    return ["dragover", "drop"].map(
+      (type) => !grid.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true })),
+    );
   });
   expect(dropped).toEqual([true, true]);
   await page.keyboard.press("Enter");
   await expect(terminal).toContainText("한글-49");
+});
+
+test("a trailing newline in dropped code asks before running", async ({ page }) => {
+  const terminal = await terminalWithText(page);
+  await terminal.locator(".term-grid").evaluate((grid) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", "echo dropped-$((3+5))\n");
+    grid.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  const dialog = page.getByRole("dialog", { name: "Paste 2 lines?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.keyboard.type("echo ready-$((6+3))");
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("ready-9");
+  await expect(terminal).not.toContainText("dropped-8");
 });
