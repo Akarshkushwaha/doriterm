@@ -59,7 +59,7 @@ const { fulfilled, rejected, skipped } = await dt.machines.fanout("all", (box) =
         "memory": { "totalBytes": 96804216832, "availableBytes": 70236057600 },
         "disk": { "totalBytes": 870720290816, "availableBytes": 74758066176 },
         "containers": 3,
-        "bun": "1.4.5",
+        "bun": "1.5.0",
         "omo": "omo 5.2.0"
       }
     },
@@ -73,7 +73,7 @@ const { fulfilled, rejected, skipped } = await dt.machines.fanout("all", (box) =
         "memory": { "totalBytes": 137438953472, "availableBytes": 76479954944 },
         "disk": { "totalBytes": 1995165736960, "availableBytes": 312766345216 },
         "containers": 0,
-        "bun": "1.4.5",
+        "bun": "1.5.0",
         "omo": "omo 5.2.0"
       }
     }
