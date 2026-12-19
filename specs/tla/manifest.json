@@ -46,6 +46,12 @@
       "spec": "specs/tla/update-watch-real.tla.ts",
       "watch": ["apps/desktop/src/main/updater.ts"],
       "description": "The real UpdateWatch offers only a release whose file is on disk and passed its check, installs it at most once, verifies one file at a time, arms the stall timer only while downloading, and downloads nothing below the feed's floor"
+    },
+    {
+      "id": "auto-install",
+      "spec": "specs/tla/auto-install.tla.ts",
+      "watch": ["apps/desktop/src/main/auto-install.ts", "apps/desktop/src/main/main.ts"],
+      "description": "An automatic install keeps one timer, restarts only while on and unused, and never for a release that failed before"
     }
   ]
 }

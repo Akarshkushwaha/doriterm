@@ -92,6 +92,14 @@ export const restartToUpdate = () => {
     installs += 1;
   }
 };
+// AutoInstall's restart after time away (apps/desktop/src/main/auto-install.ts) calls install(true), the same entry
+// with the same guards as Restart to update; only the installer's window and the relaunch differ.
+export const autoRestart = () => {
+  if (status === 4 && !installing) {
+    installing = true;
+    installs += 1;
+  }
+};
 export const quitting = () => {
   if (status === 4 && !installing) {
     installing = true;
@@ -100,6 +108,7 @@ export const quitting = () => {
 };
 
 export const installsAtMostOnce = () => installs <= 1;
+export const installsOnlyStaged = () => installs === 0 || staged;
 export const readyOnlyWhenStaged = () => status !== 4 || staged;
 export const stagedReleaseStaysOffered = () => !staged || status === 4;
 export const stagedOnce = () => stagings <= 1;
