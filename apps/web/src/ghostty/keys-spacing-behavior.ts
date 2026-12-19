@@ -56,6 +56,7 @@ export const BEHAVIOR_KEYS: readonly KeyDef[] = [
   {
     key: "copy-on-select",
     label: "Copy on selection",
+    control: "switch",
     group: "behavior",
     kind: { type: "enum", values: ["true", "false", "clipboard"] },
     repeatable: false,
