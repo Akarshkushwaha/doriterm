@@ -126,53 +126,37 @@ export function PhoneShell(props: PhoneShellProps) {
       ),
     };
   };
-  const changesScreen = (): PhoneScreen | null => spaceScreen(pushed, "changes");
   const filesScreen = (): PhoneScreen | null => {
     if (space === null || space === "loading" || props.folder === null) return spaceScreen(false);
     const folder = props.folder;
     const on = space.machine ?? null;
-    const rootFiles = spaceScreen(pushed && props.file === null, "files");
+    const arrive = pushed && props.file === null;
+    const rootFiles = spaceScreen(folder === "/" && arrive, "files");
     if (rootFiles === null) return null;
-    if (folder === "/") {
-      if (props.file === null || space.dir === "") return rootFiles;
-      return {
-        key: `file:${space.id}:${props.file}`,
-        pushed,
-        back: spaceScreen(false, "files"),
-        node: (
-          <PhoneViewerScreen
-            connection={connection}
-            root={space.dir}
-            file={props.file}
-            on={on}
-            backTo={fileName(folderPath(space.dir, folder))}
-            arrive={pushed}
-            onBack={onBack}
-          />
-        ),
-      };
-    }
-    const files: PhoneScreen = {
-      key: `files:${space.id}:${folder}`,
-      pushed: pushed && props.file === null,
-      back: spaceScreen(false, "files"),
-      node: (
-        <PhoneFilesScreen
-          connection={connection}
-          root={space.dir}
-          on={on}
-          machine={space.machine ?? attachedName}
-          folder={folder}
-          arrive={pushed && props.file === null}
-          onBack={onBack}
-          onFolder={props.onFolder}
-          onFile={props.onFile}
-          onSearch={onPalette}
-          recent={props.recent}
-          backTo={folderUp(folder, space.name)}
-        />
-      ),
-    };
+    const files: PhoneScreen =
+      folder === "/"
+        ? rootFiles
+        : {
+            key: `files:${space.id}:${folder}`,
+            pushed: arrive,
+            back: rootFiles,
+            node: (
+              <PhoneFilesScreen
+                connection={connection}
+                root={space.dir}
+                on={on}
+                machine={space.machine ?? attachedName}
+                folder={folder}
+                arrive={arrive}
+                onBack={onBack}
+                onFolder={props.onFolder}
+                onFile={props.onFile}
+                onSearch={onPalette}
+                recent={props.recent}
+                backTo={folderUp(folder, space.name)}
+              />
+            ),
+          };
     if (props.file === null || space.dir === "") return files;
     return {
       key: `file:${space.id}:${props.file}`,
@@ -198,9 +182,19 @@ export function PhoneShell(props: PhoneShellProps) {
   };
   // A terminal the address names waits on its own screen while the terminals are read again (a reconnect, a reload),
   // never on the list: it is still open, only not listed yet (#2532).
-  const waiting = terminal === undefined && open !== null && !machines.terminalsLoaded;
-  const screen: PhoneScreen = waiting
-    ? {
+  function currentScreen(): PhoneScreen {
+    if (terminal !== undefined) {
+      return {
+        // Keyed by session: a switch starts with no latched modifier, no open pad and no open menu. A split tab is
+        // keyed by its panes instead, so moving the split focus between them keeps both terminals mounted.
+        key: `terminal:${panes.length > 1 && panes.includes(terminal.address) ? `split:${panes.join(" ")}` : terminal.address}`,
+        pushed: terminalPushed,
+        back: spaceScreen(false) ?? list,
+        node: terminalNode(),
+      };
+    }
+    if (open !== null && !machines.terminalsLoaded) {
+      return {
         key: `terminal-wait:${open}`,
         pushed: false,
         back: spaceScreen(false) ?? list,
@@ -213,24 +207,14 @@ export function PhoneShell(props: PhoneShellProps) {
             terminal
           />
         ),
-      }
-    : terminal === undefined
-      ? props.panel !== null
-        ? (panelScreen() ?? list)
-        : props.changes
-          ? (changesScreen() ?? list)
-          : props.folder === null
-            ? (spaceScreen(pushed) ?? list)
-            : (filesScreen() ?? list)
-      : {
-          // Keyed by session: a switch starts with no latched modifier, no open pad and no open menu. A split tab is
-          // keyed by its panes instead, so moving the split focus between them keeps both terminals mounted.
-          key: `terminal:${panes.length > 1 && panes.includes(terminal.address) ? `split:${panes.join(" ")}` : terminal.address}`,
-          pushed: terminalPushed,
-          back: spaceScreen(false) ?? list,
-          node: terminalNode(),
-        };
-  return <PushStack screen={screen} />;
+      };
+    }
+    if (props.panel !== null) return panelScreen() ?? list;
+    if (props.changes) return spaceScreen(pushed, "changes") ?? list;
+    if (props.folder !== null) return filesScreen() ?? list;
+    return spaceScreen(pushed) ?? list;
+  }
+  return <PushStack screen={currentScreen()} />;
 
   function terminalNode(): ReactNode {
     if (terminal === undefined) return null;
