@@ -336,6 +336,8 @@ test("6 (B, D): every tab has its close button, so selecting one resizes no tab;
   await page.goto("/");
   await spaceRow(page, "beta").click();
   await tabBar(page).filter({ hasText: "b-one" }).click();
+  await expect(tabItem(page, "b-one")).toHaveAttribute("role", "presentation");
+  await expect(tabItem(page, "b-one").getByRole("tab", { name: "b-one" })).toHaveCount(1);
   await expect(tabItem(page, "b-one").getByRole("button", { name: /^Close / })).toHaveCount(1);
   await expect(tabItem(page, "b-two").getByRole("button", { name: /^Close / })).toHaveCount(1);
   const widths = async (): Promise<number[]> =>
