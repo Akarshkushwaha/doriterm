@@ -1,6 +1,6 @@
 import type { AvatarColor } from "@doriface/ui";
 import { AVATAR_COLORS } from "@doriface/ui";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { machineOf } from "./model.ts";
 import { assignColors, type AgentSort } from "./sidebar-model.ts";
 import { guardedLocalStorage } from "../storage/guarded.ts";
@@ -102,14 +102,14 @@ export function colorsByCore(
 /** Each listed space's colour; a new space gets one (and the choice is saved) the first time it is listed. */
 export function useSpaceColors(ids: readonly string[], core: string): Readonly<Record<string, AvatarColor>> {
   const saved = useSyncExternalStore(sidebarPrefs.subscribe, () => sidebarPrefs.value.colors);
-  const migrated = colorsByCore(saved, core);
+  const migrated = useMemo(() => colorsByCore(saved, core), [saved, core]);
   if (migrated !== null) {
     queueMicrotask(() => {
       const again = colorsByCore(sidebarPrefs.value.colors, core);
       if (again !== null) sidebarPrefs.update({ colors: again });
     });
   }
-  const shown = colorsOn(migrated ?? saved, core);
+  const shown = useMemo(() => colorsOn(migrated ?? saved, core), [migrated, saved, core]);
   if (ids.every((id) => shown[id] !== undefined)) return shown;
   // Until the page knows the host it goes through, nothing can be saved by permanent id.
   if (core === "") return assignColors(shown, ids);

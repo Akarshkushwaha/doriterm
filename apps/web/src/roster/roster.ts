@@ -4,6 +4,7 @@ import { type DocState, LAYOUT_DOC, ORDER_DOC, PINS_DOC, readPinsDocument } from
 import { readUiDocument, UI_DOC } from "@doriface/protocol/panels";
 import { machineKey } from "../workspace/machines.ts";
 import type { RosterChange } from "./changes.ts";
+import { displaySubscription } from "./display-subscription.ts";
 import { docCalls } from "./doc-calls.ts";
 import { LayoutDocs } from "./docs.ts";
 import { RosterFeed, type Schedule, timers } from "./feed.ts";
@@ -175,6 +176,8 @@ export class Roster {
       if (this.#listeners.size === 0) this.#stop();
     };
   };
+
+  readonly subscribeDisplay = displaySubscription(this.subscribe);
 
   onChange(listener: (change: RosterChange) => void): () => void {
     this.#changes.add(listener);
