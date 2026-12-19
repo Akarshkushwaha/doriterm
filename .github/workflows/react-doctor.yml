@@ -4,8 +4,6 @@ name: React Doctor
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [dev]
 
 permissions:
   contents: read
@@ -20,6 +18,7 @@ concurrency:
 jobs:
   react-doctor:
     name: React Doctor
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -265,7 +265,9 @@ test("a draft pull request runs no job and reports no merge check; ready for rev
     "deploy-web-pr.yml",
     "from-zero.yml",
     "perf.yml",
+    "react-doctor.yml",
     "render-bench.yml",
+    "review-evidence.yml",
     "via-cleanup.yml",
   ]);
   const reported: string[] = [];

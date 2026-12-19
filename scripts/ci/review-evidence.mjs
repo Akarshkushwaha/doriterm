@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { execFile, execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { promisify } from "node:util";
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeUtil from "node:util";
 
-const execFileAsync = promisify(execFile);
+const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
 const STICKY_MARKER = "<!-- sisyphus-verify-card -->";
 
 function globToRegex(pattern) {
@@ -34,7 +34,7 @@ function globToRegex(pattern) {
       continue;
     }
     if (/[.+^$()|[\]{}\\]/.test(ch)) {
-      out += "\\" + ch;
+      out += `\\${ch}`;
     } else {
       out += ch;
     }
@@ -232,9 +232,9 @@ async function evaluateModelEntry(entry, params, changedSet, normalizedChanged, 
     };
   }
 
-  const absSpec = resolve(params.cwd, entry.spec);
+  const absSpec = NodePath.resolve(params.cwd, entry.spec);
   const t0 = Date.now();
-  if (!existsSync(absSpec)) {
+  if (!NodeFS.existsSync(absSpec)) {
     return {
       id: entry.id,
       spec: entry.spec,
@@ -322,8 +322,8 @@ async function evaluateModelEntry(entry, params, changedSet, normalizedChanged, 
 }
 
 async function runTlaVerification(params) {
-  const absManifest = resolve(params.cwd, params.manifestPath);
-  if (!existsSync(absManifest)) {
+  const absManifest = NodePath.resolve(params.cwd, params.manifestPath);
+  if (!NodeFS.existsSync(absManifest)) {
     return {
       manifestPath: params.manifestPath,
       scope: "none",
@@ -338,7 +338,7 @@ async function runTlaVerification(params) {
     };
   }
 
-  const manifest = parseTlaManifest(readFileSync(absManifest, "utf8"), params.manifestPath);
+  const manifest = parseTlaManifest(NodeFS.readFileSync(absManifest, "utf8"), params.manifestPath);
   const normalizedChanged = params.changedFiles.map((f) => f.replace(/\\/g, "/").replace(/^\.\//, ""));
   const changedSet = new Set(normalizedChanged);
   const tlaMod = params.tlaModulePath ?? process.env.TLA_PACKAGE_PATH ?? "tla";
@@ -409,8 +409,8 @@ function parsePerfInput(rawJson, filePath) {
 }
 
 function loadPerfSummary(filePath) {
-  if (!filePath || !existsSync(filePath)) return null;
-  return parsePerfInput(readFileSync(filePath, "utf8"), filePath);
+  if (!filePath || !NodeFS.existsSync(filePath)) return null;
+  return parsePerfInput(NodeFS.readFileSync(filePath, "utf8"), filePath);
 }
 
 function statusBadge(status) {
@@ -561,7 +561,7 @@ function parseCliArgs(argv) {
     const arg = argv[i];
     const next = argv[i + 1];
     if (arg === "--cwd" && next) {
-      opts.cwd = resolve(next);
+      opts.cwd = NodePath.resolve(next);
       i += 1;
     } else if (arg === "--repo" && next) {
       opts.repo = next;
@@ -601,7 +601,11 @@ function parseCliArgs(argv) {
 
 function runGit(cwd, args) {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    return NodeChildProcess.execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
   } catch {
     return "";
   }
@@ -632,7 +636,7 @@ async function runReviewEvidence(opts) {
     runAll,
     tlaModulePath: opts.tlaModule,
   });
-  const perf = loadPerfSummary(opts.perfJson ? resolve(opts.cwd, opts.perfJson) : undefined);
+  const perf = loadPerfSummary(opts.perfJson ? NodePath.resolve(opts.cwd, opts.perfJson) : undefined);
   const hasHardFailure = tla.violations > 0 || tla.errors > 0;
   const hasWarn = tla.driftCount > 0 || (perf?.regressedCount ?? 0) > 0;
   const overallStatus = hasHardFailure ? "fail" : hasWarn ? "warn" : "pass";
@@ -652,18 +656,18 @@ async function runReviewEvidence(opts) {
   };
   const markdown = renderStickyCard(report);
   if (opts.outMd) {
-    const absMd = resolve(opts.cwd, opts.outMd);
-    mkdirSync(dirname(absMd), { recursive: true });
-    writeFileSync(absMd, markdown, "utf8");
+    const absMd = NodePath.resolve(opts.cwd, opts.outMd);
+    NodeFS.mkdirSync(NodePath.dirname(absMd), { recursive: true });
+    NodeFS.writeFileSync(absMd, markdown, "utf8");
   }
   if (opts.outJson) {
-    const absJson = resolve(opts.cwd, opts.outJson);
-    mkdirSync(dirname(absJson), { recursive: true });
-    writeFileSync(absJson, JSON.stringify(report, null, 2) + "\n", "utf8");
+    const absJson = NodePath.resolve(opts.cwd, opts.outJson);
+    NodeFS.mkdirSync(NodePath.dirname(absJson), { recursive: true });
+    NodeFS.writeFileSync(absJson, `${JSON.stringify(report, null, 2)}\n`, "utf8");
   }
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (summaryPath) {
-    appendFileSync(summaryPath, markdown + "\n", "utf8");
+    NodeFS.appendFileSync(summaryPath, `${markdown}\n`, "utf8");
   }
   const exitCode = opts.advisory ? 0 : tla.violations > 0 || tla.errors > 0 ? 1 : 0;
   return { report, markdown, exitCode };
