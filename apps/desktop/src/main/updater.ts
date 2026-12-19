@@ -204,6 +204,8 @@ export class UpdateWatch {
 
   async #downloaded(version: string, file: string | undefined): Promise<void> {
     this.#cancelStall();
+    // A check after a stall can rejoin the transfer that already staged this release; it finishing again changes nothing.
+    if (this.#status.state === "ready") return;
     if (typeof file !== "string" || file === "")
       return this.#fail("download", `the download of ${version} names no file`);
     try {
@@ -259,9 +261,9 @@ export class UpdateWatch {
     this.check();
   }
 
-  /** Quits and installs the staged update; false when none is staged. */
+  /** Quits and installs the staged update; false when none is staged or it is already installing. */
   install(): boolean {
-    if (this.#status.state !== "ready") return false;
+    if (this.#status.state !== "ready" || this.#installing) return false;
     this.#installing = true;
     this.#report("installed");
     this.#updater.quitAndInstall();
