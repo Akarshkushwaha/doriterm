@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v0.1.107 - 2026-12-19
+
+### Terminal
+
+- Terminals that print a little at a time send fewer messages to acknowledge output. (#2398)
+
+### Build
+
+- Browser and core Sentry SDKs are aligned, with a typed transport fixture. (#4440)
+
 ## v0.1.106 - 2026-12-19
 
 ### CI and host
