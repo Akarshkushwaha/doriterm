@@ -59,6 +59,8 @@ allow("release", "ubuntu-24.04", "smoke-linux");
 allow("release", "ubuntu-latest", "release");
 // Keep the signing verification toolchain and the platform baselines of the soak and performance suites.
 allow("core-mirror", "macos-15", "verify");
+// The scheduled upstream-core watcher verifies and signs macOS archives on a hosted Mac.
+allow("core-mirror-watch", "macos-15", "check-upstream");
 allow("soak", "macos-15", "host client");
 allow("soak", "windows-latest", "client");
 allow("soak", "ubuntu-latest", "report");
