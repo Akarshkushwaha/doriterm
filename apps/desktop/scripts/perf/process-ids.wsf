@@ -1,0 +1,9 @@
+<job id="process-ids">
+  <script language="JScript"><![CDATA[
+    var rows = GetObject("winmgmts:").ExecQuery("SELECT ProcessId, ParentProcessId FROM Win32_Process");
+    for (var items = new Enumerator(rows); !items.atEnd(); items.moveNext()) {
+      var row = items.item();
+      WScript.Echo(row.ProcessId + " " + row.ParentProcessId);
+    }
+  ]]></script>
+</job>
