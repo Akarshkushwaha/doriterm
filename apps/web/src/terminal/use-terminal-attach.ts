@@ -433,9 +433,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           toasts,
         );
         attached.onData((bytes) => {
-          if (catchingUp === null) clipboard.read(bytes);
-          if (catchingUp === null) deliver(bytes);
-          else {
+          if (catchingUp === null) {
+            clipboard.read(bytes);
+            deliver(bytes);
+          } else {
             // The catch-up waits for the repaint's end (#3655), and a repaint larger than the stream's credit window only
             // comes whole when the bytes before it are credited: those are credited as they arrive, not when written.
             // Live output after the repaint waits uncredited, as before.

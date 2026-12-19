@@ -5,7 +5,7 @@ import { heldSelection } from "./held-selection.ts";
 // Codex sends at most 100,000 bytes as base64. Never answer a query or clear the local clipboard.
 const LIMIT = 100_000;
 const PREFIX = "\x1b]52;";
-const MAX_FRAME = PREFIX.length + 2 + 4 * Math.ceil(LIMIT / 3) + 1;
+const MAX_FRAME = PREFIX.length + 2 + 4 * Math.ceil(LIMIT / 3);
 
 function decode(frame: string): string | null {
   const payload = frame.slice(PREFIX.length);
@@ -27,17 +27,19 @@ function decode(frame: string): string | null {
 /** One short-lived invitation on one live stream. A key never authorizes an earlier partial frame. */
 export class RemoteCopy {
   private frame = "";
+  private escape = false;
   private until = 0;
   private direct = false;
 
   request(direct: boolean): void {
-    this.frame = "";
+    this.cancel();
     this.direct = direct;
     this.until = performance.now() + 2500;
   }
 
   cancel(): void {
     this.frame = "";
+    this.escape = false;
     this.until = 0;
   }
 
@@ -48,20 +50,23 @@ export class RemoteCopy {
       return null;
     }
     for (const byte of bytes) {
-      if (byte === 7 || (byte === 92 && this.frame.endsWith("\x1b"))) {
-        const text = decode(byte === 7 ? this.frame : this.frame.slice(0, -1));
+      if (byte === 7 || (byte === 92 && this.escape)) {
+        const text = this.frame.length >= PREFIX.length ? decode(this.frame) : null;
         this.frame = "";
+        this.escape = false;
         if (text !== null) {
           this.cancel();
           return { text, direct: this.direct };
         }
       } else if (byte === 27) {
-        this.frame = this.frame.length >= PREFIX.length ? this.frame + "\x1b" : "\x1b";
-      } else if (this.frame) {
-        if (this.frame.endsWith("\x1b")) this.frame = "\x1b";
-        this.frame += String.fromCharCode(byte);
-        if (this.frame.length > MAX_FRAME || (this.frame.length < PREFIX.length + 1 && !PREFIX.startsWith(this.frame)))
-          this.frame = "";
+        this.escape = true;
+      } else {
+        if (this.escape) this.frame = "\x1b";
+        this.escape = false;
+        if (!this.frame) continue;
+        const at = this.frame.length;
+        if (at >= MAX_FRAME || (at < PREFIX.length && byte !== PREFIX.charCodeAt(at))) this.frame = "";
+        else this.frame += String.fromCharCode(byte);
       }
     }
     return null;
@@ -87,9 +92,15 @@ export function remoteCopy(wt: WTerm, active: () => boolean, notices: WaitNotice
     (event) => {
       if (!event.isTrusted || event.repeat || event.isComposing || !here()) return;
       cancel();
-      if (event.altKey || wt.getSelectionText() || heldSelection(element)) return;
+      if (event.altKey) return;
       const chord = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c";
-      if (chord || (event.ctrlKey && event.key === "Insert")) copy.request(true);
+      if (chord || (event.ctrlKey && event.key === "Insert")) {
+        if (wt.getSelectionText() || heldSelection(element)) return;
+        // In a shell plain Ctrl+C is normally an interrupt, not permission to overwrite the clipboard.
+        copy.request(
+          event.metaKey || event.shiftKey || event.key === "Insert" || Boolean(wt.bridge?.mouseTracking?.()),
+        );
+      }
       // `/copy` and similar commands are not proof of copy intent. Ask before writing.
       else if (event.key === "Enter") copy.request(false);
     },
