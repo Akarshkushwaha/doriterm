@@ -13,7 +13,8 @@ import { DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_BRAND_RESERVE, SIDEBA
 import { useSidebarSize } from "./layout-store.ts";
 import { RovingLists } from "./roving-lists.tsx";
 import { SidebarEdge } from "./sidebar-edge.tsx";
-import { SidebarFilterField, useSidebarFilter } from "./sidebar-filter-field.tsx";
+import { SidebarFilterField } from "./sidebar-filter-field.tsx";
+import { useSidebarFilter } from "./sidebar-filter-store.ts";
 import { RAIL_STEP } from "./sidebar-split.tsx";
 import { BRAND_BUTTON, BrandLogo } from "./titlebar-brand.tsx";
 import { useMachinesContext } from "./use-machines.ts";
