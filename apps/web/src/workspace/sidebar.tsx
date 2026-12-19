@@ -38,6 +38,7 @@ const SLIDE_OUT: LeaveMotion = {
 };
 
 export interface SidebarProps {
+  readonly target?: string | undefined;
   readonly terminals: readonly Terminal[];
   readonly active: string | null;
   readonly onOpen: (address: string) => void;
@@ -54,6 +55,7 @@ export interface SidebarProps {
 const RAIL_PX = 44;
 
 export function Sidebar({
+  target,
   terminals,
   active,
   onOpen,
@@ -122,6 +124,7 @@ export function Sidebar({
         };
   return (
     <aside
+      id={target}
       ref={aside}
       aria-label="Workspace"
       data-rail={rail || undefined}
