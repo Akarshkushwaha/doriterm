@@ -1,5 +1,6 @@
 import { endSweeper } from "./end-sweeper.ts";
 import { type HcTarget, spawnHcLink } from "./mesh/hc-machines.ts";
+import { compareHcVersions } from "@doriface/protocol";
 import { meshProgram } from "./mesh/program.ts";
 import { resumeWatch } from "./resume/resume-watch.ts";
 import { type RunTokens, runTokens } from "./resume/run-tokens.ts";

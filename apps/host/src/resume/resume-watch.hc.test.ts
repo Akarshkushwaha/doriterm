@@ -8,7 +8,7 @@ import { spawnHcLink } from "../mesh/hc-machines.ts";
 import { meshProgram } from "../mesh/program.ts";
 import { createHcSession, resolveHcBin, stopLeftoverCores } from "../testing/hc-session.ts";
 import { readHcVersion } from "../hc-pipe.ts";
-import { compareHcVersions } from "../hc-version.ts";
+import { compareHcVersions } from "@doriface/protocol";
 import { ResumeStore } from "./records.ts";
 import { type ResumeWatch, resumeWatch } from "./resume-watch.ts";
 import { mintToken, TOKEN_VAR } from "./run-tokens.ts";
