@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v0.1.98 - 2026-12-19
+
+### Web app
+
+- The first page downloads less JavaScript before you open a terminal. (#4308)
+- Keyboard skip links now point to the terminal area and the active sidebar, including the control that restores a hidden sidebar. (#4135)
+- When a tablet window crosses into or out of the phone layout, the new view fades into place once. Reduced motion keeps the switch immediate. (#3581)
+
 ## v0.1.97 - 2026-12-18
 
 ### Host
