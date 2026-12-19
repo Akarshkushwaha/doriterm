@@ -1,5 +1,6 @@
-import { cn, DURATION, motionTiming, Spinner, useShownAfter, type MotionTiming } from "@doriface/ui";
+import { cn, DURATION, motionTiming, useShownAfter, type MotionTiming } from "@doriface/ui";
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { LoadingStatus, type LoadingStatusProps } from "./loading-status.tsx";
 import { TerminalOpeningMatrix, useOpeningReducedMotion } from "./terminal-opening-matrix.tsx";
 
 /** Compositor-only fade-in timing for the terminal opening stage: smooth decelerate without a frame-1 pop. */
@@ -12,52 +13,19 @@ function openingExitTiming(reduced: boolean): MotionTiming {
   return reduced ? { duration: DURATION.micro, easing: "linear" } : motionTiming("standard", "standard");
 }
 
-interface IndicatorProps {
-  readonly label: string;
-  readonly text: string;
-  readonly className?: string;
-  readonly busy?: boolean;
-  readonly surface?: "chrome" | "terminal";
-}
-
 /**
- * A wait that says what it waits for, quietly: nothing while the wait is under a second, then its indicator,
- * kept at least half a second so it never blinks (#2768). It is a status from the start, so assistive tech hears the
- * label at once, and the parent places the whole state where the content would otherwise be. A parent whose content is
- * already there under it (a pane's terminal) keeps it mounted and passes `busy`, so the half-second hold can run past
- * the end of the wait; one that swaps it for the content mounts it only while waiting.
- *
  * On `surface="terminal"`, once the wait crosses the show delay the overlay fades in a theme-native inward-converging
  * cipher field with no visible center pill or spinner (an `sr-only` status text keeps assistive tech informed; under
  * `prefers-reduced-motion` / `Animation: Off`, a single crisp static inward-depth frame renders with zero rAF). When
  * the wait ends, the `role="status"` landmark clears immediately while the visual layer dissolves smoothly on the
  * compositor (with a subtle `scale(1 -> 1.04)` entry pull when motion is enabled) to reveal the live terminal.
  */
-export function QuietBusy(props: IndicatorProps) {
-  const { label, text, className, busy = true } = props;
-  const shown = useShownAfter(busy);
-  if (props.surface === "terminal") return <TerminalBusy {...props} shown={shown} />;
-  if (!busy && !shown) return null;
-  return (
-    <div
-      role="status"
-      aria-label={label}
-      className={cn(
-        "pointer-events-none flex items-center justify-center gap-2 text-xs text-muted-foreground",
-        className,
-      )}
-    >
-      {shown ? (
-        <>
-          <Spinner />
-          <span>{text}</span>
-        </>
-      ) : null}
-    </div>
-  );
+export function QuietBusy(props: LoadingStatusProps & { readonly surface?: "chrome" | "terminal" }) {
+  return props.surface === "terminal" ? <TerminalBusy {...props} /> : <LoadingStatus {...props} />;
 }
 
-function TerminalBusy({ label, text, className, busy = true, shown }: IndicatorProps & { readonly shown: boolean }) {
+function TerminalBusy({ label, text, className, busy = true }: LoadingStatusProps) {
+  const shown = useShownAfter(busy);
   const rootRef = useRef<HTMLDivElement>(null);
   const [previous, setPrevious] = useState(shown);
   const [exiting, setExiting] = useState(false);

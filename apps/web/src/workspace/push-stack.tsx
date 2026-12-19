@@ -225,10 +225,12 @@ const DIALOG: PhoneScreen = { key: "dialog", node: null, back: null, pushed: fal
 
 /** A route retains the base after the push. The same layer controller owns cover, pop and interactive Back. */
 export function RouteStack({
+  compact,
   sheet,
   dialog,
   children,
 }: {
+  readonly compact: boolean;
   readonly sheet: ReactNode;
   readonly dialog: boolean;
   readonly children: ReactNode;
@@ -237,6 +239,21 @@ export function RouteStack({
   const { shown, elements, peek, base } = useLayers(sheet ? SHEET : dialog ? DIALOG : BASE, true);
   const layer = shown.find((item) => item.key === BASE.key);
   const sunk = sheet && layer !== undefined;
+  const covered = Boolean(sheet) || dialog;
+  const visibleCompact = covered ? null : compact;
+  const previousCompact = useRef(visibleCompact);
+  useLayoutEffect(() => {
+    const previous = previousCompact.current;
+    previousCompact.current = visibleCompact;
+    if (previous === null || visibleCompact === null || previous === visibleCompact || !base.current || !motionReady())
+      return;
+    // The tier commits once at settle. Only fade the new shell so the grid keeps its final bounds.
+    const landing = base.current.animate([{ opacity: 0.94 }, { opacity: 1 }], {
+      ...MOTION.settle,
+      id: "workspace-settle",
+    });
+    return () => landing.cancel();
+  }, [base, visibleCompact]);
   return (
     <>
       {sheet ? (
@@ -244,12 +261,7 @@ export function RouteStack({
           <PeekContext value={peek}>{sheet}</PeekContext>
         </LeaveCommit>
       ) : null}
-      <div
-        data-workspace
-        className="contents"
-        inert={Boolean(sheet) || dialog}
-        aria-hidden={Boolean(sheet) || dialog || undefined}
-      >
+      <div data-workspace className="contents" inert={covered} aria-hidden={covered || undefined}>
         <div
           ref={(element) => {
             base.current = element;

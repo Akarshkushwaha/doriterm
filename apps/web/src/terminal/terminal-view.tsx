@@ -1,5 +1,5 @@
 import type { TerminalStream } from "@doriface/client";
-import { cn } from "@doriface/ui";
+import { cn, useCommittedRef } from "@doriface/ui";
 import { Terminal, type TerminalHandle, type WTerm } from "@wterm/react";
 import { TERMINAL_RENDERER } from "./renderer-choice.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -113,6 +113,8 @@ export function TerminalView(props: TerminalViewProps) {
    * when it moves (#1207).
    */
   const written = useRef(0);
+  const scroll = useTerminalScroll(wt);
+  const outputShown = useCommittedRef(scroll.changed);
   // The program's output reaches the core through this: Kitty images sent as PNG are decoded to RGBA on the way.
   const output = useMemo(
     () =>
@@ -122,7 +124,7 @@ export function TerminalView(props: TerminalViewProps) {
         // Output held behind a decode is written after its frame: the overlays read the grid again for it.
         outputShown.current();
       }),
-    [],
+    [outputShown],
   );
   // Output is written once a frame and credited only then, so a flood cannot starve clicks and keys (#560).
   const pacer = useMemo(
@@ -173,9 +175,6 @@ export function TerminalView(props: TerminalViewProps) {
       wt.onAnswer = null;
     };
   }, [wt, handle, answered]);
-  const scroll = useTerminalScroll(wt);
-  const outputShown = useRef(scroll.changed);
-  outputShown.current = scroll.changed;
   useTerminalPort(handle, typed, onPort, pasteFiles, softKeyboard);
   // A touch surface's field asks for no soft keyboard on its own: a press in the terminal leaves it down, and only the
   // keys that ask for one raise it (#1375).
@@ -191,8 +190,7 @@ export function TerminalView(props: TerminalViewProps) {
   const seam = useMemo(() => predictionSeam(wt), [wt]);
   // One rule on every path: in adaptive the predictor's display gate reads its measured echo round trip (#2003).
   const predictMode = usePredictionMode();
-  const predictModeNow = useRef(predictMode);
-  predictModeNow.current = predictMode;
+  const predictModeNow = useCommittedRef(predictMode);
   const [predictor, setPredictor] = useState<PredictorView | null>(null);
   useEffect(() => {
     if (wt === null || seam !== null) return undefined;
@@ -206,7 +204,7 @@ export function TerminalView(props: TerminalViewProps) {
       made.dispose();
       setPredictor(null);
     };
-  }, [wt, seam, linkReady]);
+  }, [wt, seam, linkReady, predictModeNow]);
   useEffect(() => predictor?.refresh(), [predictor, predictMode]);
   // A reattach replay holds the paint until it has settled (D5), and a synchronized update until it has come in (#2040);
   // tracked in a ref and applied imperatively so 20-60 Hz BSU/ESU toggles never re-render TerminalView (#3611).

@@ -166,3 +166,68 @@ test("booting with sidebar closed slides cleanly with GridHold on first Show (#3
     .not.toBe(closedGrid);
   expect(await termRect(page)).toMatchObject({ sliding: false, ghosts: 0, marginRight: "", y: before.y, h: before.h });
 });
+
+test("reversing the rail keeps the grid pinned until the current width transition ends", async ({ page }) => {
+  const link = await routeHcSocket(page);
+  await page.goto("/");
+  await openNewTerminal(page);
+  await expect(page.locator(":root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("separator", { name: "Resize sidebar" }).press("Enter");
+  await atRest(page);
+  const aside = page.getByRole("complementary", { name: "Workspace" });
+  await expect(aside).toHaveAttribute("data-rail", "true");
+  const term = page.locator('[data-focused="true"] [data-terminal]');
+  const before = await gridSize(term);
+  const sent = resizesIn(link.sentFrames());
+
+  // Step each real CSS transition halfway so load on the test runner cannot hide a mid-motion refit.
+  const override = await page.addStyleTag({
+    content: 'aside[aria-label="Workspace"] { transition: width 2s linear !important; }',
+  });
+  const current = await aside.evaluateHandle(async (element) => {
+    const edge = element.querySelector('[role="separator"][aria-label="Resize sidebar"]');
+    if (!edge) throw new Error("No sidebar edge");
+    const view = element.ownerDocument.defaultView;
+    if (!view) throw new Error("No viewport");
+    const frame = () => new Promise<void>((resolve) => view.requestAnimationFrame(() => resolve()));
+    const toggle = async () => {
+      edge.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await frame();
+      const width = element.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === "width");
+      const duration = width?.effect?.getTiming().duration;
+      if (!width || typeof duration !== "number") throw new Error("No width transition");
+      width.pause();
+      width.currentTime = duration / 2;
+      await frame();
+      return width;
+    };
+    const initial = element.getBoundingClientRect().width;
+    const first = await toggle();
+    const second = await toggle();
+    if (first === second) throw new Error("The transition did not reverse");
+    // Stay halfway through the reversal past the old fixed release deadline (standard motion + 100 ms).
+    await new Promise<void>((resolve) => view.setTimeout(resolve, 600));
+    await frame();
+    if (element.getBoundingClientRect().width - initial < 30) throw new Error("Sidebar did not move");
+    return second;
+  });
+  try {
+    expect(await gridSize(term)).toBe(before);
+    expect(resizesIn(link.sentFrames())).toBe(sent);
+  } finally {
+    await current.evaluate((animation) => animation.finish());
+    await current.dispose();
+    await override.evaluate((sheet) => {
+      sheet.parentNode?.removeChild(sheet);
+    });
+  }
+  await atRest(page);
+  await expect.poll(() => gridSize(term)).toBe(before);
+  expect(resizesIn(link.sentFrames())).toBe(sent);
+
+  // A later expansion must still refit once: a leaked hold would also keep the grid unchanged above.
+  await page.getByRole("separator", { name: "Resize sidebar" }).press("Enter");
+  await atRest(page);
+  await expect.poll(() => gridSize(term)).not.toBe(before);
+  await expect.poll(() => resizesIn(link.sentFrames()) - sent).toBe(1);
+});

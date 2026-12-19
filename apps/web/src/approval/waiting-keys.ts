@@ -1,5 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
+import type { MirroredScreen } from "../terminal/mirrored-screens.ts";
 import type { ConnectionState } from "../connection/store.ts";
 
 /**
@@ -65,6 +66,45 @@ export function promptLine(screen: string, cursorRow: number | undefined): strin
     return line.length > PROMPT_MAX ? undefined : line;
   }
   return undefined;
+}
+
+const schedulePrompt = (run: () => void): (() => void) => {
+  const timer = setTimeout(run, 200);
+  return () => clearTimeout(timer);
+};
+
+/** One store per mounted strip. Read immediately, then sample the latest cursor neighborhood once per write burst. */
+export function promptStore(screen: MirroredScreen | undefined, schedule = schedulePrompt) {
+  const read = (): string | undefined => {
+    const cursor = screen?.cursorRow();
+    if (screen === undefined || cursor === undefined) return undefined;
+    const first = Math.max(0, cursor - PROMPT_REACH);
+    return promptLine(screen.text(first, cursor + 1), cursor - first);
+  };
+  let line = read();
+  return {
+    snapshot: () => line,
+    subscribe(changed: () => void) {
+      if (screen === undefined) return () => {};
+      let cancel: (() => void) | undefined;
+      const refresh = () => {
+        cancel = undefined;
+        const next = read();
+        if (next === line) return;
+        line = next;
+        changed();
+      };
+      const stop = screen.onWritten(() => {
+        cancel ??= schedule(refresh);
+      });
+      // Include writes between render and subscribing, including a Strict Mode remount.
+      refresh();
+      return () => {
+        stop();
+        cancel?.();
+      };
+    },
+  };
 }
 
 /**

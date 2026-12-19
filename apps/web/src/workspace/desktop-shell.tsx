@@ -43,7 +43,7 @@ import { Sidebar } from "./sidebar.tsx";
 import { BRAND_BUTTON } from "./titlebar-brand.tsx";
 import { useSidebarSlide } from "./use-sidebar-slide.ts";
 import { SidebarDrawer } from "./sidebar-drawer.tsx";
-import { sidebarFilter } from "./sidebar-filter-field.tsx";
+import { sidebarFilter } from "./sidebar-filter-store.ts";
 import { SkipLinks } from "./skip-links.tsx";
 import { Titled } from "./tab-live.tsx";
 import { useShown } from "./use-shown.ts";
@@ -51,7 +51,7 @@ import { tabEntry } from "./tab-entry.ts";
 import { useAppActions, type SessionVerb } from "./use-app-actions.ts";
 import { useArrivalReady, workspaceSettled } from "./use-arrival-ready.ts";
 import { behindModal, useFocusSidebar } from "./use-focus-sidebar.ts";
-import { focusInPlace } from "./focus-targets.ts";
+import { focusInPlace, SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
 import { useSidebarShown, useSidebarSize } from "./layout-store.ts";
 import { findTerminal } from "./layout-model.ts";
 import type { MachineIds } from "./tab-keys.ts";
@@ -348,6 +348,7 @@ export function DesktopShell(props: DesktopShellProps) {
   const sidebarToggle = (
     <IconButton
       label={toggleExpanded ? "Hide sidebar" : "Show sidebar"}
+      id={shown ? undefined : SIDEBAR_TARGET}
       aria-expanded={toggleExpanded}
       {...(sidebarKeys === undefined ? {} : { keys: sidebarKeys })}
       icon={<PanelLeft />}
@@ -405,6 +406,7 @@ export function DesktopShell(props: DesktopShellProps) {
               aria-hidden={panels.showSidebarDrawer ? true : undefined}
             >
               <Sidebar
+                target={panels.showSidebarDrawer ? undefined : SIDEBAR_TARGET}
                 terminals={terminals}
                 active={focusedAddress}
                 onOpen={openTerminal}
@@ -415,6 +417,7 @@ export function DesktopShell(props: DesktopShellProps) {
           ) : null}
           {panels.showSidebarDrawer ? (
             <SidebarDrawer
+              target={SIDEBAR_TARGET}
               terminals={terminals}
               active={focusedAddress}
               onOpen={openFromDrawer}
@@ -543,7 +546,7 @@ export function DesktopShell(props: DesktopShellProps) {
             />
             {tabRename.dialog}
             {/* The page's one main landmark: the panes, between the tab strip and the status bar (#1378). */}
-            <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <main id={TERMINAL_TARGET} className="flex min-h-0 min-w-0 flex-1 flex-col">
               {layout.tabs.length > 0 ? null : layout.unread !== null ? (
                 <LayoutUnread reason={layout.unread} />
               ) : nothingOpen ? (
