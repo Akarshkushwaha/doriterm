@@ -161,164 +161,108 @@ function buildTraceSteps(rawTrace) {
   return steps;
 }
 
-async function runSingleTlaModelViaNode(specPath, tlaModulePath, opts) {
-  const runnerCode = [
-    'import { readFileSync } from "node:fs";',
-    'import { pathToFileURL } from "node:url";',
-    "const specPath = process.argv[1];",
-    "const tlaModPath = process.argv[2];",
-    'const checkDeadlock = process.argv[3] === "true";',
-    'const workers = Number(process.argv[4] || "1");',
-    'const mod = await import(tlaModPath.startsWith("/") ? pathToFileURL(tlaModPath).href : tlaModPath);',
-    'const source = readFileSync(specPath, "utf8");',
-    "const compiled = await mod.compile({ source, fileName: specPath });",
-    "const checkOpts = { ...compiled, workers };",
-    "if (checkDeadlock) checkOpts.checkDeadlock = true;",
-    "const res = await mod.check(checkOpts);",
-    "const out = {",
-    '  status: String(res.status ?? "error"),',
-    "  generatedStates: Number(res.generatedStates ?? 0),",
-    "  distinctStates: Number(res.distinctStates ?? 0),",
-    "  depth: Number(res.depth ?? 0),",
-    "};",
-    "if (res.violation) {",
-    '  out.violationName = String(res.violation.name ?? "invariant");',
-    "  out.violationTrace = (res.violation.trace ?? []).map((s) => {",
-    "    const state = {};",
-    "    for (const [k, v] of Object.entries(s.state ?? {})) {",
-    "      state[k] = mod.formatValue(v);",
-    "    }",
-    '    return { action: String(s.action ?? "Init"), state };',
-    "  });",
-    "}",
-    "if (res.failure?.message) out.error = String(res.failure.message);",
-    "process.stdout.write(JSON.stringify(out));",
-  ].join("\n");
+const TLA_RUNNER = [
+  'import { readFileSync } from "node:fs";',
+  'import { pathToFileURL } from "node:url";',
+  "const [tlaModPath, specsJson] = process.argv.slice(1);",
+  'const mod = await import(tlaModPath.startsWith("/") ? pathToFileURL(tlaModPath).href : tlaModPath);',
+  "const results = [];",
+  "for (const spec of JSON.parse(specsJson)) {",
+  "  const t0 = performance.now();",
+  "  try {",
+  '    const source = readFileSync(spec.path, "utf8");',
+  "    const compiled = await mod.compile({ source, fileName: spec.path });",
+  "    const checkOpts = { ...compiled, workers: spec.workers };",
+  "    if (spec.checkDeadlock) checkOpts.checkDeadlock = true;",
+  "    const res = await mod.check(checkOpts);",
+  "    const out = {",
+  '      status: String(res.status ?? "error"),',
+  "      generatedStates: Number(res.generatedStates ?? 0),",
+  "      distinctStates: Number(res.distinctStates ?? 0),",
+  "      depth: Number(res.depth ?? 0),",
+  "    };",
+  "    if (res.violation) {",
+  '      out.violationName = String(res.violation.name ?? "invariant");',
+  "      out.violationTrace = (res.violation.trace ?? []).map((s) => {",
+  "        const state = {};",
+  "        for (const [k, v] of Object.entries(s.state ?? {})) {",
+  "          state[k] = mod.formatValue(v);",
+  "        }",
+  '        return { action: String(s.action ?? "Init"), state };',
+  "      });",
+  "    }",
+  "    if (res.failure?.message) out.error = String(res.failure.message);",
+  "    out.durationMs = Math.round(performance.now() - t0);",
+  "    results.push(out);",
+  "  } catch (err) {",
+  "    const error = err instanceof Error ? err.message : String(err);",
+  '    results.push({ status: "error", error, durationMs: Math.round(performance.now() - t0) });',
+  "  }",
+  "}",
+  "process.stdout.write(JSON.stringify(results));",
+].join("\n");
 
+/**
+ * Checks the runnable models in one Node process, one after another. TLA-ts brings the TypeScript compiler with it, and
+ * importing it costs seconds of CPU and hundreds of megabytes each time, so it is imported once however many models
+ * run. A model that throws is an error of its own; the others still run.
+ */
+async function runTlaModelsViaNode(specs, tlaModulePath) {
   const { stdout } = await execFileAsync(
     "node",
-    [
-      "--input-type=module",
-      "-e",
-      runnerCode,
-      specPath,
-      tlaModulePath,
-      String(Boolean(opts.checkDeadlock)),
-      String(opts.workers ?? 1),
-    ],
-    { maxBuffer: 10 * 1024 * 1024, timeout: 120_000 },
+    ["--input-type=module", "-e", TLA_RUNNER, tlaModulePath, JSON.stringify(specs)],
+    { maxBuffer: 10 * 1024 * 1024, timeout: 120_000 * specs.length },
   );
   return JSON.parse(stdout);
 }
 
-async function evaluateModelEntry(entry, params, changedSet, normalizedChanged, tlaMod) {
+/** A model that needs no run (skipped, or its spec is missing) has its outcome; one that runs has where and why. */
+function planModelEntry(entry, params, changedSet, normalizedChanged) {
   const specChanged = changedSet.has(entry.spec);
   const matchedFiles = normalizedChanged.filter((f) => f !== entry.spec && matchesAnyGlob(f, entry.watch));
   const shouldRun = params.runAll || specChanged || matchedFiles.length > 0;
   const drift = !params.runAll && matchedFiles.length > 0 && !specChanged;
-
-  if (!shouldRun) {
-    return {
-      id: entry.id,
-      spec: entry.spec,
-      description: entry.description,
-      status: "skipped",
-      generatedStates: 0,
-      distinctStates: 0,
-      depth: 0,
-      durationMs: 0,
-      drift: false,
-      matchedFiles: [],
-    };
-  }
-
+  const base = {
+    id: entry.id,
+    spec: entry.spec,
+    description: entry.description,
+    generatedStates: 0,
+    distinctStates: 0,
+    depth: 0,
+    durationMs: 0,
+  };
+  if (!shouldRun) return { outcome: { ...base, status: "skipped", drift: false, matchedFiles: [] } };
   const absSpec = NodePath.resolve(params.cwd, entry.spec);
-  const t0 = Date.now();
   if (!NodeFS.existsSync(absSpec)) {
     return {
-      id: entry.id,
-      spec: entry.spec,
-      description: entry.description,
-      status: "error",
-      generatedStates: 0,
-      distinctStates: 0,
-      depth: 0,
-      durationMs: Date.now() - t0,
-      drift,
-      matchedFiles,
-      error: `Spec file not found: ${entry.spec}`,
+      outcome: { ...base, status: "error", drift, matchedFiles, error: `Spec file not found: ${entry.spec}` },
     };
   }
+  return { run: { absSpec, drift, matchedFiles } };
+}
 
-  try {
-    const result = await runSingleTlaModelViaNode(absSpec, tlaMod, {
-      checkDeadlock: entry.checkDeadlock,
-      workers: entry.workers,
-    });
-    const durationMs = Date.now() - t0;
-    if (result.status === "success") {
-      return {
-        id: entry.id,
-        spec: entry.spec,
-        description: entry.description,
-        status: "pass",
-        generatedStates: result.generatedStates,
-        distinctStates: result.distinctStates,
-        depth: result.depth,
-        durationMs,
-        drift,
-        matchedFiles,
-      };
-    }
-    if (result.violationTrace) {
-      const violation = {
-        kind: result.status,
-        name: result.violationName ?? result.status,
-        trace: buildTraceSteps(result.violationTrace),
-      };
-      return {
-        id: entry.id,
-        spec: entry.spec,
-        description: entry.description,
-        status: "violation",
-        generatedStates: result.generatedStates,
-        distinctStates: result.distinctStates,
-        depth: result.depth,
-        durationMs,
-        drift,
-        matchedFiles,
-        violation,
-        mermaid: renderMermaidCounterexample(entry.id, violation),
-      };
-    }
-    return {
-      id: entry.id,
-      spec: entry.spec,
-      description: entry.description,
-      status: "error",
-      generatedStates: result.generatedStates,
-      distinctStates: result.distinctStates,
-      depth: result.depth,
-      durationMs,
-      drift,
-      matchedFiles,
-      error: result.error ?? `TLA-ts exited with status: ${result.status}`,
+function modelOutcome(entry, run, result) {
+  const base = {
+    id: entry.id,
+    spec: entry.spec,
+    description: entry.description,
+    generatedStates: Number(result.generatedStates ?? 0),
+    distinctStates: Number(result.distinctStates ?? 0),
+    depth: Number(result.depth ?? 0),
+    durationMs: Number(result.durationMs ?? 0),
+    drift: run.drift,
+    matchedFiles: run.matchedFiles,
+  };
+  if (result.status === "success") return { ...base, status: "pass" };
+  if (result.violationTrace) {
+    const violation = {
+      kind: result.status,
+      name: result.violationName ?? result.status,
+      trace: buildTraceSteps(result.violationTrace),
     };
-  } catch (err) {
-    return {
-      id: entry.id,
-      spec: entry.spec,
-      description: entry.description,
-      status: "error",
-      generatedStates: 0,
-      distinctStates: 0,
-      depth: 0,
-      durationMs: Date.now() - t0,
-      drift,
-      matchedFiles,
-      error: err instanceof Error ? err.message : String(err),
-    };
+    return { ...base, status: "violation", violation, mermaid: renderMermaidCounterexample(entry.id, violation) };
   }
+  return { ...base, status: "error", error: result.error ?? `TLA-ts exited with status: ${result.status}` };
 }
 
 async function runTlaVerification(params) {
@@ -343,8 +287,28 @@ async function runTlaVerification(params) {
   const changedSet = new Set(normalizedChanged);
   const tlaMod = params.tlaModulePath ?? process.env.TLA_PACKAGE_PATH ?? "tla";
 
-  const outcomes = await Promise.all(
-    manifest.models.map((entry) => evaluateModelEntry(entry, params, changedSet, normalizedChanged, tlaMod)),
+  const plans = manifest.models.map((entry) =>
+    Object.assign({ entry }, planModelEntry(entry, params, changedSet, normalizedChanged)),
+  );
+  const runnable = plans.filter((plan) => plan.run !== undefined);
+  let results = [];
+  if (runnable.length > 0) {
+    try {
+      results = await runTlaModelsViaNode(
+        runnable.map(({ entry, run }) => ({
+          path: run.absSpec,
+          checkDeadlock: Boolean(entry.checkDeadlock),
+          workers: entry.workers ?? 1,
+        })),
+        tlaMod,
+      );
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      results = runnable.map(() => ({ status: "error", error }));
+    }
+  }
+  const outcomes = plans.map(
+    (plan) => plan.outcome ?? modelOutcome(plan.entry, plan.run, results[runnable.indexOf(plan)]),
   );
 
   return {
