@@ -27,6 +27,18 @@ export function browserRoute(url: string, via: string | null): BrowserRoute {
   return { kind: "remote-loopback", machine: via, port };
 }
 
+/** Rewrites a remote loopback page to the ephemeral local listener owned by the forward manager. */
+export function forwardedUrl(url: string, via: string | null, localPort: number): string | null {
+  const route = browserRoute(url, via);
+  if (route.kind !== "remote-loopback" || !Number.isInteger(localPort) || localPort < 1 || localPort > 65535)
+    return null;
+  const page = URL.parse(url);
+  if (page === null) return null;
+  page.hostname = "127.0.0.1";
+  page.port = String(localPort);
+  return page.href;
+}
+
 /**
  * What the pane's body shows: the page itself (desktop app), an offer to open it in a new tab (a browser tab, which
  * cannot show another site), or, for another machine's localhost, the state that names what would reach it. A new tab
