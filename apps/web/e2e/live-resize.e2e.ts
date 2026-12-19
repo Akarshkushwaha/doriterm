@@ -209,10 +209,17 @@ test("through a live drag a terminal at its end stays at its end, and one scroll
   expect(pinned.filter((fit) => !fit.atBottom)).toEqual([]);
 
   // 150 rows back in history: a numbered line at the top, the wrapped lines above it reflowing as the pane narrows.
-  await terminal.evaluate((element) => {
-    const row = element.querySelector(".term-row:not(.term-scrollback-row)")?.getBoundingClientRect().height ?? 0;
-    element.scrollTop -= 150 * row;
-  });
+  // A bare scrollTop change looks like the browser revealing a focused field (#3618).
+  const rowHeight = await terminal
+    .locator(".term-row:not(.term-scrollback-row)")
+    .first()
+    .evaluate((row) => row.getBoundingClientRect().height);
+  expect(rowHeight).toBeGreaterThan(0);
+  await terminal.hover();
+  await page.mouse.wheel(0, -150 * rowHeight);
+  await expect
+    .poll(() => terminal.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+    .toBeGreaterThan(140 * rowHeight);
   await nextFrames(page);
   await recordFits(terminal);
   const again = await middleOf(page.locator('[role="separator"][data-container="tb-live"]'));
@@ -223,6 +230,7 @@ test("through a live drag a terminal at its end stays at its end, and one scroll
   await atRest(page);
   const reading = await fitsOf(terminal);
   expect(reading.length).toBeGreaterThan(1);
+  expect(reading.filter((fit) => fit.atBottom)).toEqual([]);
   const [first] = reading;
   expect(first?.top).toMatch(/^LINE_\d{3}/);
   expect(reading.filter((fit) => fit.top !== first?.top)).toEqual([]);
