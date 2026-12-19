@@ -103,21 +103,17 @@ export function PhoneListScreen(props: PhoneListScreenProps) {
             <RovingLists>
               <PhoneSpaceLists onOpen={onOpen} />
             </RovingLists>
-          ) : machines.terminalsLoaded ? (
-            <>
-              {/* The jump field is always at the top (P1) and searches the list in place; the palette is at its end. */}
-              <PhoneJumpField query={query} onQuery={onQuery} onPalette={onPalette} />
-              {empty ? <PhoneEmpty host={attachedName} onNew={onNew} onConnect={() => machines.openConnect()} /> : null}
-              {empty && onlyThisMachine(machines.entries) ? null : (
-                <RovingLists>
-                  <AgentLists terminals={terminals} active={null} onOpen={onOpen} heading={false} query={query} />
-                </RovingLists>
-              )}
-            </>
-          ) : machines.terminalsError !== null ? (
-            <TerminalsLoadError cause={machines.terminalsError} onRetry={machines.retryTerminals} />
           ) : (
-            <PhoneListLoading />
+            <PhoneAgents
+              terminals={terminals}
+              host={attachedName}
+              empty={empty}
+              onNew={onNew}
+              onOpen={onOpen}
+              query={query}
+              onQuery={onQuery}
+              onPalette={onPalette}
+            />
           )}
         </ScrollArea>
       </main>
@@ -138,5 +134,35 @@ export function PhoneListScreen(props: PhoneListScreenProps) {
       ) : null}
       {embedded ? null : <PhoneTabBar section={section} terminals={terminals} onSection={onSection} />}
     </div>
+  );
+}
+
+type PhoneAgentsProps = Pick<
+  PhoneListScreenProps,
+  "terminals" | "onNew" | "onOpen" | "query" | "onQuery" | "onPalette"
+> & {
+  readonly host: string;
+  readonly empty: boolean;
+};
+
+function PhoneAgents({ terminals, host, empty, onNew, onOpen, query, onQuery, onPalette }: PhoneAgentsProps) {
+  const machines = useMachinesContext();
+  if (!machines.terminalsLoaded) {
+    return machines.terminalsError !== null ? (
+      <TerminalsLoadError cause={machines.terminalsError} onRetry={machines.retryTerminals} />
+    ) : (
+      <PhoneListLoading />
+    );
+  }
+  return (
+    <>
+      <PhoneJumpField query={query} onQuery={onQuery} onPalette={onPalette} />
+      {empty ? <PhoneEmpty host={host} onNew={onNew} onConnect={() => machines.openConnect()} /> : null}
+      {empty && onlyThisMachine(machines.entries) ? null : (
+        <RovingLists>
+          <AgentLists terminals={terminals} active={null} onOpen={onOpen} heading={false} query={query} />
+        </RovingLists>
+      )}
+    </>
   );
 }
