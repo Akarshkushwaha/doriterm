@@ -9,7 +9,7 @@ import {
 import { requireWithin } from "@doriface/policy";
 import type { WebSocketHandler } from "bun";
 import { type Context, Hono, type Next } from "hono";
-import { type BunWebSocketData, upgradeWebSocket } from "hono/bun";
+import { type BunWebSocketData, upgradeWebSocket } from "@hono/bun";
 import type { WSEvents } from "hono/ws";
 import { attachAfterRun } from "./attach-after-run.ts";
 import { auditCallerOf } from "./audit/audit-caller.ts";

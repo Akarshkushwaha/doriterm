@@ -1,7 +1,7 @@
 import type { SecureLink } from "@doriface/crypto";
 import type { WebSocketHandler } from "bun";
 import type { Hono } from "hono";
-import type { BunWebSocketData } from "hono/bun";
+import type { BunWebSocketData } from "@hono/bun";
 import type { AuditSink } from "./audit/audit-tap.ts";
 import type { DeviceSurface } from "./device-surface.ts";
 import type { E2eeDeps, E2eeTransport } from "./e2ee/accept.ts";
