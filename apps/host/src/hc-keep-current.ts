@@ -1,8 +1,8 @@
 import { accessSync, constants, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { compareHcVersions, HC_VERSION_RECOMMENDED } from "@doriface/protocol";
-import { hcInstallDir, installHc } from "./hc-install.ts";
+import { compareHcVersions, HC_VERSION_RECOMMENDED, parseHcVersion } from "@doriface/protocol";
+import { hcInstallDir, hcReleasesUrl, hcTarget, installHc, signedRelease } from "./hc-install.ts";
 
 export interface Ran {
   readonly code: number | null;
@@ -19,6 +19,8 @@ export interface KeepCurrentDeps {
   readonly run: (argv: readonly string[]) => Promise<Ran>;
   /** The verified installer (hc-install.ts `installHc`) pinned to a version; never `hc update`, which is unsigned. */
   readonly install: (version: string) => Promise<unknown>;
+  /** Resolves the latest signed herdr-core version from the mirror; defaults to HC_VERSION_RECOMMENDED when omitted. */
+  readonly latestVersion?: (() => Promise<string | undefined>) | undefined;
   readonly log: (line: string) => void;
 }
 
@@ -76,18 +78,28 @@ export async function keepHcCurrent(deps: KeepCurrentDeps): Promise<KeepCurrent>
     return { kind: "skipped", reason };
   };
   if (deps.env["DORIFACE_HC_AUTO_UPDATE"] === "0") return skip("DORIFACE_HC_AUTO_UPDATE=0");
-  if (compareHcVersions(deps.version, HC_VERSION_RECOMMENDED) >= 0)
-    return skip(`at or above ${HC_VERSION_RECOMMENDED}`);
+  let targetVersion = HC_VERSION_RECOMMENDED;
+  if (deps.latestVersion !== undefined) {
+    try {
+      const mirrored = await deps.latestVersion();
+      if (mirrored !== undefined && compareHcVersions(mirrored, targetVersion) > 0) {
+        targetVersion = mirrored;
+      }
+    } catch {
+      // Offline or unreachable mirror: fall back to the compiled recommended floor without failing startup.
+    }
+  }
+  if (compareHcVersions(deps.version, targetVersion) >= 0) return skip(`at or above ${targetVersion}`);
   if (!userInstall(deps.hc, deps.installDir))
     return skip("installed outside the user's own folder, so its owner updates it");
   try {
     const { result: now, terminals } = await keepingTerminals(
       () => deps.run([deps.hc, "ls", "--json"]),
       async () => {
-        await deps.install(HC_VERSION_RECOMMENDED);
-        const version = (await deps.run([deps.hc, "--version"])).stdout.trim().replace(/^hc /, "");
-        if (compareHcVersions(version, HC_VERSION_RECOMMENDED) < 0)
-          throw new Error(`hc reports ${version} after the update`);
+        await deps.install(targetVersion);
+        const rawOut = (await deps.run([deps.hc, "--version"])).stdout.trim();
+        const version = parseHcVersion(rawOut) ?? rawOut.replace(/^hc /, "");
+        if (compareHcVersions(version, targetVersion) < 0) throw new Error(`hc reports ${version} after the update`);
         return version;
       },
     );
@@ -130,12 +142,26 @@ export function keepHostCoreCurrent(
   version: string,
 ): void {
   const env = options.env ?? process.env;
+  const target = hcTarget(process.platform, process.arch);
   void keepHcCurrent({
     hc: options.hc,
     version,
     installDir: hcInstallDir(process.platform, homedir(), env),
     env,
     run: (argv) => runOnSession(argv, options.session, options.env),
+    latestVersion:
+      target === undefined
+        ? undefined
+        : async () =>
+            (
+              await signedRelease({
+                releases: hcReleasesUrl(env),
+                pinned: undefined,
+                target,
+                trustedKeys: undefined,
+                phase: () => {},
+              })
+            ).version,
     install: (pinned) => installHc({ home: homedir(), env: { ...env, HC_VERSION: pinned } }),
     log: options.log,
   });
