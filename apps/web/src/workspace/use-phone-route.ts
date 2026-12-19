@@ -120,9 +120,6 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
   useLayoutEffect(() => {
     if (moving) last.current = { index, href, forward };
   }, [moving, index, href, forward]);
-  const key = listed.terminal;
-  const space = narrow ? listed.space : null;
-  const open = key === null || !narrow ? null : (tabAddress(key, ids) ?? null);
   const go = useCallback(
     (next: PhoneRoute, replace: boolean) => {
       // A push records the place it leaves, the entry now under it; a replace keeps the record of the entry it replaces,
@@ -337,17 +334,10 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     },
     [back, narrow, sheetOn, show, showSheet],
   );
-  const section = narrow ? listed.section : "agents";
   return {
-    open,
-    space,
-    section,
+    ...visiblePlace(narrow ? listed : PHONE_LIST, ids),
     show,
     showSpace,
-    folder: narrow ? (listed.folder ?? null) : null,
-    file: narrow ? (listed.file ?? null) : null,
-    changes: narrow && listed.changes === true,
-    panel: narrow ? (listed.panel ?? null) : null,
     showPanel,
     showSpaceTab,
     showFolder,
@@ -361,5 +351,18 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     leave,
     sheet: sheetOn,
     showSheet,
+  };
+}
+
+/** A desktop keeps the current history entry but displays none of its phone screens. */
+function visiblePlace(route: PhoneRoute, ids: MachineIds) {
+  return {
+    open: route.terminal === null ? null : (tabAddress(route.terminal, ids) ?? null),
+    space: route.space,
+    section: route.section,
+    folder: route.folder ?? null,
+    file: route.file ?? null,
+    changes: route.changes === true,
+    panel: route.panel ?? null,
   };
 }
