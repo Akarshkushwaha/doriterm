@@ -59,11 +59,10 @@ beforeEach(async () => {
     token,
     hc: session.hc,
     session: session.name,
-    env: session.env,
+    // The updater's mirror is outside this test's mesh boundary. Disable that independent
+    // background activity so dialed[] covers only the mesh offer/join operations below.
+    env: { ...session.env, DORIFACE_HC_AUTO_UPDATE: "0" },
     stateDir,
-    // This suite verifies unreadable-mesh handling in isolation. Keep the host offline so
-    // its background core updater cannot add an unrelated external dial to the assertion.
-    localOnly: true,
     log: (line) => {
       logs.push(line);
       heard?.(line);
