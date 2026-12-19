@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v0.1.100 - 2026-12-19
+
+### Terminal
+
+- If a terminal ends before its tab is ready, a later tab close no longer takes you back to the previous screen by mistake. (#4309)
+- The terminal keeps its size until the sidebar finishes moving, even if you reverse the motion. (#4310)
+- Return now submits the line when a Korean input method commits the final syllable without sending a composition-end event. (#2734)
+
 ## v0.1.99 - 2026-12-19
 
 ### Terminal
