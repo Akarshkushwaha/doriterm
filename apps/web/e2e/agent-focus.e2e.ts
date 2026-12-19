@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { hcOn } from "./machine-switch.ts";
 import { getCoreDoc, updateCoreDoc } from "./core-doc.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 
@@ -58,7 +59,7 @@ async function twoTabs(page: Page) {
     throw new Error("the first tab is not in the document");
   const focusedFirst = page.locator(`[data-focused="true"] [data-terminal="${firstAddress}"]`);
   await expect(focusedFirst).toHaveCount(0);
-  return { tab: target.id, pane: block.id, focusedFirst };
+  return { tab: target.id, pane: block.id, firstAddress, focusedFirst };
 }
 
 test("an agent's focus request moves an idle device to its pane (doriterm-ultimate#82)", async ({ page }) => {
@@ -81,5 +82,16 @@ test("while the person types, the request is offered with Go instead of moving t
   await expect(focusedFirst).toHaveCount(0);
   await offer.getByRole("button", { name: "Go" }).click();
   await expect(focusedFirst).toHaveCount(1);
+  await expect(offer).toHaveCount(0);
+});
+
+test("an offered focus request disappears when its pane closes elsewhere", async ({ page }) => {
+  const { tab, pane, firstAddress } = await twoTabs(page);
+  await page.keyboard.type("echo busy");
+  askFocus(tab, pane);
+  const offer = page.locator('[data-slot="agent-focus"]');
+  await expect(offer.getByRole("button", { name: "Go" })).toBeVisible({ timeout: 15_000 });
+  hcOn("host", ["kill", firstAddress]);
+  await expect.poll(() => tabsOfCore().some((entry) => entry.id === tab), { timeout: 15_000 }).toBe(false);
   await expect(offer).toHaveCount(0);
 });
