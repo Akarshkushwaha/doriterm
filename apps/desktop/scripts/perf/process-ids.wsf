@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <job id="process-ids">
   <script language="JScript"><![CDATA[
     var wmi = new ActiveXObject("WbemScripting.SWbemLocator").ConnectServer();
