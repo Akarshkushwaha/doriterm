@@ -9,5 +9,5 @@ Changes: none to the content. The file was re-printed with oxfmt (printWidth 120
 so the repository-wide format check passes; JSON.parse of the vendored file and
 of the upstream file yield identical values.
 
-To update: copy the upstream file here, run `bunx oxfmt packages/protocol/schema`,
+To update: copy the upstream file here, run `bun fmt --no-script packages/protocol/schema`,
 then `bun run --cwd packages/protocol gen:api` and update the commit above.

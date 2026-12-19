@@ -52,7 +52,7 @@ if (import.meta.main) {
   const [refs, head, status] = await Promise.all([
     Bun.stdin.text(),
     git("rev-parse", "HEAD"),
-    // Untracked files count too: tsc, oxlint and oxfmt read the filesystem, so a file HEAD imports but never committed
+    // Untracked files count too: tsc, bun lint and bun fmt read the filesystem, so a file HEAD imports but never committed
     // would pass here and fail in CI. Ignored files are not listed.
     git("status", "--porcelain"),
   ]);
