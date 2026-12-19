@@ -75,6 +75,8 @@ allow("platform-coverage", "ubuntu-latest", "coverage");
 // These public checks and web deployments use the stock Linux image, not the desktop build environment.
 allow("capture-text", "ubuntu-latest", "changed-images");
 allow("changelog", "ubuntu-latest", "changelog");
+allow("review-evidence", "ubuntu-24.04", "review-evidence");
+allow("react-doctor", "ubuntu-24.04", "react-doctor");
 allow("from-zero", "ubuntu-latest", "contributor user-guide");
 allow("web-e2e-engines", "ubuntu-latest", "engines");
 allow("deploy-web", "ubuntu-latest", "gate check build sentry staging staging-report production cleanup-artifact");
