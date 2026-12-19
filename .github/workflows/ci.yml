@@ -655,8 +655,9 @@ jobs:
           key: relay-timings-${{ github.run_id }}
 
   web-e2e-shard:
-    # The browser suite against a real hc, in six shards on six runners. Each runner uses half its cores as workers
-    # (at least two) to reduce CPU contention; the extra shards keep wall time low (#4104). `Web e2e` below is the
+    # The browser suite against a real hc, in six shards on six runners. Each worker runs Chromium, an e2e host and a
+    # core, so each runner uses at most one worker per three cores (at least two) to keep memory and CPU contention
+    # bounded. The extra shards keep wall time low (#4104, #2390). `Web e2e` below is the
     # required context and reports the shards together.
     name: Web e2e (${{ matrix.shard }}/6)
     needs: shard-plan
