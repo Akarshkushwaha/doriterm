@@ -10,7 +10,7 @@ import { MachineNotice } from "./machine-notice.tsx";
 import { stateLabel, type MachineEntry } from "./machines.ts";
 import { MachinesListError } from "./machines-list-error.tsx";
 import { useConnectionNotice } from "./reconnect-status.tsx";
-import { removable } from "./remove-machine.tsx";
+import { removable } from "./machine-removal.ts";
 import { SpaceList, type SpaceReorder } from "./space-list.tsx";
 import { SpaceNameInput } from "./space-name-input.tsx";
 import { filterMachineGroups, filterSpaces } from "./sidebar-filter.ts";
