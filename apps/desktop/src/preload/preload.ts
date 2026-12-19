@@ -7,6 +7,7 @@ import {
   isDictationStartAnswer,
   isDirectForward,
   isDirectForwardRefused,
+  isRemoteForward,
   isHcInstallAnswer,
   isLocalHostEndpoint,
   isLocalHostStartFailed,
@@ -246,6 +247,16 @@ const bridge: DorifaceBridge = {
   async cancelDirectForward(url) {
     const cancelled: unknown = await ipcRenderer.invoke(Channel.cancelDirectForward, url);
     return cancelled === true;
+  },
+  async forwardLoopback(machine, port) {
+    const answer: unknown = await ipcRenderer.invoke(Channel.remoteForward, machine, port);
+    if (isRemoteForward(answer)) return answer;
+    if (isDirectForwardRefused(answer)) return { refused: answer.refused };
+    return { refused: "the main process returned no loopback forward" };
+  },
+  async closeLoopback(machine, localPort) {
+    const closed: unknown = await ipcRenderer.invoke(Channel.remoteForwardClose, machine, localPort);
+    return closed === true;
   },
   async pasteInvite() {
     const answer: unknown = await ipcRenderer.invoke(Channel.pasteInvite);

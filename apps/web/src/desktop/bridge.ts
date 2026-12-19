@@ -90,6 +90,37 @@ export interface DirectForwardBridge {
   cancel(url: string): Promise<boolean>;
 }
 
+export interface RemoteForwardBridge {
+  forward(
+    machine: string,
+    port: number,
+  ): Promise<{ readonly url: string; readonly localPort: number } | { readonly refused: string }>;
+  close(machine: string, localPort: number): Promise<boolean>;
+}
+
+export function remoteForwardBridge(scope: object = globalThis): RemoteForwardBridge | null {
+  const method = bridgeMethod("forwardLoopback", scope);
+  if (method === null) return null;
+  return {
+    forward: async (machine, port) => {
+      const answer: unknown = await method(machine, port);
+      if (
+        typeof answer === "object" &&
+        answer !== null &&
+        typeof Reflect.get(answer, "url") === "string" &&
+        typeof Reflect.get(answer, "localPort") === "number"
+      )
+        return { url: Reflect.get(answer, "url"), localPort: Reflect.get(answer, "localPort") };
+      const refused = typeof answer === "object" && answer !== null ? Reflect.get(answer, "refused") : undefined;
+      return { refused: typeof refused === "string" ? refused : "the desktop shell returned no forward" };
+    },
+    close: async (machine, localPort) => {
+      const close = bridgeMethod("closeLoopback", scope);
+      return close !== null && (await close(machine, localPort)) === true;
+    },
+  };
+}
+
 /** The shell's byte forwarder, or null outside the desktop app or in a build without it. */
 export function directForwardBridge(scope: object = globalThis): DirectForwardBridge | null {
   const setTarget = bridgeMethod("setDirectTarget", scope);

@@ -36,6 +36,7 @@ import { lastWindowClosed, saveRunInBackground, savedRunInBackground } from "./b
 import { openDeepLink, routeDeepLinksTo, takePairingLink } from "./deep-link.ts";
 import { DictationHost } from "./dictation.ts";
 import { DirectForwarder } from "./direct-forward.ts";
+import { hcSocketPath, RemoteForwardClient } from "./remote-forward.ts";
 import { applyDevCsp, hardenContents, lockPermissions } from "./harden.ts";
 import { InputGestures } from "./paste-invite.ts";
 import { findHc, hostChildEnv, hostCommand, type HostContext, saveHc, savedHc, usualHcDirs } from "./host-command.ts";
@@ -291,6 +292,8 @@ function ready(): void {
   });
   app.on("will-quit", () => void crashes.stop());
   const hc = () => findHc(context, usualHcDirs(context), savedHc(savedFile("hc.json")));
+  const remoteForward = new RemoteForwardClient(hcSocketPath(context.env));
+  app.on("will-quit", () => remoteForward.close());
   const localHost = new LocalHost({
     command: hostCommand(context),
     hc,
@@ -497,6 +500,15 @@ function ready(): void {
     setDirectTarget: (directUrl) => forwarder?.setTarget(directUrl) ?? false,
     forwardDirect: async (windowId) => (await forwarder?.issue(windowId)) ?? { refused: "no forwarder" },
     cancelDirectForward: (url) => forwarder?.cancel(url) ?? false,
+    forwardLoopback: async (machine, port) => {
+      try {
+        const forward = await remoteForward.forward(machine, port);
+        return { url: forward.url, localPort: forward.localPort, machine };
+      } catch (error) {
+        return { refused: error instanceof Error ? error.message : String(error) };
+      }
+    },
+    closeLoopback: async (_machine, localPort) => remoteForward.closePort(localPort),
     dictation,
     takeGesture: (contentsId) => gestures.take(contentsId),
     readClipboard: () => clipboard.readText(),

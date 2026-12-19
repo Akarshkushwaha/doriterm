@@ -74,6 +74,9 @@ export const Channel = {
   directForward: "doriface:direct-forward",
   /** Renderer to main: the page gave up on a capability, so its late upgrade is refused. */
   cancelDirectForward: "doriface:cancel-direct-forward",
+  /** Renderer to main: ask the host mesh to expose a remote loopback port on this machine. */
+  remoteForward: "doriface:remote-forward",
+  remoteForwardClose: "doriface:remote-forward-close",
   /** Renderer to main: where this Mac recognizes a language: on the device, only on Apple's servers, or nowhere. */
   dictationAvailable: "doriface:dictation-available",
   /**
@@ -405,6 +408,15 @@ export interface DirectForwardRefused {
 
 export type DirectForwardAnswer = DirectForward | DirectForwardRefused;
 
+export type RemoteForward = { readonly url: string; readonly localPort: number; readonly machine: string };
+export type RemoteForwardAnswer = RemoteForward | DirectForwardRefused;
+export const isRemoteForward = (value: unknown): value is RemoteForward =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "url") === "string" &&
+  typeof Reflect.get(value, "localPort") === "number" &&
+  typeof Reflect.get(value, "machine") === "string";
+
 export const isDirectForwardRefused = (value: unknown): value is DirectForwardRefused =>
   typeof value === "object" && value !== null && typeof Reflect.get(value, "refused") === "string";
 
@@ -517,6 +529,9 @@ export interface DorifaceBridge
   forwardDirect(): Promise<DirectForwardAnswer>;
   /** Tells the shell the page gave up on a capability, so no socket is opened for it later. */
   cancelDirectForward(url: string): Promise<boolean>;
+  /** Asks the mesh host to expose `machine`'s loopback port through a local listener. */
+  forwardLoopback(machine: string, port: number): Promise<RemoteForwardAnswer>;
+  closeLoopback(machine: string, localPort: number): Promise<boolean>;
   /** Dictation through the system recognizer: present only on a Mac build where it loaded (#726). */
   dictationAvailable?(lang: string): Promise<DictationReach>;
   /** `server`: the person said yes to Apple's servers for this language. */
