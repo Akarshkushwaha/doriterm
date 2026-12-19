@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## v0.1.99 - 2026-12-19
+
+### Terminal
+
+- Characters typed just after reconnecting no longer linger on the next shell prompt. (#4387)
+
+### Web app
+
+- Generic waiting status no longer clips desktop terminal output. Touch controls refresh their prompt from the cursor area during streaming output. (#4379)
+
+## v0.1.98 - 2026-12-19
+
+### Web app
+
+- The first page downloads less JavaScript before you open a terminal. (#4308)
+- Keyboard skip links now point to the terminal area and the active sidebar, including the control that restores a hidden sidebar. (#4135)
+- When a tablet window crosses into or out of the phone layout, the new view fades into place once. Reduced motion keeps the switch immediate. (#3581)
+
 ## v0.1.97 - 2026-12-18
 
 ### Host

@@ -1292,7 +1292,7 @@ index 3bc52a7..b274627 100644
      private resetInputValue;
      private sendTouchDelete;
 diff --git a/dist/input.js b/dist/input.js
-index 78a86ff..202eb83 100644
+index 78a86ff..7d03838 100644
 --- a/dist/input.js
 +++ b/dist/input.js
 @@ -67,9 +67,58 @@ const FIXED_KEYS = {
@@ -2025,7 +2025,7 @@ index 78a86ff..202eb83 100644
      resetInputValue() {
          this.textarea.value = this.touchPrimary ? TOUCH_INPUT_PLACEHOLDER : "";
          if (this.touchPrimary)
-@@ -556,7 +1042,36 @@ export class InputHandler {
+@@ -556,7 +1042,43 @@ export class InputHandler {
      }
      handleInput(event) {
          this.tabExitArmed = false;
@@ -2033,6 +2033,13 @@ index 78a86ff..202eb83 100644
 +        // A commit of the previous syllable that arrives while the next composition is already live is ordinary
 +        // inserted text, not a preedit change (#2640): it goes to the program, and the live composition keeps the field.
 +        if (this.composing && event.inputType === "insertText" && event.data) {
++            // macOS 2-Set can commit the last syllable with insertText on the IME Return and omit
++            // compositionend. End that preedit before the separate Enter keydown submits the line (#2734).
++            if (!event.isComposing && this.suppressedKeyUps.has("Enter") && /^[가-힣]$/u.test(event.data)) {
++                this.handleCompositionEnd(event);
++                this.takenComposition = event.data;
++                return;
++            }
 +            const echo = this.punctuatedSyllable;
 +            this.punctuatedSyllable = undefined;
 +            if (event.data === echo)
@@ -2062,7 +2069,7 @@ index 78a86ff..202eb83 100644
              this.sizeComposition();
              return;
          }
-@@ -565,14 +1080,51 @@ export class InputHandler {
+@@ -565,14 +1087,51 @@ export class InputHandler {
          const value = this.touchPrimary && rawValue.startsWith(TOUCH_INPUT_PLACEHOLDER)
              ? rawValue.slice(TOUCH_INPUT_PLACEHOLDER.length)
              : rawValue;
@@ -2114,7 +2121,7 @@ index 78a86ff..202eb83 100644
                  this.sendTouchDelete();
              }
              return;
-@@ -582,10 +1134,14 @@ export class InputHandler {
+@@ -582,10 +1141,14 @@ export class InputHandler {
              return;
          // Some browsers emit the committed text again as an ordinary input
          // event immediately after compositionend, with varying inputType values.
@@ -2130,7 +2137,7 @@ index 78a86ff..202eb83 100644
          if (inputType === "insertFromPaste")
              this.sendPaste(value);
          else {
-@@ -821,7 +1377,7 @@ export class InputHandler {
+@@ -821,7 +1384,7 @@ export class InputHandler {
                  return other;
          }
          if (e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -2139,7 +2146,7 @@ index 78a86ff..202eb83 100644
              if (control !== null)
                  return control;
              if (e.key === "Backspace")
-@@ -855,6 +1411,24 @@ export class InputHandler {
+@@ -855,6 +1418,24 @@ export class InputHandler {
          return null;
      }
  }

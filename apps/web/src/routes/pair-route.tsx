@@ -5,7 +5,7 @@ import { linkTarget, parsePairingFragment } from "../pair/fragment.ts";
 import { pairingLink } from "../pair/link-capture.ts";
 import { MeshInvite } from "../pair/mesh-invite.tsx";
 import { VerifyStep } from "../pair/verify-step.tsx";
-import { QuietBusy } from "../terminal/quiet-busy.tsx";
+import { LoadingStatus } from "../terminal/loading-status.tsx";
 
 const JoinLanding = lazy(() => import("../pair/join-landing.tsx").then((module) => ({ default: module.JoinLanding })));
 
@@ -15,7 +15,7 @@ export function PairRoute() {
   if (link === null)
     return (
       <Suspense
-        fallback={<QuietBusy label="Opening pairing" text="Opening pairing…" className="h-dvh bg-background" />}
+        fallback={<LoadingStatus label="Opening pairing" text="Opening pairing…" className="h-dvh bg-background" />}
       >
         <JoinLanding />
       </Suspense>
