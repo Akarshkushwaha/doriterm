@@ -288,6 +288,7 @@ function runAssessment(details: string, acceptAt: number): { code: number; outpu
     stderr: "pipe",
   });
   const calls = join(dir, "spctl-calls");
+  if (result.exitCode === null) throw new Error(`Child process terminated by ${result.signalCode}`);
   return {
     code: result.exitCode,
     output: result.stdout.toString() + result.stderr.toString(),
