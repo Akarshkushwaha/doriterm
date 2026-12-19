@@ -10,9 +10,20 @@ export const HC_VERSION_FLOOR = "0.1.17";
  */
 export const HC_VERSION_RECOMMENDED = "0.1.22";
 
+const VERSION_PREFIX = /^(?:herdr-core|hc)\s+|^v/i;
+
+/** Strips a leading `hc `, `herdr-core `, or `v` prefix and returns the numeric core version, or undefined if none. */
+export function parseHcVersion(raw: string): string | undefined {
+  const cleaned = raw.trim().replace(VERSION_PREFIX, "").replace(/^v/i, "");
+  const match = /^(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)/.exec(cleaned);
+  return match?.[1];
+}
+
 const numbers = (version: string): number[] =>
   version
-    .replace(/^hc /, "")
+    .trim()
+    .replace(VERSION_PREFIX, "")
+    .replace(/^v/i, "")
     .split(/[.-]/)
     .slice(0, 3)
     .map((part) => Number.parseInt(part, 10) || 0);

@@ -1,0 +1,67 @@
+name: Watch upstream herdr-core releases
+
+# Checks https://releases.herdr.dev/core/latest.json every 6 hours. When upstream ships a version not yet pinned in
+# .github/core-pins.json, downloads all 5 target archives, verifies their sha256 against the upstream manifest and
+# checks Apple codesign on both macOS builds (dev.herdr.core, team 2W9652Q7QR), then opens a PR adding the pin so
+# core-mirror.yml can mirror and sign it without manual version chasing (#4517).
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: core-mirror-watch
+  cancel-in-progress: false
+
+jobs:
+  check-upstream:
+    name: Check latest herdr-core release
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Check upstream latest.json vs .github/core-pins.json
+        id: upstream
+        run: bun .github/scripts/core-watch.ts check
+      - name: Verify archives, macOS codesign, and update .github/core-pins.json
+        if: steps.upstream.outputs.new_version != ''
+        env:
+          NEW_VERSION: ${{ steps.upstream.outputs.new_version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/core"
+          bun .github/scripts/release-r2.ts core-fetch --version "$NEW_VERSION" --dir "$RUNNER_TEMP/core"
+          for arch in aarch64 x86_64; do
+            unpack="$RUNNER_TEMP/unpack-$arch"
+            mkdir -p "$unpack"
+            tar -xzf "$RUNNER_TEMP/core/herdr-core-macos-$arch.tar.gz" -C "$unpack"
+            codesign --verify --strict --deep --requirement '=identifier "dev.herdr.core" and anchor apple generic and certificate leaf[subject.OU] = "2W9652Q7QR"' "$unpack/herdr-core"
+            if [ -d "$unpack/Herdr Core.app" ]; then
+              codesign --verify --strict --deep --requirement '=identifier "dev.herdr.core" and anchor apple generic and certificate leaf[subject.OU] = "2W9652Q7QR"' "$unpack/Herdr Core.app"
+            fi
+          done
+          bun .github/scripts/core-watch.ts pin --version "$NEW_VERSION" --manifest "$RUNNER_TEMP/core/manifest.json"
+      - name: Open PR with new core pin
+        if: steps.upstream.outputs.new_version != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_VERSION: ${{ steps.upstream.outputs.new_version }}
+        run: |
+          branch="chore/pin-herdr-core-$NEW_VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add .github/core-pins.json
+          git commit -m "chore(core): pin herdr-core $NEW_VERSION"
+          git push -u origin "$branch" --force
+          if [ "$(gh pr list --base dev --head "$branch" --json number --jq 'length')" = "0" ]; then
+            gh pr create --base dev --head "$branch"               --title "chore(core): pin herdr-core $NEW_VERSION"               --body "Automatically detected upstream herdr-core $NEW_VERSION, verified all 5 archive SHA-256 digests and Apple codesign on macOS, and pinned it in .github/core-pins.json. After merge, run core-mirror.yml (staging -> production) so hosts pick it up automatically."
+          fi

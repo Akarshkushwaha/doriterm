@@ -157,3 +157,22 @@ test("nothing runs when hc is current, opted out, or installed outside the user'
   expect(fake.calls).toEqual([]);
   expect(verified.versions).toEqual([]);
 });
+
+test("when the signed mirror publishes a version newer than HC_VERSION_RECOMMENDED, keepHcCurrent advances to it automatically", async () => {
+  const { hc, installDir } = userHc();
+  const newer = "0.1.99";
+  const fake = fakeHc([listed("t1"), listed("t1")], newer);
+  const verified = installer();
+  const result = await keepHcCurrent({
+    hc,
+    installDir,
+    version: HC_VERSION_RECOMMENDED,
+    env: {},
+    run: fake.run,
+    latestVersion: async () => newer,
+    install: verified.install,
+    log: () => {},
+  });
+  expect(result).toEqual({ kind: "updated", from: HC_VERSION_RECOMMENDED, to: newer, terminals: 1 });
+  expect(verified.versions).toEqual([newer]);
+});
