@@ -3,6 +3,7 @@ import { expect, openNewTerminal, test } from "./fixtures.ts";
 import {
   type RecordedStep,
   KOREAN_RACE_ORDERS,
+  KOREAN_RETURN,
   KOREAN_SPACE_RECORDINGS,
   KOREAN_SPACE_WEBKIT_ORDERS,
 } from "./korean-ime-recorded.ts";
@@ -21,7 +22,12 @@ async function openReader(page: Page): Promise<Locator> {
   return terminal;
 }
 
-for (const recording of [...KOREAN_SPACE_RECORDINGS, ...KOREAN_SPACE_WEBKIT_ORDERS, ...KOREAN_RACE_ORDERS]) {
+for (const recording of [
+  ...KOREAN_SPACE_RECORDINGS,
+  ...KOREAN_SPACE_WEBKIT_ORDERS,
+  ...KOREAN_RACE_ORDERS,
+  KOREAN_RETURN,
+]) {
   test(`${recording.platform}: ${recording.name} reaches the program as typed (#1508)`, async ({ page }) => {
     const terminal = await openReader(page);
     await replay(terminal.getByRole("textbox"), recording.steps);
