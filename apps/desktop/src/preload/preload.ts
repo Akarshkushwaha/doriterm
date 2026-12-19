@@ -23,7 +23,7 @@ import {
   VERSION_ARG,
   type DorifaceBridge,
 } from "../shared/bridge.ts";
-import { isUpdateChannel, isUpdateStatus } from "../shared/update.ts";
+import { isUpdateChannel, isUpdateNotice, isUpdateStatus } from "../shared/update.ts";
 import { isPasteInviteAnswer, isPasteTextAnswer } from "../shared/paste-invite.ts";
 import { VaultChannel } from "../shared/vault.ts";
 import { browser } from "./browser.ts";
@@ -216,6 +216,28 @@ const bridge: DorifaceBridge = {
   },
   async checkForUpdates() {
     await ipcRenderer.invoke(Channel.checkForUpdates);
+  },
+  async autoInstallUpdates() {
+    const enabled: unknown = await ipcRenderer.invoke(Channel.autoInstallUpdates);
+    return typeof enabled === "boolean" ? enabled : null;
+  },
+  async setAutoInstallUpdates(enabled) {
+    const kept: unknown = await ipcRenderer.invoke(Channel.setAutoInstallUpdates, enabled);
+    return kept === true;
+  },
+  onUpdateNotice(listener) {
+    let stopped = false;
+    const take = async (): Promise<void> => {
+      const notice: unknown = await ipcRenderer.invoke(Channel.takeUpdateNotice);
+      if (!stopped && isUpdateNotice(notice)) listener(notice);
+    };
+    const waiting = (): void => void take();
+    ipcRenderer.on(Channel.updateNotice, waiting);
+    void take();
+    return () => {
+      stopped = true;
+      ipcRenderer.removeListener(Channel.updateNotice, waiting);
+    };
   },
   async noticesSupported() {
     const supported: unknown = await ipcRenderer.invoke(Channel.noticesSupported);

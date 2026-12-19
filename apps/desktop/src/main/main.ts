@@ -11,6 +11,7 @@ import {
   nativeTheme,
   net,
   Notification,
+  powerMonitor,
   safeStorage,
   screen,
   session,
@@ -77,7 +78,17 @@ import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
 import { updatesOn } from "./update-mode.ts";
-import { UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
+import { realTimer, UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
+import {
+  AutoInstall,
+  clearAttempt,
+  type InstallAttempt,
+  readAttempt,
+  saveAutoInstall,
+  savedAutoInstall,
+  settleAttempt,
+  writeAttempt,
+} from "./auto-install.ts";
 import { verifyDownloadedUpdate } from "./update-verify.ts";
 import { registerCoreUpdateIpc } from "./desktop-update-ipc.ts";
 import { registerUpdateIpc } from "./ipc-update.ts";
@@ -86,7 +97,7 @@ import { registerTelemetryIpc } from "./ipc-telemetry.ts";
 import { desktopSentryBuild, startDesktopCrashReporting } from "./crash-reporting.ts";
 import { isPanePage } from "./browser-views.ts";
 import { browserPanes } from "./browser-panes.ts";
-import { isUpdateChannel, type UpdateChannel } from "../shared/update.ts";
+import { isUpdateChannel, type UpdateChannel, type UpdateNotice } from "../shared/update.ts";
 
 const platform = parsePlatform(process.platform);
 const pinnedStorage = storageDirToPin(app.getPath("appData"), app.commandLine.hasSwitch("user-data-dir"));
@@ -327,6 +338,32 @@ function ready(): void {
   // build the e2e specs launch; only a packaged app that carries the feed looks for an update. An e2e launch of a release
   // build turns it off, so a smoke never replaces the file it tests (#3997).
   const feedOrigin = updateOrigin();
+  const autoInstallFile = savedFile("auto-install.json");
+  const attemptFile = savedFile("auto-install-attempt.json");
+  // Kept until the page takes it, so a notice sent before the window loads (Updated, at launch) still shows.
+  let updateNotice: UpdateNotice | null = null;
+  const notify = (notice: UpdateNotice): void => {
+    updateNotice = notice;
+    liveWindow()?.webContents.send(Channel.updateNotice);
+  };
+  let attempt: InstallAttempt | undefined;
+  const autoInstall = new AutoInstall({
+    enabled: () => savedAutoInstall(autoInstallFile),
+    idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
+    failedBefore: (version) => attempt?.failed === true && attempt.to === version,
+    install: (version) => {
+      const next: InstallAttempt = { from: app.getVersion(), to: version, failed: false };
+      // An attempt that cannot be recorded is not made: a launch after it failed would not know, and would try again.
+      if (!writeAttempt(attemptFile, next)) return false;
+      attempt = next;
+      if (updates?.install(true) === true) return true;
+      clearAttempt(attemptFile);
+      attempt = undefined;
+      return false;
+    },
+    notice: notify,
+    timer: realTimer,
+  });
   const updates =
     app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml")) && updatesOn(process.env)
       ? new UpdateWatch(electronUpdater.autoUpdater, {
@@ -336,7 +373,10 @@ function ready(): void {
           verify: (update) => verifyDownloadedUpdate({ origin: feedOrigin, update, fetcher: (url) => net.fetch(url) }),
           // electron-updater has already pointed Squirrel.Mac at the downloaded file; this starts its fetch.
           ...(platform === "darwin" ? { stage: () => squirrel.checkForUpdates() } : {}),
-          onReady: () => liveWindow()?.webContents.send(Channel.updateReady),
+          onReady: ({ version }) => {
+            liveWindow()?.webContents.send(Channel.updateReady);
+            autoInstall.ready(version);
+          },
           onStatus: (status) => liveWindow()?.webContents.send(Channel.updateStatus, status),
           report: (attributes) => {
             if (telemetry.track("omo.doriterm_update_result", attributes).kind === "queued") flushTelemetrySoon();
@@ -346,6 +386,11 @@ function ready(): void {
       : undefined;
   if (updates !== undefined && platform !== "darwin") app.on("quit", (_event, exitCode) => updates.quitting(exitCode));
   if (updates !== undefined) {
+    const settled = settleAttempt(readAttempt(attemptFile), app.getVersion());
+    attempt = settled.keep;
+    if (attempt === undefined) clearAttempt(attemptFile);
+    else writeAttempt(attemptFile, attempt);
+    if (settled.notice !== undefined) notify(settled.notice);
     checkForUpdates = () => {
       updates.check();
       openSettings();
@@ -372,6 +417,18 @@ function ready(): void {
       return true;
     },
     check: () => updates?.check(),
+    autoInstall: () => (updates === undefined ? null : savedAutoInstall(autoInstallFile)),
+    setAutoInstall: (enabled) => {
+      if (updates === undefined) return false;
+      if (!saveAutoInstall(autoInstallFile, enabled)) return false;
+      autoInstall.changed(updates.ready?.version);
+      return true;
+    },
+    takeNotice: () => {
+      const notice = updateNotice;
+      updateNotice = null;
+      return notice;
+    },
   });
   lockPermissions(session.defaultSession, origin);
   if (devUrl === undefined) serveApp(webRoot(), csp);

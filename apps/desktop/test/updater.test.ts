@@ -130,6 +130,17 @@ describe("UpdateWatch", () => {
     expect(w.calls.installs).toBe(1);
   });
 
+  test("an automatic install skips the Windows installer's window and relaunches into the release", async () => {
+    const w = watch();
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await ready;
+    expect(w.updates.install(true)).toBe(true);
+    expect(w.calls.installArgs).toEqual([[true, true]]);
+  });
+
   test("a staged release stays ready when the stalled transfer it came from finishes again and fails its check", async () => {
     const again = Promise.withResolvers<void>();
     let downloads = 0;

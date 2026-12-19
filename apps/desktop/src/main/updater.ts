@@ -70,7 +70,7 @@ const RESULTS: Partial<Record<UpdateStatus["state"], UpdateResultOutcome>> = {
 /** Starts a timer and answers its cancel. */
 export type StartTimer = (run: () => void, ms: number) => () => void;
 
-const realTimer: StartTimer = (run, ms) => {
+export const realTimer: StartTimer = (run, ms) => {
   const handle = setTimeout(run, ms);
   return () => clearTimeout(handle);
 };
@@ -294,12 +294,16 @@ export class UpdateWatch {
     this.check();
   }
 
-  /** Quits and installs the staged update; false when none is staged or it is already installing. */
-  install(): boolean {
+  /**
+   * Quits and installs the staged update; false when none is staged or it is already installing. `quietly` (an
+   * automatic install) skips the Windows installer's window and relaunches into the new release.
+   */
+  install(quietly = false): boolean {
     if (this.#status.state !== "ready" || this.#installing) return false;
     this.#installing = true;
     this.#report("installed");
-    this.#updater.quitAndInstall();
+    if (quietly) this.#updater.quitAndInstall(true, true);
+    else this.#updater.quitAndInstall();
     return true;
   }
 

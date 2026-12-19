@@ -1,5 +1,5 @@
 import type { CoreUpdateBridge } from "./core-update.ts";
-import type { UpdateChannel, UpdateStatus } from "./update.ts";
+import type { UpdateChannel, UpdateNotice, UpdateStatus } from "./update.ts";
 import type { BrowserBridge } from "./browser.ts";
 import type { NoticeContext } from "@doriface/protocol";
 import type { PasteInviteAnswer, PasteTextAnswer } from "./paste-invite.ts";
@@ -48,6 +48,13 @@ export const Channel = {
   setUpdateChannel: "doriface:set-update-channel",
   /** Renderer to main: check for an update now. */
   checkForUpdates: "doriface:check-for-updates",
+  /** Renderer to main: whether Install updates automatically is on, and turning it on or off; kept across launches. */
+  autoInstallUpdates: "doriface:auto-install-updates",
+  setAutoInstallUpdates: "doriface:set-auto-install-updates",
+  /** Main to renderer: an update notice is waiting; it carries no data. */
+  updateNotice: "doriface:update-notice",
+  /** Renderer to main: hands over the waiting update notice once, or null. */
+  takeUpdateNotice: "doriface:take-update-notice",
   /** Renderer to main: download, verify and install herdr-core for this user (Install herdr-core). */
   installHc: "doriface:install-hc",
   /** Main to renderer: the phase an Install herdr-core has reached, e.g. `download`. */
@@ -512,6 +519,12 @@ export interface DorifaceBridge
   setUpdateChannel(channel: UpdateChannel): Promise<boolean>;
   /** Checks for an update now; the answer arrives as a status. */
   checkForUpdates(): Promise<void>;
+  /** Whether a staged update restarts the app on its own after time away; null in a build without an updater. */
+  autoInstallUpdates(): Promise<boolean | null>;
+  /** Turns Install updates automatically on or off for this and every later launch; resolves false when refused. */
+  setAutoInstallUpdates(enabled: boolean): Promise<boolean>;
+  /** Calls `listener` with each update notice, at once with one already waiting, until the answered function is called. */
+  onUpdateNotice(listener: (notice: UpdateNotice) => void): () => void;
   /** Whether this system shows native notifications at all (a Linux desktop may run no notification service). */
   noticesSupported(): Promise<boolean>;
   /** The OS's standing answer about this app's notifications; `unknown` where this shell cannot read one. */
