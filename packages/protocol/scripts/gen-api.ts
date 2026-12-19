@@ -1,6 +1,5 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { format } from "oxfmt";
 import { isJsonObject, parseJson, type JsonObject, type JsonValue } from "../src/json.ts";
 import {
   docComment,
@@ -125,12 +124,12 @@ function methodShape(node: JsonValue): MethodShape {
 }
 
 export async function formatSource(source: string, fileName = "hc-api.ts"): Promise<string> {
-  const config = object(parseJson(await Bun.file(FORMAT_CONFIG_PATH).text()));
-  const printWidth = config["printWidth"];
-  const result = await format(fileName, source, typeof printWidth === "number" ? { printWidth } : {});
-  const [error] = result.errors;
-  if (error !== undefined) throw new SchemaShapeError(`generated code does not parse: ${error.message}`);
-  return result.code;
+  const result = Bun.spawnSync(
+    [process.execPath, "fmt", "--no-script", "--config", FORMAT_CONFIG_PATH, "--stdin-filepath", fileName],
+    { stdin: Buffer.from(source), stdout: "pipe", stderr: "pipe" },
+  );
+  if (!result.success) throw new SchemaShapeError(`generated code does not parse: ${result.stderr.toString()}`);
+  return result.stdout.toString();
 }
 
 function object(value: JsonValue | undefined): JsonObject {

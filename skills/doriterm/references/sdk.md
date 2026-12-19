@@ -1,6 +1,6 @@
 # The Doriterm SDK
 
-Bun 1.4 runs the `.ts` sources directly, with nothing to install (the same calls also run as a
+Bun 1.5 runs the `.ts` sources directly, with nothing to install (the same calls also run as a
 command line and an MCP server: "CLI and MCP server" below). In a Bun TypeScript script:
 
 ```js
