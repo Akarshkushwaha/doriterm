@@ -234,8 +234,8 @@ export function KeyControl(props: KeyControlProps) {
   const value = values.at(-1) ?? "";
   const kind = def.kind;
   if (def.repeatable) return <ListValue {...props} />;
-  // Some Ghostty enums intentionally share a simpler settings control (for example, true/clipboard both mean copy).
-  if (kind.type === "bool" || def.control === "switch") {
+  // Ghostty's true and clipboard modes share the browser clipboard: one toggle preserves both imported values.
+  if (kind.type === "bool" || def.key === "copy-on-select") {
     return (
       <span className="flex">
         <Switch
