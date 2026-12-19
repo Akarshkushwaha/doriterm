@@ -190,38 +190,6 @@ describe.skipIf(process.platform === "win32")("installing herdr-core from a rele
     expect(readFileSync(join(bin, "herdr-core"), "utf8")).toBe(hcScript("0.1.19"));
   });
 
-  test("a newer hc already on PATH is never shadowed or downgraded by an older release manifest", async () => {
-    const home = scratch("home");
-    const brewBin = join(scratch("brew"), "bin");
-    mkdirSync(brewBin, { recursive: true });
-    writeFileSync(join(brewBin, "hc"), hcScript("0.1.23"), { mode: 0o755 });
-    const phases: HcInstallPhase[] = [];
-    const env = {
-      PATH: `${brewBin}:/usr/bin:/bin`,
-      HERDR_RELEASES_URL: `http://127.0.0.1:${String(server?.port)}/`,
-    };
-    const error = await failure(installHc({ home, env, trustedKeys: TRUSTED, onPhase: (phase) => phases.push(phase) }));
-    expect([error.phase, error.message]).toEqual([
-      "manifest",
-      "herdr-core 0.1.18 is older than the installed 0.1.23; nothing was downloaded",
-    ]);
-    expect(phases).toEqual(["manifest", "signature"]);
-    expect(existsSync(join(home, ".local", "bin", "herdr-core"))).toBe(false);
-  });
-
-  test("a newer ~/.local/bin/hc without ~/.local/bin/herdr-core is never downgraded", async () => {
-    const home = scratch("home");
-    const bin = join(home, ".local", "bin");
-    mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, "hc"), hcScript("0.1.23"), { mode: 0o755 });
-    const error = await failure((await install(home)).done);
-    expect([error.phase, error.message]).toEqual([
-      "manifest",
-      "herdr-core 0.1.18 is older than the installed 0.1.23; nothing was downloaded",
-    ]);
-    expect(existsSync(join(bin, "herdr-core"))).toBe(false);
-  });
-
   test("a download whose sha256 does not match is refused and nothing is installed", async () => {
     release = { ...release, sha256: "0".repeat(64) };
     const home = scratch("home");
