@@ -61,7 +61,9 @@ export default defineConfig({
   // Where this run's hosts and scratch sessions keep their files; the teardown stops any hc process still holding one.
   metadata: { runDir: RUN_DIR },
   forbidOnly: Boolean(process.env["CI"]),
-  reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }], ...jsonReport()] : "list",
+  reporter: process.env["CI"]
+    ? [["list"], ["./e2e/failure-reporter.ts"], ["html", { open: "never" }], ...jsonReport()]
+    : "list",
   // The window and the pixel ratio are pinned here rather than inherited from a device preset (#862): every spec that
   // measures layout has to measure the same boxes on a Linux runner and on a developer's Mac, and a preset that moves
   // between Playwright releases would move them silently. e2eProjects() carries the same pin into every engine.
