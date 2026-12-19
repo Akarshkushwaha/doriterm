@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## v0.1.101 - 2026-12-19
+
+### Workspace
+
+- The command palette now uses a native dialog and returns focus to the terminal when you click outside it. (#4319)
+- The inspector shortcut now waits for the same editing controls as the toolbar. (#4320)
+- Filtering the sidebar waits for a machine’s layout before showing its tab count. (#4325)
+
+### Phone
+
+- Swiping back from Settings keeps the sheet moving offscreen even while another animation is running. (#4322)
+
+### Settings
+
+- Removing or saving a terminal setting keeps the drafts and error messages in other entries, even when they have the same saved value. (#4324)
+
+### Web
+
+- Text in a local terminal wraps as you drag a divider or the sidebar edge. The program receives the final size when you let go. (#3741)
+
 ## v0.1.100 - 2026-12-19
 
 ### Terminal
