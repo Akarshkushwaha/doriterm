@@ -162,14 +162,108 @@ test("booting with sidebar closed slides cleanly with GridHold on first Show (#3
   const closedGrid = await gridSize(term);
   const before = await termRect(page);
   const sentBefore = resizesIn(link.sentFrames());
-  await page.getByRole("button", { name: "Show sidebar" }).click();
-  await page.locator("[data-sidebar-sliding]").waitFor();
-  expect(await gridSize(term), "0 cols/rows change mid-first-show").toBe(closedGrid);
-  expect(resizesIn(link.sentFrames()) - sentBefore, "0 host RESIZE frames mid-first-show").toBe(0);
+  // The first slide can finish between Playwright finding the marker and reading the grid.
+  // Pause its transforms halfway, then resume them for the independent settle assertions below.
+  const slide = await page.evaluateHandle(() => {
+    const paused: Animation[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (!(target instanceof HTMLElement) || !target.hasAttribute("data-sidebar-sliding")) continue;
+        for (const animation of target.getAnimations({ subtree: true })) {
+          const effect = animation.effect;
+          if (!(effect instanceof KeyframeEffect) || !effect.getKeyframes().some((frame) => frame["transform"]))
+            continue;
+          const duration = effect.getTiming().duration;
+          if (typeof duration !== "number" || !Number.isFinite(effect.getComputedTiming().endTime)) continue;
+          animation.pause();
+          animation.currentTime = duration / 2;
+          paused.push(animation);
+        }
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ["data-sidebar-sliding"], subtree: true });
+    return paused;
+  });
+  try {
+    await page.getByRole("button", { name: "Show sidebar" }).click();
+    await page.locator("[data-sidebar-sliding]").waitFor();
+    expect(await slide.evaluate((motions) => motions.length)).toBeGreaterThan(0);
+    expect(await gridSize(term), "0 cols/rows change mid-first-show").toBe(closedGrid);
+    expect(resizesIn(link.sentFrames()) - sentBefore, "0 host RESIZE frames mid-first-show").toBe(0);
+  } finally {
+    await slide.evaluate((motions) => motions.forEach((motion) => motion.play()));
+    await slide.dispose();
+  }
   await atRest(page);
   await expect.poll(() => resizesIn(link.sentFrames()) - sentBefore).toBe(1);
   await expect
     .poll(() => gridSize(term), { message: "cols refits narrower once first Show settles" })
     .not.toBe(closedGrid);
   expect(await termRect(page)).toMatchObject({ sliding: false, ghosts: 0, marginRight: "", y: before.y, h: before.h });
+});
+
+test("reversing the rail keeps the grid pinned until the current width transition ends", async ({ page }) => {
+  const link = await routeHcSocket(page);
+  await page.goto("/");
+  await openNewTerminal(page);
+  await expect(page.locator(":root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("separator", { name: "Resize sidebar" }).press("Enter");
+  await atRest(page);
+  const aside = page.getByRole("complementary", { name: "Workspace" });
+  await expect(aside).toHaveAttribute("data-rail", "true");
+  const term = page.locator('[data-focused="true"] [data-terminal]');
+  const before = await gridSize(term);
+  const sent = resizesIn(link.sentFrames());
+
+  // Step each real CSS transition halfway so load on the test runner cannot hide a mid-motion refit.
+  const override = await page.addStyleTag({
+    content: 'aside[aria-label="Workspace"] { transition: width 2s linear !important; }',
+  });
+  const current = await aside.evaluateHandle(async (element) => {
+    const edge = element.querySelector('[role="separator"][aria-label="Resize sidebar"]');
+    if (!edge) throw new Error("No sidebar edge");
+    const view = element.ownerDocument.defaultView;
+    if (!view) throw new Error("No viewport");
+    const frame = () => new Promise<void>((resolve) => view.requestAnimationFrame(() => resolve()));
+    const toggle = async () => {
+      edge.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await frame();
+      const width = element.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === "width");
+      const duration = width?.effect?.getTiming().duration;
+      if (!width || typeof duration !== "number") throw new Error("No width transition");
+      width.pause();
+      width.currentTime = duration / 2;
+      await frame();
+      return width;
+    };
+    const initial = element.getBoundingClientRect().width;
+    const first = await toggle();
+    const second = await toggle();
+    if (first === second) throw new Error("The transition did not reverse");
+    // Stay halfway through the reversal past the old fixed release deadline (standard motion + 100 ms).
+    await new Promise<void>((resolve) => view.setTimeout(resolve, 600));
+    await frame();
+    if (element.getBoundingClientRect().width - initial < 30) throw new Error("Sidebar did not move");
+    return second;
+  });
+  try {
+    expect(await gridSize(term)).toBe(before);
+    expect(resizesIn(link.sentFrames())).toBe(sent);
+  } finally {
+    await current.evaluate((animation) => animation.finish());
+    await current.dispose();
+    await override.evaluate((sheet) => {
+      sheet.parentNode?.removeChild(sheet);
+    });
+  }
+  await atRest(page);
+  await expect.poll(() => gridSize(term)).toBe(before);
+  expect(resizesIn(link.sentFrames())).toBe(sent);
+
+  // A later expansion must still refit once: a leaked hold would also keep the grid unchanged above.
+  await page.getByRole("separator", { name: "Resize sidebar" }).press("Enter");
+  await atRest(page);
+  await expect.poll(() => gridSize(term)).not.toBe(before);
+  await expect.poll(() => resizesIn(link.sentFrames()) - sent).toBe(1);
 });
