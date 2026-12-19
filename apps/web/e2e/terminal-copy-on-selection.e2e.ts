@@ -197,3 +197,18 @@ test("a Kitty TUI receives Super+C when the terminal has no selection", async ({
   await expect(terminal).toContainText("1b 5b 39 39 3b 39 75");
   expect(await clipboard(page)).toBe(BEFORE);
 });
+
+test("a bracketed code drop is one paste, with no extra Enter", async ({ page }) => {
+  const terminal = await terminalWithText(page);
+  await page.keyboard.type(
+    "stty raw -echo; printf '\\033[?2004hPASTE%s\\r\\n' -ON; dd bs=1 count=15 2>/dev/null | od -An -tx1; printf '\\033[?2004l'; stty sane",
+  );
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("PASTE-ON");
+  await terminal.locator(".term-grid").evaluate((grid) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", "a\nb");
+    grid.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  await expect(terminal).toContainText("1b 5b 32 30 30 7e 61 0a 62 1b 5b 32 30 31 7e");
+});
