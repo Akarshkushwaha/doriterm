@@ -23,6 +23,23 @@ function rosterOn(core: FakeCore) {
 const settled = (roster: Roster): Promise<void> =>
   until(roster, () => roster.snapshot.machines.listed > 0 && spaceIds(roster, null) !== undefined, "the first reads");
 
+test("placement sees the added machine's layout before the next display deadline (#4497)", async () => {
+  const core = new FakeCore();
+  core.machines = [machine("bee")];
+  const { roster, stop } = rosterOn(core);
+  let ready = false;
+  const leave = roster.subscribeDisplay(() => {
+    ready = spaceIds(roster, "bee-id") !== undefined;
+  });
+  try {
+    await until(roster, () => spaceIds(roster, "bee-id") !== undefined, "the added machine's layout");
+    expect(ready).toBe(true);
+  } finally {
+    leave();
+    stop();
+  }
+});
+
 test("pins follow document events and gaps, and stay available after a machine drops", async () => {
   const core = new FakeCore();
   core.machines = [machine("bee")];
