@@ -81,7 +81,7 @@ test("CONTRIBUTING.md's from-zero path installs the tools, clones, checks and ru
   const all = steps.join("\n");
   for (const wanted of [
     "https://bun.sh/install",
-    "bun-v1.4.5",
+    "bun-v1.5.0",
     "https://releases.herdr.dev/core/0.1.22/herdr-core-linux-x86_64.tar.gz",
     "sha256sum --check",
     CLONE_LINE,
