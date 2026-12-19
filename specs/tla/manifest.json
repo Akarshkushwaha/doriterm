@@ -4,10 +4,7 @@
     {
       "id": "relay-attach-lifecycle",
       "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
-      "watch": [
-        "packages/relay-client/**/*.ts",
-        "packages/mesh/**/*.ts"
-      ],
+      "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
       "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
     }
   ]
