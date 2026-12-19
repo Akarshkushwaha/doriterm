@@ -206,6 +206,12 @@ jobs:
           bin=$(find dist/release -maxdepth 2 \( -path '*-unpacked/Doriterm' -o -path '*-unpacked/Doriterm.exe' \) -print -quit)
           test -n "$bin"
           bun scripts/check-fuses.ts --profile release "$bin"
+      # The setup.exe carries the pinned NSIS stub and plugins (electron-builder.json nsis.customNsisBinary/Resources), never
+      # electron-builder's legacy NSIS 3.04 toolset with its 7-Zip 19.00 nsis7z.dll. 7z is the full 7-Zip the image ships.
+      - name: The installer carries the pinned NSIS toolset
+        if: matrix.os == 'win'
+        working-directory: apps/desktop
+        run: bun scripts/check-nsis-installer.ts dist/release/*-setup.exe
       # What electron-builder packages on the signing Mac, per architecture: the web client, the app, that architecture's
       # host and the dictation addon, as built here. Only the host differs: the bundles are JavaScript, the addon is built
       # universal (build-speech.ts) and bun build --compile cross-compiles the x64 host from the one x64 runtime Bun ships
