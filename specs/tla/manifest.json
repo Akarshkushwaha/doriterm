@@ -39,7 +39,13 @@
       "id": "desktop-update",
       "spec": "specs/tla/desktop-update.tla.ts",
       "watch": ["apps/desktop/src/main/updater.ts"],
-      "description": "A verified release is staged once, stays offered, and installs at most once"
+      "description": "A verified release is staged once and installs at most once; one verification runs at a time, and no check or download starts while it is pending"
+    },
+    {
+      "id": "update-watch-real",
+      "spec": "specs/tla/update-watch-real.tla.ts",
+      "watch": ["apps/desktop/src/main/updater.ts"],
+      "description": "The real UpdateWatch offers only a release whose file is on disk and passed its check, installs it at most once, verifies one file at a time, arms the stall timer only while downloading, and downloads nothing below the feed's floor"
     }
   ]
 }
