@@ -61,6 +61,9 @@ beforeEach(async () => {
     session: session.name,
     env: session.env,
     stateDir,
+    // This suite verifies unreadable-mesh handling in isolation. Keep the host offline so
+    // its background core updater cannot add an unrelated external dial to the assertion.
+    localOnly: true,
     log: (line) => {
       logs.push(line);
       heard?.(line);
