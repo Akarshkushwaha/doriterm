@@ -114,11 +114,6 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-      # The probe's quit ends what the app left and never the label's core, which Windows can list under the app (#3989).
-      - name: The probe's quit keeps the core
-        run: bun test apps/desktop/test/perf-end-processes.test.ts
-      # herdr-core ships no Windows arm64 build (apps/host/src/hc-release.ts): the arm64 runner runs the x64 one under
-      # emulation, which is what an arm64 user who installs it by hand gets.
       - name: Install herdr-core 0.1.22
         run: |
           mkdir -p "$RUNNER_TEMP/hc"
@@ -144,6 +139,13 @@ jobs:
           mkdir -p "$OUT"
           bun apps/desktop/scripts/perf/runner-info.ts > "$OUT/runner.json"
           cat "$OUT/runner.json"
+      # Collect runner facts first, as in a measurement. On a cold Windows arm64 runner, starting
+      # PowerShell and its first WMI query alone can exhaust the cleanup test's five seconds (#4411).
+      # The probe's quit ends what the app left and never the label's core, which Windows can list under the app (#3989).
+      - name: The probe's quit keeps the core
+        run: bun test apps/desktop/test/perf-end-processes.test.ts
+      # herdr-core ships no Windows arm64 build (apps/host/src/hc-release.ts): the arm64 runner runs the x64 one under
+      # emulation, which is what an arm64 user who installs it by hand gets.
       - name: PTY alone
         run: bun apps/host/scripts/pty-probe.ts --hc "$HC_BIN" --rounds "$ROUNDS" --out "$OUT/pty-probe.json"
       - name: The app at each scale
