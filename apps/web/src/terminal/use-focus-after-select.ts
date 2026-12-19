@@ -47,8 +47,14 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       if (!longPressed(element)) keepPressSelection(selection, element, range);
       wt.focus();
     };
+    const cancel = () => document.removeEventListener("mouseup", finish);
+    const finish = (event: MouseEvent): void => {
+      if (event.button !== 0) return;
+      cancel();
+      restore();
+    };
     const press = (event: MouseEvent): void => {
-      if (event.button === 0) document.addEventListener("mouseup", restore, { once: true });
+      if (event.button === 0) document.addEventListener("mouseup", finish);
     };
     const multiClick = (event: MouseEvent): void => {
       if (event.button === 0 && event.detail >= 2) restore();
@@ -92,6 +98,7 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       const selection = document.getSelection();
       if (selection !== null && !selection.isCollapsed) drop();
     };
+    window.addEventListener("blur", cancel);
     element.addEventListener("mousedown", press);
     element.addEventListener("click", multiClick);
     document.addEventListener("mousedown", buttonDown, true);
@@ -101,7 +108,8 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
     return () => {
       element.removeEventListener("mousedown", press);
       element.removeEventListener("click", multiClick);
-      document.removeEventListener("mouseup", restore);
+      cancel();
+      window.removeEventListener("blur", cancel);
       document.removeEventListener("mousedown", buttonDown, true);
       document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("selectionchange", selectionChanged);

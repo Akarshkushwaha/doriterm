@@ -9,7 +9,7 @@ export interface PasteDialogProps {
 
 /** clipboard-paste-protection: several lines without bracketed paste would run as commands. */
 export function PasteDialog({ paste, onPaste, onCancel }: PasteDialogProps) {
-  const lines = paste === null ? 0 : paste.text.split(/\r?\n/).length;
+  const lines = paste === null ? 0 : paste.text.split(/\r\n?|\n/).length;
   return (
     <Dialog
       open={paste !== null}
