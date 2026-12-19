@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.104 - 2026-12-19
+
+### Terminal
+
+- Copying selected text in remote Codex now puts it on the clipboard of the device viewing the terminal. (#4494)
+
 ## v0.1.103 - 2026-12-19
 
 ### Terminal
