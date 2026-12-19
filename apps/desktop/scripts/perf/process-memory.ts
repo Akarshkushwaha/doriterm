@@ -52,7 +52,7 @@ function windowsProcesses(): Proc[] {
 // Run the ancestry query directly in Windows Script Host. Keep the full memory census out of quit.
 function windowsProcessIds(): ProcessIds[] {
   const script = fileURLToPath(new URL("./process-ids.wsf", import.meta.url));
-  const output = execFileSync("cscript.exe", ["//NoLogo", "//B", script], { encoding: "utf8" });
+  const output = execFileSync("cscript.exe", ["//NoLogo", script], { encoding: "utf8" });
   return output
     .trim()
     .split(/\r?\n/)
