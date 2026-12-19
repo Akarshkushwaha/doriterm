@@ -2,6 +2,16 @@
   "version": 1,
   "models": [
     {
+      "id": "roster-display",
+      "spec": "specs/tla/roster-display.tla.ts",
+      "watch": [
+        "apps/web/src/roster/display-subscription.ts",
+        "apps/web/src/roster/use-roster.ts",
+        "apps/web/src/workspace/use-shown.ts"
+      ],
+      "description": "One pending roster display update shared by mounted readers"
+    },
+    {
       "id": "terminal-clipboard",
       "spec": "specs/tla/terminal-clipboard.tla.ts",
       "watch": [

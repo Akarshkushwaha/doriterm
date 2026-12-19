@@ -12,6 +12,7 @@
 - Cmd+C with no terminal selection reaches programs using the Kitty keyboard protocol, so they can copy their own selection. (#4487)
 - Drop code into a terminal to paste it. Paste protection now also asks before a trailing newline can run a command. (#4487)
 - Copy on selection uses the final drag position even when you release outside the pane. (#4487)
+- Doriterm uses less CPU when several Codex sessions update their titles or a machine reconnects. (#4491)
 
 ### Host install
 
