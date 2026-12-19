@@ -188,6 +188,7 @@ async function serve(
         session: options.session,
         env: options.env,
         log: options.log,
+        idleWindow: pipeOptions?.idleWindow,
         maxOutputBytes: pipeOptions?.maxOutputBytes,
       });
     },

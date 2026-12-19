@@ -10,6 +10,7 @@ import type { LiveSessions } from "./e2ee/sessions.ts";
 import type { SpeculativeHello } from "./e2ee/speculative-hello.ts";
 import type { Link } from "./link.ts";
 import type { McpSurface } from "./mcp-surface.ts";
+import type { IdleOutputWindow } from "./output-coalescer.ts";
 import type { MeshJoinRoute, MeshRevokeRoute, PairRoute } from "./owner-routes.ts";
 import type { PushLink } from "./push/push-stream.ts";
 import type { RunTokens } from "./resume/run-tokens.ts";
@@ -19,6 +20,7 @@ import type { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 export type ChildLink = Link & { readonly exited: Promise<unknown> };
 
 export interface OpenPipeOptions {
+  readonly idleWindow?: IdleOutputWindow | undefined;
   readonly maxOutputBytes?: number | undefined;
 }
 
