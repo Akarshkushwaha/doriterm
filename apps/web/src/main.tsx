@@ -40,7 +40,7 @@ import { router } from "./router.tsx";
 import { guardedSessionStorage } from "./storage/guarded.ts";
 import { keepStorageOnceOpen } from "./storage/keep-storage.ts";
 import { currentContainer, markWhenOpen, readStorageMark } from "./storage/storage-mark.ts";
-import { recoverChunk, reloadAfterChunkFailure } from "./update/chunk-recovery.ts";
+import { recoverChunk, reloadAfterChunkFailure, trackPageExit } from "./update/chunk-recovery.ts";
 import { reloadIntoWaitingWorker, resumeUpdate } from "./update/reload-into-waiting.ts";
 import { updateStore } from "./update/update-store.ts";
 import { startCrashReporting, startTelemetry } from "./telemetry/track.ts";
@@ -84,11 +84,18 @@ if (!native && (location.protocol === "https:" || location.protocol === "http:")
     storage: guardedSessionStorage(),
     after: (ms: number, run: () => void) => void setTimeout(run, ms),
   };
+  const leaving = trackPageExit(window);
   window.addEventListener("vite:preloadError", (event) => {
     if (!navigator.onLine) return;
-    recoverChunk(event, import.meta.url, updateDeps.storage, () => {
-      void reloadAfterChunkFailure(updateDeps).catch(updateDeps.reload);
-    });
+    recoverChunk(
+      event,
+      import.meta.url,
+      updateDeps.storage,
+      () => {
+        void reloadAfterChunkFailure(updateDeps).catch(updateDeps.reload);
+      },
+      leaving(),
+    );
   });
   registerSW({
     immediate: true,
