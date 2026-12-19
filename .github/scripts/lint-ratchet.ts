@@ -117,7 +117,7 @@ export const lint = (root: string): Lint => {
     const batch = files.slice(start, start + 2000);
     // --no-ignore: no .eslintignore entry, --ignore-path or --ignore-pattern may hide a file and drop
     // its counts silently. The ratchet's only exclusions are its own file filter above.
-    const result = run(root, NodePath.join(root, "node_modules/.bin/oxlint"), [
+    const result = run(root, "bun", ["lint", "--no-script",
       "--no-ignore",
       "-c",
       CONFIG,
