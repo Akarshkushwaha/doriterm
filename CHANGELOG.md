@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v0.1.99 - 2026-12-19
+
+### Terminal
+
+- Characters typed just after reconnecting no longer linger on the next shell prompt. (#4387)
+
+### Web app
+
+- Generic waiting status no longer clips desktop terminal output. Touch controls refresh their prompt from the cursor area during streaming output. (#4379)
+
 ## v0.1.98 - 2026-12-19
 
 ### Web app
