@@ -3,7 +3,7 @@ import { Renderer } from "@wterm/dom";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useState } from "react";
 import { machineOf } from "../workspace/model.ts";
-import type { HostSize } from "./host-size.ts";
+import { fitGrid, type HostSize } from "./host-size.ts";
 import { ResizeVeilState } from "./resize-veil-state.ts";
 
 /** What a hold does to one terminal, apart from when it does it. */
@@ -202,7 +202,9 @@ export function useGridHold(
     if (wt === null || clip === null) return undefined;
     const element = wt.element;
     let seen: { readonly width: number; readonly height: number } | null = null;
+    let awaitingFit = false;
     const observer = new ResizeObserver(([entry]) => {
+      awaitingFit = false;
       const size = entry?.borderBoxSize[0];
       if (size !== undefined) seen = { width: size.inlineSize, height: size.blockSize };
     });
@@ -246,6 +248,7 @@ export function useGridHold(
       },
       unpin: () => {
         pinning = false;
+        if (restore) awaitingFit = true;
         restore?.();
         restore = null;
       },
@@ -256,6 +259,10 @@ export function useGridHold(
       release: () => {
         releaseTarget?.();
         releaseTarget = null;
+        // A frame can run before ResizeObserver delivers the unpinned box. Fit while the host
+        // is still held so a live drag's intermediate size cannot escape ahead of the final one.
+        if (awaitingFit && element.isConnected) fitGrid(wt);
+        awaitingFit = false;
         host.release(stream.current, "move");
         veil.held(false);
       },
