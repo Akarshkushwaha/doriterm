@@ -8,7 +8,7 @@ export const HC_VERSION_FLOOR = "0.1.17";
  * The hc a host brings itself up to when it starts on an older one, through its verified installer (a release a
  * Doriterm key signed), whose `update --from` swap keeps every terminal running; never herdr's own `hc update`.
  */
-export const HC_VERSION_RECOMMENDED = "0.1.22";
+export const HC_VERSION_RECOMMENDED = "0.1.23";
 
 const VERSION_PREFIX = /^(?:herdr-core|hc)\s+|^v/i;
 

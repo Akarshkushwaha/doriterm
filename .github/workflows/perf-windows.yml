@@ -119,17 +119,17 @@ jobs:
         run: bun test apps/desktop/test/perf-end-processes.test.ts
       # herdr-core ships no Windows arm64 build (apps/host/src/hc-release.ts): the arm64 runner runs the x64 one under
       # emulation, which is what an arm64 user who installs it by hand gets.
-      - name: Install herdr-core 0.1.22
+      - name: Install herdr-core 0.1.23
         run: |
           mkdir -p "$RUNNER_TEMP/hc"
           if [ "${{ matrix.os }}" = win ]; then
-            curl -fsSL https://get.doriterm.com/core/0.1.22/herdr-core-windows-x86_64.zip -o "$RUNNER_TEMP/hc.zip"
-            echo "37cae9d6c522e205efcdb55a42d354285f41b8cbb4c6e60fb505b73b151966c9  $RUNNER_TEMP/hc.zip" | sha256sum --check --strict
+            curl -fsSL https://get.doriterm.com/core/0.1.23/herdr-core-windows-x86_64.zip -o "$RUNNER_TEMP/hc.zip"
+            echo "453e31fdb4827b087ae0e8e596e73882fe66be0d6c9e9d27afe4a90f8b31d723  $RUNNER_TEMP/hc.zip" | sha256sum --check --strict
             powershell.exe -NoProfile -Command "Expand-Archive -Path '$(cygpath -w "$RUNNER_TEMP/hc.zip")' -DestinationPath '$(cygpath -w "$RUNNER_TEMP/hc")'"
             echo "HC_BIN=$(cygpath -w "$RUNNER_TEMP/hc/herdr-core.exe")" >> "$GITHUB_ENV"
           else
-            curl -fsSL https://get.doriterm.com/core/0.1.22/herdr-core-linux-x86_64.tar.gz -o "$RUNNER_TEMP/hc.tar.gz"
-            echo "3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df  $RUNNER_TEMP/hc.tar.gz" | sha256sum --check --strict
+            curl -fsSL https://get.doriterm.com/core/0.1.23/herdr-core-linux-x86_64.tar.gz -o "$RUNNER_TEMP/hc.tar.gz"
+            echo "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d  $RUNNER_TEMP/hc.tar.gz" | sha256sum --check --strict
             tar -xzf "$RUNNER_TEMP/hc.tar.gz" -C "$RUNNER_TEMP/hc" herdr-core
             echo "HC_BIN=$RUNNER_TEMP/hc/herdr-core" >> "$GITHUB_ENV"
             sudo apt-get install -y -q xvfb > /dev/null
