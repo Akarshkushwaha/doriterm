@@ -1607,7 +1607,8 @@ index 78a86ff..7d03838 100644
 +            this.textarea.focus({ preventScroll: true });
              return;
          }
-         if (!delivered && !kittyOwnsModifier && e.metaKey && !e.ctrlKey) {
+-        if (!delivered && !kittyOwnsModifier && e.metaKey && !e.ctrlKey) {
++        if (!delivered && !kittyOwnsModifier && e.metaKey && !e.ctrlKey && !(kittyFlags && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c")) {
              this.suppressedKeyUps.add(keyId);
              if (e.key === "Backspace") {
                  e.preventDefault();

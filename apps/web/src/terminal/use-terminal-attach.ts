@@ -1,3 +1,4 @@
+import { remoteCopy } from "./remote-copy.ts";
 import type { HcConnection, TerminalStream } from "@doriface/client";
 import type { OutputPosition, SizeControlNotice } from "@doriface/protocol";
 import { useCommittedRef, useToastManager } from "@doriface/ui";
@@ -426,7 +427,13 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           if (catchingUp === null) sizeTo(notice);
           else waiting.push({ notice });
         });
+        const clipboard = remoteCopy(
+          ready,
+          () => stream.current === attached && isFocused.current && !unmounted.current,
+          toasts,
+        );
         attached.onData((bytes) => {
+          if (catchingUp === null) clipboard.read(bytes);
           if (catchingUp === null) deliver(bytes);
           else {
             // The catch-up waits for the repaint's end (#3655), and a repaint larger than the stream's credit window only
@@ -469,6 +476,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           return undefined;
         });
         attached.onClose((close) => {
+          clipboard.close();
           repaint?.close();
           stopCreditFlush();
           creditReturn.discard();
