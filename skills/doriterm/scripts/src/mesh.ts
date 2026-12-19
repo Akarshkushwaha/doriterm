@@ -7,6 +7,7 @@ import {
   writeInvite,
   type Invite,
   type Joined,
+  type OneLineInvite,
   joinFromToken,
   type Offer,
   oneLineInvite,

@@ -23,13 +23,27 @@ const control =
       };
     return { meshId: "mesh", hostId: "host" };
   };
+const keyPair = (value: CryptoKey | CryptoKeyPair): CryptoKeyPair => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("privateKey" in value) ||
+    !("publicKey" in value)
+  )
+    throw new Error("expected a key pair");
+  return value;
+};
 
 describe("agent-native one-line mesh invite", () => {
   test("SDK invite returns a bounded, single-use join command without a file", async () => {
     const requests: Raw[] = [];
     const state = scratchDir();
-    const noise = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
-    const sign = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const noise = keyPair(
+      await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]),
+    );
+    const sign = keyPair(
+      await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]),
+    );
     const raw = async (key: CryptoKey) =>
       Buffer.from(await crypto.subtle.exportKey("pkcs8", key))
         .subarray(-32)
@@ -52,8 +66,12 @@ describe("agent-native one-line mesh invite", () => {
   test("invite options reach the host offer and shorten its expiry", async () => {
     const requests: Raw[] = [];
     const state = scratchDir();
-    const noise = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
-    const sign = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const noise = keyPair(
+      await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]),
+    );
+    const sign = keyPair(
+      await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]),
+    );
     const raw = async (key: CryptoKey) =>
       Buffer.from(await crypto.subtle.exportKey("pkcs8", key))
         .subarray(-32)
