@@ -19,7 +19,7 @@ export function rpcFrame(id: number, method: string, params?: unknown): Uint8Arr
 export function resolveHcBin(): string {
   const bin = process.env["HC_BIN"] || Bun.which("hc");
   if (bin === null || bin === undefined || bin === "") {
-    throw new Error("herdr-core is required: set HC_BIN to an hc 0.1.23 binary or put hc on PATH");
+    throw new Error("herdr-core is required: set HC_BIN to an hc 0.1.22 binary or put hc on PATH");
   }
   return bin;
 }

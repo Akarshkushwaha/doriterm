@@ -10,7 +10,7 @@ import { copyFileSync, cpSync, existsSync, linkSync, symlinkSync } from "node:fs
 import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { compareHcVersions, parseHcVersion } from "@doriface/protocol";
+import { compareHcVersions } from "@doriface/protocol";
 import {
   DEFAULT_RELEASES_URL,
   fetchOk,
@@ -85,27 +85,16 @@ export async function installHc(options: HcInstallOptions): Promise<HcInstalled>
   const releases = hcReleasesUrl(env);
   const pinned = env["HC_VERSION"];
   const release = await signedRelease({ releases, pinned, target, trustedKeys: options.trustedKeys, phase });
-  // A signed but older manifest (a rolled-back latest.json or an older mirror) never downgrades or shadows a newer
-  // herdr-core/hc already installed in ~/.local/bin or on PATH, checked before anything is downloaded, let alone run.
-  const hcName = windows ? "hc.exe" : "hc";
-  const pathDirs = (env["PATH"] ?? env["Path"] ?? "").split(delimiter).filter((dir) => dir !== "");
-  const existingCandidates = [
-    ...new Set([installed, join(bin, hcName), ...pathDirs.flatMap((dir) => [join(dir, exe), join(dir, hcName)])]),
-  ].filter((candidate) => isExecutable(candidate));
-  let newestInstalled: string | undefined;
-  for (const candidate of existingCandidates) {
-    // oxlint-disable-next-line no-await-in-loop -- small deduplicated set of local binaries
-    const current = await run(candidate, ["--version"], env).catch(() => undefined);
-    const parsed = current?.code === 0 ? parseHcVersion(current.out) : undefined;
-    if (parsed !== undefined && (newestInstalled === undefined || compareHcVersions(parsed, newestInstalled) > 0)) {
-      newestInstalled = parsed;
+  // A signed but older manifest (a rolled-back latest.json) never downgrades: asked of the herdr-core already
+  // installed, before anything is downloaded, let alone run.
+  if (existsSync(installed)) {
+    const current = await run(installed, ["--version"], env).catch(() => undefined);
+    if (current?.code === 0 && compareHcVersions(release.version, current.out) < 0) {
+      throw new HcInstallError(
+        "manifest",
+        `herdr-core ${release.version} is older than the installed ${current.out.replace(/^hc /, "")}; nothing was downloaded`,
+      );
     }
-  }
-  if (newestInstalled !== undefined && compareHcVersions(release.version, newestInstalled) < 0) {
-    throw new HcInstallError(
-      "manifest",
-      `herdr-core ${release.version} is older than the installed ${newestInstalled}; nothing was downloaded`,
-    );
   }
 
   phase("download");

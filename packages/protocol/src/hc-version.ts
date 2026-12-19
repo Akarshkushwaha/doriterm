@@ -8,22 +8,11 @@ export const HC_VERSION_FLOOR = "0.1.17";
  * The hc a host brings itself up to when it starts on an older one, through its verified installer (a release a
  * Doriterm key signed), whose `update --from` swap keeps every terminal running; never herdr's own `hc update`.
  */
-export const HC_VERSION_RECOMMENDED = "0.1.23";
-
-const VERSION_PREFIX = /^(?:herdr-core|hc)\s+|^v/i;
-
-/** Strips a leading `hc `, `herdr-core `, or `v` prefix and returns the numeric core version, or undefined if none. */
-export function parseHcVersion(raw: string): string | undefined {
-  const cleaned = raw.trim().replace(VERSION_PREFIX, "").replace(/^v/i, "");
-  const match = /^(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)/.exec(cleaned);
-  return match?.[1];
-}
+export const HC_VERSION_RECOMMENDED = "0.1.22";
 
 const numbers = (version: string): number[] =>
   version
-    .trim()
-    .replace(VERSION_PREFIX, "")
-    .replace(/^v/i, "")
+    .replace(/^hc /, "")
     .split(/[.-]/)
     .slice(0, 3)
     .map((part) => Number.parseInt(part, 10) || 0);
