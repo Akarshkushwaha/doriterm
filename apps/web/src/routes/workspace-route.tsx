@@ -10,7 +10,7 @@ import { startFailure, startThisComputer } from "../desktop/local-host.ts";
 import { FirstRun } from "../pair/first-run.tsx";
 import { HostStartNotice } from "../pair/host-start-notice.tsx";
 import { useOnline } from "../pwa/use-online.ts";
-import { QuietBusy } from "../terminal/quiet-busy.tsx";
+import { LoadingStatus } from "../terminal/loading-status.tsx";
 import { trackManualRetry } from "../telemetry/track.ts";
 import { ConnectingState } from "./connecting-state.tsx";
 import { useBootSettled } from "../connection/boot-state.ts";
@@ -81,7 +81,8 @@ export function WorkspaceRoute() {
   const underSettings = useContext(ActionsPaused);
   // Until start-up has read what this device is joined to, `unconfigured` means not loaded yet: neither the workspace
   // nor Join a mesh is known to be right, so neither is drawn (#3022).
-  if (!booted) return <QuietBusy label="Starting Doriterm" text="Starting Doriterm…" className="h-dvh bg-background" />;
+  if (!booted)
+    return <LoadingStatus label="Starting Doriterm" text="Starting Doriterm…" className="h-dvh bg-background" />;
   if (membershipFailure !== undefined)
     return (
       <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 p-6">
@@ -117,7 +118,11 @@ export function WorkspaceRoute() {
           <>
             {/* While the workspace chunk loads, fetch the terminal asset without creating a terminal or its engine. */}
             <link rel="preload" as="fetch" href={ghosttyWasmUrl} crossOrigin="anonymous" />
-            <QuietBusy label="Loading the workspace" text="Loading the workspace…" className="h-dvh bg-background" />
+            <LoadingStatus
+              label="Loading the workspace"
+              text="Loading the workspace…"
+              className="h-dvh bg-background"
+            />
           </>
         }
       >
