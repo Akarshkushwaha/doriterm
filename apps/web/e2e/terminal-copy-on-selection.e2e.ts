@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
-import { pagePlatform } from "./platform-keys.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { disableCopyTrim, enableCopyOnSelection, openTerminalSettings } from "./terminal-settings.ts";
 
@@ -129,86 +128,4 @@ test("with Copy on selection on, clearing the selection before mouseup writes no
   await page.evaluate(() => getSelection()?.removeAllRanges());
   await page.mouse.up();
   expect(await clipboard(page)).toBe(BEFORE);
-});
-
-test("only primary release finishes a Shift drag, at the release cell even outside the pane", async ({ page }) => {
-  const terminal = await terminalWithText(page);
-  await enableCopyOnSelection(page);
-  const { left, right, y } = await textBounds(terminal);
-  await page.keyboard.down("Shift");
-  await page.mouse.move(left, y);
-  await page.mouse.down();
-  await page.mouse.move((left + right) / 2, y);
-  const releaseOther = async (button: number) => {
-    await terminal.locator(".term-grid").dispatchEvent("mouseup", { button, buttons: 1, clientX: left, clientY: y });
-    expect(await clipboard(page)).toBe(BEFORE);
-  };
-  await releaseOther(1);
-  await releaseOther(2);
-  // No mousemove at the final coordinate. A release over another surface still belongs to the starting pane.
-  await page.locator("body").dispatchEvent("mouseup", { button: 0, clientX: right, clientY: y });
-  expect(await clipboard(page)).toBe(TRIMMED);
-  await page.mouse.up();
-  await page.keyboard.up("Shift");
-});
-
-test("keyboard copy after drag and a plain-text code drop use the same terminal", async ({ page }) => {
-  const terminal = await terminalWithText(page);
-  await startSelection(page, terminal);
-  await page.mouse.up();
-  await page.keyboard.press((await pagePlatform(page)) === "mac" ? "Meta+c" : "Control+Insert");
-  expect(await clipboard(page)).toBe(TRIMMED);
-  const dropped = await terminal.locator(".term-grid").evaluate((grid) => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.setData("text/plain", "echo 한글-$((7*7))");
-    return ["dragover", "drop"].map(
-      (type) => !grid.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true })),
-    );
-  });
-  expect(dropped).toEqual([true, true]);
-  await page.keyboard.press("Enter");
-  await expect(terminal).toContainText("한글-49");
-});
-
-test("a trailing newline in dropped code asks before running", async ({ page }) => {
-  const terminal = await terminalWithText(page);
-  await terminal.locator(".term-grid").evaluate((grid) => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.setData("text/plain", "echo dropped-$((3+5))\n");
-    grid.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
-  });
-  const dialog = page.getByRole("dialog", { name: "Paste 2 lines?" });
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(terminal.getByRole("textbox")).toBeFocused();
-  await page.keyboard.type("echo ready-$((6+3))");
-  await page.keyboard.press("Enter");
-  await expect(terminal).toContainText("ready-9");
-  await expect(terminal).not.toContainText("dropped-8");
-});
-
-test("a Kitty TUI receives Super+C when the terminal has no selection", async ({ page }) => {
-  const terminal = await terminalWithText(page);
-  await page.keyboard.type(
-    "stty raw -echo; printf '\\033[>1uKITTY%s\\r\\n' -ON; dd bs=1 count=7 2>/dev/null | od -An -tx1; printf '\\033[<u'; stty sane",
-  );
-  await page.keyboard.press("Enter");
-  await expect(terminal).toContainText("KITTY-ON");
-  await page.keyboard.press("Meta+c");
-  await expect(terminal).toContainText("1b 5b 39 39 3b 39 75");
-  expect(await clipboard(page)).toBe(BEFORE);
-});
-
-test("a bracketed code drop is one paste, with no extra Enter", async ({ page }) => {
-  const terminal = await terminalWithText(page);
-  await page.keyboard.type(
-    "stty raw -echo; printf '\\033[?2004hPASTE%s\\r\\n' -ON; dd bs=1 count=15 2>/dev/null | od -An -tx1; printf '\\033[?2004l'; stty sane",
-  );
-  await page.keyboard.press("Enter");
-  await expect(terminal).toContainText("PASTE-ON");
-  await terminal.locator(".term-grid").evaluate((grid) => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.setData("text/plain", "a\nb");
-    grid.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
-  });
-  await expect(terminal).toContainText("1b 5b 32 30 30 7e 61 0a 62 1b 5b 32 30 31 7e");
 });

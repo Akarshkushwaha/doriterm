@@ -32,7 +32,6 @@ export function useShiftDragSelect(wt: WTerm | null): void {
       window.removeEventListener("mouseup", onUp);
     };
     const onUp = (event: MouseEvent): void => {
-      if (event.button !== 0) return;
       select(event);
       stop();
     };

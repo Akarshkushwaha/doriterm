@@ -26,8 +26,6 @@ export interface KeyDef {
   readonly key: string;
   /** A plain label when the control's name differs from the config key. */
   readonly label?: string;
-  /** Optional settings control override when the stored Ghostty value is not itself a boolean. */
-  readonly control?: "switch";
   readonly group: Group;
   readonly kind: Kind;
   /** Repeatable keys collect every line (font-family fallbacks, palette entries). */

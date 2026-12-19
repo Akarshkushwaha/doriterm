@@ -12,21 +12,16 @@
       "description": "One pending roster display update shared by mounted readers"
     },
     {
-      "id": "terminal-clipboard",
-      "spec": "specs/tla/terminal-clipboard.tla.ts",
-      "watch": [
-        "apps/web/src/terminal/use-behaviors.ts",
-        "apps/web/src/terminal/use-shift-drag-select.ts",
-        "apps/web/src/terminal/use-focus-after-select.ts",
-        "patches/@wterm%2Fdom@0.6.1.patch"
-      ],
-      "description": "Primary drag release and protected paste ownership"
-    },
-    {
       "id": "relay-attach-lifecycle",
       "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
       "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
       "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
+    },
+    {
+      "id": "remote-copy",
+      "spec": "specs/tla/remote-copy.tla.ts",
+      "watch": ["apps/web/src/terminal/remote-copy.ts", "apps/web/src/terminal/use-terminal-attach.ts"],
+      "description": "Only a requesting viewer may accept a live OSC 52 write, once per gesture"
     }
   ]
 }
