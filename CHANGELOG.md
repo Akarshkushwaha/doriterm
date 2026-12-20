@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v0.1.111 - 2026-12-20
+
+### Workspace
+
+- The selected tab keeps keyboard focus when a split finishes opening in a background tab. (#3970, #4342)
+
+### Desktop updates
+
+- The Windows updater now uses full installers without logging a web installer warning. (#4089, #4338)
+
 ## v0.1.110 - 2026-12-20
 
 ### Desktop performance benchmarks
