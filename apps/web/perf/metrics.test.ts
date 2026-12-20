@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { budgetInput, runInput } from "./report-input.ts";
-import { compareRuns, median } from "./compare.ts";
+import { compareRuns, median, renderVerdict } from "./compare.ts";
 import { frameMetrics, missedFrames } from "./frame-metrics.ts";
 import type { ScenarioRun } from "./measure.ts";
 import { summarizeTrace, type TraceEvent } from "./trace-summary.ts";
@@ -109,6 +109,23 @@ const run = (build: string, cpuMs: number, round = 0): ScenarioRun => ({
 const rounds = (build: string, values: readonly number[]) => values.map((cpu, round) => run(build, cpu, round));
 const gates = { cpuMs: { ratio: 1.25, floor: 100 } };
 
+/** The verdict rule as it stood before #4587: pairs by round, else max(ratio x base, base + floor) on the two medians. */
+const before = (base: readonly ScenarioRun[], cand: readonly ScenarioRun[], gate: { ratio: number; floor: number }) => {
+  const pairs = cand.flatMap((c) => {
+    const b = base.find((other) => other.round === c.round)?.cpuMs;
+    return c.cpuMs === null || b === null || b === undefined ? [] : [[b, c.cpuMs] as const];
+  });
+  if (pairs.length === 0) {
+    const [b, c] = [median(base.map((r) => r.cpuMs)), median(cand.map((r) => r.cpuMs))];
+    return b !== null && c !== null && c > Math.max(b * gate.ratio, b + gate.floor);
+  }
+  const ratio = median(pairs.map(([b, c]) => (b === 0 ? (c === 0 ? 1 : Number.POSITIVE_INFINITY) : c / b))) ?? 1;
+  return ratio > gate.ratio && (median(pairs.map(([b, c]) => c - b)) ?? 0) > gate.floor;
+};
+
+/** The cpuMs row of a comparison. */
+const cpuRow = (rows: ReturnType<typeof compareRuns>["rows"]) => rows.find((row) => row.metric === "cpuMs");
+
 describe("compareRuns", () => {
   test("a candidate regresses past max(ratio x base, base + floor) round by round; within it, or ungated, passes", () => {
     const base = rounds("base", [300, 320, 310]);
@@ -139,6 +156,87 @@ describe("compareRuns", () => {
   test("the median of an even count is the mean of the middle two, and nulls are skipped", () => {
     expect(median([4, null, 1, 3, 2])).toBe(2.5);
     expect(median([null])).toBeNull();
+  });
+
+  describe("the verdict shows the statistics it was decided on, not the two medians (#4587)", () => {
+    const tight = { cpuMs: { ratio: 1.1, floor: 50 } };
+
+    test("paired regressed while the medians sit under their limit: the table shows the pairs that decided it", () => {
+      const { rows } = compareRuns(rounds("base", [1000, 2000, 3000]), rounds("c", [1300, 2100, 3400]), tight);
+      const row = cpuRow(rows);
+      expect([row?.candidate, row?.limit, row?.regressed]).toEqual([2100, 2200, true]);
+      const table = renderVerdict(rows, "base", "c");
+      expect(table).toContain("Decided on");
+      expect(table).not.toContain("| Limit |");
+      expect(table).toContain(
+        "| 2000 | 2100 | 5.0% | paired 3/3 rounds: ratio 1.133 > 1.1, diff +300 ms > +50 ms | **REGRESSED** |",
+      );
+    });
+
+    test("the medians past their limit while the pairs are not: ok, and the table says why", () => {
+      const { rows } = compareRuns(rounds("base", [1000, 2000, 3000]), rounds("c", [3300, 1900, 2900]), tight);
+      const row = cpuRow(rows);
+      expect([row?.candidate, row?.limit, row?.regressed]).toEqual([2900, 2200, false]);
+      expect(renderVerdict(rows, "base", "c")).toContain(
+        "paired 3/3 rounds: ratio 0.967 <= 1.1, diff -100 ms <= +50 ms | ok |",
+      );
+    });
+
+    test("a round on one side only is left out, and the pair count says so", () => {
+      const candidate = [...rounds("c", [1300, 2100]), run("c", 9000, 7)];
+      const row = cpuRow(compareRuns(rounds("base", [1000, 2000]), candidate, tight).rows);
+      expect(row?.decision).toMatchObject({ method: "paired", pairs: 2, rounds: 3 });
+    });
+
+    test("with no round on both sides the medians decide, and the table names that fallback", () => {
+      const { rows } = compareRuns([run("base", 100, 0)], [run("c", 200, 5)], tight);
+      expect(cpuRow(rows)?.decision).toMatchObject({ method: "unpaired", pairs: 0, ratio: 2, difference: 100 });
+      expect(cpuRow(rows)?.regressed).toBe(true);
+      expect(renderVerdict(rows, "base", "c")).toContain("unpaired (no round on both): ratio 2.000 > 1.1");
+    });
+
+    test("a metric one side never reported is missing: not compared, not regressed, and not shown as ungated", () => {
+      const { rows } = compareRuns([run("base", 100)], [{ ...run("c", 100), cpuMs: null }], tight);
+      expect(cpuRow(rows)?.decision).toEqual({ method: "missing", gate: tight.cpuMs });
+      expect(cpuRow(rows)?.regressed).toBe(false);
+      expect(renderVerdict(rows, "base", "c")).toContain("| missing: no runs to compare | ok |");
+    });
+
+    test("a statistic equal to its threshold does not pass it: both must be strictly past", () => {
+      const atRatio = cpuRow(compareRuns([run("base", 1000)], [run("c", 1100)], tight).rows);
+      expect(atRatio?.regressed).toBe(false);
+      const atFloor = cpuRow(compareRuns([run("base", 100)], [run("c", 150)], tight).rows);
+      expect(atFloor?.regressed).toBe(false);
+      expect(cpuRow(compareRuns([run("base", 100)], [run("c", 151)], tight).rows)?.regressed).toBe(true);
+    });
+
+    test("from a zero baseline the ratio is infinite, so the floor alone decides", () => {
+      const under = compareRuns([run("base", 0)], [run("c", 50)], tight).rows;
+      expect(cpuRow(under)?.regressed).toBe(false);
+      expect(renderVerdict(under, "base", "c")).toContain("ratio inf > 1.1, diff +50 ms <= +50 ms | ok |");
+      expect(cpuRow(compareRuns([run("base", 0)], [run("c", 51)], tight).rows)?.regressed).toBe(true);
+    });
+
+    test("every verdict is the one the rule before #4587 gave, over generated rounds", () => {
+      let seed = 4587;
+      const next = (): number => {
+        seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+        return seed / 2_147_483_648;
+      };
+      const side = (build: string, offset: number): ScenarioRun[] =>
+        Array.from({ length: 1 + Math.floor(next() * 5) }, (_, i) => {
+          const pick = next();
+          const value = pick < 0.1 ? null : pick < 0.2 ? 0 : Math.round(next() * 400);
+          return { ...run(build, 0, i + offset), cpuMs: value };
+        });
+      const checked = Array.from({ length: 5000 }, () => {
+        const gate = { ratio: 1 + Math.round(next() * 50) / 100, floor: Math.round(next() * 100) };
+        const base = side("base", 0);
+        const cand = side("c", next() < 0.15 ? 10 : 0);
+        return cpuRow(compareRuns(base, cand, { cpuMs: gate }).rows)?.regressed === before(base, cand, gate);
+      });
+      expect(checked.every(Boolean)).toBe(true);
+    });
   });
 
   test("a scenario with no baseline run is listed as unmatched instead of ending the comparison", () => {
