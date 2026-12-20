@@ -1,8 +1,8 @@
 diff --git a/dist/gpu-renderer.d.ts b/dist/gpu-renderer.d.ts
-index 67c54bf..9b90df2 100644
+index 67c54bf..650644b 100644
 --- a/dist/gpu-renderer.d.ts
 +++ b/dist/gpu-renderer.d.ts
-@@ -4,13 +4,24 @@ export interface GpuMetrics {
+@@ -4,13 +4,26 @@ export interface GpuMetrics {
      rowHeight: number;
      fontFamily: string;
      fontSize: number;
@@ -12,6 +12,8 @@ index 67c54bf..9b90df2 100644
  export interface GpuPalette {
      fg: number;
      bg: number;
++    /** How much of the default background a frame paints, from --term-bg-alpha: 1 (opaque) unless the page sets less. */
++    bgAlpha?: number;
      cursor: number;
 +    /** The selection's block and its text, as --term-selection-bg and --term-selection-fg give them. */
 +    selectionBg: number;
@@ -27,7 +29,7 @@ index 67c54bf..9b90df2 100644
  export type GpuCursor = {
      row: number;
      col: number;
-@@ -37,6 +48,24 @@ export declare class GpuGrid {
+@@ -37,6 +50,24 @@ export declare class GpuGrid {
      private metrics;
      private palette;
      private cursor;
@@ -52,7 +54,7 @@ index 67c54bf..9b90df2 100644
      static create(): GpuGrid | null;
      private constructor();
      get contextLost(): boolean;
-@@ -52,7 +81,27 @@ export declare class GpuGrid {
+@@ -52,7 +83,27 @@ export declare class GpuGrid {
      /** Whether a grid of this size fits the shared render target. */
      static fits(cols: number, rows: number, charWidth: number, rowHeight: number): boolean;
      setCursor(cursor: GpuCursor | null): void;
@@ -82,7 +84,7 @@ index 67c54bf..9b90df2 100644
  //# sourceMappingURL=gpu-renderer.d.ts.map
 \ No newline at end of file
 diff --git a/dist/gpu-renderer.js b/dist/gpu-renderer.js
-index b754b37..9d1688b 100644
+index b754b37..d814cd4 100644
 --- a/dist/gpu-renderer.js
 +++ b/dist/gpu-renderer.js
 @@ -17,8 +17,34 @@ const DECO_CURSOR_HOLLOW = 32;
@@ -188,8 +190,12 @@ index b754b37..9d1688b 100644
  out vec4 color;
  float block(uint mask, vec2 p) {
    // Eighths of the cell, bit per region: see blockMask().
-@@ -83,26 +138,40 @@ float block(uint mask, vec2 p) {
- void main() {
+@@ -80,30 +135,50 @@ float block(uint mask, vec2 p) {
+   if (kind == 6u) return float(arg) / 4.0;                    // shades
+   return 0.0;
+ }
+-void main() {
++void shade() {
    uint mask = vMisc & 65535u;
    uint deco = vMisc >> 16;
 -  vec4 c = vBg;
@@ -241,9 +247,16 @@ index b754b37..9d1688b 100644
 -    if (edge < max(1.0, floor(cellSize.x / 10.0))) c = cursorColor;
 -  }
    color = c;
++}
++// The target holds premultiplied colour, so a default background drawn see-through (--term-bg-alpha) lets the page
++// behind the terminal show through, and a fully opaque frame is the same as before.
++void main() {
++  shade();
++  color.rgb *= color.a;
  }`;
  /** Returns the procedural block mask for U+2580–U+259F, or 0 for glyphs. */
-@@ -153,22 +222,40 @@ function cubeColor(index) {
+ function blockMask(cp) {
+@@ -153,22 +228,40 @@ function cubeColor(index) {
  class GlyphAtlas {
      constructor(gl, font, dpr, charWidth, rowHeight) {
          this.gl = gl;
@@ -288,7 +301,7 @@ index b754b37..9d1688b 100644
          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-@@ -178,64 +265,152 @@ class GlyphAtlas {
+@@ -178,64 +271,152 @@ class GlyphAtlas {
          // Slots 0 and 1 stay empty: blank cells sample nothing.
          this.slots.clear();
          this.nextSlot = 2;
@@ -460,7 +473,7 @@ index b754b37..9d1688b 100644
          if (GpuContext.shared === undefined) {
              try {
                  GpuContext.shared = GpuContext.create();
-@@ -244,14 +419,17 @@ class GpuContext {
+@@ -244,21 +425,24 @@ class GpuContext {
                  GpuContext.shared = null;
              }
          }
@@ -481,7 +494,16 @@ index b754b37..9d1688b 100644
          if (typeof canvas.transferToImageBitmap !== "function")
              return null;
          const gl = canvas.getContext("webgl2", {
-@@ -270,15 +448,32 @@ class GpuContext {
+-            alpha: false,
++            alpha: true,
+             antialias: false,
+             depth: false,
+-            premultipliedAlpha: false,
++            premultipliedAlpha: true,
+             preserveDrawingBuffer: false,
+         });
+         return gl ? new GpuContext(canvas, gl) : null;
+@@ -270,15 +454,32 @@ class GpuContext {
          this.shelfX = 0;
          this.shelfY = 0;
          this.shelfH = 0;
@@ -514,7 +536,7 @@ index b754b37..9d1688b 100644
          });
          this.program = link(gl, VERTEX, FRAGMENT);
          for (const name of [
-@@ -286,6 +481,8 @@ class GpuContext {
+@@ -286,6 +487,8 @@ class GpuContext {
              "viewSize",
              "slotSize",
              "atlasSize",
@@ -523,7 +545,7 @@ index b754b37..9d1688b 100644
              "atlas",
              "cursorColor",
          ])
-@@ -304,65 +501,205 @@ class GpuContext {
+@@ -304,65 +507,208 @@ class GpuContext {
      tile(w, h) {
          if (w > TILE_SIZE || h > TILE_SIZE)
              return null;
@@ -676,6 +698,9 @@ index b754b37..9d1688b 100644
 +                t.grid._frame(false);
 +                continue;
 +            }
++            // A see-through frame would blend over the one before it: the tile replaces the canvas's pixels. Set on every
++            // copy, since sizing the canvas resets its context.
++            t.grid.output.globalCompositeOperation = "copy";
 +            t.grid.output.drawImage(this.canvas, t.x, t.y, t.w, t.h, 0, 0, t.w, t.h);
 +            t.grid._frame(true);
 +        }
@@ -754,7 +779,7 @@ index b754b37..9d1688b 100644
  }
  function link(gl, vs, fs) {
      const compile = (type, src) => {
-@@ -386,6 +723,33 @@ function link(gl, vs, fs) {
+@@ -386,12 +732,39 @@ function link(gl, vs, fs) {
   * draw, handed to this terminal's canvas as an ImageBitmap without a copy.
   */
  export class GpuGrid {
@@ -788,7 +813,14 @@ index b754b37..9d1688b 100644
      static create() {
          const ctx = GpuContext.get();
          if (!ctx)
-@@ -405,17 +769,40 @@ export class GpuGrid {
+             return null;
+         const canvas = document.createElement("canvas");
+-        const output = canvas.getContext("2d", { alpha: false });
++        const output = canvas.getContext("2d", { alpha: true });
+         if (!output)
+             return null;
+         try {
+@@ -405,17 +778,40 @@ export class GpuGrid {
          this.atlas = null;
          this.atlasGeneration = -1;
          this.data = new Uint32Array(0);
@@ -829,16 +861,18 @@ index b754b37..9d1688b 100644
          const gl = ctx.gl;
          this.vao = gl.createVertexArray();
          gl.bindVertexArray(this.vao);
-@@ -442,6 +829,8 @@ export class GpuGrid {
+@@ -441,7 +837,10 @@ export class GpuGrid {
+         const paletteChanged = !this.palette ||
              this.palette.fg !== palette.fg ||
              this.palette.bg !== palette.bg ||
++            this.palette.bgAlpha !== palette.bgAlpha ||
              this.palette.cursor !== palette.cursor ||
 +            this.palette.selectionBg !== palette.selectionBg ||
 +            this.palette.selectionFg !== palette.selectionFg ||
              this.palette.ansi.some((c, i) => c !== palette.ansi[i]);
          const atlasChanged = atlas !== this.atlas || atlas.generation !== this.atlasGeneration;
          const sizeChanged = cols !== this.cols ||
-@@ -452,6 +841,11 @@ export class GpuGrid {
+@@ -452,6 +851,11 @@ export class GpuGrid {
                      metrics.rowHeight !== this.metrics?.rowHeight));
          this.palette = palette;
          this.metrics = metrics;
@@ -850,7 +884,7 @@ index b754b37..9d1688b 100644
          this.atlas = atlas;
          this.atlasGeneration = atlas.generation;
          if (sizeChanged) {
-@@ -459,15 +853,23 @@ export class GpuGrid {
+@@ -459,15 +863,23 @@ export class GpuGrid {
              this.rows = rows;
              this.dpr = dpr;
              this.data = new Uint32Array(cols * rows * STRIDE);
@@ -877,16 +911,18 @@ index b754b37..9d1688b 100644
      }
      rgb(index, rgb, fallback) {
          if (rgb !== undefined)
-@@ -480,6 +882,8 @@ export class GpuGrid {
+@@ -480,7 +892,10 @@ export class GpuGrid {
      }
      /** Rewrites one row's instances from the core. */
      updateRow(core, row) {
 +        this.drawn = false;
 +        this._staleRow(row);
          const p = this.palette;
++        const bgAlpha = Math.round((p.bgAlpha ?? 1) * 255);
          const atlas = this.atlas;
          const data = this.data;
-@@ -488,6 +892,11 @@ export class GpuGrid {
+         let o = row * this.cols * STRIDE;
+@@ -488,12 +903,19 @@ export class GpuGrid {
              const cell = core.getCell(row, col);
              data[o] = col | (row << 16);
              if (cell.width === 0) {
@@ -898,7 +934,15 @@ index b754b37..9d1688b 100644
                  data[o + 5] = 0;
                  continue;
              }
-@@ -515,7 +924,8 @@ export class GpuGrid {
+             const flags = cell.flags;
+             let fg = this.rgb(cell.fg, cell.fgRgb, p.fg);
+             let bg = this.rgb(cell.bg, cell.bgRgb, p.bg);
++            // Only the default background is see-through: a colour the program chose, or a reversed cell, stays opaque.
++            const seeThrough = cell.bgRgb === undefined && cell.bg === DEFAULT_COLOR && !(flags & FLAG_REVERSE);
+             if (flags & FLAG_REVERSE)
+                 [fg, bg] = [bg, fg];
+             // Concealed cells paint only their background, like visibility:hidden
+@@ -515,12 +937,13 @@ export class GpuGrid {
                  deco |= DECO_STRIKE;
              let slot = 0;
              if (!mask && text) {
@@ -908,7 +952,13 @@ index b754b37..9d1688b 100644
                  slot = packed & 0x7fffffff;
                  if (packed & 0x80000000)
                      deco |= DECO_COLOR_GLYPH;
-@@ -543,28 +953,118 @@ export class GpuGrid {
+             }
+-            data[o + 1] = ((bg << 8) | 0xff) >>> 0;
++            data[o + 1] = ((bg << 8) | (seeThrough ? bgAlpha : 0xff)) >>> 0;
+             data[o + 2] = ((fg << 8) | 0xff) >>> 0;
+             data[o + 3] = slot;
+             data[o + 4] = (mask | (deco << 16)) >>> 0;
+@@ -543,28 +966,118 @@ export class GpuGrid {
              Math.round(rows * rowHeight * dpr) <= TILE_SIZE);
      }
      setCursor(cursor) {
@@ -1033,7 +1083,7 @@ index b754b37..9d1688b 100644
          const cur = this.palette.cursor;
          gl.uniform4f(ctx.uniforms.cursorColor, ((cur >> 16) & 255) / 255, ((cur >> 8) & 255) / 255, (cur & 255) / 255, 1);
          gl.bindVertexArray(this.vao);
-@@ -573,39 +1073,89 @@ export class GpuGrid {
+@@ -573,39 +1086,89 @@ export class GpuGrid {
          const o = c?.visible && c.row < this.rows && c.col < this.cols
              ? (c.row * this.cols + c.col) * STRIDE
              : -1;
@@ -1075,7 +1125,7 @@ index b754b37..9d1688b 100644
 +        gl.uniform1i(ctx.uniforms.stage, 0);
 +        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instances);
 +        gl.enable(gl.BLEND);
-+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
++        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 +        gl.uniform1i(ctx.uniforms.stage, 1);
 +        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instances);
 +        if (o >= 0) {
@@ -2320,7 +2370,7 @@ index dbff026..5b9b945 100644
      /** Resolves the theme's CSS colors to RGB for the GPU path. */
      private _readPalette;
 diff --git a/dist/renderer.js b/dist/renderer.js
-index 05c9353..ab70fb6 100644
+index 05c9353..ef88883 100644
 --- a/dist/renderer.js
 +++ b/dist/renderer.js
 @@ -1,6 +1,8 @@
@@ -2497,7 +2547,9 @@ index 05c9353..ab70fb6 100644
          this.container = container;
          this.gpuWanted = options.renderer === "webgl";
          this.colorHost = options.colorHost ?? container;
-@@ -427,6 +538,21 @@ export class Renderer {
+@@ -425,6 +536,21 @@ export class Renderer {
+         });
+     }
      setup(cols, rows) {
 +        // A local drag only changed the column count. Keep row nodes so the part diff can
 +        // reuse unchanged spans. Redraw the cells and invalidate history for the new width.
@@ -2517,8 +2569,6 @@ index 05c9353..ab70fb6 100644
          this.cols = cols;
          this.rows = rows;
          this.container.innerHTML = "";
-         this.rowText = new WeakMap();
-         this.rowParts = new WeakMap();
 @@ -438,6 +564,7 @@ export class Renderer {
          this._scrollbackGapSpacers = [];
          this._renderedScrollbackCount = -1;
@@ -2670,7 +2720,8 @@ index 05c9353..ab70fb6 100644
              else
                  parts.push(content);
          };
-@@ -645,6 +877,10 @@ export class Renderer {
+@@ -644,7 +876,11 @@ export class Renderer {
+                 }
              }
              else {
 -                const style = columnStyle(runCells.length) + runStyle;
@@ -2703,9 +2754,7 @@ index 05c9353..ab70fb6 100644
          this.updateRowParts(rowEl, parts);
          this.rowText.set(rowEl, content);
          if (canvasTop)
-@@ -868,6 +1107,19 @@ export class Renderer {
-                 newEnd > start &&
-                 previous[oldEnd - 1].html === parts[newEnd - 1].html) {
+@@ -869,6 +1108,19 @@ export class Renderer {
                  oldEnd--;
                  newEnd--;
              }
@@ -2723,15 +2772,17 @@ index 05c9353..ab70fb6 100644
 +                }
 +            }
          }
+         if (start === oldEnd && start === newEnd)
+             return;
 @@ -893,9 +1145,9 @@ export class Renderer {
          }
          const retained = start + parts.length - newEnd;
          const replaced = Math.max(oldEnd - start, newEnd - start);
 -        // Parsing the whole row is cheaper when there is little to retain.
-+        // Rebuilding the whole row is cheaper when there is little to retain.
 -        if (retained < replaced) {
-+        if (retained < replaced && (!retained || !Renderer.liveFits.has(this.container.parentElement))) {
 -            row.innerHTML = parts.map((part) => part.html).join("");
++        // Rebuilding the whole row is cheaper when there is little to retain.
++        if (retained < replaced && (!retained || !Renderer.liveFits.has(this.container.parentElement))) {
 +            row.replaceChildren(...parts.map((part) => partNode(row.ownerDocument, part)));
          }
          else {
@@ -3240,7 +3291,16 @@ index 05c9353..ab70fb6 100644
          this.gpuShown = false;
      }
      /** Resolves the theme's CSS colors to RGB for the GPU path. */
-@@ -1534,6 +2071,9 @@ export class Renderer {
+@@ -1529,12 +2066,20 @@ export class Renderer {
+             const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g);
+             return m ? (Number(m[0]) << 16) | (Number(m[1]) << 8) | Number(m[2]) : 0;
+         };
++        // A page that draws a material behind the terminal sets --term-bg-alpha below 1, and the GPU frame leaves that
++        // much of the default background for the page to show.
++        const named = Number.parseFloat(getComputedStyle(this.colorHost).getPropertyValue("--term-bg-alpha"));
++        const alpha = Number.isFinite(named) ? Math.min(1, Math.max(0, named)) : 1;
+         const palette = {
+             // Application overrides win over the theme, as in the CSS.
              fg: read("--term-app-fg", "var(--term-fg, #e5e5e5)"),
              bg: read("--term-app-bg", "var(--term-bg, #000)"),
              cursor: read("--term-app-cursor", "var(--term-cursor, var(--term-app-fg, var(--term-fg, #e5e5e5)))"),
@@ -3248,9 +3308,11 @@ index 05c9353..ab70fb6 100644
 +            selectionBg: read("--term-selection-bg", "var(--term-app-fg, var(--term-fg, #e5e5e5))"),
 +            selectionFg: read("--term-selection-fg", "var(--term-app-bg, var(--term-bg, #000))"),
              ansi: Array.from({ length: 16 }, (_, i) => read(`--term-color-${i}`, "#000")),
++            bgAlpha: alpha,
          };
          probe.remove();
-@@ -1542,6 +2082,9 @@ export class Renderer {
+         return palette;
+@@ -1542,6 +2087,9 @@ export class Renderer {
      destroy() {
          this.hostObserver?.disconnect();
          this.hostObserver = null;

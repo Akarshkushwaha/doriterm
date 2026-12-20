@@ -5,6 +5,7 @@ import { Columns2, PanelLeft, PanelRight, Rows2 } from "lucide-react";
 import { registerChangesTab } from "../changes/register.tsx";
 import { FILES_TAB } from "../files/files-tab.tsx";
 import { desktopBrowser } from "../browser/browser-bridge.ts";
+import { desktopTakesWindowOpacity } from "../desktop/bridge.ts";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import { InspectorColumn } from "../inspector/inspector-column.tsx";
 import { InspectorDrawer } from "../inspector/inspector-drawer.tsx";
@@ -377,8 +378,8 @@ export function DesktopShell(props: DesktopShellProps) {
   return (
     // --titlebar-leading: where a titlebar row's own content starts, past the window buttons, the sidebar toggle and
     // herdr-app's 12 px gap.
-    // data-window-backdrop: the desktop shell may clear this backdrop so a system material shows through the sidebar
-    // (#3459 U7); the content column paints its own background, so only the sidebar changes.
+    // data-window-backdrop: the desktop shell may clear this backdrop and the content column (data-window-content) so a
+    // system material shows through the sidebar, tab bar, status bar and terminals (#3459 U7, window-material.ts).
     <div
       ref={shell}
       data-window-backdrop
@@ -463,7 +464,15 @@ export function DesktopShell(props: DesktopShellProps) {
           >
             {sidebarToggle}
           </div>
-          <div ref={content} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+          <div
+            ref={content}
+            data-window-content
+            className={cn(
+              "relative flex min-h-0 min-w-0 flex-1 flex-col bg-background",
+              // The GPU reads its palette at first draw, possibly before the desktop stylesheet arrives.
+              desktopTakesWindowOpacity() && "[--term-bg-alpha:0]",
+            )}
+          >
             <div
               aria-hidden
               className="pointer-events-none absolute inset-x-0 top-0 hidden h-(--tabbar-height) border-b border-border bg-chrome [[data-sidebar-sliding]_&]:block"

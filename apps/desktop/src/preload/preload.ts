@@ -18,12 +18,13 @@ import {
   isPairOfferAnswer,
   isRevokeDeviceAnswer,
   isUpdateReady,
+  MATERIAL_ARG,
   parsePlatform,
   RELAY_TRAFFIC_ARG,
   VERSION_ARG,
   type DorifaceBridge,
 } from "../shared/bridge.ts";
-import { isUpdateChannel, isUpdateStatus } from "../shared/update.ts";
+import { isUpdateChannel, isUpdateNotice, isUpdateStatus } from "../shared/update.ts";
 import { isPasteInviteAnswer, isPasteTextAnswer } from "../shared/paste-invite.ts";
 import { VaultChannel } from "../shared/vault.ts";
 import { browser } from "./browser.ts";
@@ -71,6 +72,16 @@ const dictation: Pick<
     }
   : {};
 
+/** The workspace's opacity over the window's material, offered only in a window drawn over one (#3459 U7). */
+const materialOpacity: Pick<DorifaceBridge, "setWindowOpacity"> = process.argv.includes(MATERIAL_ARG)
+  ? {
+      async setWindowOpacity(opacity) {
+        const taken: unknown = await ipcRenderer.invoke(Channel.setWindowOpacity, opacity);
+        return taken === true;
+      },
+    }
+  : {};
+
 /** The mesh vault keyholder in the main process: the page sends it calls and gets handles, never a key. */
 const vaultKeyholder = {
   call: (request: unknown): Promise<unknown> => ipcRenderer.invoke(VaultChannel.keyholder, request),
@@ -79,6 +90,7 @@ const vaultKeyholder = {
 
 const bridge: DorifaceBridge = {
   ...dictation,
+  ...materialOpacity,
   checkCoreUpdate: () => coreUpdateRequest(coreUpdateChannels.check),
   applyCoreUpdate: () => coreUpdateRequest(coreUpdateChannels.apply),
   ...localFiles,
@@ -216,6 +228,28 @@ const bridge: DorifaceBridge = {
   },
   async checkForUpdates() {
     await ipcRenderer.invoke(Channel.checkForUpdates);
+  },
+  async autoInstallUpdates() {
+    const enabled: unknown = await ipcRenderer.invoke(Channel.autoInstallUpdates);
+    return typeof enabled === "boolean" ? enabled : null;
+  },
+  async setAutoInstallUpdates(enabled) {
+    const kept: unknown = await ipcRenderer.invoke(Channel.setAutoInstallUpdates, enabled);
+    return kept === true;
+  },
+  onUpdateNotice(listener) {
+    let stopped = false;
+    const take = async (): Promise<void> => {
+      const notice: unknown = await ipcRenderer.invoke(Channel.takeUpdateNotice);
+      if (!stopped && isUpdateNotice(notice)) listener(notice);
+    };
+    const waiting = (): void => void take();
+    ipcRenderer.on(Channel.updateNotice, waiting);
+    void take();
+    return () => {
+      stopped = true;
+      ipcRenderer.removeListener(Channel.updateNotice, waiting);
+    };
   },
   async noticesSupported() {
     const supported: unknown = await ipcRenderer.invoke(Channel.noticesSupported);

@@ -2,6 +2,66 @@
 
 ## Unreleased
 
+## v0.1.113 - 2026-12-20
+
+### Terminal
+
+- Lines an agent redraws in place, as after its pane was resized, no longer run into the line above them when copied
+  or after the next resize. (#4543)
+
+### Desktop window
+
+- On macOS and Windows 11 the window's vibrancy or Mica now shows through the whole workspace, not only the sidebar:
+  the tab bar, the status bar and the terminals let it through at one opacity, while colours a program draws stay
+  solid. Settings > Appearance > Window opacity sets it from 20% to 100% (72% by default) and keeps it for the next
+  launch. The setting appears only in a window drawn over the material, so not with Reduce transparency or high
+  contrast on. (#4548)
+
+### Desktop updates
+
+- Pressing Restart to update twice starts one installation. A late check or a repeated download notification no longer
+  dismisses a verified update. (#4545)
+- Turn on Install updates automatically in Settings to restart into a downloaded update after 15 minutes away.
+  Press a key or move the mouse during the one-minute warning to postpone the restart. The switch starts off. (#4546)
+
+### Telemetry
+
+- A tab that still sees yesterday no longer replaces today's usage counts, and a late write cannot resend a daily summary. (#4541)
+
+## v0.1.112 - 2026-12-20
+
+### CI
+
+- The WebKit QR camera cancellation test starts its capture when requested, avoiding a false timeout before the first detector frame. (#4466)
+
+## v0.1.111 - 2026-12-20
+
+### Workspace
+
+- The selected tab keeps keyboard focus when a split finishes opening in a background tab. (#3970, #4342)
+
+### Desktop updates
+
+- The Windows updater now uses full installers without logging a web installer warning. (#4089, #4338)
+
+### Render benchmark
+
+- The release report compares paired measurements from the same runner so a change in runner speed is less likely to
+  flag a rendering slowdown. (#4538)
+
+## v0.1.110 - 2026-12-20
+
+### Desktop performance benchmarks
+
+- On Windows, the benchmark now checks which processes belong to the app before quitting, so the detached terminal core can keep running. (#4411, #4412)
+- In the Linux 50-pane benchmark, narrow panes now keep the full readiness marker visible even when it wraps across both rows. (#3939, #4412)
+
+## v0.1.109 - 2026-12-20
+
+### Workspace
+
+- Screen readers now announce the new position of a machine when you reorder the list, even when the move saves immediately. (#4534)
+
 ## v0.1.108 - 2026-12-20
 
 ### Mobile
