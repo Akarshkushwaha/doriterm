@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## v0.1.114 - 2026-12-20
+
+### Terminal
+
+- Expanding tool results with inline PNG images in apps such as OmO now shows the images and the text that follows them sooner. (#4539)
+- Tabs and their drop targets now match the corners of terminal panes. (#4544)
+
+### Workspace
+
+- A slow Git refresh no longer switches a workspace back to an older branch or change count. (#4562)
+
+### Settings
+
+- The selection slides between options without moving their labels. Theme names have more room, and switches stay round. (#4544)
+
 ## v0.1.113 - 2026-12-20
 
 ### Terminal
