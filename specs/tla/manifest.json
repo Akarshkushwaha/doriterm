@@ -42,6 +42,12 @@
       "description": "Workspace opacity follows the last slider choice across document loads and pending CSS insertions"
     },
     {
+      "id": "mesh-stop-retry",
+      "spec": "specs/tla/mesh-stop-retry.tla.ts",
+      "watch": ["apps/host/src/mesh/reconciler.ts", "apps/host/src/mesh/runtime.ts"],
+      "description": "A stopped reconciler cannot rearm a stuck retry or restore a view from a due callback"
+    },
+    {
       "id": "relay-attach-lifecycle",
       "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
       "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
