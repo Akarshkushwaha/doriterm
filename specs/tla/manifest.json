@@ -18,6 +18,12 @@
       "description": "One pending roster display update shared by mounted readers"
     },
     {
+      "id": "inp-winning-frame",
+      "spec": "specs/tla/inp-winning-frame.tla.ts",
+      "watch": ["apps/web/perf/attribution.ts", "apps/web/perf/frame-metrics.ts"],
+      "description": "INP phases fit the winning event and its scripts come only from overlapping long frames"
+    },
+    {
       "id": "material-sheet",
       "spec": "specs/tla/material-sheet.tla.ts",
       "watch": ["apps/desktop/src/main/material-sheet.ts", "apps/desktop/src/main/material.ts"],
