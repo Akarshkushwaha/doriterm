@@ -1,9 +1,7 @@
 import { Input, cn } from "@doriface/ui";
 import { ChevronRight, Search } from "lucide-react";
 import { useId, type ComponentProps, type ReactNode } from "react";
-import { captionClass, cardClass, listRowClass, rowValueClass } from "./row-classes.ts";
-
-export { captionClass, listRowClass, rowValueClass };
+import { captionClass, cardClass, listRowClass, rowDetailClass, rowValueClass } from "./row-classes.ts";
 
 /**
  * Settings' one scale (#2878) and one shape (#2914): every section heads, groups, spaces and lines up its rows through
@@ -11,12 +9,6 @@ export { captionClass, listRowClass, rowValueClass };
  * follows the Herdr desktop app (flat rows under small uppercase captions); coarse follows its phone app (sentence-case
  * captions over inset cards, rows of one height, a trailing value the size of the title).
  */
-
-/** The blocks of one section (a notice, a preview, a toolbar, the sub-groups), a group's gap apart. */
-export const sectionStackClass = "flex flex-col gap-(--settings-group-gap)";
-
-/** A row's second line under its title. */
-export const rowDetailClass = "text-(length:--settings-row-detail) leading-5 text-muted-foreground";
 
 /** A group's rows on a card; `data-settings-card` lets an outer card stand down. */
 export function SettingsCard({ children, className }: { readonly children: ReactNode; readonly className?: string }) {

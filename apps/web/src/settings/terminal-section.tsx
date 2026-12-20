@@ -8,7 +8,8 @@ import { KEYS } from "../ghostty/keys.ts";
 import { GROUP_LABEL, type Group, type KeyDef } from "../ghostty/schema.ts";
 import { KeyControl } from "./terminal-control.tsx";
 import { ImportExport } from "./terminal-import.tsx";
-import { SettingsToolbar, Subgroup, sectionStackClass } from "./settings-layout.tsx";
+import { sectionStackClass } from "./row-classes.ts";
+import { SettingsToolbar, Subgroup } from "./settings-layout.tsx";
 
 const GROUPS: readonly Group[] = ["font", "cursor", "colors", "spacing", "behavior"];
 

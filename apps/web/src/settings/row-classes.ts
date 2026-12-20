@@ -22,3 +22,9 @@ export const listRowClass =
 
 /** A row's trailing value: the size of its title, quieter by colour. */
 export const rowValueClass = "text-(length:--settings-row-title) leading-[1.375rem] text-muted-foreground";
+
+/** The blocks of one section (a notice, a preview, a toolbar, the sub-groups), a group's gap apart. */
+export const sectionStackClass = "flex flex-col gap-(--settings-group-gap)";
+
+/** A row's second line under its title. */
+export const rowDetailClass = "text-(length:--settings-row-detail) leading-5 text-muted-foreground";
