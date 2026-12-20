@@ -226,6 +226,20 @@ export function setDesktopBackground(color: string, scope: object = globalThis):
     painted.catch((error: unknown) => console.error(`window background: ${String(error)}`));
 }
 
+/**
+ * Whether this window is drawn over a material (macOS vibrancy, Windows 11 Mica) whose opacity the page sets: the desktop
+ * shell offers setWindowOpacity only there, so elsewhere the setting would change nothing.
+ */
+export function desktopTakesWindowOpacity(scope: object = globalThis): boolean {
+  return bridgeMethod("setWindowOpacity", scope) !== null;
+}
+
+/** Hands the workspace's opacity (a whole percent) to a window over a material, which keeps it for the next launch too. */
+export function setDesktopWindowOpacity(opacity: number, scope: object = globalThis): void {
+  const taken = bridgeMethod("setWindowOpacity", scope)?.(opacity);
+  if (taken instanceof Promise) taken.catch((error: unknown) => console.error(`window opacity: ${String(error)}`));
+}
+
 /** Runs `open` with each pairing link fragment the desktop app hands over; does nothing outside the desktop app. */
 export function onDesktopPairingLink(open: (fragment: string) => void, scope: object = globalThis): void {
   bridgeMethod(

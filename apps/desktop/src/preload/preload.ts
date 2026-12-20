@@ -18,6 +18,7 @@ import {
   isPairOfferAnswer,
   isRevokeDeviceAnswer,
   isUpdateReady,
+  MATERIAL_ARG,
   parsePlatform,
   RELAY_TRAFFIC_ARG,
   VERSION_ARG,
@@ -71,6 +72,16 @@ const dictation: Pick<
     }
   : {};
 
+/** The workspace's opacity over the window's material, offered only in a window drawn over one (#3459 U7). */
+const materialOpacity: Pick<DorifaceBridge, "setWindowOpacity"> = process.argv.includes(MATERIAL_ARG)
+  ? {
+      async setWindowOpacity(opacity) {
+        const taken: unknown = await ipcRenderer.invoke(Channel.setWindowOpacity, opacity);
+        return taken === true;
+      },
+    }
+  : {};
+
 /** The mesh vault keyholder in the main process: the page sends it calls and gets handles, never a key. */
 const vaultKeyholder = {
   call: (request: unknown): Promise<unknown> => ipcRenderer.invoke(VaultChannel.keyholder, request),
@@ -79,6 +90,7 @@ const vaultKeyholder = {
 
 const bridge: DorifaceBridge = {
   ...dictation,
+  ...materialOpacity,
   checkCoreUpdate: () => coreUpdateRequest(coreUpdateChannels.check),
   applyCoreUpdate: () => coreUpdateRequest(coreUpdateChannels.apply),
   ...localFiles,

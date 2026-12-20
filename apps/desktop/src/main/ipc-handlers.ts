@@ -1,6 +1,7 @@
 import { allowedExternal } from "../config/external.ts";
 import { terminalLinkTarget } from "../config/terminal-link.ts";
 import { isHexColour } from "../config/window.ts";
+import { windowOpacity } from "../config/window-material.ts";
 import { HcInstallError, type HcInstalled } from "@doriface/host/hc-install";
 import { parseNoticeContext } from "@doriface/protocol";
 import {
@@ -62,6 +63,8 @@ export interface IpcDeps extends PasteInviteDeps {
   readonly mcp: (request: McpRequest) => Promise<McpAnswer>;
   readonly openExternal: (url: string) => Promise<void>;
   readonly setWindowBackground: (color: string) => void;
+  /** Moves the workspace's opacity over the window's material and keeps it for the next launch; absent, it is refused. */
+  readonly setWindowOpacity?: (opacity: number) => void;
   readonly closeWindow: () => void;
   /** Keep running in the background (#1500): whether it is on, and keeping a new choice for later launches. */
   readonly runInBackground: () => boolean;
@@ -110,6 +113,8 @@ export interface IpcHandlers {
   mcp(event: IpcSender, candidate: unknown): Promise<McpAnswer | null>;
   /** Paints the window and the next launch with the in-app theme's background; only `#rrggbb` is taken. */
   setWindowBackground(event: IpcSender, candidate: unknown): Promise<boolean>;
+  /** The workspace's opacity over the window's material; only a whole percent within WINDOW_OPACITY is taken. */
+  setWindowOpacity(event: IpcSender, candidate: unknown): Promise<boolean>;
   /** Closes the window the way its Close Window item does, so the close events (and the saved placement) run. */
   closeWindow(event: IpcSender): Promise<void>;
   runInBackground(event: IpcSender): Promise<boolean>;
@@ -233,6 +238,13 @@ export function ipcHandlers(deps: IpcDeps): IpcHandlers {
       assertAppFrame(event, deps.origin);
       if (!isHexColour(candidate)) return false;
       deps.setWindowBackground(candidate);
+      return true;
+    },
+    async setWindowOpacity(event, candidate) {
+      assertAppFrame(event, deps.origin);
+      const opacity = windowOpacity(candidate);
+      if (opacity === undefined || deps.setWindowOpacity === undefined) return false;
+      deps.setWindowOpacity(opacity);
       return true;
     },
     async closeWindow(event) {

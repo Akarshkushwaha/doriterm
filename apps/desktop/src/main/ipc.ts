@@ -15,6 +15,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channel.setWindowBackground, (event, candidate: unknown) =>
     handlers.setWindowBackground(event, candidate),
   );
+  ipcMain.handle(Channel.setWindowOpacity, (event, candidate: unknown) => handlers.setWindowOpacity(event, candidate));
   ipcMain.handle(Channel.closeWindow, (event) => handlers.closeWindow(event));
   ipcMain.handle(Channel.runInBackground, (event) => handlers.runInBackground(event));
   ipcMain.handle(Channel.setRunInBackground, (event, candidate: unknown) =>
