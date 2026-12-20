@@ -84,7 +84,7 @@ index 67c54bf..650644b 100644
  //# sourceMappingURL=gpu-renderer.d.ts.map
 \ No newline at end of file
 diff --git a/dist/gpu-renderer.js b/dist/gpu-renderer.js
-index b754b37..d814cd4 100644
+index b754b37..ae59a67 100644
 --- a/dist/gpu-renderer.js
 +++ b/dist/gpu-renderer.js
 @@ -17,8 +17,34 @@ const DECO_CURSOR_HOLLOW = 32;
@@ -911,7 +911,7 @@ index b754b37..d814cd4 100644
      }
      rgb(index, rgb, fallback) {
          if (rgb !== undefined)
-@@ -480,7 +892,10 @@ export class GpuGrid {
+@@ -480,20 +892,30 @@ export class GpuGrid {
      }
      /** Rewrites one row's instances from the core. */
      updateRow(core, row) {
@@ -922,8 +922,9 @@ index b754b37..d814cd4 100644
          const atlas = this.atlas;
          const data = this.data;
          let o = row * this.cols * STRIDE;
-@@ -488,12 +903,19 @@ export class GpuGrid {
-             const cell = core.getCell(row, col);
+         for (let col = 0; col < this.cols; col++, o += STRIDE) {
+-            const cell = core.getCell(row, col);
++            const cell = core.getRenderCell?.(row, col) ?? core.getCell(row, col);
              data[o] = col | (row << 16);
              if (cell.width === 0) {
 +                // A wide glyph's second cell draws nothing of its own: its slot and decorations are cleared with its span,
@@ -2370,7 +2371,7 @@ index dbff026..5b9b945 100644
      /** Resolves the theme's CSS colors to RGB for the GPU path. */
      private _readPalette;
 diff --git a/dist/renderer.js b/dist/renderer.js
-index 05c9353..ef88883 100644
+index 05c9353..f3ee872 100644
 --- a/dist/renderer.js
 +++ b/dist/renderer.js
 @@ -1,6 +1,8 @@
@@ -2787,7 +2788,7 @@ index 05c9353..ef88883 100644
          }
          else {
              // Replace only the changed middle, retaining the native text nodes and
-@@ -904,12 +1156,12 @@ export class Renderer {
+@@ -904,18 +1156,18 @@ export class Renderer {
              range.setStart(row, start);
              range.setEnd(row, oldEnd);
              range.deleteContents();
@@ -2806,6 +2807,13 @@ index 05c9353..ef88883 100644
          }
          this.rowParts.set(row, parts);
      }
+     _updateScrollbackRow(core, sbOffset, rowEl) {
+         const lineLen = core.getScrollbackLineLen(sbOffset);
+-        this._buildRowContent(rowEl, (col) => core.getScrollbackCell(sbOffset, col), lineLen, -1, -1);
++        this._buildRowContent(rowEl, (col) => core.getRenderCell?.(sbOffset, col, true) ?? core.getScrollbackCell(sbOffset, col), lineLen, -1, -1);
+         const content = this.rowText.get(rowEl);
+         const metadata = core.getScrollbackRowMetadata?.(sbOffset);
+         content.metadata =
 @@ -1045,8 +1297,10 @@ export class Renderer {
          this._scrollbackRowEls = nextRows;
          this._scrollbackKeys = keys;
@@ -2887,6 +2895,15 @@ index 05c9353..ef88883 100644
          this.syncScrollback(core, viewport && {
              ...viewport,
              selectedRows: positions
+@@ -1200,7 +1494,7 @@ export class Renderer {
+             const hasCursor = r === cursor.row;
+             if (isDirty || hadCursor || (hasCursor && needsCursorUpdate)) {
+                 const cCol = hasCursor && cursorVisible ? cursor.col : -1;
+-                this._buildRowContent(this.rowEls[r], (col) => core.getCell(r, col), this.cols, cCol, r);
++                this._buildRowContent(this.rowEls[r], (col) => core.getRenderCell?.(r, col) ?? core.getCell(r, col), this.cols, cCol, r);
+             }
+             const content = this.rowText.get(this.rowEls[r]);
+             if (content) {
 @@ -1218,10 +1512,14 @@ export class Renderer {
          // Newly mounted history moves the live rows; keep the canvas over them.
          if (this.gpuShown)
