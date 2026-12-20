@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.110 - 2026-12-20
+
+### Desktop performance benchmarks
+
+- On Windows, the benchmark now checks which processes belong to the app before quitting, so the detached terminal core can keep running. (#4411, #4412)
+- In the Linux 50-pane benchmark, narrow panes now keep the full readiness marker visible even when it wraps across both rows. (#3939, #4412)
+
 ## v0.1.109 - 2026-12-20
 
 ### Workspace
