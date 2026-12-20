@@ -26,8 +26,8 @@ export function useSegmentHighlight(value: string) {
     const settle = () => {
       if (!to.getAnimations().length) delete to.dataset["sliding"];
     };
-    slide.onfinish = settle;
-    slide.oncancel = settle;
+    slide.addEventListener("finish", settle, { once: true });
+    slide.addEventListener("cancel", settle, { once: true });
   }, [value]);
   return (choice: string, className: string) => (
     <span

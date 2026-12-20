@@ -9,7 +9,9 @@
     --control-corner: superellipse(1.6);
   }
 
-  :where([class*="rounded-"]:not(.rounded-full), .rounded) {
+  /* A non-circular clip around a terminal forces Chromium to composite the
+     entire scrolling surface. Smooth the controls, not the panes they operate on. */
+  :where(button, input, select, textarea, [role="button"], [role="group"], [role="menuitem"], [role="radio"], [data-slot="segment-highlight"]):not(.rounded-full) {
     corner-shape: var(--control-corner);
   }
 
