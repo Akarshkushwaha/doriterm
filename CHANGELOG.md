@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.112 - 2026-12-20
+
+### CI
+
+- The WebKit QR camera cancellation test starts its capture when requested, avoiding a false timeout before the first detector frame. (#4466)
+
 ## v0.1.111 - 2026-12-20
 
 ### Workspace
