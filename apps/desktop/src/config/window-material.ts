@@ -72,7 +72,8 @@ export function materialCss(opacity: number): string {
     `[data-window-material] { ${tint("--sidebar")} }`,
     `[data-window-backdrop] > .bg-chrome, [data-window-content] > .bg-chrome { ${tint("--chrome")} }`,
     `[data-window-content] > main { ${tint("--term-bg")} }`,
-    "[data-window-content] > main :is([data-terminal-pane], [data-slot=terminal-viewport]) { background-color: transparent; }",
+    // PaneFrame paints a card behind the terminal. Keep other pane kinds opaque.
+    "[data-window-content] > main :is([data-pane-kind=terminal], [data-terminal-pane], [data-slot=terminal-viewport]) { background-color: transparent; }",
   ].join(" ");
 }
 
