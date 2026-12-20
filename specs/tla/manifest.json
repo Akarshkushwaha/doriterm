@@ -2,6 +2,12 @@
   "version": 1,
   "models": [
     {
+      "id": "usage-day",
+      "spec": "specs/tla/usage-day.tla.ts",
+      "watch": ["apps/web/src/telemetry/usage-day.ts"],
+      "description": "A delayed counter write cannot queue yesterday again after a successful flush"
+    },
+    {
       "id": "roster-display",
       "spec": "specs/tla/roster-display.tla.ts",
       "watch": [
