@@ -4579,7 +4579,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..e32cae78abd87fc8635644dfabb9fae9
          // A software keyboard shrinks the visual viewport without resizing the
          // element, so rows behind it would stay in the grid and hide the cursor.
          const viewport = this.element.ownerDocument.defaultView?.visualViewport;
-@@ -1549,6 +2041,21 @@ export class WTerm {
+@@ -1549,6 +2041,24 @@ export class WTerm {
              viewport.addEventListener("scroll", this._onVisualViewportChange);
          }
      }
@@ -4594,14 +4594,17 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..e32cae78abd87fc8635644dfabb9fae9
 +        // A font that changed between the measurement and the first report shows in no difference, so the
 +        // first report measures again too; after it, only a change of the probe's size is a new font.
 +        // A panel moved by a fraction of a pixel reports the same probe a rounding apart: that is no new font (#4592).
-+        if (probe === null || !sameLength(width, probe.width) || !sameLength(height, probe.height))
++        // The size compared stays the one the metrics were dropped at, so steps each under the tolerance that add up past
++        // it (a smooth zoom) still drop them, rather than each step being compared with the last.
++        if (probe === null || !sameLength(width, probe.width) || !sameLength(height, probe.height)) {
 +            this._cellMetrics = null;
-+        this._probeSize = { width, height };
++            this._probeSize = { width, height };
++        }
 +    }
      /**
       * Height of the element's content box not hidden by a software keyboard: the
       * band between the visual viewport's bottom and the layout viewport's bottom.
-@@ -1587,24 +2094,31 @@ export class WTerm {
+@@ -1587,24 +2097,31 @@ export class WTerm {
          }
          this._keyboardSpacer.style.height = `${px}px`;
      }
@@ -4640,7 +4643,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..e32cae78abd87fc8635644dfabb9fae9
      }
      destroy() {
          this._destroyed = true;
-@@ -1625,10 +2139,17 @@ export class WTerm {
+@@ -1625,10 +2142,17 @@ export class WTerm {
          if (this._textSyncTimer !== null)
              clearTimeout(this._textSyncTimer);
          this._textSyncTimer = null;
@@ -4662,7 +4665,7 @@ index 581372e9dc3fe2213fac13e8de8d4dd975fad059..e32cae78abd87fc8635644dfabb9fae9
          if (this._visualViewportFrame)
              cancelAnimationFrame(this._visualViewportFrame);
          this._visualViewport?.removeEventListener("resize", this._onVisualViewportChange);
-@@ -1641,6 +2162,16 @@ export class WTerm {
+@@ -1641,6 +2165,16 @@ export class WTerm {
          this.element.removeEventListener("click", this._onClickFocus);
          this.element.removeEventListener("click", this._onMouseSelect);
          this.element.removeEventListener("scroll", this._onScroll);

@@ -123,3 +123,29 @@ test("the size probe reported a rounding apart keeps the cached cell; a new size
   term["_observedFit"]({ target: probe, contentRect: { width: 10.5, height: 20 } });
   expect(term["_cellMetrics"]).toBeNull();
 });
+
+test("steps each under the tolerance that add up past it still drop the cached cell, as a smooth zoom does", async () => {
+  const { term } = await terminal();
+  const probe = {};
+  term["_observedFit"]({ target: probe, contentRect: { width: 10, height: 20 } });
+  term["_measureCharSize"]();
+  const cached = term["_cellMetrics"];
+  term["_observedFit"]({ target: probe, contentRect: { width: 10.0006, height: 20 } });
+  expect(term["_cellMetrics"]).toBe(cached);
+  // 0.0006 past the last report, but 0.0012 past the size the cell was measured at.
+  term["_observedFit"]({ target: probe, contentRect: { width: 10.0012, height: 20 } });
+  expect(term["_cellMetrics"]).toBeNull();
+});
+
+test("a row height a rounding apart keeps the cell and writes no variable; a real one reaches it", async () => {
+  const { term, writes } = await terminal();
+  term["_measureCharSize"]();
+  const settled = [...writes];
+  layout.row = 20 + ROUNDING;
+  term["_cellMetrics"] = null;
+  expect(term["_measureCharSize"]()).toEqual({ charWidth: 10, rowHeight: 20 });
+  expect(writes).toEqual(settled);
+  layout.row = 21;
+  term["_cellMetrics"] = null;
+  expect(term["_measureCharSize"]()).toEqual({ charWidth: 10, rowHeight: 21 });
+});
