@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.108 - 2026-12-20
+
+### Mobile
+
+- Phone keyboard controls keep their placement measurements with the shared placement rules. (#4344)
+
 ## v0.1.107 - 2026-12-19
 
 ### Terminal
