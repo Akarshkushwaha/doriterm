@@ -7,7 +7,7 @@ export function DropIndicator({ drag }: { readonly drag: DragState }) {
     <span
       aria-hidden
       data-tab-drop-indicator
-      className="pointer-events-none absolute top-1/2 h-7 -translate-y-1/2 rounded-md bg-hover motion-reduce:hidden"
+      className="pointer-events-none absolute top-1/2 h-7 -translate-y-1/2 rounded-workspace bg-hover motion-reduce:hidden"
       style={{ left: landingLeft(drag), width }}
     />
   );
