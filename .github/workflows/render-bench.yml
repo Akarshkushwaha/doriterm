@@ -298,7 +298,8 @@ jobs:
           name: render-bench
           path: ${{ runner.temp }}/results/*
           if-no-files-found: warn
-          retention-days: 90
+          # Only release.yml passes the required version label. Keep its report for 90 days.
+          retention-days: ${{ inputs.label && 90 || 3 }}
       - name: Every pane count's bench passed
         env:
           BENCH: ${{ needs.bench.result }}
@@ -391,7 +392,7 @@ jobs:
           name: relay-keystroke-latency
           path: apps/web/test-results
           if-no-files-found: warn
-          retention-days: 90
+          retention-days: 3
       - name: Workflow summary
         if: always()
         run: |
