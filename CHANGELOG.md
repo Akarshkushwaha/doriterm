@@ -12,6 +12,11 @@
 
 - The Windows updater now uses full installers without logging a web installer warning. (#4089, #4338)
 
+### Render benchmark
+
+- The release report compares paired measurements from the same runner so a change in runner speed is less likely to
+  flag a rendering slowdown. (#4538)
+
 ## v0.1.110 - 2026-12-20
 
 ### Desktop performance benchmarks
