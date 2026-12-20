@@ -31,20 +31,28 @@ export interface Gate {
 export type Gates = Partial<Record<Metric, Gate>>;
 
 /**
- * The numbers a gated metric's verdict was decided on (#4587). `paired`: the medians of the per-round ratios and
- * differences over `pairs` rounds present on both sides. `unpaired`: no round was on both sides, so the two medians of
- * all runs. `missing`: one side reported the metric in no run, so nothing was compared and it did not regress.
+ * The numbers a gated metric's verdict was decided on (#4587), with `rounds` the distinct rounds either side ran.
+ * `paired`: the medians of the per-round ratios and differences over the `pairs` rounds present on both sides.
+ * `unpaired`: no round was on both sides, so the candidate's median against max(ratio x b, b + floor) on the baseline's.
+ * `missing`: one side reported the metric in no run, so nothing was compared and it did not regress.
  */
 export type Decision =
   | {
-      readonly method: "paired" | "unpaired";
+      readonly method: "paired";
       readonly pairs: number;
       readonly rounds: number;
       readonly ratio: number;
       readonly difference: number;
       readonly gate: Gate;
     }
-  | { readonly method: "missing"; readonly gate: Gate };
+  | {
+      readonly method: "unpaired";
+      readonly rounds: number;
+      readonly candidate: number;
+      readonly limit: number;
+      readonly gate: Gate;
+    }
+  | { readonly method: "missing"; readonly rounds: number; readonly gate: Gate };
 
 export interface Row {
   readonly engine: string;
@@ -78,8 +86,9 @@ const ratioOf = (b: number, c: number): number => (b === 0 ? (c === 0 ? 1 : Numb
  * that drifts during the run (one measured CPU climbing 440 -> 820 ms over five rounds, for every build alike) moves
  * both sides of a pair: the candidate regresses when the median of its per-round ratios passes `ratio` and the median of
  * its per-round differences passes `floor`, which is max(ratio x base, base + floor) applied round by round. Rounds
- * present on one side only are left out; with no pair at all the medians of all runs are compared instead, on the same
- * two conditions (for a base at or above zero, c > max(ratio x b, b + floor) is exactly ratio and floor both passed).
+ * present on one side only are left out; with no pair at all the candidate's median is compared with
+ * max(ratio x b, b + floor) on the baseline's, that expression exactly: rewritten as a ratio and a difference it can
+ * decide another way in floating point (166.7 -> 216.71 at 1.3 and 50 passes the max, but c / b is exactly 1.3).
  */
 function decide(base: readonly ScenarioRun[], cand: readonly ScenarioRun[], metric: Metric, gate: Gate): Decision {
   const pairs = cand.flatMap((run) => {
@@ -87,23 +96,26 @@ function decide(base: readonly ScenarioRun[], cand: readonly ScenarioRun[], metr
     const b = base.find((other) => other.round === run.round)?.[metric];
     return c === null || b === null || b === undefined ? [] : [[b, c] as const];
   });
-  const rounds = cand.length;
+  const rounds = new Set([...base, ...cand].map((run) => run.round)).size;
   if (pairs.length === 0) {
     const [b, c] = [median(base.map((run) => run[metric])), median(cand.map((run) => run[metric]))];
-    if (b === null || c === null) return { method: "missing", gate };
-    return { method: "unpaired", pairs: 0, rounds, ratio: ratioOf(b, c), difference: c - b, gate };
+    if (b === null || c === null) return { method: "missing", rounds, gate };
+    return { method: "unpaired", rounds, candidate: c, limit: Math.max(b * gate.ratio, b + gate.floor), gate };
   }
   const ratio = median(pairs.map(([b, c]) => ratioOf(b, c))) ?? 1;
   const difference = median(pairs.map(([b, c]) => c - b)) ?? 0;
   return { method: "paired", pairs: pairs.length, rounds, ratio, difference, gate };
 }
 
-const passes = (decision: Decision): boolean =>
-  decision.method !== "missing" && decision.ratio > decision.gate.ratio && decision.difference > decision.gate.floor;
+function passes(decision: Decision): boolean {
+  if (decision.method === "missing") return false;
+  if (decision.method === "unpaired") return decision.candidate > decision.limit;
+  return decision.ratio > decision.gate.ratio && decision.difference > decision.gate.floor;
+}
 
 /**
  * Compares the candidate's medians with the baseline's, per engine, scenario and metric, for the table; a gated metric's
- * verdict pairs the rounds (see `regressed`). A metric with no gate is reported, never failed.
+ * verdict pairs the rounds (see `decide`). A metric with no gate is reported, never failed.
  * A scenario that has no baseline run (every round of it failed there) cannot be compared: it is listed in `unmatched`
  * as `<engine> <scenario>`, for the caller to report and fail on.
  */
@@ -163,19 +175,29 @@ const unitOf = (metric: Metric): string => (metric.endsWith("Ms") ? " ms" : metr
 /** The comparison a statistic made with its threshold: strictly past it, or not. */
 const over = (passed: boolean): string => (passed ? ">" : "<=");
 
-const signed = (value: number, unit: string): string => `${value >= 0 ? "+" : ""}${show(value)}${unit}`;
+/**
+ * A deciding number as it was compared: every digit JavaScript round-trips, never rounded, so a printed statistic can
+ * never read as past a threshold it is not past (1.3000038 is not "1.300 > 1.3").
+ */
+const exact = (value: number): string => (Number.isFinite(value) ? String(value) : "inf");
+
+const signed = (value: number, unit: string): string => `${value >= 0 ? "+" : ""}${exact(value)}${unit}`;
 
 /** The statistics the verdict was decided on, each beside the threshold it had to pass (strictly) to regress. */
 function renderDecision(metric: Metric, decision: Decision | null): string {
   if (decision === null) return "-";
   const { gate } = decision;
-  if (decision.method === "missing") return "missing: no runs to compare";
+  if (decision.method === "missing") return `missing: not compared (${decision.rounds} rounds)`;
   const unit = unitOf(metric);
-  const ratio = Number.isFinite(decision.ratio) ? decision.ratio.toFixed(3) : "inf";
-  const how =
-    decision.method === "paired" ? `paired ${decision.pairs}/${decision.rounds} rounds` : "unpaired (no round on both)";
+  if (decision.method === "unpaired") {
+    const limit = `max(${gate.ratio} x base, base ${signed(gate.floor, unit)})`;
+    return (
+      `unpaired (no round on both of ${decision.rounds}): median ${exact(decision.candidate)}${unit} ` +
+      `${over(decision.candidate > decision.limit)} ${limit} = ${exact(decision.limit)}${unit}`
+    );
+  }
   return (
-    `${how}: ratio ${ratio} ${over(decision.ratio > gate.ratio)} ${gate.ratio}, ` +
+    `paired ${decision.pairs}/${decision.rounds} rounds: ratio ${exact(decision.ratio)} ${over(decision.ratio > gate.ratio)} ${gate.ratio}, ` +
     `diff ${signed(decision.difference, unit)} ${over(decision.difference > gate.floor)} ${signed(gate.floor, unit)}`
   );
 }
@@ -191,7 +213,14 @@ export function renderVerdict(rows: readonly Row[], base: string, cand: string):
       row.baseline === null || row.candidate === null || row.baseline === 0
         ? "-"
         : `${(((row.candidate - row.baseline) / row.baseline) * 100).toFixed(1)}%`;
-    const verdict = row.decision === null ? "ungated" : row.regressed ? "**REGRESSED**" : "ok";
+    const verdict =
+      row.decision === null
+        ? "ungated"
+        : row.regressed
+          ? "**REGRESSED**"
+          : row.decision.method === "missing"
+            ? "not compared"
+            : "ok";
     return `| ${row.engine} | ${row.scenario} | ${row.metric} | ${show(row.baseline)} | ${show(row.candidate)} | ${change} | ${renderDecision(row.metric, row.decision)} | ${verdict} |`;
   });
   return [head, `|${" --- |".repeat(8)}`, ...lines].join("\n");
