@@ -30,6 +30,12 @@
       "description": "INP phases fit the winning event and its scripts come only from overlapping long frames"
     },
     {
+      "id": "render-cell",
+      "spec": "specs/tla/render-cell.tla.ts",
+      "watch": ["patches/@wterm%2Fdom@0.6.1.patch", "patches/@wterm%2Fghostty@0.6.1.patch"],
+      "description": "Renderer-only ASCII reuse preserves decoded cell values and retained snapshots"
+    },
+    {
       "id": "material-sheet",
       "spec": "specs/tla/material-sheet.tla.ts",
       "watch": ["apps/desktop/src/main/material-sheet.ts", "apps/desktop/src/main/material.ts"],
