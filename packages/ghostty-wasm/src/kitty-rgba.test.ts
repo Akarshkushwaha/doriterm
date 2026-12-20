@@ -61,6 +61,41 @@ afterEach(() => {
 });
 
 describe("Kitty direct RGBA through core.kittyRgbaCommand", () => {
+  test("a partial UTF-8 character, escape or image needs the original wire payload", async () => {
+    const [utf8, escape, chunk] = await Promise.all([terminal(), terminal(), terminal()]);
+    utf8.writeRaw(Uint8Array.of(0xe2));
+    escape.writeString("\x1b[");
+    chunk.writeString(`\x1b_Ga=t,f=32,s=1,v=1,i=3,m=1;AAAA${ST}`);
+    for (const core of [utf8, escape, chunk]) {
+      expect(core.kittyRgbaCommand(header(IMAGE_ID), RGBA)).toBeNull();
+    }
+    utf8.writeRaw(Uint8Array.of(0x82, 0xac));
+    escape.writeString("0m");
+    chunk.writeString(`\x1b_Gm=0;/w==${ST}`);
+    for (const core of [utf8, escape, chunk]) {
+      core.writeRaw(bridged(core, header(IMAGE_ID), RGBA));
+      expect(pixels(core)).toContainEqual(Array.from(RGBA));
+    }
+  });
+
+  test("BGRX swaps red and blue, discards padding and never shares mutable pixels with the caller", async () => {
+    const core = await terminal();
+    const input = Uint8Array.of(3, 2, 1, 0, 70, 80, 90, 127);
+    const command = core.kittyRgbaCommand(header(IMAGE_ID), input, "BGRX");
+    if (!command) throw new Error("BGRX not available");
+    core.writeRaw(command);
+    expect(Array.from(input)).toEqual([3, 2, 1, 0, 70, 80, 90, 127]);
+    const image = core.getGraphicsState()?.images[0];
+    if (!image) throw new Error("missing image");
+    const copy = core.getGraphicsImage(IMAGE_ID, image.version);
+    if (!copy) throw new Error("missing pixels");
+    copy.rgba.fill(0);
+    expect(pixels(core)).toEqual([[1, 2, 3, 255, 90, 80, 70, 255]]);
+    core.writeRaw(bridged(core, header(IMAGE_ID), RGBA));
+    expect(core.getGraphicsImage(IMAGE_ID, image.version)).toBeNull();
+    expect(pixels(core)).toEqual([Array.from(RGBA)]);
+  });
+
   test("draws the same pixels, placement and cursor as the base64 command, and following text lands after it", async () => {
     const [original, viaBridge] = await Promise.all([terminal(ownEngine), terminal(ownEngine)]);
 

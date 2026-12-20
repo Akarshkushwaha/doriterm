@@ -8,14 +8,22 @@ export interface Rgba {
 /** Decodes a PNG; null if it is not one, or is too big to hold decoded. */
 export type PngDecoder = (png: Uint8Array) => Promise<Rgba | null>;
 
+/** Opaque pixels from WebCodecs. The fourth byte is padding, never alpha. */
+interface Bgrx {
+  readonly width: number;
+  readonly height: number;
+  readonly bgrx: Uint8Array;
+}
+
+export type TerminalPixels = Rgba | Bgrx;
+export type TerminalDecoder = (png: Uint8Array) => Promise<TerminalPixels | null>;
+
 /** The Ghostty engine keeps at most this many image bytes per terminal (ghostty/0005's default capacity). */
 export const MAX_DECODED_BYTES = 32 * 1024 * 1024;
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** Ancillary chunks that change no pixel: text, a timestamp, the physical pixel size. */
 const INERT_CHUNKS = new Set(["tEXt", "zTXt", "tIME", "pHYs"]);
-/** Pixel formats a frame becomes RGBA from by moving bytes, with no YUV arithmetic. */
-const RGB_FORMATS = new Set<VideoPixelFormat | null>(["RGBA", "RGBX", "BGRA", "BGRX"]);
 const latin1 = new TextDecoder("latin1");
 
 /** The width and height a PNG's header declares, or null if it is not a PNG. */
@@ -48,34 +56,21 @@ function plainRgb(png: Uint8Array): boolean {
   return false;
 }
 
-/** The frame as RGBA, if it is the PNG's whole image in an RGB format and the browser converts as it copies. */
-async function copiedRgba(image: VideoFrame, width: number, height: number): Promise<Rgba | null> {
-  // A browser that does not know copyTo's `format` never reads it, and would copy BGRA as it is.
-  let converts = false;
-  const bytes = image.allocationSize({
-    get format(): VideoPixelFormat {
-      converts = true;
-      return "RGBA";
-    },
-  });
-  if (!converts || !RGB_FORMATS.has(image.format) || bytes !== width * height * 4) return null;
-  const rgba = new Uint8Array(bytes);
-  await image.copyTo(rgba, { format: "RGBA" });
-  return { width, height, rgba };
-}
-
-/**
- * A plain RGB PNG decoded by WebCodecs with no color conversion and copied out as RGBA, at its full size: the bytes a
- * canvas reads back for it, with no canvas. Null where there is no ImageDecoder, or it refuses the PNG or the copy.
- */
-async function webCodecsRgba(png: Uint8Array, width: number, height: number): Promise<Rgba | null> {
-  if (typeof ImageDecoder === "undefined" || !plainRgb(png)) return null;
+/** Copy the decoder's native packed pixels, without a second full-size color conversion. */
+async function nativePixels(png: Uint8Array, width: number, height: number): Promise<TerminalPixels | null> {
   try {
     const decoder = new ImageDecoder({ type: "image/png", data: png, colorSpaceConversion: "none" });
     try {
       const { image } = await decoder.decode();
       try {
-        return await copiedRgba(image, width, height);
+        if (image.format !== "BGRX" && image.format !== "RGBA") return null;
+        const size = width * height * 4;
+        if (image.displayWidth !== width || image.displayHeight !== height || image.allocationSize() !== size)
+          return null;
+        const bytes = new Uint8Array(size);
+        const [plane] = await image.copyTo(bytes);
+        if (plane?.offset !== 0 || plane.stride !== width * 4) return null;
+        return image.format === "BGRX" ? { width, height, bgrx: bytes } : { width, height, rgba: bytes };
       } finally {
         image.close();
       }
@@ -88,15 +83,20 @@ async function webCodecsRgba(png: Uint8Array, width: number, height: number): Pr
   }
 }
 
-/**
- * Decodes a PNG with the browser's own decoder (any bit depth, palette or interlacing it reads): a plain RGB one
- * through WebCodecs, which needs no canvas, and any other, or one WebCodecs refuses, through a canvas.
- */
+export const terminalPngDecoder: TerminalDecoder = async (png) => {
+  const size = pngSize(png);
+  if (size === null || size.width * size.height * 4 > MAX_DECODED_BYTES) return null;
+  if (typeof ImageDecoder !== "undefined" && plainRgb(png)) {
+    const image = await nativePixels(png, size.width, size.height);
+    if (image !== null) return image;
+  }
+  return browserPngDecoder(png);
+};
+
+/** Canvas readback preserves the original handling of alpha, color profiles and orientation. */
 export const browserPngDecoder: PngDecoder = async (png) => {
   const size = pngSize(png);
   if (size === null || size.width * size.height * 4 > MAX_DECODED_BYTES) return null;
-  const plain = await webCodecsRgba(png, size.width, size.height);
-  if (plain !== null) return plain;
   try {
     const bitmap = await createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }), {
       premultiplyAlpha: "none",

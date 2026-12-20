@@ -15,7 +15,7 @@ import { useScreenAwake } from "../device/keep-awake.ts";
 import { rendererOptions } from "../ghostty/render-options.ts";
 import { isBrowsing, useBrowseMode } from "./browse-mode.ts";
 import { PasteDialog } from "./paste-dialog.tsx";
-import { browserPngDecoder, KittyPngTranscoder } from "./kitty-png.ts";
+import { KittyPngTranscoder, terminalPngDecoder } from "./kitty-png.ts";
 import { OutputPacer } from "./output-pacer.ts";
 import { useDarkScheme } from "./use-dark-scheme.ts";
 import { useTerminalPalette } from "./use-terminal-palette.ts";
@@ -120,13 +120,13 @@ export function TerminalView(props: TerminalViewProps) {
           // Output held behind a decode is written after its frame: the overlays read the grid again for it.
           outputShown.current();
         },
-        browserPngDecoder,
+        terminalPngDecoder,
         // Pixels go straight to the core only while the terminal writes into it: the bytes it hands back for them are
         // written to it at once.
-        (header, rgba) => {
+        (header, pixels, format) => {
           const engine = coreNow.current;
           return engine !== null && handle.current?.instance?.bridge === engine
-            ? engine.kittyRgbaCommand(header, rgba)
+            ? engine.kittyRgbaCommand(header, pixels, format)
             : null;
         },
       ),

@@ -33,6 +33,10 @@
       "sha256": "fca414f85fd58138c5c36fa9626be3a2475666065d582baf28289f3cbfaa362e"
     },
     {
+      "path": "patches/ghostty/0007-reserve-complete-direct-kitty-payloads.patch",
+      "sha256": "9688ee91b7b93433b1c1141ae450bb98bf5e6b48b1e50c1e506b56b54f0f2917"
+    },
+    {
       "path": "patches/wterm/0001-port-to-zig-0.17-and-ghostty-1.4.patch",
       "sha256": "5eec00033d6caebf09fafa6a222a9f6abcc9ae08ae40273cecf9af7a1310e30b"
     },
@@ -47,8 +51,12 @@
     {
       "path": "patches/wterm/0004-export-write-kitty-rgba.patch",
       "sha256": "84ad0a9eeccb64ec65a38588f2d1f39ddcc42e33724e9de71ba6e8396f5b991a"
+    },
+    {
+      "path": "patches/wterm/0005-export-rgba-ptr-and-write-kitty-bgrx.patch",
+      "sha256": "bc26697dea761329957ae546ac748af375e43995c175d701acefa73453755523"
     }
   ],
-  "sha256": "e0f115181b2d78ee8168d2ca702d5c866be4f84fdfab1d7c2deb45c23594336e",
-  "bytes": 669578
+  "sha256": "d1fbd9c64aa8879ef6c3c1c8e79ae4849c4aa5609c20f04e8c7adf4c9c670b33",
+  "bytes": 670327
 }

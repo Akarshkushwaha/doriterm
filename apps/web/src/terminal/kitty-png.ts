@@ -1,14 +1,21 @@
-import { browserPngDecoder, MAX_DECODED_BYTES, type PngDecoder, type Rgba } from "./png-decoder.ts";
+import {
+  browserPngDecoder,
+  MAX_DECODED_BYTES,
+  type PngDecoder,
+  type Rgba,
+  type TerminalDecoder,
+  type TerminalPixels,
+} from "./png-decoder.ts";
 
-export { browserPngDecoder, MAX_DECODED_BYTES, pngSize } from "./png-decoder.ts";
+export { browserPngDecoder, MAX_DECODED_BYTES, pngSize, terminalPngDecoder } from "./png-decoder.ts";
 export type { PngDecoder, Rgba };
 
 /**
  * Takes a decoded PNG's pixels straight to the engine: `header` is the whole RGBA command (ESC _ G, its keys, ESC \)
- * with no payload, and `rgba` the pixels it declares. Returns the bytes that, written next, carry both; or null, and
+ * with no payload, and `pixels` the pixels it declares. Returns the bytes that, written next, carry both; or null, and
  * the command goes as base64 instead.
  */
-export type DirectRgba = (header: Uint8Array, rgba: Uint8Array) => Uint8Array | null;
+export type DirectRgba = (header: Uint8Array, pixels: Uint8Array, format: "RGBA" | "BGRX") => Uint8Array | null;
 
 const ESC = 0x1b;
 const APC_INTRODUCER = "_".charCodeAt(0);
@@ -34,6 +41,16 @@ const DIRECT_ACTIONS = new Set(["t", "T"]);
 const latin1 = new TextDecoder("latin1");
 const ascii = new TextEncoder();
 const NOTHING = new Uint8Array(0);
+
+/** Bound every search to the current chunk, even if a single write contains many images. */
+function payloadEnd(data: Uint8Array, from: number): number {
+  const escape = data.indexOf(ESC, from);
+  const end = escape < 0 ? data.length : escape;
+  const chunk = data.subarray(from, end);
+  const cancel = chunk.indexOf(CAN);
+  const substitute = chunk.indexOf(SUB);
+  return Math.min(cancel < 0 ? end : from + cancel, substitute < 0 ? end : from + substitute);
+}
 
 function concat(parts: readonly Uint8Array[]): Uint8Array {
   if (parts.length === 1 && parts[0] !== undefined) return parts[0];
@@ -114,7 +131,7 @@ function isContinuation(keys: Keys): boolean {
 const command = (control: string, payload: string): string => `\u001b_G${control};${payload}\u001b\\`;
 
 /** The keys of the PNG's command as raw RGBA (f=32) of the decoded size: its first chunk's, with no m or o. */
-function rgbaKeys(keys: Keys, image: Rgba): Keys {
+function rgbaKeys(keys: Keys, image: TerminalPixels): Keys {
   const first = new Map(keys);
   first.delete("m");
   first.delete("o");
@@ -128,19 +145,20 @@ function rgbaKeys(keys: Keys, image: Rgba): Keys {
  * The RGBA command as one header with no payload, for the engine to take with the pixels: only for a transmission whose
  * keys are all plain and whose pixels fill the size it declares.
  */
-function directHeader(keys: Keys, image: Rgba): Uint8Array | null {
+function directHeader(keys: Keys, image: TerminalPixels): Uint8Array | null {
   const first = rgbaKeys(keys, image);
   const pairs = [...first].map(([key, value]) => `${key}=${value}`);
-  const whole = image.rgba.byteLength > 0 && image.rgba.byteLength === image.width * image.height * 4;
+  const bytes = ("bgrx" in image ? image.bgrx : image.rgba).byteLength;
+  const whole = bytes > 0 && bytes <= MAX_DECODED_BYTES && bytes === image.width * image.height * 4;
   if (!whole || !DIRECT_ACTIONS.has(first.get("a") ?? "t") || !pairs.every((pair) => PLAIN_KEY.test(pair))) return null;
   return ascii.encode(`\u001b_G${pairs.join(",")}\u001b\\`);
 }
 
 /** The same command as raw RGBA (f=32) of the decoded size, re-sent in protocol-sized chunks. */
-function rgbaCommand(keys: Keys, image: Rgba): Uint8Array {
+function rgbaCommand(keys: Keys, image: TerminalPixels): Uint8Array {
   const first = rgbaKeys(keys, image);
   const quiet = keys.get("q");
-  const chunks = toBase64Chunks(image.rgba);
+  const chunks = toBase64Chunks(wirePixels(image));
   const control = (index: number): string => {
     const more = index < chunks.length - 1 ? "1" : "0";
     if (index === 0) {
@@ -152,10 +170,23 @@ function rgbaCommand(keys: Keys, image: Rgba): Uint8Array {
   return ascii.encode(chunks.map((payload, index) => command(control(index), payload)).join(""));
 }
 
+/** A query, animation frame or older core still needs actual RGBA on the wire. */
+function wirePixels(image: TerminalPixels): Uint8Array {
+  if ("rgba" in image) return image.rgba;
+  const { bgrx } = image;
+  const rgba = bgrx.slice();
+  for (let at = 0; at < rgba.length; at += 4) {
+    rgba[at] = bgrx[at + 2] ?? 0;
+    rgba[at + 2] = bgrx[at] ?? 0;
+    rgba[at + 3] = 255;
+  }
+  return rgba;
+}
+
 /** A decoded PNG waiting its turn: it becomes its RGBA command only as it is written (#rgba). */
 interface Decoded {
   readonly keys: Keys;
-  readonly image: Rgba;
+  readonly image: TerminalPixels;
 }
 
 /** Output in order; `bytes` is null while the command in it is still decoding. */
@@ -189,7 +220,7 @@ type Mode = "text" | "control" | "payload" | "pass" | "drop";
  */
 export class KittyPngTranscoder {
   readonly #write: (bytes: Uint8Array) => void;
-  readonly #decode: PngDecoder;
+  readonly #decode: TerminalDecoder;
   readonly #direct: DirectRgba;
   /** Output waiting behind a decode, in order. */
   #queue: Slot[] = [];
@@ -211,7 +242,7 @@ export class KittyPngTranscoder {
 
   constructor(
     write: (bytes: Uint8Array) => void,
-    decode: PngDecoder = browserPngDecoder,
+    decode: TerminalDecoder = browserPngDecoder,
     direct: DirectRgba = () => null,
   ) {
     this.#write = write;
@@ -275,11 +306,14 @@ export class KittyPngTranscoder {
   /** Reads a command up to its end or the write's: its keys, then its payload, as its mode says. */
   #inCommand(data: Uint8Array, from: number): number {
     let at = from;
-    while (at < data.byteLength) {
-      const byte = data[at];
-      if (byte === ESC || byte === CAN || byte === SUB) break;
-      if (this.#mode === "control" && byte === SEMICOLON) break;
-      at += 1;
+    if (this.#mode === "control") {
+      while (at < data.byteLength) {
+        const byte = data[at];
+        if (byte === ESC || byte === CAN || byte === SUB || byte === SEMICOLON) break;
+        at += 1;
+      }
+    } else {
+      at = payloadEnd(data, from);
     }
     this.#take(data.subarray(from, at));
     if (at >= data.byteLength) return at;
@@ -433,7 +467,9 @@ export class KittyPngTranscoder {
    */
   #rgba({ keys, image }: Decoded): Uint8Array {
     const header = directHeader(keys, image);
-    return (header === null ? null : this.#direct(header, image.rgba)) ?? rgbaCommand(keys, image);
+    if (header === null) return rgbaCommand(keys, image);
+    const bytes = "bgrx" in image ? this.#direct(header, image.bgrx, "BGRX") : this.#direct(header, image.rgba, "RGBA");
+    return bytes ?? rgbaCommand(keys, image);
   }
 
   /** Output that is not a graphics command ends a PNG still arriving in chunks, then goes out in order. */
