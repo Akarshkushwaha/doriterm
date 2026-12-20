@@ -24,6 +24,12 @@
       "description": "Only a requesting viewer may accept a live OSC 52 write, once per gesture"
     },
     {
+      "id": "review-evidence-runner",
+      "spec": "specs/tla/review-evidence-runner.tla.ts",
+      "watch": ["scripts/ci/review-evidence.mjs"],
+      "description": "Every TLA-ts run ends with one outcome per model, a time-out blamed on the model that was running"
+    },
+    {
       "id": "mesh-invite",
       "spec": "specs/tla/mesh-invite.tla.ts",
       "watch": ["skills/doriterm/scripts/src/mesh-pairing.ts", "skills/doriterm/scripts/src/mesh.ts"],
