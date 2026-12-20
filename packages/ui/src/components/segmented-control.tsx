@@ -77,19 +77,21 @@ export function SegmentedControl<T extends string>({
           key={option.value}
           value={option.value}
           className={cn(
-            // Neighbours meet on their own 1 px transparent edge rather than across the group's gap, so a pointer
-            // between two choices always lands on one of them (#1530).
-            "inline-flex h-[calc(var(--control)-6px)] flex-1 border-x border-transparent first:border-l-0 last:border-r-0 coarse:h-(--control) items-center justify-center gap-1.5 rounded-(--segment-radius) text-sm whitespace-nowrap text-muted-foreground",
+            // Keep neighbours touching (#1530). An inset highlight must stay inside the padding box:
+            // expanding it over a transparent border makes the button scrollable by a pixel.
+            "inline-flex h-[calc(var(--control)-6px)] flex-1 coarse:h-(--control) items-center justify-center gap-1.5 rounded-(--segment-radius) text-sm whitespace-nowrap text-muted-foreground",
             compact ? "px-1.5 coarse:min-w-[max(var(--hit),min-content)]" : "px-3",
             "outline-none transition-colors duration-(--duration-color) hover:text-foreground",
             "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring data-pressed:text-foreground",
-            !sliding && "relative",
+            sliding
+              ? "border-x border-transparent first:border-l-0 last:border-r-0"
+              : "relative transition-[color] data-pressed:bg-popover has-[[data-sliding]]:bg-transparent",
           )}
         >
           {!sliding &&
             highlight(
               option.value,
-              "rounded-(--segment-radius) bg-popover shadow-[0_0_0_1px_var(--border)] [button:not(:first-child)>&]:-left-px [button:not(:last-child)>&]:-right-px",
+              "rounded-(--segment-radius) bg-popover shadow-[0_0_0_1px_var(--border)]",
             )}
           {option.label}
         </Toggle>

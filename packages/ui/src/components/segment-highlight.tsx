@@ -19,7 +19,15 @@ export function useSegmentHighlight(value: string) {
     if (!end.width || !end.height) return;
     const move = `translate(${start.left - end.left}px, ${start.top - end.top}px)`;
     const size = `scale(${start.width / end.width}, ${start.height / end.height})`;
-    to.animate([{ transform: `${move} ${size}` }, { transform: "none" }], MOTION.layout);
+    // While the highlight travels, it alone paints the fill. Once it arrives the
+    // selected button owns its background again, also when motion is interrupted.
+    to.dataset["sliding"] = "";
+    const slide = to.animate([{ transform: `${move} ${size}` }, { transform: "none" }], MOTION.layout);
+    const settle = () => {
+      if (!to.getAnimations().length) delete to.dataset["sliding"];
+    };
+    slide.onfinish = settle;
+    slide.oncancel = settle;
   }, [value]);
   return (choice: string, className: string) => (
     <span
