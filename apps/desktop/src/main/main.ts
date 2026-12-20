@@ -73,6 +73,7 @@ import { loadSpeech, speechAddonPath } from "./speech.ts";
 import { registerAppScheme, serveApp } from "./protocol.ts";
 import { launchUntilReady } from "./startup.ts";
 import { applyMacTitlebar } from "./titlebar.ts";
+import { WINDOW_OPACITY, windowOpacity } from "../config/window-material.ts";
 import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
@@ -219,7 +220,7 @@ function createWindow(path: string): BrowserWindow {
   const window = new BrowserWindow(windowOptions(platform, webPreferences, { background, placement }, material));
   mainWindow = window;
   windowHasMaterial = material !== undefined;
-  if (material !== undefined) applyWindowMaterial(window);
+  setMaterialOpacity = material === undefined ? undefined : applyWindowMaterial(window, savedWindowOpacity());
   revealWhenReady({
     show: () => window.show(),
     isVisible: () => window.isVisible(),
@@ -260,6 +261,21 @@ let windowHasMaterial = false;
 function setWindowBackground(color: string): void {
   if (!windowHasMaterial) liveWindow()?.setBackgroundColor(color);
   writeSaved(savedFile("window-background.json"), { background: color });
+}
+
+/** Moves the workspace's opacity over the window's material; undefined while the window has none. */
+let setMaterialOpacity: ((opacity: number) => void) | undefined;
+
+/** The workspace's opacity over the material as Settings last set it, for the window made at the next launch. */
+function savedWindowOpacity(): number {
+  const saved = readSaved(savedFile("window-opacity.json"));
+  const opacity: unknown = typeof saved === "object" && saved !== null ? Reflect.get(saved, "opacity") : undefined;
+  return windowOpacity(opacity) ?? WINDOW_OPACITY.default;
+}
+
+function setWindowOpacity(opacity: number): void {
+  setMaterialOpacity?.(opacity);
+  writeSaved(savedFile("window-opacity.json"), { opacity });
 }
 
 /**
@@ -465,6 +481,7 @@ function ready(): void {
     },
     openExternal: (url) => shell.openExternal(url),
     setWindowBackground,
+    setWindowOpacity,
     closeWindow: () => liveWindow()?.close(),
     runInBackground: () => savedRunInBackground(backgroundFile()),
     setRunInBackground: (enabled) => saveRunInBackground(backgroundFile(), enabled),

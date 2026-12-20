@@ -2,7 +2,7 @@ import type { DesktopPlatform } from "../shared/bridge.ts";
 
 /**
  * The system material drawn behind the window (#3459 U7): macOS's sidebar vibrancy, or Windows 11's Mica. It shows only
- * where the page is see-through, which MATERIAL_CSS makes the workspace sidebar.
+ * where the page is see-through, which MATERIAL_CSS makes the workspace: its sidebar, tab bar, status bar and terminals.
  */
 export type WindowMaterial = { readonly vibrancy: "sidebar" } | { readonly backgroundMaterial: "mica" };
 
@@ -36,16 +36,44 @@ export function windowMaterial(env: MaterialEnvironment): WindowMaterial | undef
 /** A window with a material paints nothing of its own: the material is its background until the page paints. */
 export const TRANSPARENT_BACKGROUND = "#00000000";
 
-/** How much of the sidebar's own colour stays over the material: enough to keep its text contrast in either theme. */
-const SIDEBAR_TINT = 72;
+/**
+ * How much of a surface's own colour stays over the material, in percent: by default enough to keep its text contrast
+ * in either theme. Settings > Appearance moves it between the bounds; 100 hides the material.
+ */
+export const WINDOW_OPACITY = { min: 20, max: 100, default: 72 } as const;
+
+/** An opacity the renderer asked for, or undefined when it is not a whole percent within the bounds. */
+export function windowOpacity(candidate: unknown): number | undefined {
+  return Number.isInteger(candidate) &&
+    typeof candidate === "number" &&
+    candidate >= WINDOW_OPACITY.min &&
+    candidate <= WINDOW_OPACITY.max
+    ? candidate
+    : undefined;
+}
 
 /**
- * Lets the material through the workspace sidebar only. The shell's backdrop (desktop-shell.tsx, data-window-backdrop)
- * and the canvas under it turn see-through; the content column keeps its own opaque background, and the sidebar
- * (data-window-material) is a tint of --sidebar. Pages without the shell (Settings, sign-in) are untouched.
+ * Lets the material through the workspace at one opacity everywhere. The shell's backdrop (desktop-shell.tsx,
+ * data-window-backdrop), the canvas under it and the content column (data-window-content) turn see-through, and each
+ * region of the window is tinted once with its own colour: the sidebar (data-window-material) with --sidebar, the tab
+ * bar and status bar with --chrome, and the panes between them (main) with --term-bg. Nothing inside a region adds a
+ * tint of its own, so no part of the window is more opaque than another: a terminal's pane and element are clear, and
+ * its GPU frame leaves the default background unpainted (--term-bg-alpha); colours a program chose stay opaque. Pages
+ * without the shell (Settings, sign-in) are untouched.
  */
-export const MATERIAL_CSS = [
-  "html:has([data-window-backdrop]) { background: transparent; }",
-  "[data-window-backdrop] { background-color: transparent; }",
-  `[data-window-material] { background-color: color-mix(in srgb, var(--sidebar) ${SIDEBAR_TINT}%, transparent); }`,
-].join(" ");
+export function materialCss(opacity: number): string {
+  const tint = (color: string): string =>
+    `background-color: color-mix(in srgb, var(${color}) ${opacity}%, transparent);`;
+  return [
+    "html:has([data-window-backdrop]) { background: transparent; }",
+    "[data-window-backdrop] { background-color: transparent; }",
+    "[data-window-backdrop] { --term-bg-alpha: 0; }",
+    "[data-window-content] { background-color: transparent; }",
+    `[data-window-material] { ${tint("--sidebar")} }`,
+    `[data-window-backdrop] > .bg-chrome, [data-window-content] > .bg-chrome { ${tint("--chrome")} }`,
+    `[data-window-content] > main { ${tint("--term-bg")} }`,
+    "[data-window-content] > main :is([data-terminal-pane], [data-slot=terminal-viewport]) { background-color: transparent; }",
+  ].join(" ");
+}
+
+export const MATERIAL_CSS = materialCss(WINDOW_OPACITY.default);

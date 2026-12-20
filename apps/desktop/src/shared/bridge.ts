@@ -18,6 +18,8 @@ export const Channel = {
   /** Renderer to main: end this computer's doriface-host; the page's next retry starts a new one (#2378). */
   restartLocalHost: "doriface:restart-local-host",
   setWindowBackground: "doriface:set-window-background",
+  /** Renderer to main: the workspace's opacity over the window's material, from Settings > Appearance (#3459 U7). */
+  setWindowOpacity: "doriface:set-window-opacity",
   closeWindow: "doriface:close-window",
   /** Renderer to main: whether Keep running in the background is on (#1500). */
   runInBackground: "doriface:run-in-background",
@@ -101,6 +103,9 @@ export const VERSION_ARG = "--doriface-app-version=";
 
 /** Present only when this build's system recognizer loaded (macOS), so the preload offers dictation (#726). */
 export const DICTATION_ARG = "--doriface-dictation";
+
+/** Present only in a window drawn over a material (#3459 U7), so the preload offers the workspace's opacity over it. */
+export const MATERIAL_ARG = "--doriface-window-material";
 
 /** Present only when DORIFACE_RELAY_TRAFFIC=test|internal is set in the main process (#3463). */
 export const RELAY_TRAFFIC_ARG = "--doriface-relay-traffic=";
@@ -482,6 +487,11 @@ export interface DorifaceBridge
   onNavigate(listener: (path: string) => void): void;
   /** Paints the window, now and at the next launch, with the in-app theme's background (`#rrggbb`). */
   setWindowBackground(color: string): Promise<boolean>;
+  /**
+   * Sets how opaque the workspace is over the window's material, now and at the next launch: a whole percent; resolves
+   * false when it is refused. Present only in a window drawn over a material (macOS vibrancy, Windows 11 Mica).
+   */
+  setWindowOpacity?(opacity: number): Promise<boolean>;
   /** Closes the window as File > Close Window does; the page's own window.close() would skip the close events. */
   closeWindow(): Promise<void>;
   /**
