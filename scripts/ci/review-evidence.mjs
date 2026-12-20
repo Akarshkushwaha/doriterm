@@ -5,6 +5,8 @@ import * as NodePath from "node:path";
 
 const STICKY_MARKER = "<!-- sisyphus-verify-card -->";
 const DEFAULT_TLA_TIMEOUT_MS = 120_000;
+/** How long a TLA child that exited or was stopped may keep its output open before the run stops reading it. */
+const TLA_REAP_MS = 1_000;
 /** Marks the protocol lines of the TLA child, so anything else a spec prints to stdout is ignored. */
 const TLA_LINE_PREFIX = "@@tla ";
 
@@ -209,11 +211,27 @@ const TLA_RUNNER = [
   "}",
 ].join("\n");
 
+/** A protocol line's message, or undefined when the line is not JSON. */
+function readTlaMessage(json) {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+}
+
+function isTlaResult(value) {
+  return typeof value === "object" && value !== null && typeof value.status === "string";
+}
+
 /**
  * Runs `batch` in one Node child, one model after another, and reports back what it got. The child prints a protocol
  * line when TLA-ts is loaded and one per model as it finishes. Each model has its own time limit, counted from the
- * moment the previous one finished. When the child hangs past it, exits or dies, `failure` says why and `results`
- * holds the models that finished before; the model that was running is the one at `results.length`.
+ * moment the previous one finished. When the child hangs past it, writes a line that is not part of the protocol,
+ * exits or dies, `failure` says why and `results` holds the models that finished before; the model that was running is
+ * the one at `results.length`. Nothing waits on a child that has reported every model: a spec can leave a timer that
+ * keeps it alive, so it is stopped then. A child that exited or was stopped has TLA_REAP_MS to close its output, so a
+ * process it started that still holds the pipes cannot hold the run.
  */
 function runTlaChild(batch, tlaModulePath) {
   return new Promise((resolve) => {
@@ -225,6 +243,7 @@ function runTlaChild(batch, tlaModulePath) {
     const results = [];
     let loaded = false;
     let settled = false;
+    let reaping = false;
     let pending = "";
     let stderr = "";
     let timer;
@@ -235,19 +254,37 @@ function runTlaChild(batch, tlaModulePath) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      child.kill("SIGKILL");
+      child.stdout.destroy();
+      child.stderr.destroy();
       resolve({ results, loaded, failure, elapsedMs: Date.now() - startedAt });
     };
-    const kill = (reason) => {
-      killReason ??= reason;
+    const reasonFor = (code, signal) => {
+      if (killReason !== undefined) return killReason;
+      const how = signal === null ? `exited with code ${code}` : `was killed by ${signal}`;
+      const errorLine = stderr.split("\n").find((line) => /error/i.test(line)) ?? stderr.trim().split("\n").at(-1);
+      const detail = errorLine ? `: ${errorLine.trim().slice(0, 300)}` : "";
+      return `The TLA-ts process ${how} before reporting a result${detail}`;
+    };
+    const reap = (code, signal) => {
+      if (settled || reaping) return;
+      reaping = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => settle(reasonFor(code, signal)), TLA_REAP_MS);
+    };
+    const stop = (reason) => {
+      if (killReason !== undefined) return;
+      killReason = reason;
       child.kill("SIGKILL");
+      reap();
     };
     const arm = () => {
+      if (reaping) return;
       clearTimeout(timer);
       startedAt = Date.now();
-      if (results.length >= batch.length) return;
       const limit = loaded ? batch[results.length].timeoutMs : DEFAULT_TLA_TIMEOUT_MS;
       timer = setTimeout(() => {
-        kill(
+        stop(
           loaded
             ? `Timed out after ${limit} ms and was stopped; set "timeoutMs" on the manifest entry if it needs longer`
             : `TLA-ts did not load within ${limit} ms`,
@@ -255,17 +292,18 @@ function runTlaChild(batch, tlaModulePath) {
       }, limit);
     };
     const onLine = (line) => {
-      if (!line.startsWith(TLA_LINE_PREFIX)) return;
-      let message;
-      try {
-        message = JSON.parse(line.slice(TLA_LINE_PREFIX.length));
-      } catch {
-        kill("The TLA-ts process wrote an unreadable result");
-        return;
+      if (settled || killReason !== undefined || !line.startsWith(TLA_LINE_PREFIX)) return;
+      const message = readTlaMessage(line.slice(TLA_LINE_PREFIX.length));
+      if (!loaded && message?.ready === true) {
+        loaded = true;
+        arm();
+      } else if (loaded && isTlaResult(message?.result)) {
+        results.push(message.result);
+        if (results.length === batch.length) settle(undefined);
+        else arm();
+      } else {
+        stop("The TLA-ts process wrote an unreadable result");
       }
-      if (message.ready) loaded = true;
-      else results.push(message.result);
-      arm();
     };
 
     arm();
@@ -281,22 +319,17 @@ function runTlaChild(batch, tlaModulePath) {
       if (stderr.length < 8000) stderr += chunk;
     });
     child.on("error", (err) => settle(`Could not start node: ${err.message}`));
-    child.on("close", (code, signal) => {
-      if (results.length >= batch.length) return settle(undefined);
-      const how = signal === null ? `exited with code ${code}` : `was killed by ${signal}`;
-      const errorLine = stderr.split("\n").find((line) => /error/i.test(line)) ?? stderr.trim().split("\n").at(-1);
-      const detail = errorLine ? `: ${errorLine.trim().slice(0, 300)}` : "";
-      return settle(killReason ?? `The TLA-ts process ${how} before reporting a result${detail}`);
-    });
+    child.on("exit", reap);
+    child.on("close", (code, signal) => settle(reasonFor(code, signal)));
   });
 }
 
 /**
  * Checks the runnable models in a Node child, one after another. TLA-ts brings the TypeScript compiler with it, and
  * importing it costs seconds of CPU and hundreds of megabytes each time, so it is imported once however many models
- * run. A model that throws is an error of its own. A model that hangs past its time limit, or takes the child down, is
- * an error of its own too: the child is replaced and the remaining models run in the new one. When TLA-ts itself will
- * not load, every model that has not run is an error with that message.
+ * run. A model that throws is an error of its own. A model that hangs past its time limit, takes the child down or has
+ * it write an unreadable line is an error of its own too: the child is replaced and the remaining models run in the new
+ * one. When TLA-ts itself will not load, every model that has not run is an error with that message.
  */
 async function runTlaModelsViaNode(specs, tlaModulePath) {
   const { results, loaded, failure, elapsedMs } = await runTlaChild(specs, tlaModulePath);
