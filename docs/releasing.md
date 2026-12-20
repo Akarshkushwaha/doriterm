@@ -40,6 +40,17 @@ the draft and skips the mirror, since the staging environment holds the real sig
 reproducible and a mirrored file is never replaced, so a second dispatch of the same version fails against the staging
 bucket: try again with a new prerelease version, or empty that version's folder in the staging bucket first.
 
+## The Homebrew cask
+
+On a stable tag, the `Update the Homebrew cask` job moves `Casks/doriterm.rb` in
+[code-yeongyu/homebrew-tap](https://github.com/code-yeongyu/homebrew-tap) to the release Publish just made public: its
+version and the sha256 of `Doriterm-<version>-arm64.dmg` and `Doriterm-<version>-x64.dmg` (#3360). Each sha256 is the
+release's `SHA256SUMS.txt` entry, checked against GitHub's own digest of that asset
+(`.github/scripts/homebrew-cask.ts`). A prerelease leaves the cask alone, and so does a run for a release older than the
+one the cask already names. A failure fails the release run with the reason and leaves the cask at the release before:
+`brew` keeps offering that one until the job is re-run. The job needs the repository secret `HOMEBREW_TAP_TOKEN`
+(below).
+
 ## Mirroring a release by hand
 
 Both mirrors run the one job in `release-mirror.yml`. Run it by hand (Actions, Run workflow, on `dev`) with a tag and a
@@ -110,6 +121,9 @@ with the old one. Then, with the new key in the environments, re-run `core-mirro
 `core/latest` names and for every version still pinned. Each re-run replaces only `core/v<version>/manifest.json.sig`
 with the new key's signature over the same manifest; a manifest or an archive is never replaced. Only then sign the
 next release, the first whose builds trust the new key alone, with the new key only.
+
+`HOMEBREW_TAP_TOKEN`, a repository secret, is a fine-grained personal access token with Contents read and write on
+code-yeongyu/homebrew-tap and nothing else. Only `release.yml`'s homebrew job reads it.
 
 ## Download counts
 
