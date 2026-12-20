@@ -89,10 +89,7 @@ export function SegmentedControl<T extends string>({
           )}
         >
           {!sliding &&
-            highlight(
-              option.value,
-              "rounded-(--segment-radius) bg-popover shadow-[0_0_0_1px_var(--border)]",
-            )}
+            highlight(option.value, "rounded-(--segment-radius) bg-popover shadow-[0_0_0_1px_var(--border)]")}
           {option.label}
         </Toggle>
       ))}
