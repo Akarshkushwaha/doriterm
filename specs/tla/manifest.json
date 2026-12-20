@@ -8,6 +8,12 @@
       "description": "A delayed counter write cannot queue yesterday again after a successful flush"
     },
     {
+      "id": "paste-completion",
+      "spec": "specs/tla/paste-completion.tla.ts",
+      "watch": ["apps/web/perf/typing.ts"],
+      "description": "The paste probe accepts a printed marker across rows, never the command echo, and settles once"
+    },
+    {
       "id": "roster-display",
       "spec": "specs/tla/roster-display.tla.ts",
       "watch": [
