@@ -43,8 +43,12 @@
     {
       "path": "patches/wterm/0003-export-kitty-placeholder-runs.patch",
       "sha256": "7e166de42ee5d11bd9d9995c96a794849400f58b91e9aa396a906f222aaaf2e9"
+    },
+    {
+      "path": "patches/wterm/0004-export-write-kitty-rgba.patch",
+      "sha256": "84ad0a9eeccb64ec65a38588f2d1f39ddcc42e33724e9de71ba6e8396f5b991a"
     }
   ],
-  "sha256": "a95f3b75bb996b70f7e73c575b87e34b5860c43da1ddfd050b0508ee2802cf86",
-  "bytes": 669218
+  "sha256": "e0f115181b2d78ee8168d2ca702d5c866be4f84fdfab1d7c2deb45c23594336e",
+  "bytes": 669578
 }

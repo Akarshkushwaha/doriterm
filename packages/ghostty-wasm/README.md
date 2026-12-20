@@ -35,6 +35,7 @@ archive digest recorded rather than checked. Commit only a pinned build: to move
 | `wterm/0001`   | Ports the export layer to Zig 0.17 and the Ghostty v1.4.0 API (`std.Io`, terminal stream effects, compressed pages, image data union, glyph protocol APC). |
 | `wterm/0002`   | Answers the OSC 7501 Program Status probe and keeps the root status record, readable through `get_program_status_*`.                                       |
 | `wterm/0003`   | Exports visible Kitty Unicode placeholder runs from the grid, including history, without painting their codepoints as text.                                |
+| `wterm/0004`   | Exports `write_kitty_rgba`, which writes one payload-free Kitty `f=32` transmit header with caller RGBA (up to 32 MiB) standing in for its base64 payload. |
 
 CI does not rebuild Zig. `scripts/verify.ts` checks that the committed wasm, its size, and every patch match
 `wasm/build.json`, and that `wasm/build.json` names the pinned revisions and Zig.

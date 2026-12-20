@@ -1,5 +1,5 @@
 diff --git a/dist/ghostty-core.d.ts b/dist/ghostty-core.d.ts
-index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..7d27aa8f66814f6a60dedfe6f0877ae1cb3189c5 100644
+index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..afec51d80ab8f1ace89e7ce270da3adecce4c995 100644
 --- a/dist/ghostty-core.d.ts
 +++ b/dist/ghostty-core.d.ts
 @@ -1,4 +1,5 @@
@@ -8,7 +8,14 @@ index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..7d27aa8f66814f6a60dedfe6f0877ae1
  /** Maximum decoded bytes accepted for one direct Kitty image. */
  export declare const MAX_IMAGE_BYTES: number;
  export interface GhosttyOptions {
-@@ -63,6 +64,12 @@ export declare class GhosttyCore implements TerminalCore {
+@@ -57,17 +58,34 @@ export declare class GhosttyCore implements TerminalCore {
+     private _graphicsState;
+     private _disposed;
+     private _positionOwner;
++    private _kittyRgba;
+     private constructor();
+     /**
+      * Load the ghostty-vt WASM binary and create a new `GhosttyCore`.
       * The returned core is ready to be passed as the `core` option to `WTerm`.
       */
      static load(options?: GhosttyOptions): Promise<GhosttyCore>;
@@ -21,7 +28,22 @@ index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..7d27aa8f66814f6a60dedfe6f0877ae1
      init(cols: number, rows: number): void;
      resize(cols: number, rows: number): void;
      getColorOverrides(): TerminalColorOverrides;
-@@ -87,7 +94,7 @@ export declare class GhosttyCore implements TerminalCore {
+     writeString(str: string, afterChunk?: () => void): void;
+     writeRaw(data: Uint8Array, afterChunk?: () => void): void;
++    /**
++     * Pair a Kitty graphics command header with RGBA pixels decoded outside
++     * the core. Returns `header` itself; passing that same array to `writeRaw`
++     * (which `WTerm.write` does with byte arrays) hands both to the WASM
++     * `write_kitty_rgba` export in one call. A pairing serves one write and is
++     * keyed by the array object, never its bytes, so terminal output cannot
++     * select this path. Returns `null` when the WASM build lacks the export.
++     */
++    kittyRgbaCommand(header: Uint8Array, rgba: Uint8Array): Uint8Array | null;
++    private _writeKittyRgba;
+     trackPosition(position: TerminalPosition): TrackedTerminalPosition | null;
+     getRowMetadata(row: number): TerminalRowMetadata | null;
+     getCell(row: number, col: number): CellData;
+@@ -87,7 +105,7 @@ export declare class GhosttyCore implements TerminalCore {
      synchronizedOutputGeneration(): number;
      modifyOtherKeys(): 0 | 2;
      kittyKeyboardFlags(): number;
@@ -31,10 +53,19 @@ index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..7d27aa8f66814f6a60dedfe6f0877ae1
      getResourceState(): TerminalResourceState;
      dispose(): void;
 diff --git a/dist/ghostty-core.js b/dist/ghostty-core.js
-index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..3567b34226df48c5580f34944ce2a2535b94e746 100644
+index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..11d3f6ce3f24c3938eb384dfe670d0bb7fb359aa 100644
 --- a/dist/ghostty-core.js
 +++ b/dist/ghostty-core.js
-@@ -143,6 +143,14 @@ export class GhosttyCore {
+@@ -115,6 +115,8 @@ export class GhosttyCore {
+         this._graphicsState = null;
+         this._disposed = false;
+         this._positionOwner = {};
++        // RGBA pixels waiting for the one write of the header they were paired with.
++        this._kittyRgba = new WeakMap();
+         this.wasm = wasm;
+         this._cellBytes =
+             wasm.exports.get_viewport_v2 && wasm.exports.get_scrollback_line_v2
+@@ -143,6 +145,14 @@ export class GhosttyCore {
          const wasm = await loadGhosttyWasm(options.wasmPath);
          return new GhosttyCore(wasm, options);
      }
@@ -49,7 +80,58 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..3567b34226df48c5580f34944ce2a253
      // -- Lifecycle --
      init(cols, rows) {
          if (this._disposed)
-@@ -398,12 +406,12 @@ export class GhosttyCore {
+@@ -201,9 +211,49 @@ export class GhosttyCore {
+     writeRaw(data, afterChunk) {
+         if (this._disposed || this.termPtr === 0)
+             return;
+-        wasmWriteBytes(this.wasm, this.termPtr, data, afterChunk);
++        const rgba = this._kittyRgba.get(data);
++        if (rgba === undefined) {
++            wasmWriteBytes(this.wasm, this.termPtr, data, afterChunk);
++        }
++        else {
++            this._kittyRgba.delete(data);
++            this._writeKittyRgba(data, rgba, afterChunk);
++        }
+         this._invalidate();
+     }
++    /**
++     * Pair a Kitty graphics command header with RGBA pixels decoded outside
++     * the core. Returns `header` itself; passing that same array to `writeRaw`
++     * (which `WTerm.write` does with byte arrays) hands both to the WASM
++     * `write_kitty_rgba` export in one call. A pairing serves one write and is
++     * keyed by the array object, never its bytes, so terminal output cannot
++     * select this path. Returns `null` when the WASM build lacks the export.
++     */
++    kittyRgbaCommand(header, rgba) {
++        if (!this.wasm.exports.write_kitty_rgba)
++            return null;
++        this._kittyRgba.set(header, rgba);
++        return header;
++    }
++    _writeKittyRgba(header, rgba, afterChunk) {
++        const headerPtr = allocBuffer(this.wasm, header.length);
++        const rgbaPtr = allocBuffer(this.wasm, rgba.length);
++        try {
++            if (headerPtr === 0 || rgbaPtr === 0)
++                return;
++            // Either allocation can grow memory and detach an older buffer, so
++            // both copies go through the buffer as it is now.
++            const memory = this.wasm.exports.memory.buffer;
++            new Uint8Array(memory, headerPtr, header.length).set(header);
++            new Uint8Array(memory, rgbaPtr, rgba.length).set(rgba);
++            this.wasm.exports.write_kitty_rgba(this.termPtr, headerPtr, header.length, rgbaPtr, rgba.length);
++        }
++        finally {
++            freeBuffer(this.wasm, rgbaPtr, rgba.length);
++            freeBuffer(this.wasm, headerPtr, header.length);
++        }
++        afterChunk?.();
++    }
+     // -- Grid --
+     trackPosition(position) {
+         const { track_position, resolve_position, release_position } = this.wasm.exports;
+@@ -398,12 +448,12 @@ export class GhosttyCore {
              return 0;
          return this.wasm.exports.kitty_keyboard_flags?.(this.termPtr) ?? 0;
      }
@@ -64,7 +146,7 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..3567b34226df48c5580f34944ce2a253
          if (generation === undefined || !Number.isSafeInteger(generation))
              return null;
          if (!Number.isSafeInteger(imageCount) ||
-@@ -448,7 +456,7 @@ export class GhosttyCore {
+@@ -448,7 +498,7 @@ export class GhosttyCore {
              return null;
          try {
              const images = readGraphicsImages(this.wasm, this.termPtr, this._graphicsBufPtr, imageCapacity);
@@ -94,10 +176,19 @@ index 15813d3dac55364a65029cd6b2362490318cb0c7..4d6d47b3d3043fd33ef0675ed2d0a1bc
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/dist/wasm-bindings.d.ts b/dist/wasm-bindings.d.ts
-index 89afca06c98db098d11c368160c65f4ea4829dd4..de6b8c8d28f25163370e1c0e9d0618600e4e2423 100644
+index 89afca06c98db098d11c368160c65f4ea4829dd4..712feeadbf61afc68865b0593bcb16ded892f20b 100644
 --- a/dist/wasm-bindings.d.ts
 +++ b/dist/wasm-bindings.d.ts
-@@ -45,13 +45,13 @@ export interface GhosttyExports {
+@@ -14,6 +14,8 @@ export interface GhosttyExports {
+     /** Keep at least this many rows of history at the current width. */
+     set_scrollback_lines?(ptr: number, lines: number): void;
+     write(ptr: number, data_ptr: number, data_len: number): void;
++    /** A Kitty graphics command header and its RGBA pixel payload in one call. Optional for older binaries. */
++    write_kitty_rgba?(ptr: number, header_ptr: number, header_len: number, rgba_ptr: number, rgba_len: number): void;
+     update(ptr: number): void;
+     /** Host foreground/background/cursor and 16 palette entries as 19 little-endian u32s. */
+     set_theme_colors?(ptr: number, colors_ptr: number, quiet: number): void;
+@@ -45,13 +47,13 @@ export interface GhosttyExports {
      modify_other_keys?(ptr: number): number;
      graphics_generation?(ptr: number): number;
      graphics_image_count?(ptr: number): number;
@@ -113,7 +204,7 @@ index 89afca06c98db098d11c368160c65f4ea4829dd4..de6b8c8d28f25163370e1c0e9d061860
      graphics_image_size?(ptr: number, image_id: number, version: number): number;
      graphics_image_copy?(ptr: number, image_id: number, version: number, buf_ptr: number, buf_len: number): number;
      get_cols(ptr: number): number;
-@@ -154,7 +154,7 @@ export interface WasmGraphicsPlacement {
+@@ -154,7 +156,7 @@ export interface WasmGraphicsPlacement {
      z: number;
  }
  export declare function readGraphicsImages(wasm: GhosttyWasm, termPtr: number, bufPtr: number, capacity: number): WasmGraphicsImage[];
