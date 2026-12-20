@@ -10,7 +10,7 @@ eventQueueLimit, reportError })` makes another.
 - The executor. On first use the client installs a small Bun program on each machine through hc
   and runs it in a terminal named `herdr-bunshin` (`~/.local/state/herdr-bunshin`). It keeps what
   a call must leave behind: the op ledger, durable results, artifacts, the device policy, pty
-  recordings, the event log and the machine's token key. A machine without Bun 1.4 runs calls on
+  recordings, the event log and the machine's token key. A machine without Bun 1.5 runs calls on
   the caller side as plain hc RPC, and what needs the executor throws `CapabilityUnavailableError`
   saying so. `connect({ executor: "off" })` keeps every call on the caller side.
 - Fleet: `bunshin.machines.list()`, `bunshin.machines.get(idOrAlias)`, `bunshin.machines.find({

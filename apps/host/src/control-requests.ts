@@ -36,7 +36,14 @@ export type ControlRequest =
       readonly preview?: boolean | undefined;
       readonly expect?: readonly string[] | undefined;
     }
-  | { readonly op: "mesh-pair"; readonly auto: boolean }
+  | {
+      readonly op: "mesh-pair";
+      readonly auto: boolean;
+      /** Optional shorter lifetime for an agent-native invite; the host caps it at its normal ten minutes. */
+      readonly ttlMs?: number | undefined;
+      /** A human-readable capability label carried with the pending offer. */
+      readonly scope?: string | undefined;
+    }
   | { readonly op: "mesh-pending" }
   | {
       readonly op: "mesh-approve";
@@ -117,7 +124,14 @@ export function parseRequest(line: string): ControlRequest {
     case "mesh-rename":
       return { op: "mesh-rename", member: field(get("member"), isString), name: field(get("name"), isString) };
     case "mesh-pair":
-      return { op: "mesh-pair", auto: get("auto") === true };
+      return {
+        op: "mesh-pair",
+        auto: get("auto") === true,
+        ...(get("ttlMs") === undefined
+          ? {}
+          : { ttlMs: field(get("ttlMs"), (v): v is number => Number.isSafeInteger(v)) }),
+        ...(get("scope") === undefined ? {} : { scope: field(get("scope"), isString) }),
+      };
     case "mesh-approve":
       return {
         op: "mesh-approve",

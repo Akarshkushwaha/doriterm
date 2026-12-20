@@ -2,6 +2,86 @@
 
 ## Unreleased
 
+## v0.1.108 - 2026-12-20
+
+### Mobile
+
+- Phone keyboard controls keep their placement measurements with the shared placement rules. (#4344)
+
+## v0.1.107 - 2026-12-19
+
+### Terminal
+
+- Terminals that print a little at a time send fewer messages to acknowledge output. (#2398)
+
+### Build
+
+- Browser and core Sentry SDKs are aligned, with a typed transport fixture. (#4440)
+
+## v0.1.106 - 2026-12-19
+
+### CI and host
+
+- The Windows installer uses the refreshed NSIS and 7-Zip components. (#4521)
+- Local-only hosts stay offline during startup and do not contact the signed core release mirror. (#4523)
+- Agent-native mesh invites and remote localhost forwarding open in the embedded browser viewer with a visible route. (#4524)
+- Web e2e workers leave capacity for Chromium, host, and herdr-core processes during the full suite. (#4526)
+
+## v0.1.105 - 2026-12-19
+
+### Terminal
+
+- On macOS, typing consecutive Korean syllables with the 2-Set keyboard keeps the initial consonant of the next syllable. (#2734)
+- Terminals sharing a relay connection can send background output and flow-control updates in fewer messages. Keyboard input still goes out immediately. (#4490)
+
+## v0.1.104 - 2026-12-19
+
+### Terminal
+
+- Copying selected text in remote Codex now puts it on the clipboard of the device viewing the terminal. (#4494)
+
+## v0.1.103 - 2026-12-19
+
+### Terminal
+
+- Releasing a split divider while resizing the window sends each terminal its final size once, avoiding an extra redraw. (#4477)
+- Escape returns the keyboard to New tab after a click on a disabled menu item. (#4479)
+
+- Cmd+C with no terminal selection reaches programs using the Kitty keyboard protocol, so they can copy their own selection. (#4487)
+- Drop code into a terminal to paste it. Paste protection now also asks before a trailing newline can run a command. (#4487)
+- Copy on selection uses the final drag position even when you release outside the pane. (#4487)
+- Doriterm uses less CPU when several Codex sessions update their titles or a machine reconnects. (#4491)
+
+### Host install
+
+- Building from source, running host setup and using the Doriterm SDK now require Bun 1.5.0 or newer. (#4433)
+
+## v0.1.102 - 2026-12-19
+
+### Web app
+
+- Safari opens Machines after a mesh join instead of reloading the invite screen when navigation cancels a script download. (#4446)
+
+## v0.1.101 - 2026-12-19
+
+### Workspace
+
+- The command palette now uses a native dialog and returns focus to the terminal when you click outside it. (#4319)
+- The inspector shortcut now waits for the same editing controls as the toolbar. (#4320)
+- Filtering the sidebar waits for a machine’s layout before showing its tab count. (#4325)
+
+### Phone
+
+- Swiping back from Settings keeps the sheet moving offscreen even while another animation is running. (#4322)
+
+### Settings
+
+- Removing or saving a terminal setting keeps the drafts and error messages in other entries, even when they have the same saved value. (#4324)
+
+### Web
+
+- Text in a local terminal wraps as you drag a divider or the sidebar edge. The program receives the final size when you let go. (#3741)
+
 ## v0.1.100 - 2026-12-19
 
 ### Terminal

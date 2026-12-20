@@ -4,6 +4,7 @@ import { type DocState, LAYOUT_DOC, ORDER_DOC, PINS_DOC, readPinsDocument } from
 import { readUiDocument, UI_DOC } from "@doriface/protocol/panels";
 import { machineKey } from "../workspace/machines.ts";
 import type { RosterChange } from "./changes.ts";
+import { displaySubscription } from "./display-subscription.ts";
 import { docCalls } from "./doc-calls.ts";
 import { LayoutDocs } from "./docs.ts";
 import { RosterFeed, type Schedule, timers } from "./feed.ts";
@@ -175,6 +176,17 @@ export class Roster {
       if (this.#listeners.size === 0) this.#stop();
     };
   };
+
+  // A terminal.run reply can immediately follow a layout read. Placement must see the writable layout
+  // before that reply, or it remounts the transient view as a loose tab (#4497). Still batch roster bursts.
+  readonly subscribeDisplay = displaySubscription((defer, publishNow) => {
+    let landed = this.#snapshot.docsLanded;
+    return this.subscribe(() => {
+      if (landed === this.#snapshot.docsLanded) return defer();
+      landed = this.#snapshot.docsLanded;
+      publishNow();
+    });
+  });
 
   onChange(listener: (change: RosterChange) => void): () => void {
     this.#changes.add(listener);

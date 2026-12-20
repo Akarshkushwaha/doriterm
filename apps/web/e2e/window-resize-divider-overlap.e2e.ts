@@ -48,7 +48,15 @@ async function openSplit(page: Page) {
   const at = { x: line.x + line.width / 2, y: line.y + line.height / 2 };
   await page.clock.pauseAt(Date.now() + 1_000);
   const grids = (): Promise<string[]> => Promise.all(terminals.map((terminal) => gridSize(terminal)));
-  const resizes = (): number => link.sentFrames().filter((frame) => frame[4] === FrameKind.Resize).length;
+  const frames = () => link.sentFrames().filter((frame) => frame[4] === FrameKind.Resize);
+  const resizes = (): number => frames().length;
+  const sent = resizes();
+  const resizedChannels = () =>
+    new Set(
+      frames()
+        .slice(sent)
+        .map((frame) => frame.readUInt32LE(0)),
+    ).size;
   const lineAt = async (): Promise<number> => {
     const box = await page.locator('[role="separator"][data-container="tb-overlap"]').boundingBox();
     return Math.round((box?.x ?? 0) + (box?.width ?? 0) / 2);
@@ -81,7 +89,7 @@ async function openSplit(page: Page) {
         }),
       ),
     ).then((each) => each.every(Boolean));
-  return { at, agree, grids, resizes, lineAt, fitted, before: await grids(), sent: resizes() };
+  return { at, agree, grids, resizes, lineAt, fitted, before: await grids(), sent, resizedChannels };
 }
 
 /**
@@ -101,8 +109,9 @@ async function watchResizes(page: Page): Promise<() => Promise<number>> {
 test("a divider let go while the window is still resizing settles once, when the window stops: one size per terminal", async ({
   page,
 }) => {
-  const { at, agree, grids, resizes, lineAt, fitted, before, sent } = await openSplit(page);
+  const { at, agree, grids, resizes, lineAt, fitted, before, sent, resizedChannels } = await openSplit(page);
 
+  const handledWidth = await watchResizes(page);
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
   await page.mouse.move(at.x - 60, at.y);
@@ -123,6 +132,9 @@ test("a divider let go while the window is still resizing settles once, when the
   // The window's move holds the grids where the divider left them.
   expect(await grids()).toEqual(dragged);
 
+  // The animation clock can complete both settle frames before the browser delivers a resize observation.
+  await expect.poll(handledWidth).toBe(1280);
+  await page.clock.runFor(1_000);
   await page.clock.resume();
   await agree();
   await expect.poll(() => resizes() - sent, { timeout: 10_000 }).toBe(2);
@@ -130,12 +142,13 @@ test("a divider let go while the window is still resizing settles once, when the
   expect(after[0]).not.toBe(before[0]);
   expect(after[1]).not.toBe(before[1]);
   expect(resizes() - sent).toBe(2);
+  expect(resizedChannels()).toBe(2);
 });
 
 test("a window that stops resizing while the divider is still held settles nothing until the divider is let go", async ({
   page,
 }) => {
-  const { at, agree, grids, resizes, lineAt, fitted, before, sent } = await openSplit(page);
+  const { at, agree, grids, resizes, lineAt, fitted, before, sent, resizedChannels } = await openSplit(page);
   const resized = await watchResizes(page);
   // Each step is waited for until the page has handled it (Playwright returns before Chromium dispatches `pointermove`
   // and `resize`), so what it schedules runs in the clock step after it, not once the clock resumes.
@@ -161,4 +174,5 @@ test("a window that stops resizing while the divider is still held settles nothi
   await agree();
   await expect.poll(() => resizes() - sent, { timeout: 10_000 }).toBe(2);
   expect(resizes() - sent).toBe(2);
+  expect(resizedChannels()).toBe(2);
 });

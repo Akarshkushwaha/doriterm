@@ -10,18 +10,19 @@ const QUIET_MS = 3000;
 
 type Block = { readonly id: string; readonly terminal: string };
 
+const blocks = (node: unknown): Block[] => {
+  if (typeof node !== "object" || node === null) return [];
+  const content = "content" in node ? node.content : undefined;
+  const terminal =
+    typeof content === "object" && content !== null && "terminal" in content ? content.terminal : undefined;
+  const own =
+    "id" in node && typeof node.id === "string" && typeof terminal === "string" ? [{ id: node.id, terminal }] : [];
+  const children = "children" in node && Array.isArray(node.children) ? node.children : [];
+  return [...own, ...children.flatMap(blocks)];
+};
+
 /** The tabs of the e2e core's window as another client reads them: each tab's id and its terminal blocks. */
 function tabsOfCore(): readonly { readonly id: string; readonly blocks: readonly Block[] }[] {
-  const blocks = (node: unknown): Block[] => {
-    if (typeof node !== "object" || node === null) return [];
-    const content = "content" in node ? node.content : undefined;
-    const terminal =
-      typeof content === "object" && content !== null && "terminal" in content ? content.terminal : undefined;
-    const own =
-      "id" in node && typeof node.id === "string" && typeof terminal === "string" ? [{ id: node.id, terminal }] : [];
-    const children = "children" in node && Array.isArray(node.children) ? node.children : [];
-    return [...own, ...children.flatMap(blocks)];
-  };
   const doc = getCoreDoc("herdr-app");
   const spaces =
     typeof doc === "object" && doc !== null && "spaces" in doc && Array.isArray(doc.spaces) ? doc.spaces : [];

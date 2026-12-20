@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "roster-display",
+      "spec": "specs/tla/roster-display.tla.ts",
+      "watch": [
+        "apps/web/src/roster/display-subscription.ts",
+        "apps/web/src/roster/use-roster.ts",
+        "apps/web/src/workspace/use-shown.ts"
+      ],
+      "description": "One pending roster display update shared by mounted readers"
+    },
+    {
+      "id": "relay-attach-lifecycle",
+      "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
+      "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
+      "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
+    },
+    {
+      "id": "remote-copy",
+      "spec": "specs/tla/remote-copy.tla.ts",
+      "watch": ["apps/web/src/terminal/remote-copy.ts", "apps/web/src/terminal/use-terminal-attach.ts"],
+      "description": "Only a requesting viewer may accept a live OSC 52 write, once per gesture"
+    },
+    {
+      "id": "mesh-invite",
+      "spec": "specs/tla/mesh-invite.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/mesh-pairing.ts", "skills/doriterm/scripts/src/mesh.ts"],
+      "description": "Single-use, expiring agent-native mesh invitation"
+    },
+    {
+      "id": "mesh-forward",
+      "spec": "specs/tla/mesh-forward.tla.ts",
+      "watch": ["apps/host/src/forward-manager.ts", "apps/web/src/browser/browser-route.ts"],
+      "description": "Consent-gated bounded loopback forwarding lifecycle"
+    }
+  ]
+}

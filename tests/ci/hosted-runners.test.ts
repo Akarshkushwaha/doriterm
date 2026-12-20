@@ -59,6 +59,8 @@ allow("release", "ubuntu-24.04", "smoke-linux");
 allow("release", "ubuntu-latest", "release");
 // Keep the signing verification toolchain and the platform baselines of the soak and performance suites.
 allow("core-mirror", "macos-15", "verify");
+// The scheduled upstream-core watcher verifies and signs macOS archives on a hosted Mac.
+allow("core-mirror-watch", "macos-15", "check-upstream");
 allow("soak", "macos-15", "host client");
 allow("soak", "windows-latest", "client");
 allow("soak", "ubuntu-latest", "report");
@@ -75,6 +77,8 @@ allow("platform-coverage", "ubuntu-latest", "coverage");
 // These public checks and web deployments use the stock Linux image, not the desktop build environment.
 allow("capture-text", "ubuntu-latest", "changed-images");
 allow("changelog", "ubuntu-latest", "changelog");
+allow("review-evidence", "ubuntu-24.04", "review-evidence");
+allow("react-doctor", "ubuntu-24.04", "react-doctor");
 allow("from-zero", "ubuntu-latest", "contributor user-guide");
 allow("web-e2e-engines", "ubuntu-latest", "engines");
 allow("deploy-web", "ubuntu-latest", "gate check build sentry staging staging-report production cleanup-artifact");

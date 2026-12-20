@@ -1,3 +1,4 @@
+import { remoteCopy } from "./remote-copy.ts";
 import type { HcConnection, TerminalStream } from "@doriface/client";
 import type { OutputPosition, SizeControlNotice } from "@doriface/protocol";
 import { useCommittedRef, useToastManager } from "@doriface/ui";
@@ -212,7 +213,8 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
     if (restarting && !live) onEndNow.current?.(address, "finished");
   }, [restarting, live, address]);
 
-  const attach = (ready: WTerm): void => {
+  // A new render updates the callbacks used by the next attach. Only a new connection, view or stream starts one.
+  const attach = useCommittedRef((ready: WTerm): void => {
     setWt(ready);
     // The same connection attaching again means the core ended this terminal's stream while the line stayed up.
     const sameConnection = attachedTo.current === connection;
@@ -389,9 +391,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         const creditReturn = new CreditCoalescer((count) => {
           if (stream.current === attached) attached.consumed(count);
         });
-        const stopCreditFlush = pacer.onWrite(() => {
-          if (!pacer.busy) creditReturn.flush();
-        });
+        const stopCreditFlush = creditReturn.watch(pacer);
         const credit = (count: number): void => {
           creditReturn.add(count);
         };
@@ -426,9 +426,16 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           if (catchingUp === null) sizeTo(notice);
           else waiting.push({ notice });
         });
+        const clipboard = remoteCopy(
+          ready,
+          () => stream.current === attached && isFocused.current && !unmounted.current,
+          toasts,
+        );
         attached.onData((bytes) => {
-          if (catchingUp === null) deliver(bytes);
-          else {
+          if (catchingUp === null) {
+            clipboard.read(bytes);
+            deliver(bytes);
+          } else {
             // The catch-up waits for the repaint's end (#3655), and a repaint larger than the stream's credit window only
             // comes whole when the bytes before it are credited: those are credited as they arrive, not when written.
             // Live output after the repaint waits uncredited, as before.
@@ -469,9 +476,9 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           return undefined;
         });
         attached.onClose((close) => {
+          clipboard.close();
           repaint?.close();
           stopCreditFlush();
-          creditReturn.discard();
           if (stream.current === attached) {
             leftAt.current = attached.position;
             stream.current = null;
@@ -500,7 +507,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
       },
     );
     answering.current = { connection, address, answered };
-  };
+  });
 
   useEffect(() => {
     if (wt === null || !shown) return;
@@ -508,8 +515,8 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
     const attached = attachedView.current === wt && attachedTo.current === connection;
     if (attached && reattachedFor.current === lostStreams) return;
     reattachedFor.current = lostStreams;
-    attach(wt);
-  }, [wt, connection, shown, lostStreams]);
+    attach.current(wt);
+  }, [wt, connection, shown, lostStreams, attach]);
 
   // A renderer replaced since (Try again) holds no screen until its own attach is answered.
   return {

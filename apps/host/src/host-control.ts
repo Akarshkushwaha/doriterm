@@ -62,7 +62,7 @@ export function openControl(
           return answer;
         }
         case "mesh-pair":
-          return pendingToWire(await e2ee.hostMesh.pair(request.auto));
+          return pendingToWire(await e2ee.hostMesh.pair(request.auto, request.ttlMs, request.scope));
         case "mesh-pending":
           return e2ee.hostMesh.pending.next(closed);
         case "mesh-approve":

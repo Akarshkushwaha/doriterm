@@ -11,7 +11,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -b",
-    "lint": "oxlint --deny-warnings && bun .github/scripts/lint-ratchet.ts",
+    "lint": "bun lint --no-script --deny-warnings && bun .github/scripts/lint-ratchet.ts",
     "lint:ratchet:update": "bun .github/scripts/lint-ratchet.ts --update",
     "fmt:check": "bun fmt --check",
     "gen:api:check": "bun run --cwd packages/protocol gen:api:check",
@@ -29,12 +29,10 @@
     "check:posthog": "bun .github/scripts/check-posthog-sinks.mjs && bun test ./.github/scripts/check-posthog-sinks.test.mjs"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "husky": "9.1.7",
-    "oxc-parser": "0.148.0",
-    "oxfmt": "0.75.0",
-    "oxlint": "1.96.0",
-    "typescript": "7.0.2"
+    "oxc-parser": "0.163.0",
+    "typescript": "7.1.2"
   },
   "overrides": {
     "@xmldom/xmldom": "0.8.15",
@@ -42,9 +40,9 @@
     "tar": "8.1.8"
   },
   "engines": {
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "patchedDependencies": {
     "@wterm/dom@0.6.1": "patches/@wterm%2Fdom@0.6.1.patch",
     "@wterm/ghostty@0.6.1": "patches/@wterm%2Fghostty@0.6.1.patch",
