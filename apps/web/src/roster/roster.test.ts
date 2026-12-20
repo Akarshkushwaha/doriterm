@@ -40,6 +40,24 @@ test("placement sees the added machine's layout before the next display deadline
   }
 });
 
+test("a saved machine order reaches display readers before the save resolves (#4245)", async () => {
+  const core = new FakeCore();
+  core.machines = [machine("bee")];
+  const { roster, stop } = rosterOn(core);
+  let displayed = roster.snapshot.order;
+  const leave = roster.subscribeDisplay(() => {
+    displayed = roster.snapshot.order;
+  });
+  try {
+    await until(roster, () => roster.order.settled, "the initial orders");
+    expect(await roster.order.edit(() => ({ machine_order: ["core", "bee-id"] }))).toBe(true);
+    expect(displayed).toBe(roster.snapshot.order);
+  } finally {
+    leave();
+    stop();
+  }
+});
+
 test("pins follow document events and gaps, and stay available after a machine drops", async () => {
   const core = new FakeCore();
   core.machines = [machine("bee")];
