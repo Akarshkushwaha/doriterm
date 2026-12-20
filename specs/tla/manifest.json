@@ -30,6 +30,12 @@
       "description": "INP phases fit the winning event and its scripts come only from overlapping long frames"
     },
     {
+      "id": "render-sampler",
+      "spec": "specs/tla/render-sampler.tla.ts",
+      "watch": ["apps/web/bench/render-probe.ts", "apps/web/bench/render.bench.ts"],
+      "description": "The render benchmark requests one frame while recording and none outside the sample window"
+    },
+    {
       "id": "render-cell",
       "spec": "specs/tla/render-cell.tla.ts",
       "watch": ["patches/@wterm%2Fdom@0.6.1.patch", "patches/@wterm%2Fghostty@0.6.1.patch"],
