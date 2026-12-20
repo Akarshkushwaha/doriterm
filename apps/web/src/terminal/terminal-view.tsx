@@ -15,7 +15,7 @@ import { useScreenAwake } from "../device/keep-awake.ts";
 import { rendererOptions } from "../ghostty/render-options.ts";
 import { isBrowsing, useBrowseMode } from "./browse-mode.ts";
 import { PasteDialog } from "./paste-dialog.tsx";
-import { KittyPngTranscoder } from "./kitty-png.ts";
+import { browserPngDecoder, KittyPngTranscoder } from "./kitty-png.ts";
 import { OutputPacer } from "./output-pacer.ts";
 import { useDarkScheme } from "./use-dark-scheme.ts";
 import { useTerminalPalette } from "./use-terminal-palette.ts";
@@ -108,16 +108,29 @@ export function TerminalView(props: TerminalViewProps) {
   const written = useRef(0);
   const scroll = useTerminalScroll(wt);
   const outputShown = useCommittedRef(scroll.changed);
+  const { core, error } = useTerminalCore();
+  const coreNow = useCommittedRef(core);
   // The program's output reaches the core through this: Kitty images sent as PNG are decoded to RGBA on the way.
   const output = useMemo(
     () =>
-      new KittyPngTranscoder((bytes) => {
-        handle.current?.write(bytes);
-        written.current += 1;
-        // Output held behind a decode is written after its frame: the overlays read the grid again for it.
-        outputShown.current();
-      }),
-    [outputShown],
+      new KittyPngTranscoder(
+        (bytes) => {
+          handle.current?.write(bytes);
+          written.current += 1;
+          // Output held behind a decode is written after its frame: the overlays read the grid again for it.
+          outputShown.current();
+        },
+        browserPngDecoder,
+        // Pixels go straight to the core only while the terminal writes into it: the bytes it hands back for them are
+        // written to it at once.
+        (header, rgba) => {
+          const engine = coreNow.current;
+          return engine !== null && handle.current?.instance?.bridge === engine
+            ? engine.kittyRgbaCommand(header, rgba)
+            : null;
+        },
+      ),
+    [outputShown, coreNow],
   );
   const warmup = useGlyphWarmup(wt);
   // Output is written once a frame and credited only then, so a flood cannot starve clicks and keys (#560).
@@ -134,7 +147,6 @@ export function TerminalView(props: TerminalViewProps) {
   // size at its end, and a view drawing at another viewer's size answers to that one. The pacer reads the output that
   // follows against that size (resize-answer.ts).
   useEffect(() => hostSize.onSent(({ cols }) => pacer.resized(cols)), [hostSize, pacer]);
-  const { core, error } = useTerminalCore();
 
   const { isFocused, focusWhenFree } = useKeyboardClaim(handle, focused, claimed, softKeyboard);
 
