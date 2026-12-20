@@ -12,6 +12,12 @@
       "description": "One pending roster display update shared by mounted readers"
     },
     {
+      "id": "material-sheet",
+      "spec": "specs/tla/material-sheet.tla.ts",
+      "watch": ["apps/desktop/src/main/material-sheet.ts", "apps/desktop/src/main/material.ts"],
+      "description": "Workspace opacity follows the last slider choice across document loads and pending CSS insertions"
+    },
+    {
       "id": "relay-attach-lifecycle",
       "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
       "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
