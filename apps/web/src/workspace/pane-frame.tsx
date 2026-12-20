@@ -145,7 +145,7 @@ export function PaneFrame(props: PaneFrameProps) {
       onFocusCapture={props.onFocusCapture}
       onPointerDownCapture={props.onPointerDownCapture}
       className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card data-agent:border-status-working",
+        "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-workspace border border-border bg-card data-agent:border-status-working",
         props.className,
       )}
     >

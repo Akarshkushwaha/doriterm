@@ -141,7 +141,7 @@ export function LinkRow({
         // the card's corners on the first and last row, and fades by opacity alone (#3107).
         "relative isolate w-full text-left outline-none",
         "before:absolute before:inset-y-0 before:right-0 before:-left-(--settings-card-inset) before:-z-10 before:bg-selected before:opacity-0 before:transition-opacity before:duration-(--duration-press) before:ease-out motion-reduce:before:transition-none active:before:opacity-100",
-        "first:before:rounded-t-(--settings-card-radius) last:before:rounded-b-(--settings-card-radius) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
+        "before:[corner-shape:var(--control-corner)] first:before:rounded-t-(--settings-card-radius) last:before:rounded-b-(--settings-card-radius) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
       )}
     >
       {icon === undefined ? null : (

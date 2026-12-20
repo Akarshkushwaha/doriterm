@@ -253,7 +253,7 @@ export function SplitPanes(props: SplitPanesProps) {
                 <div
                   aria-hidden
                   data-pane-drop={dropping.zone}
-                  className="pointer-events-none absolute z-20 rounded-lg border-2 border-ring bg-ring/15"
+                  className="pointer-events-none absolute z-20 rounded-workspace border-2 border-ring bg-ring/15"
                   style={(({ x, y, width, height }) => ({ left: x, top: y, width, height }))(
                     dropPreview(dropOn, dropping.zone),
                   )}

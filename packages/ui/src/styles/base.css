@@ -3,6 +3,16 @@
 @import "./terminal-fonts.css";
 
 @layer base {
+  /* Interpolate 60% of the way from round (1) to squircle (2). Leave discs,
+     pills and pseudo-element dots on their native circular arcs. */
+  :root {
+    --control-corner: superellipse(1.6);
+  }
+
+  :where([class*="rounded-"]:not(.rounded-full), .rounded) {
+    corner-shape: var(--control-corner);
+  }
+
   *,
   ::before,
   ::after {
