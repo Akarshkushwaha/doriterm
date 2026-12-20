@@ -64,6 +64,12 @@
       "spec": "specs/tla/auto-install.tla.ts",
       "watch": ["apps/desktop/src/main/auto-install.ts", "apps/desktop/src/main/main.ts"],
       "description": "An automatic install keeps one timer, restarts only while on and unused, and never for a release that failed before"
+    },
+    {
+      "id": "git-facts-rounds",
+      "spec": "specs/tla/git-facts-rounds.tla.ts",
+      "watch": ["apps/web/src/workspace/git-facts.ts"],
+      "description": "Git facts advance with completed polls, never with an older response or a retired effect"
     }
   ]
 }
