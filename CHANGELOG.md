@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.109 - 2026-12-20
+
+### Workspace
+
+- Screen readers now announce the new position of a machine when you reorder the list, even when the move saves immediately. (#4534)
+
 ## v0.1.108 - 2026-12-20
 
 ### Mobile
