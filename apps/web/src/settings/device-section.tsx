@@ -11,7 +11,8 @@ import { BackgroundRow } from "./background-row.tsx";
 import { CoreUpdateRow } from "./core-update-row.tsx";
 import { StorageRow } from "./storage-row.tsx";
 import { setEdgeProbe, useEdgeProbe } from "../pwa/edge-probe.ts";
-import { desktopUpdateSetting } from "../desktop/update-setting.ts";
+import { desktopAutoInstallSetting, desktopUpdateSetting } from "../desktop/update-setting.ts";
+import { AutoInstallRow } from "./auto-install-row.tsx";
 import { UpdateChannelRow } from "./update-channel-row.tsx";
 import type { DisplayMode } from "../terminal/prediction-display.ts";
 import { predictionModeStore, usePredictionMode } from "../terminal/prediction-mode.ts";
@@ -39,6 +40,7 @@ export function DeviceSection() {
   const mesh = useBrowserMembership();
   const [background] = useState(() => desktopBackgroundSetting());
   const [updates] = useState(() => desktopUpdateSetting());
+  const [autoInstall] = useState(() => desktopAutoInstallSetting());
   const [coreUpdates] = useState(() => coreUpdateSetting());
   const edgeProbe = useEdgeProbe();
   const offered = offer !== null;
@@ -49,6 +51,7 @@ export function DeviceSection() {
     <StorageRow key="storage" />,
     background === null ? null : <BackgroundRow key="background" setting={background} />,
     updates === null ? null : <UpdateChannelRow key="update-channel" setting={updates} />,
+    autoInstall === null ? null : <AutoInstallRow key="auto-install" setting={autoInstall} />,
     coreUpdates === null ? null : <CoreUpdateRow key="core-update" setting={coreUpdates} />,
     screenWakeLock() === null ? null : (
       <SettingRow
