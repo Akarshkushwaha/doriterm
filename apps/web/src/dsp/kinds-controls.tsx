@@ -140,7 +140,7 @@ export function Switch({ node }: { readonly node: DspNode }): ReactNode {
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => flip(!on)}
       className={cn(
-        "sf sf-switch inline-flex min-w-0 select-none items-center",
+        "sf sf-switch inline-flex min-w-0 items-center",
         variant === "default" && "text-[13px]",
         variant === "default" && (text === null ? "w-auto" : "row w-full justify-between gap-4"),
         variant === "compact" && "gap-1.5 text-[12.5px]",
@@ -568,7 +568,7 @@ export function Slider({ node }: { readonly node: DspNode }): ReactNode {
     <div
       title={spec.reason}
       className={cn(
-        "sf-slider-track group/track relative flex min-w-0 flex-1 touch-none select-none flex-col",
+        "sf-slider-track group/track relative flex min-w-0 flex-1 touch-none flex-col",
         spec.disabled ? "cursor-default" : "cursor-pointer",
       )}
       onPointerDown={onPointerDown}
@@ -1038,7 +1038,7 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => pick(option)}
           className={cn(
-            "sf-select-opt mi flex min-w-0 select-none items-center gap-2 rounded-md px-2",
+            "sf-select-opt mi flex min-w-0 items-center gap-2 rounded-md px-2",
             small ? "min-h-[26px] text-[12.5px]" : "min-h-[30px] text-[13px]",
             option.disabled ? "cursor-default opacity-45" : "cursor-pointer hover:bg-muted",
             isActive && !option.disabled && "sel bg-muted",
@@ -1058,7 +1058,7 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
               <Glyph name={icon} size={small ? 12 : 14} />
             </span>
           ) : null}
-          <span className="sf-select-text min-w-0 flex-1 truncate">
+          <span className="sf-select-name min-w-0 flex-1 truncate">
             {search ? <MarkedSelectText text={option.label} query={query} /> : option.label}
           </span>
           {option.detail === undefined ? null : (
@@ -1097,7 +1097,7 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
         onMouseDown={(event) => event.preventDefault()}
         onClick={toggleOpen}
         className={cn(
-          "sf-select-btn inline-flex min-w-0 max-w-full select-none items-center gap-1.5 text-left font-sans transition-colors duration-150 motion-reduce:transition-none",
+          "sf-select-btn inline-flex min-w-0 max-w-full items-center gap-1.5 text-left font-sans transition-colors duration-150 motion-reduce:transition-none",
           quiet
             ? cn(
                 "rounded-md text-[12.5px] font-medium text-foreground",

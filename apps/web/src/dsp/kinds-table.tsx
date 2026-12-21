@@ -424,7 +424,7 @@ export function Table({ node }: { readonly node: DspNode }): ReactNode {
                       "px-3 py-1 text-left text-xs font-medium whitespace-nowrap",
                       info.truncate === "end" ? "truncate" : "overflow-hidden",
                       ALIGN[str(col["align"]) ?? ""],
-                      col["sortable"] === true && "cursor-pointer select-none",
+                      col["sortable"] === true && "cursor-pointer",
                       sorted && "text-foreground",
                     )}
                   >

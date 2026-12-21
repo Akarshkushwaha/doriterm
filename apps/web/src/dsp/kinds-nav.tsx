@@ -218,7 +218,7 @@ function MenuRow({
       onMouseDown={(event) => event.preventDefault()}
       onMouseEnter={off ? undefined : onOpenSub}
       className={cn(
-        "flex w-full select-none items-center gap-2 rounded-md px-2 text-left",
+        "flex w-full items-center gap-2 rounded-md px-2 text-left",
         dense ? "min-h-6 text-[12.5px]" : "min-h-7 text-[13px]",
         rich && "py-1.5",
         off ? "cursor-default opacity-50" : "cursor-pointer",
@@ -483,7 +483,7 @@ export function Menu({ node }: { readonly node: DspNode }): ReactNode {
         onMouseDown={(event) => event.preventDefault()}
         onClick={toggle}
         className={cn(
-          "inline-flex shrink-0 select-none items-center gap-1.5 rounded-md font-medium transition-colors duration-150 motion-reduce:transition-none",
+          "inline-flex shrink-0 items-center gap-1.5 rounded-md font-medium transition-colors duration-150 motion-reduce:transition-none",
           size === "sm" ? "h-[22px] px-2 text-xs" : "h-7 px-2.5 text-[12.5px]",
           iconOnly && (size === "sm" ? "w-[22px] justify-center px-0" : "w-7 justify-center px-0"),
           triggerVariant === "default" && "border border-border bg-card text-foreground hover:bg-muted",
@@ -720,7 +720,7 @@ export function Nav({ node }: { readonly node: DspNode }): ReactNode {
               onClick={() => clickItem(item)}
               onMouseDown={(event) => event.preventDefault()}
               className={cn(
-                "flex cursor-pointer select-none items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 motion-reduce:transition-none",
+                "flex cursor-pointer items-center gap-1.5 text-[13px] font-medium transition-colors duration-150 motion-reduce:transition-none",
                 variant === "links"
                   ? cn(
                       "relative h-9 px-2.5 text-muted-foreground hover:text-foreground",
@@ -826,7 +826,7 @@ export function Nav({ node }: { readonly node: DspNode }): ReactNode {
                     onClick={() => pickSub(sub)}
                     onMouseDown={(event) => event.preventDefault()}
                     className={cn(
-                      "flex h-7 cursor-pointer select-none items-center gap-2 rounded-md px-2 text-[13px]",
+                      "flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px]",
                       subActive ? "bg-muted font-medium text-foreground" : "text-foreground hover:bg-muted",
                     )}
                   >

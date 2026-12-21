@@ -428,7 +428,7 @@ function ChecklistFull({
                 onKeyDown={(event) => {
                   pressedKey(event, () => onToggle(phase));
                 }}
-                className="sf-ck-ph flex h-[26px] cursor-pointer select-none items-center gap-2 rounded-md px-1 text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+                className="sf-ck-ph flex h-[26px] cursor-pointer items-center gap-2 rounded-md px-1 text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
               >
                 <ProgressRing done={done} total={total} />
                 <span
@@ -528,7 +528,7 @@ export function Checklist({ node }: { readonly node: DspNode }): ReactNode {
             setHudOpen((open) => !open);
             surface?.send({ ev: "activate", id: node.id, item: "hud" });
           }}
-          className="sf-ck-pill inline-flex h-[26px] max-w-[360px] cursor-pointer select-none items-center gap-2 rounded-full border border-border bg-card px-2.5 pl-2 text-[13px] text-foreground shadow-sm transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+          className="sf-ck-pill inline-flex h-[26px] max-w-[360px] cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-2.5 pl-2 text-[13px] text-foreground shadow-sm transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
         >
           <ProgressRing done={progress.done} total={progress.total} />
           <span className="t min-w-0 truncate leading-[1.3]">
@@ -576,7 +576,7 @@ export function Checklist({ node }: { readonly node: DspNode }): ReactNode {
           onKeyDown={(event) => {
             pressedKey(event, () => setReminderOpen((open) => !open));
           }}
-          className="sf-ck-rh flex min-h-6 cursor-pointer select-none items-center gap-2 rounded-md px-1 text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+          className="sf-ck-rh flex min-h-6 cursor-pointer items-center gap-2 rounded-md px-1 text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
         >
           <span aria-hidden="true" className="ic grid size-4 shrink-0 place-items-center text-brand">
             <Glyph name="warn" size={14} />
@@ -724,7 +724,7 @@ function SuggestionRow({
         data-item={item.id}
         style={style}
         onClick={activate}
-        className="sf-sug flex min-w-0 cursor-pointer select-none items-start gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-foreground shadow-sm transition duration-150 hover:-translate-y-px hover:border-primary/50 hover:shadow-md active:translate-y-0 active:scale-[0.99] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        className="sf-sug flex min-w-0 cursor-pointer items-start gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-foreground shadow-sm transition duration-150 hover:-translate-y-px hover:border-primary/50 hover:shadow-md active:translate-y-0 active:scale-[0.99] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       >
         {icon === undefined ? null : (
           <span className="sf-sug-ic mt-0.5 inline-grid size-3.5 shrink-0 place-items-center text-primary">
@@ -747,7 +747,7 @@ function SuggestionRow({
         data-item={item.id}
         style={style}
         onClick={activate}
-        className="sf-sug flex min-h-[30px] min-w-0 cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1 text-[13px] text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
+        className="sf-sug flex min-h-[30px] min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[13px] text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
       >
         <span className="sf-sug-ic inline-grid size-3.5 shrink-0 place-items-center text-muted-foreground">
           <Glyph name={icon ?? "chev-r"} size={14} />
@@ -780,7 +780,7 @@ function SuggestionRow({
       style={style}
       title={item.detail}
       onClick={activate}
-      className="sf-sug inline-flex h-7 max-w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-full bg-muted px-3 pl-2.5 text-[13px] text-foreground transition-colors duration-150 hover:bg-muted-foreground/15 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100"
+      className="sf-sug inline-flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-full bg-muted px-3 pl-2.5 text-[13px] text-foreground transition-colors duration-150 hover:bg-muted-foreground/15 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100"
     >
       <span className="sf-sug-ic inline-grid size-3.5 shrink-0 place-items-center text-primary">
         <Glyph name={icon ?? "sparkles"} size={14} />
@@ -1039,7 +1039,7 @@ function FrameRow({
         onClick={select}
         onDoubleClick={activate}
         className={cn(
-          "sf-st-frame flex h-7 min-w-0 cursor-pointer select-none items-center gap-3 rounded-md px-2.5 text-[12.5px]",
+          "sf-st-frame flex h-7 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2.5 text-[12.5px]",
           !frame.app && "lib",
           selected ? "sel bg-muted" : "hover:bg-muted/60",
         )}
@@ -1072,7 +1072,7 @@ function FrameRow({
       onClick={select}
       onDoubleClick={activate}
       className={cn(
-        "sf-st-frame flex min-w-0 cursor-pointer select-none flex-col gap-px rounded-md px-2 py-1",
+        "sf-st-frame flex min-w-0 cursor-pointer flex-col gap-px rounded-md px-2 py-1",
         !frame.app && "lib",
         selected ? "sel bg-muted" : "hover:bg-muted/60",
       )}
@@ -1120,7 +1120,7 @@ function LibraryFold({
           event.stopPropagation();
           onToggle(start);
         }}
-        className="sf-st-fold-head flex h-6 cursor-pointer select-none items-center gap-1 self-start rounded-md pl-1 pr-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground motion-reduce:transition-none"
+        className="sf-st-fold-head flex h-6 cursor-pointer items-center gap-1 self-start rounded-md pl-1 pr-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground motion-reduce:transition-none"
       >
         <span
           aria-hidden="true"
@@ -1182,7 +1182,7 @@ function SplitPane({
           >
             <span
               className={cn(
-                "sf-st-gut shrink-0 select-none pl-3 pr-3 text-right tabular-nums",
+                "sf-st-gut shrink-0 pl-3 pr-3 text-right tabular-nums",
                 row.error ? "text-destructive" : "text-dim",
               )}
               style={{ minWidth: `${gutter + 2}ch` }}
@@ -1405,7 +1405,7 @@ export function Stacktrace({ node }: { readonly node: DspNode }): ReactNode {
               activate(index);
             }}
             className={cn(
-              "sf-st-frame mono flex h-6 min-w-0 cursor-pointer select-none items-center overflow-hidden px-2 font-mono text-[12px] tabular-nums whitespace-pre",
+              "sf-st-frame mono flex h-6 min-w-0 cursor-pointer items-center overflow-hidden px-2 font-mono text-[12px] tabular-nums whitespace-pre",
               !frame.app && "lib",
               selected === index ? "sel bg-muted text-foreground" : frame.app ? "text-muted-foreground" : "text-dim",
             )}

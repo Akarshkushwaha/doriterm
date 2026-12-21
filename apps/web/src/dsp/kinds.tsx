@@ -74,7 +74,10 @@ function useFold(node: DspNode, open: boolean): (event: SyntheticEvent<HTMLDetai
 function Prompt({ node: { c } }: { readonly node: DspNode }): ReactNode {
   return (
     <div className="flex justify-end">
-      <div className="flex min-w-0 max-w-[540px] flex-col gap-1 rounded-[18px_18px_6px_18px] bg-muted px-4 py-2.5">
+      <div
+        data-selectable
+        className="flex min-w-0 max-w-[540px] flex-col gap-1 rounded-[18px_18px_6px_18px] bg-muted px-4 py-2.5"
+      >
         <Children nodes={c} />
       </div>
     </div>
@@ -89,7 +92,7 @@ function Thought({ node }: { readonly node: DspNode }): ReactNode {
       onToggle={useFold(node, open)}
       className="group min-w-0 text-[13px] italic text-muted-foreground"
     >
-      <summary className="flex cursor-default select-none items-center gap-1 py-0.5 hover:text-foreground">
+      <summary className="flex cursor-default items-center gap-1 py-0.5 hover:text-foreground">
         <Chevron />
         {node.p["live"] === true ? "Thinking…" : "Thought"}
       </summary>
@@ -121,7 +124,10 @@ function Row({ node: { c, p } }: { readonly node: DspNode }): ReactNode {
 
 function Text({ node: { p } }: { readonly node: DspNode }): ReactNode {
   return (
-    <span className={cn("min-w-0", p["truncate"] === true ? "truncate" : "whitespace-pre-wrap break-words", tone(p))}>
+    <span
+      data-selectable
+      className={cn("min-w-0", p["truncate"] === true ? "truncate" : "whitespace-pre-wrap break-words", tone(p))}
+    >
       {str(p["text"])}
     </span>
   );
@@ -193,7 +199,7 @@ function Prose({ text }: { readonly text: string }): ReactNode {
 function Markdown({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const parts = (str(p["text"]) ?? "").split(CODE_FENCE);
   return (
-    <div className="flex min-w-0 flex-col gap-3 leading-relaxed">
+    <div data-selectable className="flex min-w-0 flex-col gap-3 leading-relaxed">
       {parts.map((part, index) =>
         index % 2 === 1 ? (
           <pre
@@ -273,7 +279,7 @@ function Tool({ node }: { readonly node: DspNode }): ReactNode {
   const open = p["collapsed"] !== true;
   return (
     <details open={open} onToggle={useFold(node, open)} className="group min-w-0 text-[13px]">
-      <summary className="flex cursor-default select-none items-center gap-2 py-0.5">
+      <summary className="flex cursor-default items-center gap-2 py-0.5">
         <span className="inline-flex w-3.5 justify-center">
           <StepGlyph status={str(p["status"])} />
         </span>
@@ -532,7 +538,7 @@ function Card({ node }: { readonly node: DspNode }): ReactNode {
   }
   return (
     <details open={open} onToggle={onToggle} className={cn(box, "group")}>
-      <summary className="flex cursor-default select-none items-baseline gap-2">
+      <summary className="flex cursor-default items-baseline gap-2">
         <Chevron />
         <Headed node={node}>{null}</Headed>
       </summary>
@@ -561,7 +567,7 @@ function Section({ node }: { readonly node: DspNode }): ReactNode {
   }
   return (
     <details open={open} onToggle={onToggle} className="group min-w-0">
-      <summary className="flex cursor-default select-none items-center gap-1 text-sm text-muted-foreground">
+      <summary className="flex cursor-default items-center gap-1 text-sm text-muted-foreground">
         <Chevron />
         <Spans value={node.p["head"]} />
       </summary>
