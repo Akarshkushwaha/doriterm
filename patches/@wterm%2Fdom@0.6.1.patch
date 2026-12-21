@@ -1,5 +1,5 @@
 diff --git a/dist/gpu-renderer.d.ts b/dist/gpu-renderer.d.ts
-index 67c54bf..650644b 100644
+index 67c54bff1d5dac142e242fe8b673f20f24fe0042..650644b8c9915c26339c9a178876cc5e462d4a73 100644
 --- a/dist/gpu-renderer.d.ts
 +++ b/dist/gpu-renderer.d.ts
 @@ -4,13 +4,26 @@ export interface GpuMetrics {
@@ -84,7 +84,7 @@ index 67c54bf..650644b 100644
  //# sourceMappingURL=gpu-renderer.d.ts.map
 \ No newline at end of file
 diff --git a/dist/gpu-renderer.js b/dist/gpu-renderer.js
-index b754b37..ae59a67 100644
+index b754b373bfbe44d76ab13c4e9a7e53000e9537da..ae59a675a702531fbed25328ddd1b9dd8263c64f 100644
 --- a/dist/gpu-renderer.js
 +++ b/dist/gpu-renderer.js
 @@ -17,8 +17,34 @@ const DECO_CURSOR_HOLLOW = 32;
@@ -1187,7 +1187,7 @@ index b754b37..ae59a67 100644
      }
  }
 diff --git a/dist/graphics-layer.js b/dist/graphics-layer.js
-index 118caa6..c425e0a 100644
+index 118caa6f23aa3aec975f6303376e13a1263fb90b..c425e0a4e6b55f58acc633484ae81c8ab7d7fd45 100644
 --- a/dist/graphics-layer.js
 +++ b/dist/graphics-layer.js
 @@ -71,7 +71,9 @@ export class GraphicsLayer {
@@ -1275,7 +1275,7 @@ index 118caa6..c425e0a 100644
      }
      /** One reusable canvas for scaling and cropping; images paint one at a time. */
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 689b31a..e0475a2 100644
+index 689b31aa1aef3468aeff93c7fd331cbcd770880a..e0475a2a9ba9e44b96f8c2ea80739a2283f900e2 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -3,6 +3,7 @@ export type { WTermOptions } from "./wterm.js";
@@ -1287,7 +1287,7 @@ index 689b31a..e0475a2 100644
  export { InputHandler } from "./input.js";
  export { DebugAdapter } from "./debug.js";
 diff --git a/dist/input.d.ts b/dist/input.d.ts
-index 3bc52a7..b274627 100644
+index 3bc52a7d1baf0c827e0effa4ad2388e63876f0ed..b27462731291b37ad8479560339ab4e614111f06 100644
 --- a/dist/input.d.ts
 +++ b/dist/input.d.ts
 @@ -18,8 +18,10 @@ export declare class InputHandler {
@@ -1343,7 +1343,7 @@ index 3bc52a7..b274627 100644
      private resetInputValue;
      private sendTouchDelete;
 diff --git a/dist/input.js b/dist/input.js
-index 78a86ff..eb9795b 100644
+index 78a86ffd96eec03222777f40e9db6a0561684c3f..14816adf722ebf1e99609b7e5797ed906c2cd4f7 100644
 --- a/dist/input.js
 +++ b/dist/input.js
 @@ -67,9 +67,58 @@ const FIXED_KEYS = {
@@ -2244,7 +2244,7 @@ index 78a86ff..eb9795b 100644
   * xterm modifyOtherKeys level 2: keys whose legacy encoding loses their
   * modifiers become `CSI 27 ; modifier ; code ~`. Like xterm, and unlike
 diff --git a/dist/renderer.d.ts b/dist/renderer.d.ts
-index dbff026..5b9b945 100644
+index dbff0264a6d9d0fe4feea8d7de0ef8c617216b8b..5b9b945addb8974b781580b3d3927d56cc429fe0 100644
 --- a/dist/renderer.d.ts
 +++ b/dist/renderer.d.ts
 @@ -1,6 +1,8 @@
@@ -2371,20 +2371,41 @@ index dbff026..5b9b945 100644
      /** Resolves the theme's CSS colors to RGB for the GPU path. */
      private _readPalette;
 diff --git a/dist/renderer.js b/dist/renderer.js
-index 05c9353..f3ee872 100644
+index 05c93534c9ae3c6cde164329cd3ee0082c778f36..a0ad741c889129b0b21ec4402a4ce33f0f7f92a4 100644
 --- a/dist/renderer.js
 +++ b/dist/renderer.js
-@@ -1,6 +1,8 @@
+@@ -1,6 +1,29 @@
  import { GraphicsLayer } from "./graphics-layer.js";
  import { GpuGrid } from "./gpu-renderer.js";
 -import { getSelectionText, offsetAtCell, textPoint, } from "./selection.js";
 +/** How often GPU frames resize a growing history; see _gpuFrame. */
 +const GPU_HISTORY_SIZE_MS = 1000;
++const SELECTION_TEXT_CONTRAST = 4.5;
++const channel = (rgb, shift) => (rgb >> shift) & 255;
++const luminance = (rgb) => {
++    const linear = (value) => {
++        const s = value / 255;
++        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
++    };
++    return 0.2126 * linear(channel(rgb, 16)) + 0.7152 * linear(channel(rgb, 8)) + 0.0722 * linear(channel(rgb, 0));
++};
++const colorContrast = (a, b) => {
++    const [la, lb] = [luminance(a), luminance(b)];
++    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
++};
++/** Never let a custom theme/configuration make selected glyphs disappear into the selection block. */
++const readableSelectionForeground = (background, foreground) => {
++    if (colorContrast(background, foreground) >= SELECTION_TEXT_CONTRAST)
++        return foreground;
++    const black = 0x000000;
++    const white = 0xffffff;
++    return colorContrast(background, white) >= colorContrast(background, black) ? white : black;
++};
 +import { cellAtOffset, getSelectionText, offsetAtCell, readRange, textPoint, } from "./selection.js";
  import { selectionRange } from "./selection-range.js";
  import { rectangleSelection } from "./rectangle-selection.js";
  import { markSelectionChanged, selectionMayExist } from "./selection-state.js";
-@@ -16,6 +18,45 @@ const FLAG_REVERSE = 0x20;
+@@ -16,6 +39,45 @@ const FLAG_REVERSE = 0x20;
  const FLAG_INVISIBLE = 0x40;
  const FLAG_STRIKETHROUGH = 0x80;
  const DEFAULT_SCROLLBACK_OVERSCAN_ROWS = 10;
@@ -2430,7 +2451,7 @@ index 05c9353..f3ee872 100644
  function rgbToCSS(packed) {
      const r = (packed >> 16) & 0xff;
      const g = (packed >> 8) & 0xff;
-@@ -151,6 +192,11 @@ function cellSpanPart(className, style, text) {
+@@ -151,6 +213,11 @@ function cellSpanPart(className, style, text) {
          style = style.replace("text-decoration:underline line-through;", "text-decoration:underline;");
          content = `<span style="text-decoration:line-through solid currentColor;">${content}</span>`;
      }
@@ -2442,7 +2463,7 @@ index 05c9353..f3ee872 100644
      const classAttr = className ? ` class="${className}"` : "";
      const styleAttr = style ? ` style="${style}"` : "";
      const opening = `<span${classAttr}${styleAttr}>`;
-@@ -158,8 +204,42 @@ function cellSpanPart(className, style, text) {
+@@ -158,8 +225,42 @@ function cellSpanPart(className, style, text) {
          html: `${opening}${content}</span>`,
          opening: flat ? opening : undefined,
          text: flat ? text : undefined,
@@ -2485,7 +2506,7 @@ index 05c9353..f3ee872 100644
  function safeLinkHref(uri) {
      if (!uri)
          return undefined;
-@@ -356,6 +436,18 @@ for (const [codepoint, corner] of Object.entries(ROUNDED_BOX_CORNERS)) {
+@@ -356,6 +457,18 @@ for (const [codepoint, corner] of Object.entries(ROUNDED_BOX_CORNERS)) {
      };
  }
  export class Renderer {
@@ -2504,7 +2525,7 @@ index 05c9353..f3ee872 100644
      get hasImageFlow() {
          return (this.container.parentElement?.classList.contains("has-image-flow") ??
              false);
-@@ -371,9 +463,13 @@ export class Renderer {
+@@ -371,9 +484,13 @@ export class Renderer {
          this._scrollbackRowEls = [];
          this._scrollbackKeys = [];
          this._scrollbackRowHeight = 0;
@@ -2518,7 +2539,7 @@ index 05c9353..f3ee872 100644
          this._scrollbackTopSpacer = null;
          this._scrollbackBottomSpacer = null;
          this.rowText = new WeakMap();
-@@ -395,7 +491,12 @@ export class Renderer {
+@@ -395,7 +512,12 @@ export class Renderer {
          this.searchActive = false;
          this.gpuPalette = null;
          this.gpuCursor = null;
@@ -2531,7 +2552,7 @@ index 05c9353..f3ee872 100644
          this.hostObserver = null;
          this.blinkTimer = null;
          this.cellContext = null;
-@@ -409,6 +510,16 @@ export class Renderer {
+@@ -409,6 +531,16 @@ export class Renderer {
          this.cellSuspended = false;
          this.cellRowHeight = 0;
          this.cellCharWidth = 0;
@@ -2548,7 +2569,7 @@ index 05c9353..f3ee872 100644
          this.container = container;
          this.gpuWanted = options.renderer === "webgl";
          this.colorHost = options.colorHost ?? container;
-@@ -425,6 +536,21 @@ export class Renderer {
+@@ -425,6 +557,21 @@ export class Renderer {
          });
      }
      setup(cols, rows) {
@@ -2570,7 +2591,7 @@ index 05c9353..f3ee872 100644
          this.cols = cols;
          this.rows = rows;
          this.container.innerHTML = "";
-@@ -438,6 +564,7 @@ export class Renderer {
+@@ -438,6 +585,7 @@ export class Renderer {
          this._scrollbackGapSpacers = [];
          this._renderedScrollbackCount = -1;
          this._renderedDiscardedCount = -1;
@@ -2578,7 +2599,7 @@ index 05c9353..f3ee872 100644
          this.cellEnabled = false;
          this.cellRowHeight = 0;
          this.cellCharWidth = 0;
-@@ -482,6 +609,10 @@ export class Renderer {
+@@ -482,6 +630,10 @@ export class Renderer {
              charWidth > 0 &&
              !this.hasImageFlow &&
              !this.cellSuspended &&
@@ -2589,7 +2610,7 @@ index 05c9353..f3ee872 100644
              (this.cellContext ?? (this.cellContext = this.cellCanvas.getContext("2d"))) !== null;
          if (!enabled) {
              const changed = this.cellEnabled;
-@@ -515,6 +646,101 @@ export class Renderer {
+@@ -515,6 +667,101 @@ export class Renderer {
          this.cellCanvas.height = 0;
          this.cellCanvas.hidden = true;
      }
@@ -2691,7 +2712,7 @@ index 05c9353..f3ee872 100644
      /** Allocates the canvas bitmap on the first row that has canvas cells. */
      ensureCellImage() {
          if (this.cellImage)
-@@ -571,6 +797,8 @@ export class Renderer {
+@@ -571,6 +818,8 @@ export class Renderer {
          // Keeping their boundaries lets a redraw preserve unchanged Unicode cells.
          const parts = [];
          let linkHtml = "";
@@ -2700,7 +2721,7 @@ index 05c9353..f3ee872 100644
          const content = {
              text: "",
              specialCells: [],
-@@ -612,14 +840,18 @@ export class Renderer {
+@@ -612,14 +861,18 @@ export class Renderer {
              const nextLinkKey = href ? linkKey : "";
              if (nextLinkKey !== outputLinkKey) {
                  if (outputLinkKey)
@@ -2721,7 +2742,7 @@ index 05c9353..f3ee872 100644
              else
                  parts.push(content);
          };
-@@ -644,7 +876,11 @@ export class Renderer {
+@@ -644,7 +897,11 @@ export class Renderer {
                  }
              }
              else {
@@ -2734,7 +2755,7 @@ index 05c9353..f3ee872 100644
                  append("", style, runText);
              }
              runText = "";
-@@ -768,7 +1004,10 @@ export class Renderer {
+@@ -768,7 +1025,10 @@ export class Renderer {
                  }
                  const ch = cell.chars ?? (cp >= 32 ? String.fromCodePoint(cp) : " ");
                  recordText(ch, col, 2);
@@ -2746,7 +2767,7 @@ index 05c9353..f3ee872 100644
                  const cursor = cursorCol >= col && cursorCol < col + 2;
                  const cls = cursor ? "term-wide term-cursor" : "term-wide";
                  appendStyledSpan(cls, cursor ? cursorCellStyle(style) : style, ch, cellLinkKey, cellLinkUri);
-@@ -840,7 +1079,7 @@ export class Renderer {
+@@ -840,7 +1100,7 @@ export class Renderer {
          flushRun(this.cols);
          flushCanvasRun();
          if (outputLinkKey)
@@ -2755,7 +2776,7 @@ index 05c9353..f3ee872 100644
          this.updateRowParts(rowEl, parts);
          this.rowText.set(rowEl, content);
          if (canvasTop)
-@@ -869,6 +1108,19 @@ export class Renderer {
+@@ -869,6 +1129,19 @@ export class Renderer {
                  oldEnd--;
                  newEnd--;
              }
@@ -2775,7 +2796,7 @@ index 05c9353..f3ee872 100644
          }
          if (start === oldEnd && start === newEnd)
              return;
-@@ -893,9 +1145,9 @@ export class Renderer {
+@@ -893,9 +1166,9 @@ export class Renderer {
          }
          const retained = start + parts.length - newEnd;
          const replaced = Math.max(oldEnd - start, newEnd - start);
@@ -2788,7 +2809,7 @@ index 05c9353..f3ee872 100644
          }
          else {
              // Replace only the changed middle, retaining the native text nodes and
-@@ -904,18 +1156,18 @@ export class Renderer {
+@@ -904,18 +1177,18 @@ export class Renderer {
              range.setStart(row, start);
              range.setEnd(row, oldEnd);
              range.deleteContents();
@@ -2814,7 +2835,7 @@ index 05c9353..f3ee872 100644
          const content = this.rowText.get(rowEl);
          const metadata = core.getScrollbackRowMetadata?.(sbOffset);
          content.metadata =
-@@ -1045,8 +1297,10 @@ export class Renderer {
+@@ -1045,8 +1318,10 @@ export class Renderer {
          this._scrollbackRowEls = nextRows;
          this._scrollbackKeys = keys;
          this._renderedScrollbackCount = scrollbackCount;
@@ -2825,7 +2846,7 @@ index 05c9353..f3ee872 100644
          if (this._scrollbackTopSpacer) {
              this._scrollbackTopSpacer.style.height = `${(ordered[0] ?? scrollbackCount) * rowHeight}px`;
          }
-@@ -1054,6 +1308,35 @@ export class Renderer {
+@@ -1054,6 +1329,35 @@ export class Renderer {
              this._scrollbackBottomSpacer.style.height = `${ordered.length ? (scrollbackCount - ordered[ordered.length - 1] - 1) * rowHeight : 0}px`;
          }
      }
@@ -2861,7 +2882,7 @@ index 05c9353..f3ee872 100644
      /** Applies application color overrides; true when any changed. */
      syncColorOverrides(colors = {}) {
          let changed = false;
-@@ -1149,15 +1432,26 @@ export class Renderer {
+@@ -1149,15 +1453,26 @@ export class Renderer {
              this.needsSetup = false;
              resized = true;
          }
@@ -2895,7 +2916,7 @@ index 05c9353..f3ee872 100644
          this.syncScrollback(core, viewport && {
              ...viewport,
              selectedRows: positions
-@@ -1200,7 +1494,7 @@ export class Renderer {
+@@ -1200,7 +1515,7 @@ export class Renderer {
              const hasCursor = r === cursor.row;
              if (isDirty || hadCursor || (hasCursor && needsCursorUpdate)) {
                  const cCol = hasCursor && cursorVisible ? cursor.col : -1;
@@ -2904,7 +2925,7 @@ index 05c9353..f3ee872 100644
              }
              const content = this.rowText.get(this.rowEls[r]);
              if (content) {
-@@ -1218,10 +1512,14 @@ export class Renderer {
+@@ -1218,10 +1533,14 @@ export class Renderer {
          // Newly mounted history moves the live rows; keep the canvas over them.
          if (this.gpuShown)
              this._placeGpuCanvas();
@@ -2920,7 +2941,7 @@ index 05c9353..f3ee872 100644
      }
      /** Mounted rows in chronological, retained-buffer coordinates. */
      *searchRows() {
-@@ -1245,6 +1543,57 @@ export class Renderer {
+@@ -1245,6 +1564,57 @@ export class Renderer {
              return null;
          return getSelectionText(terminal, this.selectionRows());
      }
@@ -2978,7 +2999,7 @@ index 05c9353..f3ee872 100644
      *selectionRows() {
          for (const row of this.searchRows()) {
              const content = this.rowText.get(row.element);
-@@ -1330,6 +1679,11 @@ export class Renderer {
+@@ -1330,6 +1700,11 @@ export class Renderer {
      requestSetup() {
          this.needsSetup = true;
      }
@@ -2990,7 +3011,7 @@ index 05c9353..f3ee872 100644
      /** Re-read indexed colors in live and retained rows without rebuilding the grid. */
      invalidateColors() {
          this.colorsChanged = true;
-@@ -1349,15 +1703,34 @@ export class Renderer {
+@@ -1349,15 +1724,34 @@ export class Renderer {
      requestText() {
          this.forceText = true;
      }
@@ -3028,7 +3049,7 @@ index 05c9353..f3ee872 100644
              !this.searchActive &&
              viewport?.live === true &&
              !!viewport.charWidth &&
-@@ -1372,28 +1745,47 @@ export class Renderer {
+@@ -1372,28 +1766,47 @@ export class Renderer {
          if (!this.gpu) {
              this.gpu = GpuGrid.create();
              if (!this.gpu) {
@@ -3080,7 +3101,7 @@ index 05c9353..f3ee872 100644
          }, this.gpuPalette);
          const all = this.gpuAllDirty || reconfigured || resized || this.colorsChanged;
          for (let r = 0; r < this.rows; r++) {
-@@ -1417,16 +1809,62 @@ export class Renderer {
+@@ -1417,16 +1830,62 @@ export class Renderer {
                  return false;
              }
          }
@@ -3145,7 +3166,7 @@ index 05c9353..f3ee872 100644
          this.graphics.reconcile(core, {
              scrollTop: viewport.scrollTop,
              clientHeight: viewport.clientHeight,
-@@ -1440,6 +1878,9 @@ export class Renderer {
+@@ -1440,6 +1899,9 @@ export class Renderer {
              this.gpu.canvas.hidden = false;
              this.container.classList.add("term-gpu-active");
              this.gpuShown = true;
@@ -3155,7 +3176,7 @@ index 05c9353..f3ee872 100644
          }
          this.painted = true;
          return true;
-@@ -1460,10 +1901,14 @@ export class Renderer {
+@@ -1460,10 +1922,14 @@ export class Renderer {
              row: cursor.row,
              col: cursor.col,
              shape: cursor.shape ?? "block",
@@ -3172,7 +3193,7 @@ index 05c9353..f3ee872 100644
          this.gpu.setCursor(this._blinkedCursor(blinking));
      }
      /** Focus and blink classes change without output; redraw the cursor then. */
-@@ -1471,15 +1916,20 @@ export class Renderer {
+@@ -1471,15 +1937,20 @@ export class Renderer {
          const host = this.container.parentElement;
          if (!host || this.hostObserver)
              return;
@@ -3195,7 +3216,7 @@ index 05c9353..f3ee872 100644
          });
      }
      /** The cursor with the CSS blink phase applied: on for the first half second. */
-@@ -1500,23 +1950,110 @@ export class Renderer {
+@@ -1500,23 +1971,110 @@ export class Renderer {
              if (!this.gpu || !this.gpuShown)
                  return;
              this.gpu.setCursor(this._blinkedCursor(true));
@@ -3308,7 +3329,7 @@ index 05c9353..f3ee872 100644
          this.gpuShown = false;
      }
      /** Resolves the theme's CSS colors to RGB for the GPU path. */
-@@ -1529,12 +2066,20 @@ export class Renderer {
+@@ -1529,12 +2087,23 @@ export class Renderer {
              const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g);
              return m ? (Number(m[0]) << 16) | (Number(m[1]) << 8) | Number(m[2]) : 0;
          };
@@ -3323,13 +3344,16 @@ index 05c9353..f3ee872 100644
              cursor: read("--term-app-cursor", "var(--term-cursor, var(--term-app-fg, var(--term-fg, #e5e5e5)))"),
 +            // A selection is the window's colours inverted unless the theme names its own, as in Ghostty.
 +            selectionBg: read("--term-selection-bg", "var(--term-app-fg, var(--term-fg, #e5e5e5))"),
-+            selectionFg: read("--term-selection-fg", "var(--term-app-bg, var(--term-bg, #000))"),
++            selectionFg: readableSelectionForeground(
++                read("--term-selection-bg", "var(--term-app-fg, var(--term-fg, #e5e5e5))"),
++                read("--term-selection-fg", "var(--term-app-bg, var(--term-bg, #000))"),
++            ),
              ansi: Array.from({ length: 16 }, (_, i) => read(`--term-color-${i}`, "#000")),
 +            bgAlpha: alpha,
          };
          probe.remove();
          return palette;
-@@ -1542,6 +2087,9 @@ export class Renderer {
+@@ -1542,6 +2111,9 @@ export class Renderer {
      destroy() {
          this.hostObserver?.disconnect();
          this.hostObserver = null;
@@ -3340,7 +3364,7 @@ index 05c9353..f3ee872 100644
          this.gpu?.destroy();
          this.gpu = null;
 diff --git a/dist/selection.d.ts b/dist/selection.d.ts
-index 6c796cf..d8589d9 100644
+index 6c796cf057cc277086d38e869cd0b3fd07acdd74..d8589d9fb03079026f7982ef8e3c7c62aa104bae 100644
 --- a/dist/selection.d.ts
 +++ b/dist/selection.d.ts
 @@ -35,6 +35,18 @@ export declare function readSelection(terminal: HTMLElement, rows: Iterable<Sele
@@ -3363,7 +3387,7 @@ index 6c796cf..d8589d9 100644
  export declare function cellAtOffset(content: RenderedRowText, offset: number, end: boolean): {
      col: number;
 diff --git a/dist/selection.js b/dist/selection.js
-index e7d2955..76c3ff5 100644
+index e7d295561a05873e27f17b962141cafe4e49f932..76c3ff57512433c6dcb3bc6a513dbe280375774c 100644
 --- a/dist/selection.js
 +++ b/dist/selection.js
 @@ -35,9 +35,6 @@ export function readSelection(terminal, rows) {
@@ -3415,7 +3439,7 @@ index e7d2955..76c3ff5 100644
  /** Anchor an edge to an included cell, so an end at a wrap follows that cell. */
  export function cellAtOffset(content, offset, end) {
 diff --git a/dist/wterm.d.ts b/dist/wterm.d.ts
-index f4a9d5d..606f1e1 100644
+index f4a9d5d31b37ba4c6f97ebd4f9dd1016a3377d34..606f1e1890863dfa85c07e9d1514506f3a532a8a 100644
 --- a/dist/wterm.d.ts
 +++ b/dist/wterm.d.ts
 @@ -1,5 +1,6 @@
@@ -3563,7 +3587,7 @@ index f4a9d5d..606f1e1 100644
      destroy(): void;
  }
 diff --git a/dist/wterm.js b/dist/wterm.js
-index 581372e..e32cae7 100644
+index 581372e9dc3fe2213fac13e8de8d4dd975fad059..e32cae78abd87fc8635644dfabb9fae99f6129df 100644
 --- a/dist/wterm.js
 +++ b/dist/wterm.js
 @@ -13,7 +13,28 @@ import { SearchController, } from "./search.js";
