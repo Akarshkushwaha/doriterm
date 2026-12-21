@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.119 - 2026-12-21
+
+### Testing
+
+- Probed browser IndexedDB key-storage behavior directly in `mesh-join-browser.e2e.ts` instead of guessing from browser name. (#4635)
+- Waited for the sidebar `ResizeObserver` `refit:end` mark before ending the CDP trace in `sidebar-refit-cost.e2e.ts`. (#4636)
+
 ## v0.1.118 - 2026-12-21
 
 ### Web app
