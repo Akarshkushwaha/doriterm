@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## v0.1.121 - 2026-12-21
+
+### Terminal
+
+- A terminal panel that slides by a fraction of a pixel, as when a phone opens an agent, no longer re-measures its
+  font and restyles every row. (#4594)
+
+### Testing
+
+- Bound the shared `afterEach` cleanup hook in `machine.hc.test.ts` to `CORE_EXIT_BOUND_MS + DIAL_MARGIN_MS` instead of Bun's 5 s default. (#4578)
+- Reported the paired decision statistics directly in the web perf verdict table. (#4595)
+
+### CI
+
+- Enforced `import/no-cycle` in the standalone `skills/doriterm/scripts` oxlint configuration. (#4643)
+- Bumped `actions/setup-node` from v7.1.0 to v7.2.0 in the release workflow. (#4645)
+
 ## v0.1.120 - 2026-12-21
 
 ### Desktop
