@@ -19,18 +19,18 @@ const result = await box.exec("bun test", { timeoutSeconds: 120 });
 
 ## Core patterns
 
-| Need | SDK |
-|---|---|
-| Discover machines and terminals | `dt.machines.list()`, `dt.terminals.list({ on, all, labels })`, `box.terminals.list()` |
-| Run commands and inspect a machine | `box.exec(command, options)`, `box.stats()` |
-| Fan out work | `dt.machines.fanout(selector, (box) => box.exec(...))`; inspect `fulfilled`, `rejected`, `skipped` |
-| Start persistent work | `box.spawn(command, { name, labels, cwd })`, then `dt.terminal(address)` |
-| Read, wait, message and label | `term.read(lines)`, `term.wait(options)`, `term.send(text, options)`, `term.label(labels)` |
-| Files | `box.files.read/write/edit/list/glob/grep/delete`; bytes via `readBytes` |
-| Browser and ports | `dt.browser.*`, `dt.net.forward()`, `dt.net.connect()` |
-| Mesh and host | `dt.host.status()`, `dt.mesh.status/enroll/invite/join/previewRevoke/revoke/leave/rename()` |
-| Window state | `dt.workspace.*`, `dt.panes.*`, `dt.panels.*`, `dt.viewer.*`, `dt.sessions.*` |
-| Agents and waiting questions | `dt.agents.tree/children/stop/waiting/answer()` |
+| Need                               | SDK                                                                                                |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Discover machines and terminals    | `dt.machines.list()`, `dt.terminals.list({ on, all, labels })`, `box.terminals.list()`             |
+| Run commands and inspect a machine | `box.exec(command, options)`, `box.stats()`                                                        |
+| Fan out work                       | `dt.machines.fanout(selector, (box) => box.exec(...))`; inspect `fulfilled`, `rejected`, `skipped` |
+| Start persistent work              | `box.spawn(command, { name, labels, cwd })`, then `dt.terminal(address)`                           |
+| Read, wait, message and label      | `term.read(lines)`, `term.wait(options)`, `term.send(text, options)`, `term.label(labels)`         |
+| Files                              | `box.files.read/write/edit/list/glob/grep/delete`; bytes via `readBytes`                           |
+| Browser and ports                  | `dt.browser.*`, `dt.net.forward()`, `dt.net.connect()`                                             |
+| Mesh and host                      | `dt.host.status()`, `dt.mesh.status/enroll/invite/join/previewRevoke/revoke/leave/rename()`        |
+| Window state                       | `dt.workspace.*`, `dt.panes.*`, `dt.panels.*`, `dt.viewer.*`, `dt.sessions.*`                      |
+| Agents and waiting questions       | `dt.agents.tree/children/stop/waiting/answer()`                                                    |
 
 `await using dt = connect()` closes subscriptions when the scope exits; spawned jobs remain alive. A shared client must be closed explicitly with `await dt.close()`. Import from `scripts/sdk.ts`, not from internal `src/` modules.
 
