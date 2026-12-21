@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+## v0.1.122 - 2026-12-21
+
+### Terminal
+
+- A program can now describe a panel in the Doriterm Surface Protocol and the pane draws it over the terminal instead of
+  as terminal cells: text, cards, tables, lists, tabs, trees, images, forms and icons, with clicks, picks and form
+  values sent back to the program. A `flow` surface sits in the scrollback on rows its program reserved. omo draws its
+  conversation this way, and the surface comes back after a reload or a reattach. It is off by default; turn on "Draw
+  omo natively" in Settings, then start the program again. (#4638)
+- Doriterm now installs the omo extension that makes omo draw this way, as `doriterm-dsp` under `~/.omo/agent/extensions`,
+  whenever it installs the agent skill and omo is set up on the machine. A running host updates it with itself, leaves
+  a copy you changed alone, and Settings lists it as "omo extension". (#4638)
+
+### Desktop updates
+
+- Show available updates as a thin, dismissible top banner on launch and connect with the version, an update action,
+  and a "Don't show again" option for that version. (#4056)
+
+### Settings
+
+- Added a Line loading limit setting under Terminal → Behavior to control how many scrollback lines load per batch when opening a terminal. (#4069)
+
+### CI
+
+- Supported Windows in `pre-push` and `check:fast`. (#4121)
+- Moved the Homebrew cask bump into each stable release workflow run. (#4596)
+- Omitted `--target "$GITHUB_SHA"` on tag pushes in `Draft release` so merging a workflow PR (such as #4596) during a release does not trigger GitHub's workflow-scope 403 (#4650). (#4651)
+
 ## v0.1.121 - 2026-12-21
 
 ### Terminal
