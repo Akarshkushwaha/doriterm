@@ -13,7 +13,9 @@ import type { TspNode, TspProps } from "./document.ts";
 import { useSurface } from "./interaction.tsx";
 import { Icon } from "./icons.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
+import { Empty, Scroll, Split } from "./kinds-layout.tsx";
 import { Item, List, Tabs } from "./kinds-lists.tsx";
+import { Elapsed, Meter, Shimmer, Skeleton } from "./kinds-motion.tsx";
 import { Table } from "./kinds-table.tsx";
 import type { TspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
@@ -511,6 +513,33 @@ function ItemNode({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
+function SplitNode({ node }: { readonly node: TspNode }): ReactNode {
+  return (
+    <Split
+      node={node}
+      panes={node.c.map((pane) => (
+        <NodeView key={pane.id} node={pane} />
+      ))}
+    />
+  );
+}
+
+function ScrollNode({ node }: { readonly node: TspNode }): ReactNode {
+  return (
+    <Scroll node={node}>
+      <Children nodes={node.c} />
+    </Scroll>
+  );
+}
+
+function EmptyNode({ node }: { readonly node: TspNode }): ReactNode {
+  return (
+    <Empty node={node}>
+      <Children nodes={node.c} />
+    </Empty>
+  );
+}
+
 /** A kind this view does not draw: its children still show, so nothing a program sent inside it is lost. */
 function Unknown({ node: { c } }: { readonly node: TspNode }): ReactNode {
   return <Children nodes={c} />;
@@ -530,6 +559,13 @@ const RENDERERS = {
   tabs: Tabs,
   list: ListNode,
   item: ItemNode,
+  split: SplitNode,
+  scroll: ScrollNode,
+  empty: EmptyNode,
+  shimmer: Shimmer,
+  skeleton: Skeleton,
+  elapsed: Elapsed,
+  meter: Meter,
   icon: Icon,
   editor: Editor,
   spinner: Spinner,

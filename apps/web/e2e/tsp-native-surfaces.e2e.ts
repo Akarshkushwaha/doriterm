@@ -121,6 +121,51 @@ const DRAWS_TABS_LISTS_AND_A_TABLE = [
   'buf=; while IFS= read -rsn1 c; do buf="$buf$c"; [ "${#buf}" -gt 600 ] && buf="${buf:300}"; case "$buf" in *\'"ev":"select"\'*\'"item":"commits"\'*) echo tab-ok; buf=;; *\'"ev":"select"\'*\'"item":"i2"\'*) echo list-ok; buf=;; *\'"act":"sort"\'*\'"col":"n"\'*) echo sort-ok; buf=;; *\'"act":"restart"\'*\'"value":["r1","r2"]\'*) echo bar-ok; buf=;; *\'"ev":"change"\'*\'"value":["r1","r2"]\'*) echo picks-ok; buf=;; esac; done',
 ];
 
+const DRAWS_LAYOUT_AND_MOTION = [
+  "stty -echo -icanon min 1",
+  WAIT_FOR,
+  HELLO,
+  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[
+      {"id":"split","k":"split","p":{"variant":"gutter"},"c":[{"id":"left","k":"text","p":{"text":"left-pane"}},{"id":"right","k":"text","p":{"text":"right-pane"}}]},
+      {"id":"scroll","k":"scroll","p":{"max":{"h":"3lines"},"stick":"end","pinned":false,"bar":"always","gap":"sm"},"c":[
+        {"id":"line-1","k":"text","p":{"text":"scroll-line-1"}},{"id":"line-2","k":"text","p":{"text":"scroll-line-2"}},
+        {"id":"line-3","k":"text","p":{"text":"scroll-line-3"}},{"id":"line-4","k":"text","p":{"text":"scroll-line-4"}},
+        {"id":"line-5","k":"text","p":{"text":"scroll-line-5"}}
+      ]},
+      {"id":"empty","k":"empty","p":{"title":"nothing here","variant":"inline","frame":true}},
+      {"id":"shimmer","k":"shimmer","p":{"text":"Deploying updates"}},
+      {"id":"skeleton","k":"skeleton","p":{"aria":"Loading results","lines":3}},
+      {"id":"elapsed","k":"elapsed","p":{"stopped":12300}},
+      {"id":"meter","k":"meter","p":{"value":0.42,"label":"42%%","size":"md"}}
+    ]}]]`,
+  ),
+  "echo layout-ok",
+  "wait_for Z",
+];
+
+const DRAWS_TABLE_PRIORITY = [
+  "stty -echo -icanon min 1",
+  WAIT_FOR,
+  HELLO,
+  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"services","k":"table","p":{
+      "cols":[{"id":"name","head":"Service","grow":1,"priority":3,"truncate":"middle"},{"id":"state","head":"State","priority":2},{"id":"notes","head":"Notes","priority":0}],
+      "rows":[{"id":"r1","menu":["restart"],"cells":{
+        "name":"release-gateway-production-south-america-primary-blue-replica-rollout-canary-deployment-final",
+        "state":"Running",
+        "notes":"Scheduled for a rolling restart after the current deploy"
+      }}]
+    }}]}]]`,
+  ),
+  `buf=; while IFS= read -rsn1 c; do buf="$buf$c"; [ "\${#buf}" -gt 600 ] && buf="\${buf:300}"; case "$buf" in *'"ev":"action"'*'"act":"restart"'*'"item":"r1"'*) echo menu-ok; break;; esac; done`,
+  "wait_for Z",
+];
+
 async function start(page: Page, program: readonly string[], on: boolean, name: string): Promise<Locator> {
   if (on) await page.addInitScript((key) => localStorage.setItem(key, "on"), SETTING);
   await page.goto("/");
@@ -288,4 +333,53 @@ test("tabs, a list, an icon and a multi-pick table draw and send their events", 
   await expect(terminal, "the picks come back in order").toContainText("picks-ok", { timeout: 20_000 });
   await surface.getByRole("button", { name: "Restart" }).click();
   await expect(terminal, "a bar button acts on the picks").toContainText("bar-ok", { timeout: 20_000 });
+});
+
+test("layout and motion kinds draw in a native surface", async ({ page }) => {
+  const terminal = await start(page, DRAWS_LAYOUT_AND_MOTION, true, "layout-motion");
+  const surface = page.locator("[data-tsp-surface]");
+  await expect(surface.getByRole("separator", { name: "Resize panes" })).toBeVisible({ timeout: 20_000 });
+  await expect(surface.getByText("left-pane", { exact: true })).toBeVisible();
+  await expect(surface.getByText("right-pane", { exact: true })).toBeVisible();
+
+  const scroll = surface.getByRole("log");
+  await expect(scroll).toBeVisible();
+  await expect(scroll).toContainText("scroll-line-1");
+  await expect.poll(() => scroll.evaluate((view) => view.scrollHeight > view.clientHeight)).toBe(true);
+  await expect(surface.getByRole("status").getByText("nothing here", { exact: true })).toBeVisible();
+  await expect(surface.getByText("Deploying updates", { exact: true })).toBeVisible();
+  await expect(surface.getByRole("status", { name: "Loading results" })).toBeVisible();
+
+  const timer = surface.getByRole("timer");
+  await expect(timer).toBeVisible();
+  await expect(timer).toHaveText("12.3s");
+  const meter = surface.getByRole("meter");
+  await expect(meter).toBeVisible();
+  await expect(meter).toHaveAttribute("aria-valuenow", "42");
+  await expect(meter).toContainText("42%");
+  await expect(terminal).toContainText("layout-ok", { timeout: 20_000 });
+});
+
+test("table priority hides a column at narrow widths and a row menu sends its action", async ({ page }) => {
+  const terminal = await start(page, DRAWS_TABLE_PRIORITY, true, "table-priority");
+  const surface = page.locator("[data-tsp-surface]");
+  const table = surface.getByRole("table");
+  const notes = table.getByRole("columnheader", { name: "Notes", exact: true });
+  await expect(notes).toBeVisible({ timeout: 20_000 });
+
+  await page.setViewportSize({ width: 600, height: 720 });
+  await expect(notes).not.toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Service", exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "State", exact: true })).toBeVisible();
+  const row = table.getByRole("row", { name: /Running/ });
+  await expect(row.getByRole("cell", { name: /^release-.+….+-final$/ })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(notes).toBeVisible();
+
+  await row.click({ button: "right" });
+  const menu = surface.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Restart", exact: true }).click();
+  await expect(terminal, "the row menu action names the row").toContainText("menu-ok", { timeout: 20_000 });
 });
