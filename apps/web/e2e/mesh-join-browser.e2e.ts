@@ -14,16 +14,7 @@ import { RUN_DIR } from "./run-dir.ts";
 test.use({ serviceWorkers: "block" });
 test.setTimeout(300_000);
 
-const HELPER = join(
-  import.meta.dirname,
-  "..",
-  "..",
-  "..",
-  "tests",
-  "relay",
-  "support",
-  "web-mesh-hosts.ts",
-);
+const HELPER = join(import.meta.dirname, "..", "..", "..", "tests", "relay", "support", "web-mesh-hosts.ts");
 /** The page-side entry: src/mesh and what it needs, reachable from a page. Nothing under src/ imports it, so no build ships it. */
 const ENTRY = join(import.meta.dirname, "mesh-join-page.ts");
 const BUNDLE = join(RUN_DIR, "mesh-join-page.js");
@@ -41,16 +32,7 @@ let bHostId = "";
 function bundle(): string {
   execFileSync(
     "bun",
-    [
-      "build",
-      ENTRY,
-      "--target=browser",
-      "--format=esm",
-      "--outfile",
-      BUNDLE,
-      "--define",
-      "import.meta.env.DEV=false",
-    ],
+    ["build", ENTRY, "--target=browser", "--format=esm", "--outfile", BUNDLE, "--define", "import.meta.env.DEV=false"],
     { stdio: "pipe" },
   );
   return readFileSync(BUNDLE, "utf8");
@@ -58,8 +40,7 @@ function bundle(): string {
 
 async function nextLine(prefix: string): Promise<string> {
   const next = await reader?.next();
-  if (next === undefined || next.done === true)
-    throw new Error(`mesh-hosts ended before a ${prefix.trim()} line`);
+  if (next === undefined || next.done === true) throw new Error(`mesh-hosts ended before a ${prefix.trim()} line`);
   return next.value.startsWith(prefix) ? next.value.slice(prefix.length) : nextLine(prefix);
 }
 
@@ -144,9 +125,7 @@ async function keptKindOf(page: Page): Promise<"webcrypto" | "raw"> {
         request.addEventListener("success", () => resolve(request.result));
         request.addEventListener("error", () => reject(request.error));
       });
-      return back !== null &&
-        typeof back === "object" &&
-        Reflect.get(back, "privateKey") instanceof CryptoKey
+      return back !== null && typeof back === "object" && Reflect.get(back, "privateKey") instanceof CryptoKey
         ? "webcrypto"
         : "raw";
     } catch (error) {
@@ -174,9 +153,7 @@ test.afterAll(async () => {
   const running = helper;
   if (running === undefined) return;
   running.kill("SIGTERM");
-  await expect
-    .poll(() => running.exitCode ?? running.signalCode, { timeout: 90_000 })
-    .not.toBeNull();
+  await expect.poll(() => running.exitCode ?? running.signalCode, { timeout: 90_000 }).not.toBeNull();
 });
 
 test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach the other machine over the relay", async ({
@@ -210,8 +187,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
     async ({ specifier, fragment, deviceName }) => {
       const loaded: unknown = await import(specifier);
       const call = (name: string, ...args: readonly unknown[]): unknown => {
-        const fn: unknown =
-          typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, name) : undefined;
+        const fn: unknown = typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, name) : undefined;
         if (typeof fn !== "function") throw new Error(`the join entry exports no ${name}`);
         return Reflect.apply(fn, loaded, [...args]);
       };
@@ -255,8 +231,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
   const reached: Answer = await page.evaluate(
     async ({ specifier, target }) => {
       const loaded: unknown = await import(specifier);
-      const reach: unknown =
-        typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, "reach") : undefined;
+      const reach: unknown = typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, "reach") : undefined;
       if (typeof reach !== "function") throw new Error("the join entry exports no reach");
       return Reflect.apply(reach, loaded, [target]);
     },
@@ -272,8 +247,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
   const surviving: Answer = await page.evaluate(
     async ({ specifier, target }) => {
       const loaded: unknown = await import(specifier);
-      const reach: unknown =
-        typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, "reach") : undefined;
+      const reach: unknown = typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, "reach") : undefined;
       if (typeof reach !== "function") throw new Error("the join entry exports no reach");
       return Reflect.apply(reach, loaded, [target]);
     },
@@ -288,8 +262,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
     async ({ specifier }) => {
       const loaded: unknown = await import(specifier);
       const call = (name: string): unknown => {
-        const fn: unknown =
-          typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, name) : undefined;
+        const fn: unknown = typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, name) : undefined;
         if (typeof fn !== "function") throw new Error(`the join entry exports no ${name}`);
         return Reflect.apply(fn, loaded, []);
       };
