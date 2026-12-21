@@ -724,6 +724,12 @@ jobs:
         run: |
           pre=()
           [ "$PRERELEASE" = true ] && pre=(--prerelease)
+          target=()
+          # Tag pushes already point $TAG at $GITHUB_SHA. Passing --target there makes GitHub's release endpoint diff
+          # target_commitish against the default branch and reject GITHUB_TOKEN with 403 whenever a workflow file moved
+          # on dev while this release was building (#4650, cli/cli#9514). Keep --target for workflow_dispatch, where no
+          # tag exists yet.
+          [ "$GITHUB_EVENT_NAME" != push ] && target=(--target "$GITHUB_SHA")
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
           case "$draft" in
             false)
@@ -735,10 +741,10 @@ jobs:
               gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r name; do
                 gh release delete-asset "$TAG" "$name" --yes
               done
-              gh release edit "$TAG" --title "Doriterm $TAG" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" "${pre[@]}"
+              gh release edit "$TAG" --title "Doriterm $TAG" --notes-file "$RUNNER_TEMP/notes.md" "${target[@]}" "${pre[@]}"
               ;;
             *)
-              gh release create "$TAG" --draft --title "Doriterm $TAG" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" "${pre[@]}"
+              gh release create "$TAG" --draft --title "Doriterm $TAG" --notes-file "$RUNNER_TEMP/notes.md" "${target[@]}" "${pre[@]}"
               ;;
           esac
           gh release upload "$TAG" assets/*
