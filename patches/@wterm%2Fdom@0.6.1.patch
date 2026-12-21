@@ -87,12 +87,33 @@ diff --git a/dist/gpu-renderer.js b/dist/gpu-renderer.js
 index b754b37..ae59a67 100644
 --- a/dist/gpu-renderer.js
 +++ b/dist/gpu-renderer.js
-@@ -17,8 +17,34 @@ const DECO_CURSOR_HOLLOW = 32;
+@@ -17,8 +17,55 @@ const DECO_CURSOR_HOLLOW = 32;
  // block element mask and decorations (mask | deco << 16), span in cells.
  const STRIDE = 6;
  const ATLAS_SIZE = 2048;
 +/** The height a glyph atlas starts at, before its glyphs need more. */
 +const ATLAS_MIN_HEIGHT = 256;
++const SELECTION_TEXT_CONTRAST = 4.5;
++const channel = (rgb, shift) => (rgb >> shift) & 255;
++const luminance = (rgb) => {
++    const linear = (value) => {
++        const s = value / 255;
++        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
++    };
++    return 0.2126 * linear(channel(rgb, 16)) + 0.7152 * linear(channel(rgb, 8)) + 0.0722 * linear(channel(rgb, 0));
++};
++const colorContrast = (a, b) => {
++    const [la, lb] = [luminance(a), luminance(b)];
++    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
++};
++/** Never let a custom theme/configuration make selected glyphs disappear into the selection block. */
++const readableSelectionForeground = (background, foreground) => {
++    if (colorContrast(background, foreground) >= SELECTION_TEXT_CONTRAST)
++        return foreground;
++    const black = 0x000000;
++    const white = 0xffffff;
++    return colorContrast(background, white) >= colorContrast(background, black) ? white : black;
++};
  // Shared render target; one browser frame of terminals packs into it.
  const TILE_SIZE = 4096;
 +/** The shared target grows and shrinks in steps of this many pixels, up to TILE_SIZE. */
@@ -3308,7 +3329,7 @@ index 05c9353..f3ee872 100644
          this.gpuShown = false;
      }
      /** Resolves the theme's CSS colors to RGB for the GPU path. */
-@@ -1529,12 +2066,20 @@ export class Renderer {
+@@ -1529,12 +2066,23 @@ export class Renderer {
              const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g);
              return m ? (Number(m[0]) << 16) | (Number(m[1]) << 8) | Number(m[2]) : 0;
          };
@@ -3323,7 +3344,10 @@ index 05c9353..f3ee872 100644
              cursor: read("--term-app-cursor", "var(--term-cursor, var(--term-app-fg, var(--term-fg, #e5e5e5)))"),
 +            // A selection is the window's colours inverted unless the theme names its own, as in Ghostty.
 +            selectionBg: read("--term-selection-bg", "var(--term-app-fg, var(--term-fg, #e5e5e5))"),
-+            selectionFg: read("--term-selection-fg", "var(--term-app-bg, var(--term-bg, #000))"),
++            selectionFg: readableSelectionForeground(
++                read("--term-selection-bg", "var(--term-app-fg, var(--term-fg, #e5e5e5))"),
++                read("--term-selection-fg", "var(--term-app-bg, var(--term-bg, #000))"),
++            ),
              ansi: Array.from({ length: 16 }, (_, i) => read(`--term-color-${i}`, "#000")),
 +            bgAlpha: alpha,
          };
