@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.118 - 2026-12-21
+
+### Web app
+
+- Moved shared row layout classes out of `settings-layout.tsx` into `row-classes.ts` so class-only callers do not load Settings layout code. (#4581)
+- Stopped the web render benchmark sampler from requesting animation frames outside active measurement windows. (#4598)
+
 ## v0.1.117 - 2026-12-21
 
 ### CI
