@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-## v0.1.114 - 2026-12-20
+## v0.1.115 - 2026-12-21
 
 ### Terminal
 
+- Drawing plain text creates less temporary data as output scrolls. (#4585)
 - Expanding tool results with inline PNG images in apps such as OmO now shows the images and the text that follows them sooner. (#4539)
 - Tabs and their drop targets now match the corners of terminal panes. (#4544)
 
@@ -13,9 +14,29 @@
 
 - A slow Git refresh no longer switches a workspace back to an older branch or change count. (#4562)
 
+### Machine mesh
+
+- Stopping the host now keeps a pending machine retry from starting another check after shutdown. (#4589)
+
+### Web app
+
+- The PDF viewer uses PDF.js 6.5. (#4615)
+- The code and diff viewers run on @pierre/diffs 1.7.3. (#4618)
+
+### Desktop window
+
+- The desktop app is built on Electron 45.8.2. (#4615)
+
 ### Settings
 
 - The selection slides between options without moving their labels. Theme names have more room, and switches stay round. (#4544)
+
+### Reliability
+
+- The host gateway runs on Hono 5, and the handshake, mesh and vault code use the 2.5 releases of the @noble
+  cryptography libraries. (#4615)
+- The post-quantum half of the handshake uses @noble/post-quantum 0.8.0, which does the same key exchange several times
+  faster; devices and hosts on older builds connect as before. (#4618)
 
 ## v0.1.113 - 2026-12-20
 
