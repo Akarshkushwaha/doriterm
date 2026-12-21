@@ -2,6 +2,7 @@ import { cn } from "@doriface/ui";
 import {
   memo,
   useEffect,
+  useRef,
   useState,
   type MouseEvent,
   type ReactElement,
@@ -12,6 +13,7 @@ import { valueOf } from "./controls.ts";
 import type { TspNode, TspProps } from "./document.ts";
 import { useSurface } from "./interaction.tsx";
 import { Icon } from "./icons.tsx";
+import { Message, Questions } from "./kinds-chat.tsx";
 import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
 import { Field, Input } from "./kinds-input.tsx";
@@ -20,9 +22,10 @@ import { Item, List, Tabs } from "./kinds-lists.tsx";
 import { Elapsed, Meter, Shimmer, Skeleton } from "./kinds-motion.tsx";
 import { Breadcrumb, Menu, Nav, Pager } from "./kinds-nav.tsx";
 import { Table } from "./kinds-table.tsx";
+import { Checklist, Rows, Stacktrace, Suggestions } from "./kinds-work.tsx";
 import type { TspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
-import { num, str } from "./props.ts";
+import { num, object, str } from "./props.ts";
 
 const IMAGE_TYPES: ReadonlySet<string> = new Set([
   "image/png",
@@ -33,6 +36,7 @@ const IMAGE_TYPES: ReadonlySet<string> = new Set([
 ]);
 const CODE_FENCE = /^```.*$/m;
 const INLINE = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
+const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
 const tone = (p: TspProps): string | undefined => TONES[str(p["tone"]) ?? ""];
 
@@ -142,15 +146,18 @@ function inline(text: string): ReactNode[] {
 function Prose({ text }: { readonly text: string }): ReactNode {
   return text
     .trim()
-    .split(/\n{2,}/)
-    .filter((block) => block !== "")
+    .split(/(^#{1,6}[ \t].*$)|\n{2,}/m)
+    .flatMap((part) => (part ? [part.replace(/^\n+|\n+$/g, "")] : []))
+    .filter((part) => part !== "")
     .map((block, index) => {
+      const marker = /^#{1,6}(?=[ \t])/.exec(block)?.[0];
+      const Heading = marker === undefined ? undefined : HEADINGS[marker.length - 1];
       const lines = block.split("\n");
-      if (lines.length === 1 && /^#{1,3}\s/.test(block)) {
+      if (Heading !== undefined) {
         return (
-          <p key={index} className="font-semibold">
-            {inline(block.replace(/^#{1,3}\s+/, ""))}
-          </p>
+          <Heading key={index} className="font-semibold">
+            {inline(block.replace(/^#{1,6}[ \t]+/, ""))}
+          </Heading>
         );
       }
       if (lines.every((line) => /^\s*[-*]\s+/.test(line))) {
@@ -196,6 +203,30 @@ function Markdown({ node: { p } }: { readonly node: TspNode }): ReactNode {
         ),
       )}
     </div>
+  );
+}
+
+function Doc({ node }: { readonly node: TspNode }): ReactNode {
+  const ref = useRef<HTMLElement>(null);
+  const lastJump = useRef<number | undefined>(undefined);
+  const jump = object(node.p["jump"]);
+  const heading = num(jump?.["heading"]);
+  const n = num(jump?.["n"]);
+  useEffect(() => {
+    if (n === lastJump.current) return;
+    lastJump.current = n;
+    if (n === undefined || heading === undefined) return;
+    const headings = ref.current?.querySelectorAll("h1,h2,h3,h4,h5,h6");
+    headings?.[heading]?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [heading, n]);
+  return (
+    <section
+      ref={ref}
+      aria-label={str(node.p["label"]) ?? "Document"}
+      className="sf-doc min-h-0 min-w-0 overflow-y-auto"
+    >
+      <Markdown node={node} />
+    </section>
   );
 }
 
@@ -570,8 +601,10 @@ const RENDERERS = {
   row: Row,
   text: Text,
   md: Markdown,
+  doc: Doc,
   code: Code,
   ansi: Ansi,
+  rows: Rows,
   card: Card,
   section: Section,
   ...DATA_RENDERERS,
@@ -598,6 +631,11 @@ const RENDERERS = {
   nav: Nav,
   breadcrumb: Breadcrumb,
   pager: Pager,
+  checklist: Checklist,
+  suggestions: Suggestions,
+  stacktrace: Stacktrace,
+  message: ({ node }) => <Message node={node} renderChild={(child) => <NodeView key={child.id} node={child} />} />,
+  questions: ({ node }) => <Questions node={node} renderChild={(child) => <NodeView key={child.id} node={child} />} />,
   spinner: Spinner,
   tool: Tool,
   button: Button,

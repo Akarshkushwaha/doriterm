@@ -252,6 +252,102 @@ const DRAWS_DISABLED_AND_EMPTY_INPUTS = [
   "wait_for Z",
 ];
 
+const DRAWS_TEXT_AND_WORK = [
+  "stty -echo -icanon min 1",
+  WAIT_FOR,
+  HELLO,
+  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[
+      {"id":"notes","k":"doc","p":{"label":"Release document","text":"# Release notes\\\\n\\\\nThe release is 100%% ready for review."}},
+      {"id":"rows","k":"rows","p":{"lines":["Build output","\\\\u001b[32mAll checks green\\\\u001b[0m"],"cols":40}},
+      {"id":"check","k":"checklist","p":{"mode":"full","phases":[{"id":"release","title":"Release checklist","items":[
+        {"id":"publish","text":"Publish artifacts","status":"pending"},
+        {"id":"verify","text":"Verify packages","status":"active"},
+        {"id":"build","text":"Build packages","status":"done"}
+      ]}]}},
+      {"id":"ask","k":"message","p":{"side":"end"},"c":[{"id":"ask.text","k":"text","p":{"text":"Is it ready to ship?"}}]},
+      {"id":"reply","k":"message","p":{"side":"start","author":"Release bot","avatar":"reply.avatar","reveal":"always",
+        "reactions":[{"text":"👍","count":2}],"actions":[{"act":"retry","title":"Retry release"}]},"c":[
+        {"id":"reply.avatar","k":"icon","p":{"name":"check","aria":"Release bot avatar"}},
+        {"id":"reply.text","k":"md","p":{"text":"Ready for **review**."}}
+      ]},
+      {"id":"suggest","k":"suggestions","p":{"variant":"chips","items":[{"id":"run-tests","text":"Run tests"}]}},
+      {"id":"survey","k":"questions","p":{"variant":"steps","items":[
+        {"id":"q1","prompt":"Choose a release channel","choices":["a","b"],"required":true},
+        {"id":"q2","prompt":"Choose a release region","choices":["west"],"required":true}
+      ]}},
+      {"id":"trace","k":"stacktrace","p":{"variant":"frames","error":{"type":"BuildError","message":"Package was not signed"},"frames":[
+        {"fn":"buildPackage","file":"src/build.ts","line":28},
+        {"fn":"signPackage","file":"src/sign.ts","line":42},
+        {"fn":"sign","file":"node_modules/sign/index.js","line":3,"app":false},
+        {"fn":"resolveKey","file":"node_modules/sign/key.js","line":9,"app":false}
+      ]}}
+    ]}]]`,
+  ),
+  `buf=; while IFS= read -rsn1 c; do
+    buf="$buf$c"
+    case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
+    case "$buf" in
+      *'tsp;e;{"ev":"activate","id":"suggest","item":"run-tests","sf":"s1"}'*) echo suggestion-activate-ok;;
+      *'tsp;e;{"ev":"change","id":"survey","item":"q1","value":"b","sf":"s1"}'*) echo question-b-ok;;
+      *'tsp;e;{"ev":"action","id":"survey","act":"next","item":"q1","sf":"s1"}'*) echo question-next-ok;;
+      *'tsp;e;{"ev":"select","id":"trace","item":1,"sf":"s1"}'*) echo trace-select-ok;;
+      *'tsp;e;{"ev":"action","id":"reply","act":"retry","sf":"s1"}'*) echo message-retry-ok;;
+      *'tsp;e;{"ev":"action","id":"survey","act":"submit","value":{"q1":"b","q2":"west"},"sf":"s1"}'*|*'tsp;e;{"ev":"action","id":"survey","act":"submit","value":{"q2":"west","q1":"b"},"sf":"s1"}'*) echo question-submit-ok; break;;
+    esac
+    buf=
+  done`,
+  "wait_for Z",
+];
+
+const LONG_TRACE_FRAMES = JSON.stringify([
+  { fn: "firstAppFrame", file: "src/start.ts", line: 3 },
+  ...Array.from({ length: 200 }, (_, index) => ({
+    fn: `libraryFrame${index}`,
+    file: "node_modules/tool/index.js",
+    line: index + 1,
+    app: false,
+  })),
+  { fn: "lastAppFrame", file: "src/end.ts", line: 12 },
+]);
+
+const LONG_DOC_TEXT = JSON.stringify(
+  [
+    "# Troubleshooting",
+    "The rest of the document is still readable.",
+    "Unknown inline syntax: [[ticket:release]]",
+    "###### More details",
+    ...Array.from({ length: 36 }, (_, index) => `Verification detail ${index + 1}.`),
+  ].join("\n\n"),
+).replaceAll("\\", "\\\\");
+
+const DRAWS_EMPTY_AND_LONG_TEXT = [
+  "stty -echo -icanon min 1",
+  WAIT_FOR,
+  HELLO,
+  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[
+      {"id":"empty-checklist","k":"checklist","p":{"phases":[]}},
+      {"id":"empty-suggestions","k":"suggestions","p":{"items":[]}},
+      {"id":"empty-questions","k":"questions","p":{"items":[]}},
+      {"id":"clamped","k":"questions","p":{"variant":"steps","step":99,"items":[
+        {"id":"first","prompt":"First question","choices":["first choice"]},
+        {"id":"last","prompt":"Last question","choices":["last choice"]}
+      ]}},
+      {"id":"long-trace","k":"stacktrace","p":{"variant":"frames","error":{"type":"BuildError","message":"Long trace"},"frames":${LONG_TRACE_FRAMES}}},
+      {"id":"help","k":"doc","p":{"text":${LONG_DOC_TEXT}}}
+    ]}]]`,
+  ),
+  "wait_for K",
+  frame(2, `[["set","help",{"jump":{"heading":1,"n":1}}]]`),
+  "echo document-jump-sent",
+  "wait_for Z",
+];
+
 async function start(page: Page, program: readonly string[], on: boolean, name: string): Promise<Locator> {
   if (on) await page.addInitScript((key) => localStorage.setItem(key, "on"), SETTING);
   await page.goto("/");
@@ -573,4 +669,88 @@ test("disabled and empty inputs draw, and only the enabled control sends a chang
   await expect(terminal, "the earlier disabled and loading clicks did not arrive").not.toContainText(
     "unexpected-input-event",
   );
+});
+
+test("text and work kinds draw and send their events", async ({ page }) => {
+  const terminal = await start(page, DRAWS_TEXT_AND_WORK, true, "text-work");
+  const surface = page.locator("[data-tsp-surface]");
+  const doc = surface.getByRole("region", { name: "Release document" });
+  await expect(doc.getByRole("heading", { name: "Release notes" })).toBeVisible({ timeout: 20_000 });
+  await expect(doc).toContainText("The release is 100% ready for review.");
+
+  const rows = surface.locator(".sf-rows");
+  await expect(rows).toContainText("Build output");
+  await expect(rows.getByText("All checks green")).toHaveCSS("color", "rgb(152, 195, 121)");
+  const checklist = surface.locator(".sf-checklist");
+  await expect(checklist.locator(".st-pending")).toContainText("Publish artifacts");
+  await expect(checklist.locator(".st-active")).toContainText("Verify packages");
+  await expect(checklist.locator(".st-done")).toContainText("Build packages");
+
+  await expect(surface.locator('[data-side="end"]').getByText("Is it ready to ship?")).toBeVisible();
+  const reply = surface.locator('[data-side="start"]').getByRole("button", { name: "Retry release" });
+  await expect(surface.getByText("Release bot", { exact: true })).toBeVisible();
+  await expect(surface.getByRole("img", { name: "Release bot avatar" })).toBeVisible();
+  await expect(surface.getByText("Ready for review.", { exact: true })).toBeVisible();
+  await expect(surface.getByRole("button", { name: "👍 2" })).toBeVisible();
+  await expect(surface.getByRole("button", { name: "2 library frames" })).toBeVisible();
+
+  await surface.getByRole("listitem").getByText("Run tests").click();
+  await expect(terminal, "the suggestion is activated").toContainText("suggestion-activate-ok", { timeout: 20_000 });
+
+  const choice = surface.getByRole("radio", { name: /^b\b/ });
+  const next = surface.getByRole("button", { name: "Next", exact: true });
+  await expect(next).toBeDisabled();
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-checked", "true");
+  await expect(terminal, "the first answer is reported").toContainText("question-b-ok", { timeout: 20_000 });
+  await next.click();
+  await expect(terminal, "Next reports the question it left").toContainText("question-next-ok", { timeout: 20_000 });
+  await expect(surface.getByText("Choose a release region")).toBeVisible();
+
+  const pickedFrame = surface.getByRole("option", { name: /signPackage/ });
+  await pickedFrame.click();
+  await expect(pickedFrame).toHaveAttribute("aria-selected", "true");
+  await reply.click();
+  await expect(terminal, "the message action is reported").toContainText("message-retry-ok", { timeout: 20_000 });
+
+  const submit = surface.getByRole("button", { name: "Submit" });
+  await expect(submit).toBeDisabled();
+  await surface.getByRole("radio", { name: /^west\b/ }).click();
+  await submit.click();
+  await expect(terminal, "Submit carries both answers").toContainText("question-submit-ok", { timeout: 20_000 });
+  await expect(terminal, "the frame selection reports the frame's index").toContainText("trace-select-ok", {
+    timeout: 20_000,
+  });
+});
+
+test("empty and long text kinds draw without page errors", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  const terminal = await start(page, DRAWS_EMPTY_AND_LONG_TEXT, true, "empty-long-text");
+  const surface = page.locator("[data-tsp-surface]");
+  const doc = surface.getByRole("region", { name: "Document" });
+  const firstHeading = doc.getByRole("heading", { name: "Troubleshooting" });
+  await expect(firstHeading).toBeVisible({ timeout: 20_000 });
+  await expect(doc).toContainText("The rest of the document is still readable.");
+  await expect(doc).toContainText("Unknown inline syntax: [[ticket:release]]");
+
+  await expect(
+    surface.locator('[data-id="empty-checklist"], [data-id="empty-suggestions"], [data-id="empty-questions"]'),
+  ).toHaveCount(0);
+  await expect(surface.getByText("Last question", { exact: true })).toBeVisible();
+  await expect(surface.getByText("First question", { exact: true })).toHaveCount(0);
+  await expect(surface.getByRole("button", { name: "200 library frames" })).toBeVisible();
+  await expect(surface.getByRole("option", { name: /firstAppFrame/ })).toBeVisible();
+  await expect(surface.getByRole("option", { name: /lastAppFrame/ })).toBeVisible();
+  expect(await surface.locator(".sf-st-frame:visible").count()).toBeLessThan(20);
+
+  await firstHeading.scrollIntoViewIfNeeded();
+  await page.keyboard.press("Shift+K");
+  await expect(terminal).toContainText("document-jump-sent", { timeout: 20_000 });
+  const target = doc.getByRole("heading", { name: "More details", level: 6 });
+  const surfaceTop = (await surface.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
+  await expect
+    .poll(async () => Math.abs(((await target.boundingBox())?.y ?? Number.NEGATIVE_INFINITY) - surfaceTop))
+    .toBeLessThan(2);
+  expect(pageErrors).toEqual([]);
 });
