@@ -2,7 +2,6 @@ import { cn } from "@doriface/ui";
 import {
   memo,
   useEffect,
-  useRef,
   useState,
   type MouseEvent,
   type ReactElement,
@@ -16,6 +15,7 @@ import { Glyph, Icon } from "./icons.tsx";
 import { Message, Questions } from "./kinds-chat.tsx";
 import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
+import { Doc } from "./kinds-doc.tsx";
 import { Field, Input, keyChordLabel } from "./kinds-input.tsx";
 import { Empty, Scroll, Split } from "./kinds-layout.tsx";
 import { Item, List, Tabs } from "./kinds-lists.tsx";
@@ -206,28 +206,8 @@ function Markdown({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Doc({ node }: { readonly node: TspNode }): ReactNode {
-  const ref = useRef<HTMLElement>(null);
-  const jump = object(node.p["jump"]);
-  const heading = num(jump?.["heading"]);
-  const n = num(jump?.["n"]);
-  const lastJump = useRef<number | undefined>(n);
-  useEffect(() => {
-    if (n === lastJump.current) return;
-    lastJump.current = n;
-    if (n === undefined || heading === undefined) return;
-    const headings = ref.current?.querySelectorAll("h1,h2,h3,h4,h5,h6");
-    headings?.[heading]?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [heading, n]);
-  return (
-    <section
-      ref={ref}
-      aria-label={str(node.p["label"]) ?? "Document"}
-      className="sf-doc min-h-0 min-w-0 overflow-y-auto"
-    >
-      <Markdown node={node} />
-    </section>
-  );
+function DocNode({ node }: { readonly node: TspNode }): ReactNode {
+  return <Doc node={node} render={(text) => <Markdown node={{ ...node, p: { ...node.p, text } }} />} />;
 }
 
 function Boxed({ label, children }: { readonly label: string | undefined; readonly children: ReactNode }): ReactNode {
@@ -655,7 +635,7 @@ const RENDERERS = {
   row: Row,
   text: Text,
   md: Markdown,
-  doc: Doc,
+  doc: DocNode,
   code: Code,
   ansi: Ansi,
   rows: Rows,

@@ -385,6 +385,33 @@ const MOUNTS_WITH_A_DOCUMENT_JUMP = [
   "wait_for Z",
 ];
 
+const EDITS_A_DOCUMENT = [
+  "stty -echo -icanon min 1",
+  WAIT_FOR,
+  HELLO,
+  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[
+      {"id":"plan","k":"doc","p":{"text":"# Plan","edit":true,"label":"Plan doc"}},
+      {"id":"notes","k":"doc","p":{"text":"Read only","label":"Notes doc"}}
+    ]}]]`,
+  ),
+  `buf=; while IFS= read -rsn1 c; do
+    buf="$buf$c"
+    case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
+    case "$buf" in
+      *'tsp;e;{"ev":"editing","id":"plan","on":true,"sf":"s1"}'*) echo editing-on-ok;;
+      *'tsp;e;{"ev":"change","id":"plan","text":"# Plan more","sf":"s1"}'*) echo change-ok;;
+      *'tsp;e;{"ev":"editing","id":"plan","on":false,"sf":"s1"}'*)
+        echo editing-off-ok
+        ${frame(2, `[["set","plan",{"text":"# Replaced"}]]`)};;
+      *'tsp;e;{"ev":"editing","id":"notes"'*) echo unexpected-read-only-edit;;
+    esac
+    buf=
+  done`,
+];
+
 const DRAWS_EMPTY_AND_LONG_TEXT = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
@@ -860,4 +887,34 @@ test("empty and long text kinds draw without page errors", async ({ page }) => {
     .poll(async () => Math.abs(((await target.boundingBox())?.y ?? Number.NEGATIVE_INFINITY) - surfaceTop))
     .toBeLessThan(2);
   expect(pageErrors).toEqual([]);
+});
+
+test("a document with edit true is edited as its Markdown source and reports each change", async ({ page }) => {
+  const terminal = await start(page, EDITS_A_DOCUMENT, true, "doc-edit");
+  const surface = page.locator("[data-tsp-surface]");
+  const plan = surface.getByRole("region", { name: "Plan doc" });
+  await expect(plan.getByRole("heading", { name: "Plan" })).toBeVisible({ timeout: 20_000 });
+
+  await surface.getByRole("region", { name: "Notes doc" }).getByText("Read only").dblclick();
+  await expect(surface.getByRole("textbox"), "a doc without edit stays read-only").toHaveCount(0);
+
+  await plan.getByRole("heading", { name: "Plan" }).dblclick();
+  const source = surface.getByRole("textbox", { name: "Plan doc" });
+  await expect(source, "a double click shows the Markdown source").toHaveValue("# Plan");
+  await expect(terminal, "editing started").toContainText("editing-on-ok", { timeout: 20_000 });
+
+  await source.press("End");
+  await source.pressSequentially(" more");
+  await expect(terminal, "the whole source goes back once typing pauses").toContainText("change-ok", {
+    timeout: 20_000,
+  });
+
+  await source.press("Escape");
+  await expect(terminal, "Escape ends the editing").toContainText("editing-off-ok", { timeout: 20_000 });
+  await expect(surface.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    plan.getByRole("heading", { name: "Replaced" }),
+    "a different text from the program replaces it",
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(terminal).not.toContainText("unexpected-read-only-edit");
 });
