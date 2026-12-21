@@ -115,7 +115,21 @@ export interface BenchSetup {
   readonly restore: unknown;
 }
 
-export async function benchInApp(page: Page, setup: BenchSetup, build: string, panes: number): Promise<InAppBenchRun> {
+/** The core calls benchInApp makes: core-rpc's, unless a test passes its own (#4603). */
+export interface BenchCore {
+  readonly runTerminal: typeof runTerminal;
+  readonly killTerminal: typeof killTerminal;
+  readonly writeLayout: typeof writeLayout;
+}
+const CORE_RPC: BenchCore = { runTerminal, killTerminal, writeLayout };
+
+export async function benchInApp(
+  page: Page,
+  setup: BenchSetup,
+  build: string,
+  panes: number,
+  rpc: BenchCore = CORE_RPC,
+): Promise<InAppBenchRun> {
   const dir = mkdtempSync(join(tmpdir(), "bench-"));
   writeFileSync(join(dir, "chunk"), CHUNK);
   const started: string[] = [];
@@ -124,13 +138,13 @@ export async function benchInApp(page: Page, setup: BenchSetup, build: string, p
   let session: CDPSession | undefined;
   try {
     for (let pane = 0; pane < panes; pane += 1) {
-      started.push(runTerminal(setup.core, [setup.bun, setup.producer, dir, String(pane)], setup.folder));
+      started.push(rpc.runTerminal(setup.core, [setup.bun, setup.producer, dir, String(pane)], setup.folder));
     }
     const idleArgv = process.platform === "win32" ? ["cmd.exe", "/d", "/k"] : ["sh", "-c", "exec sleep 3600"];
-    const idle = runTerminal(setup.core, idleArgv, setup.folder);
+    const idle = rpc.runTerminal(setup.core, idleArgv, setup.folder);
     started.push(idle);
     const addresses = started.slice(0, panes);
-    writeLayout(
+    rpc.writeLayout(
       setup.core,
       layoutOf(
         [
@@ -212,14 +226,14 @@ export async function benchInApp(page: Page, setup: BenchSetup, build: string, p
       failures.push(error);
     }
     try {
-      writeLayout(setup.core, setup.restore);
+      rpc.writeLayout(setup.core, setup.restore);
       await page.reload();
     } catch (error) {
       failures.push(error);
     }
     for (const address of started) {
       try {
-        killTerminal(setup.core, address);
+        rpc.killTerminal(setup.core, address);
       } catch (error) {
         failures.push(error);
       }

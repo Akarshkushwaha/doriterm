@@ -1,14 +1,15 @@
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { type BenchCore, benchInApp } from "../scripts/perf/render-in-app.ts";
 
 // The terminals and the layout are the core's; here they are records, and each producer's done files are written as
 // it starts, so a run that gets past the CDP session finishes without any process (#4603).
 const calls = { layouts: 0, killed: 0 };
 let next = 0;
-void mock.module("../scripts/perf/core-rpc.ts", () => ({
-  runTerminal: (_core: unknown, argv: readonly string[]) => {
+const rpc: BenchCore = {
+  runTerminal: (_core, argv) => {
     const [, , dir, pane] = argv;
     if (dir !== undefined && pane !== undefined) {
       for (const phase of [1, 2]) writeFileSync(join(dir, `done${phase}-${pane}`), "");
@@ -19,12 +20,10 @@ void mock.module("../scripts/perf/core-rpc.ts", () => ({
   killTerminal: () => {
     calls.killed += 1;
   },
-  layoutOf: () => ({}),
   writeLayout: () => {
     calls.layouts += 1;
   },
-}));
-const { benchInApp } = await import("../scripts/perf/render-in-app.ts");
+};
 
 interface Session {
   readonly detached: () => number;
@@ -66,7 +65,7 @@ function fakePage(failing: string | undefined, detachFails = false): Session {
 
 const setup = { core: { url: "", token: "" }, bun: "bun", producer: "producer.mjs", folder: ".", restore: {} };
 // oxlint-disable-next-line typescript/consistent-type-assertions -- the fake core-rpc never reads the core
-const run = (session: Session) => benchInApp(session.page, setup as never, "build", 1);
+const run = (session: Session) => benchInApp(session.page, setup as never, "build", 1, rpc);
 
 afterEach(() => {
   calls.layouts = 0;
