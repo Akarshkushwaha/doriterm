@@ -7,40 +7,47 @@ metadata:
 
 # Doriterm
 
-Use the Doriterm SDK as the default interface. It is typed, JSON-RPC based, and keeps work alive when a caller or app closes. Host installation is the only break-glass operation that may require an external installer; all runtime work belongs in the SDK.
+**The SDK is the interface**: typed JSON-RPC; work survives the caller or app closing. Only host installation may need an external installer.
+
+**WRITE ONE LARGE SDK CODE BLOCK PER STEP, NEVER A CHAIN OF TINY ONES.** Connect once, then check the machine, run the work, read the results back and clean up in that SAME block. WHEN IN DOUBT, MAKE THE BLOCK BIGGER.
+
+**CHECK THE MACHINE'S RESOURCES BEFORE RUNNING ANYTHING ON IT.** `await box.stats()` FIRST, on every machine, every time: load, memory, disk. Loaded, or short on memory or disk: pick another machine or wait.
 
 ```ts
 const { connect } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`);
 await using dt = connect();
-const machines = await dt.machines.list();
 const box = await dt.machines.get("build");
-const result = await box.exec("bun test", { timeoutSeconds: 120 });
+const stats = await box.stats(); // BEFORE any work on this machine
+if (stats.loadPerCore > 1) throw new Error(`build is loaded, pick another machine: ${JSON.stringify(stats)}`);
+const result = await box.exec("bun test", { cwd: "/repo", timeoutSeconds: 120 });
+console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdout: result.stdout });
 ```
 
-## Core patterns
+| Need | SDK |
+|---|---|
+| Machines, terminals | `dt.machines.list()`, `dt.terminals.list({ on, all, labels })`, `box.terminals.list()` |
+| Run, inspect | `box.exec(command, options)`, `box.stats()` |
+| Fan out | `dt.machines.fanout(selector, (box) => box.exec(...))`; inspect `fulfilled`, `rejected`, `skipped` |
+| Persistent work | `box.spawn(command, { name, labels, cwd })`, then `dt.terminal(address)` |
+| Read, wait, message, label | `term.read(lines)`, `term.wait(options)`, `term.send(text, options)`, `term.label(labels)` |
+| Files | `box.files.read/write/edit/list/glob/grep/delete`; bytes: `readBytes` |
+| Browser, ports | `dt.browser.*`, `dt.net.forward()`, `dt.net.connect()` |
+| Mesh, host | `dt.host.status()`, `dt.mesh.status/enroll/invite/join/previewRevoke/revoke/leave/rename()` |
+| Window | `dt.workspace.*`, `dt.panes.*`, `dt.panels.*`, `dt.viewer.*`, `dt.sessions.*` |
+| Agents, waiting questions | `dt.agents.tree/children/stop/waiting/answer()` |
 
-| Need                               | SDK                                                                                                |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Discover machines and terminals    | `dt.machines.list()`, `dt.terminals.list({ on, all, labels })`, `box.terminals.list()`             |
-| Run commands and inspect a machine | `box.exec(command, options)`, `box.stats()`                                                        |
-| Fan out work                       | `dt.machines.fanout(selector, (box) => box.exec(...))`; inspect `fulfilled`, `rejected`, `skipped` |
-| Start persistent work              | `box.spawn(command, { name, labels, cwd })`, then `dt.terminal(address)`                           |
-| Read, wait, message and label      | `term.read(lines)`, `term.wait(options)`, `term.send(text, options)`, `term.label(labels)`         |
-| Files                              | `box.files.read/write/edit/list/glob/grep/delete`; bytes via `readBytes`                           |
-| Browser and ports                  | `dt.browser.*`, `dt.net.forward()`, `dt.net.connect()`                                             |
-| Mesh and host                      | `dt.host.status()`, `dt.mesh.status/enroll/invite/join/previewRevoke/revoke/leave/rename()`        |
-| Window state                       | `dt.workspace.*`, `dt.panes.*`, `dt.panels.*`, `dt.viewer.*`, `dt.sessions.*`                      |
-| Agents and waiting questions       | `dt.agents.tree/children/stop/waiting/answer()`                                                    |
-
-`await using dt = connect()` closes subscriptions when the scope exits; spawned jobs remain alive. A shared client must be closed explicitly with `await dt.close()`. Import from `scripts/sdk.ts`, not from internal `src/` modules.
+`await using` closes subscriptions at scope exit; spawned jobs stay alive. Shared client: `await dt.close()`. Import `scripts/sdk.ts`, NEVER `src/`.
 
 ## Safety
 
-Touch only terminals and jobs you started or were given by name. Subscribe with `dt.events()` before taking state snapshots. Use `term.wait()` instead of sleep loops. Keep invite links and host keys in private files; `dt.mesh.invite(path)` writes a 0600 invite and returns metadata without exposing the link. Preview destructive mesh actions, obtain approval, then call `dt.mesh.revoke(preview)` or `dt.mesh.leave(preview)`.
+- Touch ONLY terminals and jobs you started or were given by name.
+- `dt.events()` BEFORE state snapshots. `term.wait()`, never sleep loops.
+- Invite links and host keys stay in private files: `dt.mesh.invite(path)` writes a 0600 invite, returns metadata, never the link.
+- Destructive mesh: preview, approval, then `dt.mesh.revoke(preview)` / `dt.mesh.leave(preview)`.
 
 ## Long jobs and agents
 
-Start work with `box.spawn(...)` or `dt.run(...)`, record the returned address, and read it through `dt.terminal(address)`. Use labels to identify ownership and state. Send one message with a stable key and expected occupant when needed:
+Start with `box.spawn(...)` or `dt.run(...)`, record the address, read via `dt.terminal(address)`. Labels carry ownership and state. Send ONE message; add a stable key and the expected occupant when needed:
 
 ```ts
 const term = await box.spawn("omo", { name: "review", cwd: "~/repo", labels: { task: "review" } });
@@ -48,4 +55,4 @@ await dt.terminal(term.address).send("Review src/x.ts and report findings.", { k
 const report = await dt.terminal(term.address).wait({ timeoutSeconds: 300 });
 ```
 
-For detailed signatures, return values and error kinds, read `references/sdk.md`. Use the focused references for browser, GUI, mesh, host, window, recipes, orchestration, Bunshin and OmO. The installed binaries are implementation details; do not build workflows around raw command-line syntax.
+`references/sdk.md`: signatures, returns, error kinds. By topic under `references/`: `browser`, `gui`, `mesh`, `host`, `window`, `recipes`, `orchestration`, `bunshin`, `omo`. Installed binaries are implementation details: build NO workflow on raw command-line syntax.

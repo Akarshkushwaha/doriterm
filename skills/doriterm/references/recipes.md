@@ -1,7 +1,5 @@
 # SDK recipes
 
-Import once and reuse the typed client:
-
 ```ts
 const { connect, isKind, hasCode } = await import(`${process.env.HOME}/.agents/skills/doriterm/scripts/sdk.ts`);
 await using dt = connect();
@@ -27,7 +25,7 @@ const outcome = await term.wait({ timeoutSeconds: 600 });
 const tail = await term.read(40);
 ```
 
-Use `term.wait({ output: "READY" })` for a marker and one wait per tool call. A job that must outlive the caller belongs in `box.spawn`, not a short `box.exec`.
+Marker: `term.wait({ output: "READY" })`. ONE wait per tool call. A job that must outlive the caller belongs in `box.spawn`, not a short `box.exec`.
 
 ## Files
 
@@ -38,8 +36,8 @@ const text = await box.files.read("/repo/x.ts");
 const matches = await box.files.grep("/repo", "needle");
 ```
 
-Use `replaceAll: true` only when intended; edits are atomic. Use `readBytes`/`write` for binary transfers and `dt.files.fetch("doriterm://file/...")` for file references.
+`replaceAll: true` only when intended; edits are atomic. Binary transfers: `readBytes`/`write`. File references: `dt.files.fetch("doriterm://file/...")`.
 
 ## Errors and teardown
 
-Catch `DoritermError`; inspect `kind`, `code`, `isKind()` and `hasCode()`. For a full receipt, read the terminal and machine state after each operation. Stop only owned jobs and keep cleanup idempotent.
+Catch `DoritermError`; inspect `kind`, `code`, `isKind()`, `hasCode()`. Full receipt: read the terminal and machine state after each operation. Stop ONLY owned jobs; keep cleanup idempotent.
