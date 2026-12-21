@@ -22,15 +22,8 @@ import {
   visibleColumns,
   type Truncate,
 } from "./table-columns.ts";
+import { type Json, num, object, str, strings } from "./props.ts";
 
-type Json = Record<string, unknown>;
-
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-const num = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
-const strings = (value: unknown): readonly string[] =>
-  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-const object = (value: unknown): Json | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : undefined;
 const ALIGN: Readonly<Record<string, string>> = { center: "text-center", end: "text-right" };
 
 const CHECK_COLUMN_WIDTH = 32;

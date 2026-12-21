@@ -13,18 +13,12 @@ import { Glyph, lucideName } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { clampOffset } from "./kinds-input.tsx";
 import { Popover, useAsked, type PopoverAnchor, type PopoverRect } from "./popover.tsx";
+import { num, object, str } from "./props.ts";
 
-type Json = Record<string, unknown>;
-
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-const num = (value: unknown): number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 const nonEmpty = (value: unknown): string | undefined => {
   const text = str(value);
   return text === undefined || text === "" ? undefined : text;
 };
-const object = (value: unknown): Json | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : undefined;
 
 interface DisabledState {
   readonly disabled: boolean;

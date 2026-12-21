@@ -4,8 +4,8 @@ import type { TspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { records, Spans, spansText, TONES } from "./spans.tsx";
+import { str } from "./props.ts";
 
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const ROW_PX = 28;
 
 interface ListAccess {

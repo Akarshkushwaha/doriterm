@@ -5,11 +5,10 @@ import type { TspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { records, Spans, TONES } from "./spans.tsx";
+import { num, str } from "./props.ts";
 
 type Draw = (props: { readonly node: TspNode }) => ReactNode;
 
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-const num = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
 const SPACERS: Readonly<Record<string, string>> = { sm: "h-2", md: "h-4", lg: "h-6" };
 
 function Kv({ node: { p } }: { readonly node: TspNode }): ReactNode {

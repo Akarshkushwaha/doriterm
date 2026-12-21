@@ -22,6 +22,7 @@ import { Breadcrumb, Menu, Nav, Pager } from "./kinds-nav.tsx";
 import { Table } from "./kinds-table.tsx";
 import type { TspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
+import { num, str } from "./props.ts";
 
 const IMAGE_TYPES: ReadonlySet<string> = new Set([
   "image/png",
@@ -33,8 +34,6 @@ const IMAGE_TYPES: ReadonlySet<string> = new Set([
 const CODE_FENCE = /^```.*$/m;
 const INLINE = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
 
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-const num = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
 const tone = (p: TspProps): string | undefined => TONES[str(p["tone"]) ?? ""];
 
 function Children({ nodes }: { readonly nodes: readonly TspNode[] }): ReactNode {

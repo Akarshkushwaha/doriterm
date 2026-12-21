@@ -5,6 +5,7 @@ import { Glyph, lucideName } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { extentCss } from "./kinds-layout.tsx";
 import { records, Spans, spansText } from "./spans.tsx";
+import { str } from "./props.ts";
 
 type InputVariant = "well" | "field";
 type FieldVariant = "stacked" | "row" | "grid";
@@ -16,7 +17,6 @@ export interface FieldStatus {
   readonly note: { readonly tone: NoteTone; readonly value: unknown } | undefined;
 }
 
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value !== "";
 
 const KEY_SYMBOLS: Readonly<Record<string, string>> = {

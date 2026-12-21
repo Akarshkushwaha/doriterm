@@ -27,15 +27,10 @@ import {
   TOKEN_TEXT,
   type Span,
 } from "./spans.tsx";
+import { type Json, num, object, str } from "./props.ts";
 
-type Json = Record<string, unknown>;
 type CssStyle = CSSProperties & Partial<Record<`--${string}`, string>>;
 
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-const num = (value: unknown): number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
-const object = (value: unknown): Json | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : undefined;
 const clamp01 = (value: number): number => Math.min(Math.max(value, 0), 1);
 const nowMs = (): number => performance.now();
 

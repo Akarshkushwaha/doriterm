@@ -1,3 +1,5 @@
+import { type Json, object, str } from "./props.ts";
+
 export type Truncate = "end" | "start" | "middle";
 
 export interface SpanRun {
@@ -5,16 +7,10 @@ export interface SpanRun {
   readonly s?: string | undefined;
 }
 
-type Json = Record<string, unknown>;
-
 export const CHAR_PX = 8;
 export const CELL_PAD_PX = 28;
 export const GROW_FLOOR_CHARS = 24;
 
-const object = (value: unknown): Json | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : undefined;
-
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const countChars = (text: string): number => Array.from(text).length;
 
 export const truncateOf = (value: unknown): Truncate =>

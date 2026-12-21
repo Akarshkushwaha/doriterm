@@ -14,18 +14,12 @@ import type { TspNode, TspProps } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { Spans, spansText } from "./spans.tsx";
+import { num, object, str } from "./props.ts";
 
-type Json = Record<string, unknown>;
 type SplitDir = "row" | "col";
 type SplitVariant = "hairline" | "gutter" | "tiles";
 type ScrollVariant = "bar" | "fade";
 type EmptyVariant = "center" | "inline" | "drop";
-
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-const num = (value: unknown): number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
-const object = (value: unknown): Json | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : undefined;
 
 export function extentCss(value: unknown): string | undefined {
   if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? `${value * 100}%` : undefined;

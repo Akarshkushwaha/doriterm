@@ -5,14 +5,7 @@ import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { Popover, useAsked, type PopoverAnchor } from "./popover.tsx";
 import { truncateText } from "./table-columns.ts";
-
-type Json = Record<string, unknown>;
-
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-const num = (value: unknown): number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
-const object = (value: unknown): Json | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : undefined;
+import { type Json, num, object, str } from "./props.ts";
 
 const labelFromId = (id: string): string => {
   const words = id.replace(/[-_]+/g, " ").trim();
