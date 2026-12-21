@@ -41,8 +41,9 @@ export const TRANSPARENT_BACKGROUND = "#00000000";
  */
 export const WINDOW_OPACITY = { min: 20, max: 100, default: 100 } as const;
 
-// Keep muted text readable over a black backdrop in Day and Paper. Scale the whole range instead of
-// clamping the slider, so the low end still responds and the saved dark setting is never lost.
+// The lowest light opacity that keeps muted text in every bundled light theme at 4.5:1 or more over a black backdrop
+// (Ayu Light is the tightest). Scale the whole range instead of clamping the slider, so the low end still responds and
+// the saved dark setting is never lost.
 const LIGHT_MIN_OPACITY = 93;
 
 /** An opacity the renderer asked for, or undefined when it is not a whole percent within the bounds. */
