@@ -10,8 +10,7 @@ const KEY = "doriface.terminal.lineloading-limit";
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
 export type ParsedLineLoadingLimit =
-  | { readonly ok: true; readonly value: number | null }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly value: number | null } | { readonly ok: false; readonly reason: string };
 
 /**
  * Validates user input for the Doriterm-only line loading limit setting.
