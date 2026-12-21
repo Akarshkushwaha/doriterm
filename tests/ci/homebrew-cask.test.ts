@@ -2,13 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type Asset,
-  bumpCask,
-  dmgName,
-  parseSums,
-  releaseHashes,
-} from "../../.github/scripts/homebrew-cask.ts";
+import { type Asset, bumpCask, dmgName, parseSums, releaseHashes } from "../../.github/scripts/homebrew-cask.ts";
 
 // The cask in code-yeongyu/homebrew-tap (#3360), at the version it was reviewed at.
 const CASK = `cask "doriterm" do
