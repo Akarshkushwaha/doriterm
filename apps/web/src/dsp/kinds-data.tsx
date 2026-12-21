@@ -44,13 +44,17 @@ function Kv({ node: { p } }: { readonly node: DspNode }): ReactNode {
 }
 
 function Stats({ node: { p } }: { readonly node: DspNode }): ReactNode {
+  const items = records(p["items"]);
   return (
-    <div className="flex flex-wrap divide-x divide-border">
-      {records(p["items"]).map((item, index) => (
+    <div className="flex flex-wrap">
+      {items.map((item, index) => (
         <div
           key={index}
           title={str(item["title"])}
-          className="flex min-w-[14ch] max-w-[280px] flex-col px-4 first:pl-0"
+          className={cn(
+            "flex min-w-[14ch] max-w-[280px] flex-col px-4 first:pl-0",
+            index < items.length - 1 && "border-r border-border",
+          )}
         >
           <span className="text-[11px] text-muted-foreground">
             <Spans value={item["label"]} />

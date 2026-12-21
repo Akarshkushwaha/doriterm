@@ -172,18 +172,22 @@ function Prose({ text }: { readonly text: string }): ReactNode {
       }
       if (lines.every((line) => /^\s*[-*]\s+/.test(line))) {
         return (
-          <ul key={index} className="list-disc space-y-1 pl-5">
+          <ul key={index} className="list-disc pl-5">
             {lines.map((line, at) => (
-              <li key={at}>{inline(line.replace(/^\s*[-*]\s+/, ""))}</li>
+              <li key={at} className={at === lines.length - 1 ? undefined : "mb-1"}>
+                {inline(line.replace(/^\s*[-*]\s+/, ""))}
+              </li>
             ))}
           </ul>
         );
       }
       if (lines.every((line) => /^\s*\d+\.\s+/.test(line))) {
         return (
-          <ol key={index} className="list-decimal space-y-1 pl-5">
+          <ol key={index} className="list-decimal pl-5">
             {lines.map((line, at) => (
-              <li key={at}>{inline(line.replace(/^\s*\d+\.\s+/, ""))}</li>
+              <li key={at} className={at === lines.length - 1 ? undefined : "mb-1"}>
+                {inline(line.replace(/^\s*\d+\.\s+/, ""))}
+              </li>
             ))}
           </ol>
         );
@@ -628,11 +632,7 @@ function FieldNode({ node }: { readonly node: DspNode }): ReactNode {
 }
 
 function ButtonsNode({ node }: { readonly node: DspNode }): ReactNode {
-  return (
-    <Buttons node={node}>
-      <Children nodes={node.c} />
-    </Buttons>
-  );
+  return <Buttons node={node}>{Children({ nodes: node.c })}</Buttons>;
 }
 
 /** A kind this view does not draw: its children still show, so nothing a program sent inside it is lost. */

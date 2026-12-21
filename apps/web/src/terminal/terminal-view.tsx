@@ -2,7 +2,18 @@ import type { TerminalStream } from "@doriface/client";
 import { cn, useCommittedRef } from "@doriface/ui";
 import { Terminal, type TerminalHandle, type WTerm } from "@wterm/react";
 import { TERMINAL_RENDERER } from "./renderer-choice.ts";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useHeldGrid } from "./use-held-grid.ts";
 import { localTerminal, useGridHold } from "./grid-hold.ts";
 import { answersFromAnotherMachine } from "../approval/answerer.ts";
@@ -47,9 +58,8 @@ import { usePreedit } from "./use-preedit.ts";
 import { usePredictionOverlay } from "./use-prediction-overlay.ts";
 import { predictionSeam } from "./prediction-seam.ts";
 import { usePredictionMode } from "./prediction-mode.ts";
-import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
-import { FlowLayer, DspSurfaceView, useDspSurface } from "../dsp/surface-view.tsx";
-import { useDspSession } from "../dsp/use-dsp-session.ts";
+import { nativeSurfacesStore, useNativeSurfaces } from "../dsp/native-surfaces.ts";
+import { createDspBridge } from "../dsp/bridge.ts";
 import { PredictorView } from "./prediction-view.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { wideGlyphScaler } from "./face-scales.ts";
@@ -69,6 +79,10 @@ import { useTerminalSizing } from "./use-terminal-sizing.ts";
 
 /** What moves a terminal's box while its grid and host size wait (grid-hold.ts). */
 const MOVES = [DIVIDER_DRAG, WINDOW_RESIZE, LAYOUT_MOVE] as const;
+
+const NativeSurfaceLayer = lazy(() =>
+  import("../dsp/native-layer.tsx").then((module) => ({ default: module.NativeSurfaceLayer })),
+);
 
 /** One libghostty terminal attached to one hc channel; output credit returns once it is written. */
 export function TerminalView(props: TerminalViewProps) {
@@ -96,8 +110,9 @@ export function TerminalView(props: TerminalViewProps) {
     !localTerminal(answersFromAnotherMachine(connection), address),
   );
   const options = useMemo(() => rendererOptions(config), [config]);
-  const dsp = useDspSession(stream, wt);
-  const surfaceDrawn = useDspSurface(dsp) !== null;
+  const bridge = useMemo(() => createDspBridge(), []);
+  const nativeSurfaces = useNativeSurfaces();
+  const surfaceDrawn = useSyncExternalStore(bridge.subscribe, bridge.surfaceDrawn);
   const dark = useDarkScheme();
   useScreenAwake();
   const [paste, setPaste] = useState<PendingPaste | null>(null);
@@ -125,7 +140,7 @@ export function TerminalView(props: TerminalViewProps) {
     };
     return new KittyPngTranscoder(
       (bytes) => {
-        if (nativeSurfacesStore.value) dsp.settle(bytes, write);
+        if (nativeSurfacesStore.value) bridge.settle(bytes, write);
         else write(bytes);
       },
       terminalPngDecoder,
@@ -138,7 +153,7 @@ export function TerminalView(props: TerminalViewProps) {
           : null;
       },
     );
-  }, [outputShown, coreNow, dsp]);
+  }, [outputShown, coreNow, bridge]);
   const warmup = useGlyphWarmup(wt);
   // Output is written once a frame and credited only then, so a flood cannot starve clicks and keys (#560).
   const pacer = useMemo(
@@ -226,7 +241,7 @@ export function TerminalView(props: TerminalViewProps) {
     pending,
     pacer,
     output,
-    dsp,
+    dsp: bridge,
     isFocused,
     focusWhenFree,
     onEnd: endWith,
@@ -292,8 +307,17 @@ export function TerminalView(props: TerminalViewProps) {
             if (!regainingFocus(event.target)) hostSize.focus(stream.current, false);
           }}
         />
-        <FlowLayer session={dsp} scroll={scroll} />
-        <DspSurfaceView session={dsp} onPointerEnd={() => handle.current?.focus()} />
+        {nativeSurfaces ? (
+          <Suspense fallback={null}>
+            <NativeSurfaceLayer
+              bridge={bridge}
+              stream={stream}
+              wt={wt}
+              scroll={scroll}
+              onPointerEnd={() => handle.current?.focus()}
+            />
+          </Suspense>
+        ) : null}
         <QuietBusy
           busy={attachment.opening}
           surface="terminal"

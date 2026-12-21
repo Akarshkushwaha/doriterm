@@ -56,7 +56,7 @@ interface AttachSources {
   readonly pacer: OutputPacer;
   readonly output: KittyPngTranscoder;
   /** Reads the live output for a program's surfaces while the native-surfaces setting is on. */
-  readonly dsp: DspSession;
+  readonly dsp: Pick<DspSession, "read" | "reset">;
   readonly isFocused: RefObject<boolean>;
   /** The view in use takes keyboard focus once it is ready, unless a modal is open over it. */
   readonly focusWhenFree: (ready: WTerm) => void;
