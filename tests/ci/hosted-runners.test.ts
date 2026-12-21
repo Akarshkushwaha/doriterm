@@ -87,7 +87,7 @@ allow("deploy-web-pr", "ubuntu-latest", "build staging staging-report cleanup-ar
 allow("release-mirror", "ubuntu-latest", "mirror");
 allow("release-channel", "ubuntu-latest", "channel");
 allow("core-mirror", "ubuntu-latest", "mirror");
-allow("release", "ubuntu-latest", "sentry sign");
+allow("release", "ubuntu-latest", "sentry sign homebrew");
 allow("deploy-get", "ubuntu-latest", "staging production");
 allow("deploy-landing", "ubuntu-latest", "staging production");
 // A Linux signer cannot build the dmg, which is made from the stapled app on macOS; Apple silicon signs both faster.
@@ -123,6 +123,7 @@ const KEYS = [
   "R2_SECRET_ACCESS_KEY",
   "CLOUDFLARE_API_TOKEN",
   "SENTRY_AUTH_TOKEN",
+  "HOMEBREW_TAP_TOKEN",
 ];
 const HOSTED_LABEL = /^(?:ubuntu|macos|windows)-[\w.-]+$/;
 // The one install a key job may run: the lockfile's versions of one workspace's dependencies, without install scripts.
