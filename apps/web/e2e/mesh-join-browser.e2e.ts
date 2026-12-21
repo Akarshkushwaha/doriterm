@@ -90,9 +90,60 @@ async function phone(browser: Browser): Promise<Page> {
   return page;
 }
 
+/**
+ * The kind of device key this engine keeps (#4631), asked as card-key.ts asks it (keepsStoredKeys): generate a
+ * non-extractable Ed25519 key, store it in IndexedDB and read it back. The page keeps a WebCrypto key when it comes back as
+ * one, and bytes when the engine refuses the key, refuses to clone it or hands it back as null (bugs.webkit.org 312279).
+ * What a browser keeps changes with its version, so no browser name decides it. The probe's own database is deleted.
+ */
+async function keptKindOf(page: Page): Promise<"webcrypto" | "raw"> {
+  return page.evaluate(async () => {
+    const name = "key-kind-probe";
+    let pair: CryptoKeyPair;
+    try {
+      pair = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "NotSupportedError") return "raw";
+      throw error;
+    }
+    const opening = indexedDB.open(name, 1);
+    opening.addEventListener("upgradeneeded", () => opening.result.createObjectStore("keys"));
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      opening.addEventListener("success", () => resolve(opening.result));
+      opening.addEventListener("error", () => reject(opening.error));
+    });
+    try {
+      const written = new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction("keys", "readwrite");
+        transaction.addEventListener("complete", () => resolve());
+        transaction.addEventListener("error", () => reject(transaction.error));
+        transaction.objectStore("keys").put({ privateKey: pair.privateKey }, "key");
+      });
+      await written;
+      const back = await new Promise<unknown>((resolve, reject) => {
+        const request = database.transaction("keys").objectStore("keys").get("key");
+        request.addEventListener("success", () => resolve(request.result));
+        request.addEventListener("error", () => reject(request.error));
+      });
+      return back !== null && typeof back === "object" && Reflect.get(back, "privateKey") instanceof CryptoKey
+        ? "webcrypto"
+        : "raw";
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "DataCloneError") return "raw";
+      throw error;
+    } finally {
+      database.close();
+      indexedDB.deleteDatabase(name);
+    }
+  });
+}
+
 test.beforeAll(async () => {
   const { FORCE_COLOR: _colour, ...inherited } = process.env;
-  helper = spawn("bun", [HELPER], { stdio: ["pipe", "pipe", "inherit"], env: { ...inherited, NO_COLOR: "1" } });
+  helper = spawn("bun", [HELPER], {
+    stdio: ["pipe", "pipe", "inherit"],
+    env: { ...inherited, NO_COLOR: "1" },
+  });
   if (helper.stdout === null) throw new Error("mesh-hosts has no stdout");
   reader = createInterface({ input: helper.stdout })[Symbol.asyncIterator]();
   ({ bHostId } = JSON.parse(await nextLine("READY ")) as { bHostId: string });
@@ -107,11 +158,9 @@ test.afterAll(async () => {
 
 test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach the other machine over the relay", async ({
   browser,
-  browserName,
 }) => {
-  // WebKit's IndexedDB hands an X25519 CryptoKey back as null (bugs.webkit.org 312279), so the key is kept as bytes there.
-  const keptKind = browserName === "webkit" ? "raw" : "webcrypto";
   const page = await phone(browser);
+  const keptKind = await keptKindOf(page);
   const entry = bundle();
   await page.route(`**${HARNESS_URL}`, (route) =>
     route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: entry }),
