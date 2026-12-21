@@ -30,10 +30,22 @@
       "description": "INP phases fit the winning event and its scripts come only from overlapping long frames"
     },
     {
+      "id": "render-cell",
+      "spec": "specs/tla/render-cell.tla.ts",
+      "watch": ["patches/@wterm%2Fdom@0.6.1.patch", "patches/@wterm%2Fghostty@0.6.1.patch"],
+      "description": "Renderer-only ASCII reuse preserves decoded cell values and retained snapshots"
+    },
+    {
       "id": "material-sheet",
       "spec": "specs/tla/material-sheet.tla.ts",
       "watch": ["apps/desktop/src/main/material-sheet.ts", "apps/desktop/src/main/material.ts"],
       "description": "Workspace opacity follows the last slider choice across document loads and pending CSS insertions"
+    },
+    {
+      "id": "mesh-stop-retry",
+      "spec": "specs/tla/mesh-stop-retry.tla.ts",
+      "watch": ["apps/host/src/mesh/reconciler.ts", "apps/host/src/mesh/runtime.ts"],
+      "description": "A stopped reconciler cannot rearm a stuck retry or restore a view from a due callback"
     },
     {
       "id": "relay-attach-lifecycle",
@@ -42,10 +54,22 @@
       "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
     },
     {
+      "id": "output-pacer-credit",
+      "spec": "specs/tla/output-pacer-credit.tla.ts",
+      "watch": ["apps/web/src/terminal/output-pacer.ts"],
+      "description": "Ordinary PTY output stays ordered across frames, visibility changes and drains, with credit only for written bytes"
+    },
+    {
       "id": "remote-copy",
       "spec": "specs/tla/remote-copy.tla.ts",
       "watch": ["apps/web/src/terminal/remote-copy.ts", "apps/web/src/terminal/use-terminal-attach.ts"],
       "description": "Only a requesting viewer may accept a live OSC 52 write, once per gesture"
+    },
+    {
+      "id": "review-evidence-runner",
+      "spec": "specs/tla/review-evidence-runner.tla.ts",
+      "watch": ["scripts/ci/review-evidence.mjs", "scripts/ci/review-evidence-worker.mjs"],
+      "description": "Every TLA-ts run ends with one outcome per model, a time-out blamed on the model that was running"
     },
     {
       "id": "mesh-invite",

@@ -396,8 +396,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           creditReturn.add(count);
         };
         const waiting: (
-          | { readonly bytes: Uint8Array; readonly credited: boolean }
-          | { readonly notice: SizeControlNotice }
+          { readonly bytes: Uint8Array; readonly credited: boolean } | { readonly notice: SizeControlNotice }
         )[] = [];
         /** A SIZE_CONTROL notice takes effect between the output before it and after it, as the pacer writes them (#4098). */
         const sizeTo = (notice: SizeControlNotice): void =>

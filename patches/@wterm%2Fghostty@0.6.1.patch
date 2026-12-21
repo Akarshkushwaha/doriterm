@@ -1,5 +1,5 @@
 diff --git a/dist/ghostty-core.d.ts b/dist/ghostty-core.d.ts
-index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..9de5180602e395c01b4cfc4f9dc4bb7d6bcef7aa 100644
+index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..55d48bb01fe63529da4b147eeebeba2e5e797382 100644
 --- a/dist/ghostty-core.d.ts
 +++ b/dist/ghostty-core.d.ts
 @@ -1,4 +1,5 @@
@@ -8,7 +8,7 @@ index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..9de5180602e395c01b4cfc4f9dc4bb7d
  /** Maximum decoded bytes accepted for one direct Kitty image. */
  export declare const MAX_IMAGE_BYTES: number;
  export interface GhosttyOptions {
-@@ -57,17 +58,36 @@ export declare class GhosttyCore implements TerminalCore {
+@@ -57,20 +58,42 @@ export declare class GhosttyCore implements TerminalCore {
      private _graphicsState;
      private _disposed;
      private _positionOwner;
@@ -45,7 +45,13 @@ index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..9de5180602e395c01b4cfc4f9dc4bb7d
      trackPosition(position: TerminalPosition): TrackedTerminalPosition | null;
      getRowMetadata(row: number): TerminalRowMetadata | null;
      getCell(row: number, col: number): CellData;
-@@ -87,7 +107,7 @@ export declare class GhosttyCore implements TerminalCore {
++    /** Read-only renderer snapshot. With history set, row is the newest-first scrollback offset. */
++    getRenderCell(row: number, col: number, history?: boolean): Readonly<CellData>;
++    private _readCell;
+     isDirtyRow(row: number): boolean;
+     clearDirty(): void;
+     getCols(): number;
+@@ -87,7 +110,7 @@ export declare class GhosttyCore implements TerminalCore {
      synchronizedOutputGeneration(): number;
      modifyOtherKeys(): 0 | 2;
      kittyKeyboardFlags(): number;
@@ -55,10 +61,33 @@ index 60246e3d36bc4a5bff3a0040c0a3305603bf0bb0..9de5180602e395c01b4cfc4f9dc4bb7d
      getResourceState(): TerminalResourceState;
      dispose(): void;
 diff --git a/dist/ghostty-core.js b/dist/ghostty-core.js
-index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..4733fe9f72eaf1bdb478d2135ac072a6025418e3 100644
+index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..ff81172a6984e26f1bcdd76dc5939a8a4b6cfdce 100644
 --- a/dist/ghostty-core.js
 +++ b/dist/ghostty-core.js
-@@ -115,6 +115,8 @@ export class GhosttyCore {
+@@ -1,4 +1,4 @@
+-import { loadGhosttyWasm, parseCell, writeString as wasmWriteString, writeBytes as wasmWriteBytes, allocBuffer, freeBuffer, CELL_BYTES, CELL_BYTES_V2, GRAPHICS_IMAGE_BYTES, GRAPHICS_PLACEMENT_BYTES, readGraphicsImages, readGraphicsPlacements, } from "./wasm-bindings.js";
++import { loadGhosttyWasm, parseCell, plainCodepoint, writeString as wasmWriteString, writeBytes as wasmWriteBytes, allocBuffer, freeBuffer, CELL_BYTES, CELL_BYTES_V2, GRAPHICS_IMAGE_BYTES, GRAPHICS_PLACEMENT_BYTES, readGraphicsImages, readGraphicsPlacements, } from "./wasm-bindings.js";
+ const DEFAULT_COLOR = 256;
+ const GRAPHEME_BUFFER_BYTES = 256;
+ const HYPERLINK_BUFFER_BYTES = 1024;
+@@ -48,6 +48,16 @@ const BLANK_CELL = {
+     flags: 0,
+     width: 1,
+ };
++// Renderers may retain adjacent cells at once. Share only immutable values,
++// never positions or the mutable results of public reads.
++const RENDER_ASCII = Array.from({ length: 95 }, (_, i) => Object.freeze({
++    char: i + 32,
++    fg: DEFAULT_COLOR,
++    bg: DEFAULT_COLOR,
++    flags: 0,
++    width: 1,
++    underlineStyle: "none",
++}));
+ const DEFAULT_SCROLLBACK_LINES = 1000;
+ function assertScrollbackLines(lines) {
+     if (!Number.isInteger(lines) || lines < 0 || lines > 0xffffffff)
+@@ -115,6 +125,8 @@ export class GhosttyCore {
          this._graphicsState = null;
          this._disposed = false;
          this._positionOwner = {};
@@ -67,7 +96,7 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..4733fe9f72eaf1bdb478d2135ac072a6
          this.wasm = wasm;
          this._cellBytes =
              wasm.exports.get_viewport_v2 && wasm.exports.get_scrollback_line_v2
-@@ -143,6 +145,14 @@ export class GhosttyCore {
+@@ -143,6 +155,14 @@ export class GhosttyCore {
          const wasm = await loadGhosttyWasm(options.wasmPath);
          return new GhosttyCore(wasm, options);
      }
@@ -82,7 +111,7 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..4733fe9f72eaf1bdb478d2135ac072a6
      // -- Lifecycle --
      init(cols, rows) {
          if (this._disposed)
-@@ -201,9 +211,59 @@ export class GhosttyCore {
+@@ -201,9 +221,59 @@ export class GhosttyCore {
      writeRaw(data, afterChunk) {
          if (this._disposed || this.termPtr === 0)
              return;
@@ -143,7 +172,72 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..4733fe9f72eaf1bdb478d2135ac072a6
      // -- Grid --
      trackPosition(position) {
          const { track_position, resolve_position, release_position } = this.wasm.exports;
-@@ -398,12 +458,12 @@ export class GhosttyCore {
+@@ -248,21 +318,41 @@ export class GhosttyCore {
+         return this._readRowMetadata(this.wasm.exports.get_row_wraps, row);
+     }
+     getCell(row, col) {
++        return this._readCell(row, col, false, false);
++    }
++    getRenderCell(row, col, history = false) {
++        return this._readCell(row, col, history, true);
++    }
++    _readCell(row, col, history, render) {
+         if (this._disposed || this.termPtr === 0)
+             return BLANK_CELL;
+-        this._ensureViewport();
+-        const view = this._viewportView;
+-        if (!view)
+-            return BLANK_CELL;
+-        const idx = row * this._cols + col;
+-        const byteOffset = idx * this._cellBytes;
+-        if (byteOffset + this._cellBytes > this._viewportBufSize)
+-            return BLANK_CELL;
++        let view, byteOffset;
++        if (history) {
++            const len = this._ensureScrollbackLine(row);
++            view = this._scrollbackView;
++            if (!view || col >= len)
++                return BLANK_CELL;
++            byteOffset = col * this._cellBytes;
++        }
++        else {
++            this._ensureViewport();
++            view = this._viewportView;
++            byteOffset = (row * this._cols + col) * this._cellBytes;
++            if (!view || byteOffset + this._cellBytes > this._viewportBufSize)
++                return BLANK_CELL;
++        }
++        if (render) {
++            const codepoint = plainCodepoint(view, byteOffset, this._cellBytes);
++            if (codepoint === 0 && !history)
++                return BLANK_CELL;
++            if (codepoint !== undefined)
++                return RENDER_ASCII[(codepoint || 32) - 32];
++        }
+         const cell = parseCell(view, byteOffset, this._cellBytes);
+         // A continuation cell carries no content of its own, so the blank test
+         // matches it. Returning BLANK_CELL would hide the width the renderer
+         // needs to skip it.
+-        if (cell.codepoint === 0 &&
++        if (!history && cell.codepoint === 0 &&
+             cell.flags === 0 &&
+             cell.colorFlags === 0 &&
+             !cell.hasHyperlink &&
+@@ -281,11 +371,11 @@ export class GhosttyCore {
+         if (cell.underlineRgb !== undefined)
+             result.underlineRgb = cell.underlineRgb;
+         if (cell.hasGrapheme)
+-            result.chars = this._readGrapheme(row, col);
++            result.chars = history ? this._readScrollbackGrapheme(row, col) : this._readGrapheme(row, col);
+         if (cell.spacerHead)
+             result.spacerHead = true;
+         if (cell.hasHyperlink)
+-            Object.assign(result, this._readHyperlink(row, col, false));
++            Object.assign(result, this._readHyperlink(row, col, history));
+         if (cell.colorFlags & 1)
+             result.fgRgb = packRgb(cell.fgR, cell.fgG, cell.fgB);
+         if (cell.colorFlags & 2)
+@@ -398,12 +488,12 @@ export class GhosttyCore {
              return 0;
          return this.wasm.exports.kitty_keyboard_flags?.(this.termPtr) ?? 0;
      }
@@ -158,7 +252,7 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..4733fe9f72eaf1bdb478d2135ac072a6
          if (generation === undefined || !Number.isSafeInteger(generation))
              return null;
          if (!Number.isSafeInteger(imageCount) ||
-@@ -448,7 +508,7 @@ export class GhosttyCore {
+@@ -448,7 +538,7 @@ export class GhosttyCore {
              return null;
          try {
              const images = readGraphicsImages(this.wasm, this.termPtr, this._graphicsBufPtr, imageCapacity);
@@ -167,7 +261,7 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..4733fe9f72eaf1bdb478d2135ac072a6
              const result = {
                  generation,
                  images: images.map((image) => ({ ...image })),
-@@ -483,6 +543,27 @@ export class GhosttyCore {
+@@ -483,6 +573,27 @@ export class GhosttyCore {
              !Number.isSafeInteger(expectedSize) ||
              size !== expectedSize)
              return null;
@@ -195,6 +289,43 @@ index 6b7a800dc02aa1c5add07b68257d80a50ee280fb..4733fe9f72eaf1bdb478d2135ac072a6
          const ptr = allocBuffer(this.wasm, size);
          if (ptr === 0)
              return null;
+@@ -667,35 +778,7 @@ export class GhosttyCore {
+         return this.wasm.exports.get_scrollback_discarded_count(this.termPtr);
+     }
+     getScrollbackCell(offset, col) {
+-        if (this._disposed || this.termPtr === 0)
+-            return BLANK_CELL;
+-        const len = this._ensureScrollbackLine(offset);
+-        const view = this._scrollbackView;
+-        if (!view || col >= len)
+-            return BLANK_CELL;
+-        const cell = parseCell(view, col * this._cellBytes, this._cellBytes);
+-        const result = {
+-            char: cell.codepoint || 32,
+-            fg: DEFAULT_COLOR,
+-            bg: DEFAULT_COLOR,
+-            flags: cell.flags,
+-            width: cell.width,
+-        };
+-        if (cell.underlineStyle !== undefined)
+-            result.underlineStyle = cell.underlineStyle;
+-        if (cell.underlineRgb !== undefined)
+-            result.underlineRgb = cell.underlineRgb;
+-        if (cell.hasGrapheme)
+-            result.chars = this._readScrollbackGrapheme(offset, col);
+-        if (cell.spacerHead)
+-            result.spacerHead = true;
+-        if (cell.hasHyperlink)
+-            Object.assign(result, this._readHyperlink(offset, col, true));
+-        if (cell.colorFlags & 1)
+-            result.fgRgb = packRgb(cell.fgR, cell.fgG, cell.fgB);
+-        if (cell.colorFlags & 2)
+-            result.bgRgb = packRgb(cell.bgR, cell.bgG, cell.bgB);
+-        return result;
++        return this._readCell(offset, col, true, false);
+     }
+     getScrollbackLineLen(offset) {
+         if (this._disposed || this.termPtr === 0)
 diff --git a/dist/index.d.ts b/dist/index.d.ts
 index fddb2070f5eb1f4347fccd2f1b91c200a7d561a8..01c609338da33ffad804cde313c277f111a58951 100644
 --- a/dist/index.d.ts
@@ -216,7 +347,7 @@ index 15813d3dac55364a65029cd6b2362490318cb0c7..4d6d47b3d3043fd33ef0675ed2d0a1bc
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/dist/wasm-bindings.d.ts b/dist/wasm-bindings.d.ts
-index 89afca06c98db098d11c368160c65f4ea4829dd4..abd235142bf514d073d0be8b566132dfc8d3c363 100644
+index 89afca06c98db098d11c368160c65f4ea4829dd4..7e00e459bb2f65177953acc8f36d12ba40a700b3 100644
 --- a/dist/wasm-bindings.d.ts
 +++ b/dist/wasm-bindings.d.ts
 @@ -14,6 +14,11 @@ export interface GhosttyExports {
@@ -251,7 +382,15 @@ index 89afca06c98db098d11c368160c65f4ea4829dd4..abd235142bf514d073d0be8b566132df
      get_cols(ptr: number): number;
      get_rows(ptr: number): number;
      /** Bit 0: wraps to next; bit 1: continues previous. -1 for an invalid row. */
-@@ -154,7 +161,7 @@ export interface WasmGraphicsPlacement {
+@@ -115,6 +122,7 @@ export interface WasmCellData {
+     hasHyperlink: boolean;
+     spacerHead: boolean;
+ }
++export declare function plainCodepoint(view: DataView, byteOffset: number, cellBytes: number): number | undefined;
+ /**
+  * Parse a single cell from the viewport buffer at the given byte offset.
+  * The buffer layout matches the selected cell export from wasm_api.zig.
+@@ -154,7 +162,7 @@ export interface WasmGraphicsPlacement {
      z: number;
  }
  export declare function readGraphicsImages(wasm: GhosttyWasm, termPtr: number, bufPtr: number, capacity: number): WasmGraphicsImage[];
@@ -261,10 +400,26 @@ index 89afca06c98db098d11c368160c65f4ea4829dd4..abd235142bf514d073d0be8b566132df
   * Write a UTF-8 string into WASM memory and call the terminal's write
   * function. Handles allocation/deallocation of the transfer buffer.
 diff --git a/dist/wasm-bindings.js b/dist/wasm-bindings.js
-index 20d056624ab36a1d669bef399e5177bfe38e8be6..2324b994a72cb5acec03d6ff3994b28afcf60e3e 100644
+index 20d056624ab36a1d669bef399e5177bfe38e8be6..737681726403b53f90010483cd62676a0be4d6d6 100644
 --- a/dist/wasm-bindings.js
 +++ b/dist/wasm-bindings.js
-@@ -219,13 +219,13 @@ export function readGraphicsImages(wasm, termPtr, bufPtr, capacity) {
+@@ -120,6 +120,15 @@ export async function loadGhosttyWasm(wasmUrl) {
+     const exports = instance.exports;
+     return { exports, instance };
+ }
++// Classify before allocating a parsed cell. V2 bytes 10..13 in order:
++// flags 0, width 1, color flags 0, content flags 0. Byte 16: no underline.
++export function plainCodepoint(view, byteOffset, cellBytes) {
++    if (cellBytes !== CELL_BYTES_V2 || view.getUint32(byteOffset + 10, true) !== 0x100 ||
++        view.getUint8(byteOffset + 16) !== 0)
++        return undefined;
++    const cp = view.getUint32(byteOffset, true);
++    return cp === 0 || (cp >= 32 && cp <= 126) ? cp : undefined;
++}
+ /**
+  * Parse a single cell from the viewport buffer at the given byte offset.
+  * The buffer layout matches the selected cell export from wasm_api.zig.
+@@ -219,13 +228,13 @@ export function readGraphicsImages(wasm, termPtr, bufPtr, capacity) {
      }
      return result;
  }
@@ -280,7 +435,7 @@ index 20d056624ab36a1d669bef399e5177bfe38e8be6..2324b994a72cb5acec03d6ff3994b28a
      }
      catch {
          return [];
-@@ -248,18 +248,27 @@ export function readGraphicsPlacements(wasm, termPtr, bufPtr, capacity) {
+@@ -248,18 +257,27 @@ export function readGraphicsPlacements(wasm, termPtr, bufPtr, capacity) {
          const imageId = view.getUint32(offset, true);
          const placementId = view.getUint32(offset + 4, true);
          const placementTag = view.getUint32(offset + 56, true);

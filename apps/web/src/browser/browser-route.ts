@@ -5,8 +5,7 @@
  * never shown under another machine's name.
  */
 export type BrowserRoute =
-  | { readonly kind: "direct" }
-  | { readonly kind: "remote-loopback"; readonly machine: string; readonly port: number };
+  { readonly kind: "direct" } | { readonly kind: "remote-loopback"; readonly machine: string; readonly port: number };
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
 

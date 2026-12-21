@@ -16,7 +16,7 @@ export interface MaterialPage {
  * runs, so an opacity the page sends while its document still loads shows once that DOM is ready, whichever of the two
  * arrives first. A sheet still going in as the page commits to a new document is taken out again: it may have landed in
  * the new one, which gets its own at dom-ready. The new sheet goes in before the old one comes out, so no frame is
- * painted without one.
+ * painted without one. At full opacity there is no sheet: the material cannot show, so the page keeps its own surfaces.
  */
 export function materialSheet(page: MaterialPage, opacity: number): (opacity: number) => void {
   let current = opacity;
@@ -29,13 +29,13 @@ export function materialSheet(page: MaterialPage, opacity: number): (opacity: nu
     const target = committedDocuments;
     const css = materialCss(current);
     const old = shown?.document === target ? shown : undefined;
-    if (old?.css === css) return;
-    const key = await page.insertCSS(css);
+    if ((old?.css ?? "") === css) return;
+    const key = css === "" ? undefined : await page.insertCSS(css);
     if (committedDocuments !== target) {
-      await page.removeInsertedCSS(key);
+      if (key !== undefined) await page.removeInsertedCSS(key);
       return;
     }
-    shown = { key, document: target, css };
+    shown = key === undefined ? undefined : { key, document: target, css };
     if (old !== undefined) await page.removeInsertedCSS(old.key);
   };
   const sync = (): void => {

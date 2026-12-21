@@ -100,6 +100,34 @@ describe("the window material sheet (#3459 U7)", () => {
     expect(fake.sheets()).toEqual([materialCss(40)]);
   });
 
+  test("full opacity takes the sheet out and puts none in, and a lower one puts it back (#4628)", async () => {
+    const fake = fakePage();
+    const setOpacity = materialSheet(fake.page, 72);
+    fake.navigate();
+    const first = fake.nextInsert();
+    fake.domReady();
+    (await first).land();
+    const removed = fake.nextRemove();
+    setOpacity(100);
+    await removed;
+    expect(fake.sheets()).toEqual([]);
+    const back = fake.nextInsert();
+    setOpacity(40);
+    (await back).land();
+    expect(fake.sheets()).toEqual([materialCss(40)]);
+  });
+
+  test("a page opened at full opacity gets no sheet (#4628)", async () => {
+    const fake = fakePage();
+    const setOpacity = materialSheet(fake.page, 100);
+    fake.navigate();
+    fake.domReady();
+    const inserted = fake.nextInsert();
+    setOpacity(40);
+    const insert = await inserted;
+    expect(insert.css).toBe(materialCss(40));
+  });
+
   test("a sheet still going in as the page commits to a new document is taken out, and the new one gets the newest opacity", async () => {
     const fake = fakePage();
     const setOpacity = materialSheet(fake.page, 72);

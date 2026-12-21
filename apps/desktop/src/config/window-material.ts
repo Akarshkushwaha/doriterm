@@ -2,7 +2,7 @@ import type { DesktopPlatform } from "../shared/bridge.ts";
 
 /**
  * The system material drawn behind the window (#3459 U7): macOS's sidebar vibrancy, or Windows 11's Mica. It shows only
- * where the page is see-through, which MATERIAL_CSS makes the workspace: its sidebar, tab bar, status bar and terminals.
+ * where the page is see-through, which materialCss makes the workspace: its sidebar, tab bar, status bar and terminals.
  */
 export type WindowMaterial = { readonly vibrancy: "sidebar" } | { readonly backgroundMaterial: "mica" };
 
@@ -40,7 +40,7 @@ export const TRANSPARENT_BACKGROUND = "#00000000";
  * How much of a surface's own colour stays over the material, in percent: by default enough to keep its text contrast
  * in either theme. Settings > Appearance moves it between the bounds; 100 hides the material.
  */
-export const WINDOW_OPACITY = { min: 20, max: 100, default: 72 } as const;
+export const WINDOW_OPACITY = { min: 20, max: 100, default: 100 } as const;
 
 /** An opacity the renderer asked for, or undefined when it is not a whole percent within the bounds. */
 export function windowOpacity(candidate: unknown): number | undefined {
@@ -59,9 +59,11 @@ export function windowOpacity(candidate: unknown): number | undefined {
  * bar and status bar with --chrome, and the panes between them (main) with --term-bg. Nothing inside a region adds a
  * tint of its own, so no part of the window is more opaque than another: a terminal's pane and element are clear, and
  * its GPU frame leaves the default background unpainted (--term-bg-alpha); colours a program chose stay opaque. Pages
- * without the shell (Settings, sign-in) are untouched.
+ * without the shell (Settings, sign-in) are untouched. At full opacity the material cannot show, so there is no sheet and
+ * the workspace keeps its own opaque surfaces: the gaps between panes and an unfocused pane's card stay as they are (#4628).
  */
 export function materialCss(opacity: number): string {
+  if (opacity >= WINDOW_OPACITY.max) return "";
   const tint = (color: string): string =>
     `background-color: color-mix(in srgb, var(${color}) ${opacity}%, transparent);`;
   return [
@@ -76,5 +78,3 @@ export function materialCss(opacity: number): string {
     "[data-window-content] > main :is([data-pane-kind=terminal], [data-terminal-pane], [data-slot=terminal-viewport]) { background-color: transparent; }",
   ].join(" ");
 }
-
-export const MATERIAL_CSS = materialCss(WINDOW_OPACITY.default);

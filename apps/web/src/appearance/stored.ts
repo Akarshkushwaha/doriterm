@@ -28,7 +28,7 @@ export interface Appearance {
 }
 
 /** The window opacity's bounds and default, as the desktop shell takes them (apps/desktop/src/config/window-material.ts). */
-export const WINDOW_OPACITY = { min: 20, max: 100, default: 72 } as const;
+export const WINDOW_OPACITY = { min: 20, max: 100, default: 100 } as const;
 
 export const DEFAULT_APPEARANCE: Appearance = {
   mode: "dark",
