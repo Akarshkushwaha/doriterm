@@ -166,6 +166,92 @@ const DRAWS_TABLE_PRIORITY = [
   "wait_for Z",
 ];
 
+const DRAWS_INPUTS_AND_NAVIGATION = [
+  "stty -echo -icanon min 1",
+  WAIT_FOR,
+  HELLO,
+  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[
+      {"id":"form","k":"card","p":{"head":"Input controls"},"c":[
+        {"id":"notify","k":"switch","p":{"label":"Notifications","hint":"Show deployment updates","on":false}},
+        {"id":"opacity","k":"slider","p":{"label":"Opacity","min":0,"max":100,"value":25,"unit":"%%"}},
+        {"id":"size","k":"select","p":{"label":"Size","value":"a","options":["a","b","c"]}},
+        {"id":"history","k":"buttons","p":{"label":"History"},"c":[
+          {"id":"undo","k":"button","p":{"text":"Undo","actions":{"click":"undo"}}},
+          {"id":"redo","k":"button","p":{"text":"Redo","actions":{"click":"redo"}}}
+        ]},
+        {"id":"field","k":"field","p":{"label":"Filter","hint":"Filter deployment results"},"c":[
+          {"id":"filter","k":"input","p":{"text":"abc","aria":"Query","clear":true,"stepper":true}}
+        ]}
+      ]},
+      {"id":"navigation","k":"card","p":{"head":"Navigation"},"c":[
+        {"id":"files","k":"menu","p":{"text":"File actions","caret":true,"items":[{"id":"open-file","label":"Open file","icon":"folder"}]}},
+        {"id":"sections","k":"nav","p":{"active":"overview","items":[{"id":"overview","label":"Overview"},{"id":"deploys","label":"Deploys"}]}},
+        {"id":"location","k":"breadcrumb","p":{"items":[{"id":"workspace","label":"Workspace","icon":"folder"},{"id":"release","label":"Release"}]}},
+        {"id":"results","k":"pager","p":{"variant":"pages","pages":5,"page":1}}
+      ]}
+    ]}]]`,
+  ),
+  `buf=; while IFS= read -rsn1 c; do
+    buf="$buf$c"
+    case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
+    case "$buf" in
+      *'tsp;e;{"ev":"change","id":"notify","value":true,"sf":"s1"}'*) echo switch-on-ok;;
+      *'tsp;e;{"ev":"change","id":"opacity","value":'[0-9]*',"sf":"s1"}'*) echo slider-number-ok;;
+      *'tsp;e;{"ev":"change","id":"size","value":"b","sf":"s1"}'*) echo select-b-ok;;
+      *'tsp;e;{"ev":"action","id":"undo","act":"undo","sf":"s1"}'*) echo buttons-undo-ok;;
+      *'tsp;e;{"ev":"action","id":"filter","act":"clear","sf":"s1"}'*) echo input-clear-ok;;
+      *'tsp;e;{"ev":"action","id":"filter","act":"inc","sf":"s1"}'*) echo input-inc-ok;;
+      *'tsp;e;{"ev":"action","id":"files","act":"open-file","sf":"s1"}'*) echo menu-open-file-ok;;
+      *'tsp;e;{"ev":"select","id":"sections","item":"deploys","sf":"s1"}'*) echo nav-deploys-ok;;
+      *'tsp;e;{"ev":"select","id":"location","item":"workspace","sf":"s1"}'*) echo breadcrumb-workspace-ok;;
+      *'tsp;e;{"ev":"change","id":"results","value":2,"sf":"s1"}'*) echo pager-next-ok; break;;
+    esac
+    buf=
+  done`,
+  "wait_for Z",
+];
+
+const DRAWS_DISABLED_AND_EMPTY_INPUTS = [
+  "stty -echo -icanon min 1",
+  WAIT_FOR,
+  HELLO,
+  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[
+      {"id":"locked-switch","k":"switch","p":{"label":"Locked switch","disabled":true}},
+      {"id":"locked-select","k":"select","p":{"label":"Locked select","options":["a","b"],"disabled":"Read only"}},
+      {"id":"locked-buttons","k":"buttons","p":{"label":"Locked actions"},"c":[
+        {"id":"locked-button","k":"button","p":{"text":"Locked undo","actions":{"click":"undo"},"disabled":"Nothing to undo"}}
+      ]},
+      {"id":"locked-menu","k":"menu","p":{"text":"Locked menu","items":[{"id":"locked-row","label":"Locked row","disabled":true}]}},
+      {"id":"empty-select","k":"select","p":{"label":"Empty select","options":[]}},
+      {"id":"clamped-pager","k":"pager","p":{"variant":"pages","page":99,"pages":5}},
+      {"id":"loading-pager","k":"pager","p":{"variant":"more","page":1,"pages":5,"loading":true,"aria":"Load more"}},
+      {"id":"ready-switch","k":"switch","p":{"label":"Enabled switch"}}
+    ]}]]`,
+  ),
+  `buf=; menu=initial; while IFS= read -rsn1 c; do
+    buf="$buf$c"
+    case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
+    case "$buf" in
+      *'tsp;e;{"ev":"toggle","id":"locked-menu","open":true,"sf":"s1"}'*)
+        if [ "$menu" = initial ]; then menu=open; else echo unexpected-input-event; fi;;
+      *'tsp;e;{"ev":"toggle","id":"locked-menu","open":false,"sf":"s1"}'*)
+        if [ "$menu" = open ]; then menu=closed; else echo unexpected-input-event; fi;;
+      *'tsp;e;{'*'"id":"locked-'*|*'tsp;e;{'*'"id":"loading-pager"'*) echo unexpected-input-event;;
+      *'tsp;e;{"ev":"change","id":"ready-switch","value":true,"sf":"s1"}'*)
+        [ "$menu" = closed ] && echo menu-toggles-ok
+        echo enabled-input-ok; break;;
+    esac
+    buf=
+  done`,
+  "wait_for Z",
+];
+
 async function start(page: Page, program: readonly string[], on: boolean, name: string): Promise<Locator> {
   if (on) await page.addInitScript((key) => localStorage.setItem(key, "on"), SETTING);
   await page.goto("/");
@@ -382,4 +468,109 @@ test("table priority hides a column at narrow widths and a row menu sends its ac
   await expect(menu).toBeVisible();
   await menu.getByRole("menuitem", { name: "Restart", exact: true }).click();
   await expect(terminal, "the row menu action names the row").toContainText("menu-ok", { timeout: 20_000 });
+});
+
+test("inputs and navigation draw and send their events", async ({ page }) => {
+  const terminal = await start(page, DRAWS_INPUTS_AND_NAVIGATION, true, "inputs-navigation");
+  const surface = page.locator("[data-tsp-surface]");
+  const notify = surface.getByRole("switch", { name: "Notifications" });
+  await expect(notify).toBeVisible({ timeout: 20_000 });
+  const knobGap = await notify.evaluate((element) => {
+    const track = element.lastElementChild;
+    return track === null ? Infinity : element.getBoundingClientRect().right - track.getBoundingClientRect().right;
+  });
+  expect(knobGap, "a labelled switch puts its knob at the right edge of its row").toBeLessThan(8);
+  await notify.click();
+  await expect(terminal, "the switch reports its new state").toContainText("switch-on-ok", { timeout: 20_000 });
+
+  await expect(surface.getByRole("slider", { name: "Opacity" })).toHaveAttribute("aria-valuetext", "25%");
+  await surface.locator(".sf-slider-track").click();
+  await expect(terminal, "the track reports a numeric change").toContainText("slider-number-ok", { timeout: 20_000 });
+
+  await surface.getByRole("combobox", { name: "Size" }).click();
+  await surface.getByRole("option", { name: "b", exact: true }).click();
+  await expect(terminal, "the select reports the chosen option").toContainText("select-b-ok", { timeout: 20_000 });
+
+  await surface.getByRole("group", { name: "History" }).getByRole("button", { name: "Undo" }).click();
+  await expect(terminal, "the grouped button sends its own action").toContainText("buttons-undo-ok", {
+    timeout: 20_000,
+  });
+
+  const field = surface.getByRole("group", { name: "Filter" });
+  await expect(field.getByRole("textbox", { name: "Query" })).toContainText("abc");
+  await field.getByRole("button", { name: "Clear" }).click();
+  await expect(terminal, "clear goes to the program").toContainText("input-clear-ok", { timeout: 20_000 });
+  await expect(field.getByRole("textbox", { name: "Query" })).toContainText("abc");
+  await field.getByRole("button", { name: "Increment" }).click();
+  await expect(terminal, "the stepper sends an increment").toContainText("input-inc-ok", { timeout: 20_000 });
+
+  await surface.getByRole("button", { name: "File actions" }).click();
+  await surface.getByRole("menuitem", { name: "Open file" }).click();
+  await expect(terminal, "the menu row sends its action id").toContainText("menu-open-file-ok", { timeout: 20_000 });
+
+  await surface.getByRole("menuitem", { name: "Deploys" }).click();
+  await expect(terminal, "the nav item is selected").toContainText("nav-deploys-ok", { timeout: 20_000 });
+  await surface.getByRole("button", { name: "Workspace" }).click();
+  await expect(terminal, "the breadcrumb reports the selected crumb").toContainText("breadcrumb-workspace-ok", {
+    timeout: 20_000,
+  });
+
+  await surface.getByRole("button", { name: "Next page" }).click();
+  await expect(terminal, "the next arrow reports page two").toContainText("pager-next-ok", { timeout: 20_000 });
+});
+
+test("disabled and empty inputs draw, and only the enabled control sends a change", async ({ page }) => {
+  const terminal = await start(page, DRAWS_DISABLED_AND_EMPTY_INPUTS, true, "disabled-empty-inputs");
+  const surface = page.locator("[data-tsp-surface]");
+  const menu = surface.getByRole("button", { name: "Locked menu" });
+  await expect(menu).toBeVisible({ timeout: 20_000 });
+  await menu.click();
+  const lockedRow = surface.getByRole("menuitem", { name: "Locked row" });
+  await expect(lockedRow).toBeDisabled();
+  await lockedRow.click({ force: true });
+  await expect(lockedRow).toBeVisible();
+  await menu.click();
+  await expect(lockedRow).not.toBeVisible();
+
+  const lockedSwitch = surface.getByRole("switch", { name: "Locked switch" });
+  await expect(lockedSwitch).toBeDisabled();
+  await lockedSwitch.click({ force: true });
+  await expect(lockedSwitch).toHaveAttribute("aria-checked", "false");
+
+  const lockedSelect = surface.getByRole("combobox", { name: "Locked select" });
+  await expect(lockedSelect).toBeDisabled();
+  await lockedSelect.click({ force: true });
+  await expect(lockedSelect).toHaveAttribute("aria-expanded", "false");
+
+  const lockedButton = surface
+    .getByRole("group", { name: "Locked actions" })
+    .getByRole("button", { name: "Locked undo" });
+  await expect(lockedButton).toBeDisabled();
+  await expect(lockedButton).toHaveAttribute("title", "Nothing to undo");
+  await lockedButton.click({ force: true });
+
+  const emptySelect = surface.getByRole("combobox", { name: "Empty select" });
+  await emptySelect.click();
+  await expect(surface.getByRole("listbox")).toContainText("No options");
+  await emptySelect.click();
+
+  const pager = surface.getByRole("navigation", { name: "Pagination" });
+  const pageFive = pager.getByRole("button", { name: "Page 5", exact: true });
+  await expect(pageFive).toHaveText("5");
+  await expect(pageFive).toHaveAttribute("aria-current", "page");
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
+
+  const more = surface.getByRole("button", { name: "Load more" });
+  await expect(more).toBeDisabled();
+  await expect(more).toContainText("Loading…");
+  await more.click({ force: true });
+
+  await surface.getByRole("switch", { name: "Enabled switch" }).click();
+  await expect(terminal, "the program received the later enabled click").toContainText("enabled-input-ok", {
+    timeout: 20_000,
+  });
+  await expect(terminal, "only the two intended menu toggles were received").toContainText("menu-toggles-ok");
+  await expect(terminal, "the earlier disabled and loading clicks did not arrive").not.toContainText(
+    "unexpected-input-event",
+  );
 });

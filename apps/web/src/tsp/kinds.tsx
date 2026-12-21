@@ -12,10 +12,13 @@ import { valueOf } from "./controls.ts";
 import type { TspNode, TspProps } from "./document.ts";
 import { useSurface } from "./interaction.tsx";
 import { Icon } from "./icons.tsx";
+import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
+import { Field, Input } from "./kinds-input.tsx";
 import { Empty, Scroll, Split } from "./kinds-layout.tsx";
 import { Item, List, Tabs } from "./kinds-lists.tsx";
 import { Elapsed, Meter, Shimmer, Skeleton } from "./kinds-motion.tsx";
+import { Breadcrumb, Menu, Nav, Pager } from "./kinds-nav.tsx";
 import { Table } from "./kinds-table.tsx";
 import type { TspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
@@ -274,10 +277,12 @@ function Tool({ node }: { readonly node: TspNode }): ReactNode {
 }
 
 function Button({ node: { p } }: { readonly node: TspNode }): ReactNode {
+  const reason = str(p["disabled"]) || undefined;
   return (
     <button
       type="button"
-      disabled={p["disabled"] === true}
+      disabled={p["disabled"] === true || reason !== undefined}
+      title={reason ?? str(p["title"])}
       className={cn(
         "rounded-md px-3 py-1.5 text-[13px] font-medium disabled:opacity-50",
         p["variant"] === "primary" ? "bg-primary text-primary-foreground" : "border border-border bg-card",
@@ -540,6 +545,22 @@ function EmptyNode({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
+function FieldNode({ node }: { readonly node: TspNode }): ReactNode {
+  return (
+    <Field node={node}>
+      <Children nodes={node.c} />
+    </Field>
+  );
+}
+
+function ButtonsNode({ node }: { readonly node: TspNode }): ReactNode {
+  return (
+    <Buttons node={node}>
+      <Children nodes={node.c} />
+    </Buttons>
+  );
+}
+
 /** A kind this view does not draw: its children still show, so nothing a program sent inside it is lost. */
 function Unknown({ node: { c } }: { readonly node: TspNode }): ReactNode {
   return <Children nodes={c} />;
@@ -568,6 +589,16 @@ const RENDERERS = {
   meter: Meter,
   icon: Icon,
   editor: Editor,
+  input: Input,
+  field: FieldNode,
+  switch: Switch,
+  slider: Slider,
+  select: Select,
+  buttons: ButtonsNode,
+  menu: Menu,
+  nav: Nav,
+  breadcrumb: Breadcrumb,
+  pager: Pager,
   spinner: Spinner,
   tool: Tool,
   button: Button,
