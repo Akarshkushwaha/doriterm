@@ -40,7 +40,7 @@ export const TRANSPARENT_BACKGROUND = "#00000000";
  * How much of a surface's own colour stays over the material, in percent: by default enough to keep its text contrast
  * in either theme. Settings > Appearance moves it between the bounds; 100 hides the material.
  */
-export const WINDOW_OPACITY = { min: 20, max: 100, default: 72 } as const;
+export const WINDOW_OPACITY = { min: 20, max: 100, default: 100 } as const;
 
 /** An opacity the renderer asked for, or undefined when it is not a whole percent within the bounds. */
 export function windowOpacity(candidate: unknown): number | undefined {
