@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.120 - 2026-12-21
+
+### Desktop
+
+- Rejected in-app render benchmark samples that record fewer than two frames instead of reporting 0 ms intervals. (#4640)
+- Detached the in-app render benchmark's CDP session in `finally` when a pane run fails so subsequent runs do not inherit a stale session. (#4644)
+
 ## v0.1.119 - 2026-12-21
 
 ### Testing
