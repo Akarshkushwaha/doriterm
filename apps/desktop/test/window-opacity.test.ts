@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { APP_ORIGIN } from "../src/config/origin.ts";
 import { DEFAULT_WINDOW_SIZE, secureWebPreferences, windowOptions } from "../src/config/window.ts";
-import { materialCss, windowOpacity } from "../src/config/window-material.ts";
+import { materialCss, windowOpacity, WINDOW_OPACITY } from "../src/config/window-material.ts";
 import { ipcHandlers, type IpcSender } from "../src/main/ipc-handlers.ts";
 import { MATERIAL_ARG } from "../src/shared/bridge.ts";
 
@@ -52,6 +52,10 @@ function handlersKeeping(kept: number[]) {
 }
 
 describe("window opacity over the material (#3459 U7)", () => {
+  test("the default is fully opaque when the user has not chosen a value", () => {
+    expect(WINDOW_OPACITY.default).toBe(100);
+  });
+
   test("each region of the workspace is tinted once, with its own colour, at the one opacity Settings set", () => {
     const tints = [...materialCss(37).matchAll(TINT)].map(([, colour, percent]) => `${colour} ${percent}%`);
     expect(tints.toSorted()).toEqual(["--chrome 37%", "--sidebar 37%", "--term-bg 37%"]);
