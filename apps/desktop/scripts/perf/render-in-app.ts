@@ -78,7 +78,13 @@ const recording = (page: Page, on: boolean) =>
     return { frames: [...probe.frames], longTasks: [...probe.longTasks] };
   }, on);
 
-function frameStats(stamps: readonly number[]): { frames: number; p50: number; p95: number; max: number } {
+/**
+ * Frame intervals of the visible phase and their nearest-rank percentiles. Fewer than two frames have no interval to
+ * rank, so the pane count fails instead of reporting 0 ms frames as a measurement (#4601).
+ */
+export function frameStats(stamps: readonly number[]): { frames: number; p50: number; p95: number; max: number } {
+  if (stamps.length < 2)
+    throw new RangeError(`the visible phase recorded ${stamps.length} frames: no frame interval to measure`);
   const intervals = stamps
     .slice(1)
     .map((stamp, at) => stamp - (stamps[at] ?? stamp))
