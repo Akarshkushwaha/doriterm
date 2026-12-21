@@ -13,6 +13,8 @@
 ### Workspace
 
 - A slow Git refresh no longer switches a workspace back to an older branch or change count. (#4562)
+- The "an agent opened" offer is now a solid card, so the terminal's text no longer shows through its
+  title. (#4624)
 
 ### Machine mesh
 
