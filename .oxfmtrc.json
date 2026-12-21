@@ -6,6 +6,8 @@
     "LICENSE",
     "docs/keymap-herdr-app.md",
     "skills/doriterm/scripts/**",
+    "skills/doriterm/SKILL.md",
+    "skills/doriterm/references/**",
     ".github/scripts/vendor-sink-guard/**"
   ]
 }
