@@ -322,7 +322,10 @@ export function Input({ node }: { readonly node: TspNode }): ReactNode {
     if (surface === null || inert) return;
     const equals = act.indexOf("=");
     const name = equals < 0 ? act : act.slice(0, equals);
-    if (name === "copy" && typeof navigator !== "undefined") void navigator.clipboard?.writeText(text);
+    if (name === "copy") {
+      if (typeof navigator !== "undefined") void navigator.clipboard?.writeText(text);
+      return;
+    }
     surface.send({
       ev: "action",
       id: node.id,

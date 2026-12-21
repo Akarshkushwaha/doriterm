@@ -108,21 +108,43 @@ export function messageCopyText(children: readonly TspNode[]): string {
   return children.map(nodeCopyText).join("\n");
 }
 
-interface ReactionFlip {
-  readonly sentOn: boolean;
-  readonly on: boolean;
-}
-
-const REACTION_FLIPS = new Map<string, ReactionFlip>();
-const flipKey = (key: string, text: string): string => `${key}\u0000${text}`;
-
-function rememberedReaction(key: string, text: string, sentOn: boolean): boolean | undefined {
-  const flip = REACTION_FLIPS.get(flipKey(key, text));
-  return flip === undefined || flip.sentOn !== sentOn ? undefined : flip.on;
-}
-
-function rememberReaction(key: string, text: string, sentOn: boolean, on: boolean): void {
-  REACTION_FLIPS.set(flipKey(key, text), { sentOn, on });
+function ReactionChip({
+  nodeId,
+  reaction,
+  index,
+  send,
+}: {
+  readonly nodeId: string;
+  readonly reaction: MessageReaction;
+  readonly index: number;
+  readonly send: ((event: Record<string, unknown>) => void) | null;
+}): ReactNode {
+  const [askedOn, askOn] = useAsked<boolean>(reaction.on);
+  const on = askedOn ?? reaction.on;
+  const count = reactionCount(reaction, on);
+  return (
+    <button
+      type="button"
+      data-i={index}
+      aria-pressed={on}
+      aria-label={count > 0 ? `${reaction.text} ${count}` : reaction.text}
+      onClick={() => {
+        if (send === null) return;
+        const nextOn = !on;
+        askOn(nextOn);
+        send({ ev: "change", id: nodeId, value: reaction.text, on: nextOn });
+      }}
+      className={cn(
+        "sf-msg-react inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors motion-reduce:transition-none",
+        on
+          ? "on border-primary/40 bg-primary/15 text-primary"
+          : "border-border bg-card text-muted-foreground hover:bg-muted",
+      )}
+    >
+      <span className="sf-msg-emoji">{reaction.text}</span>
+      {count > 0 ? <span className="sf-msg-count text-[11px] tabular-nums">{count}</span> : null}
+    </button>
+  );
 }
 
 export function Message({
@@ -142,11 +164,9 @@ export function Message({
   const continued = p["continued"] === true;
   const pending = p["pending"] === true;
   const always = p["reveal"] === "always";
-  const nodeKey = nonEmpty(p["key"]) ?? node.id;
   const reactions = parseReactions(p["reactions"]);
   const actions = parseActions(p["actions"]);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-  const [, bumpFlip] = useState(0);
 
   useEffect(() => {
     if (copiedIndex === null) return undefined;
@@ -291,35 +311,15 @@ export function Message({
           reactions.length === 0 && "hidden sf-hidden",
         )}
       >
-        {reactions.map((reaction, index) => {
-          const on = rememberedReaction(nodeKey, reaction.text, reaction.on) ?? reaction.on;
-          const count = reactionCount(reaction, on);
-          return (
-            <button
-              key={`${index}-${reaction.text}`}
-              type="button"
-              data-i={index}
-              aria-pressed={on}
-              aria-label={count > 0 ? `${reaction.text} ${count}` : reaction.text}
-              onClick={() => {
-                if (surface === null) return;
-                const nextOn = !on;
-                rememberReaction(nodeKey, reaction.text, reaction.on, nextOn);
-                bumpFlip((value) => value + 1);
-                surface.send({ ev: "change", id: node.id, value: reaction.text, on: nextOn });
-              }}
-              className={cn(
-                "sf-msg-react inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors motion-reduce:transition-none",
-                on
-                  ? "on border-primary/40 bg-primary/15 text-primary"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted",
-              )}
-            >
-              <span className="sf-msg-emoji">{reaction.text}</span>
-              {count > 0 ? <span className="sf-msg-count text-[11px] tabular-nums">{count}</span> : null}
-            </button>
-          );
-        })}
+        {reactions.map((reaction, index) => (
+          <ReactionChip
+            key={`${index}-${reaction.text}`}
+            nodeId={node.id}
+            reaction={reaction}
+            index={index}
+            send={surface === null ? null : surface.send}
+          />
+        ))}
       </div>
 
       <div

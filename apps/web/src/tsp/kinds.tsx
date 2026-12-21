@@ -11,12 +11,12 @@ import {
 } from "react";
 import { valueOf } from "./controls.ts";
 import type { TspNode, TspProps } from "./document.ts";
-import { useSurface } from "./interaction.tsx";
-import { Icon } from "./icons.tsx";
+import { useSurface, type SurfaceAccess } from "./interaction.tsx";
+import { Glyph, Icon } from "./icons.tsx";
 import { Message, Questions } from "./kinds-chat.tsx";
 import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
-import { Field, Input } from "./kinds-input.tsx";
+import { Field, Input, keyChordLabel } from "./kinds-input.tsx";
 import { Empty, Scroll, Split } from "./kinds-layout.tsx";
 import { Item, List, Tabs } from "./kinds-lists.tsx";
 import { Elapsed, Meter, Shimmer, Skeleton } from "./kinds-motion.tsx";
@@ -25,7 +25,7 @@ import { Table } from "./kinds-table.tsx";
 import { Checklist, Rows, Stacktrace, Suggestions } from "./kinds-work.tsx";
 import type { TspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
-import { num, object, str } from "./props.ts";
+import { num, object, str, strings } from "./props.ts";
 
 const IMAGE_TYPES: ReadonlySet<string> = new Set([
   "image/png",
@@ -208,10 +208,10 @@ function Markdown({ node: { p } }: { readonly node: TspNode }): ReactNode {
 
 function Doc({ node }: { readonly node: TspNode }): ReactNode {
   const ref = useRef<HTMLElement>(null);
-  const lastJump = useRef<number | undefined>(undefined);
   const jump = object(node.p["jump"]);
   const heading = num(jump?.["heading"]);
   const n = num(jump?.["n"]);
+  const lastJump = useRef<number | undefined>(n);
   useEffect(() => {
     if (n === lastJump.current) return;
     lastJump.current = n;
@@ -306,19 +306,81 @@ function Tool({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Button({ node: { p } }: { readonly node: TspNode }): ReactNode {
-  const reason = str(p["disabled"]) || undefined;
+const nonEmpty = (value: unknown): string | undefined => {
+  const text = str(value);
+  return text === undefined || text === "" ? undefined : text;
+};
+
+const isDisabled = (p: TspProps): boolean => p["disabled"] === true || nonEmpty(p["disabled"]) !== undefined;
+
+function buttonKeyLabels(keys: unknown): readonly string[] {
+  return strings(keys).map((key) => keyChordLabel([key]) ?? key);
+}
+
+/** A button's tooltip: the disabled reason, else `title`, else its label and keycaps (`Save  R`). */
+export function buttonTooltip(p: TspProps): string | undefined {
+  const reason = nonEmpty(p["disabled"]);
+  if (reason !== undefined) return reason;
+  const title = str(p["title"]);
+  if (title !== undefined) return title;
+  const keys = buttonKeyLabels(p["keys"]);
+  return keys.length === 0 ? undefined : `${str(p["text"]) ?? ""}  ${keys.join("+")}`;
+}
+
+function Button({ node }: { readonly node: TspNode }): ReactNode {
+  const { p } = node;
+  const surface = useSurface();
+  const text = str(p["text"]) ?? "";
+  const disabled = isDisabled(p);
+  const busy = p["busy"] === true;
+  const inert = disabled || busy;
+  const on = p["on"] === true;
+  const icon = nonEmpty(p["icon"]);
+  const variant = p["variant"] === "primary" ? "primary" : "default";
+  const title = buttonTooltip(p);
+  const actions = object(p["actions"]);
+  const clickAct = str(actions?.["click"]) ?? "click";
+  const dblclickAct = str(actions?.["dblclick"]);
+  const keyLabels = buttonKeyLabels(p["keys"]);
+  const ariaLabel = text !== "" ? str(p["aria"]) : (str(p["aria"]) ?? title ?? clickAct);
   return (
     <button
       type="button"
-      disabled={p["disabled"] === true || reason !== undefined}
-      title={reason ?? str(p["title"])}
+      data-variant={variant}
+      disabled={inert}
+      aria-disabled={disabled || undefined}
+      aria-busy={busy || undefined}
+      aria-pressed={on || undefined}
+      aria-label={ariaLabel}
+      title={title}
+      onClick={(event) => {
+        if (inert || surface === null) return;
+        sendAction(surface, node, clickAct, event);
+      }}
+      onDoubleClick={(event) => {
+        if (inert || surface === null || dblclickAct === undefined) return;
+        sendAction(surface, node, dblclickAct, event);
+      }}
       className={cn(
-        "rounded-md px-3 py-1.5 text-[13px] font-medium disabled:opacity-50",
-        p["variant"] === "primary" ? "bg-primary text-primary-foreground" : "border border-border bg-card",
+        "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium disabled:opacity-50",
+        variant === "primary" ? "bg-primary text-primary-foreground" : "border border-border bg-card",
+        on && (variant === "primary" ? "ring-2 ring-primary/40" : "bg-primary/15 text-primary ring-1 ring-primary/40"),
       )}
     >
-      {str(p["text"])}
+      {busy ? <Spinner /> : icon === undefined ? null : <Glyph name={icon} />}
+      {text}
+      {keyLabels.length === 0 ? null : (
+        <span
+          aria-hidden="true"
+          className="sf-kbd kbds inline-flex items-center gap-0.5 text-[11.5px] font-normal opacity-60"
+        >
+          {keyLabels.map((label, index) => (
+            <kbd key={index} className="kbd">
+              {label}
+            </kbd>
+          ))}
+        </span>
+      )}
     </button>
   );
 }
@@ -665,38 +727,54 @@ function modifiers(event: MouseEvent): { mods?: string[] } {
 /** A node with a click or double-click action: `copy` stays here, a fold is the node's own, the rest go to the program. */
 function Acting({ node, children }: { readonly node: TspNode; readonly children: ReactNode }): ReactNode {
   const surface = useSurface();
-  const actions = node.p["actions"] as Record<string, unknown>;
+  const actions = object(node.p["actions"]);
+  const disabled = isDisabled(node.p);
   const run = (act: unknown, event: MouseEvent): void => {
-    if (typeof act !== "string" || surface === null || act === "toggle") return;
-    if (act === "copy") {
-      void navigator.clipboard?.writeText(copyText(node));
+    const name = str(act);
+    if (name === undefined || surface === null) return;
+    if (name === "copy") {
+      sendAction(surface, node, name, event);
       return;
     }
-    const at = act.indexOf("=");
-    surface.send({
-      ev: "action",
-      id: node.id,
-      act: at < 0 ? act : act.slice(0, at),
-      ...(at < 0 ? {} : { value: act.slice(at + 1) }),
-      ...modifiers(event),
-      ...surface.valuesAt(node.id),
-    });
+    if (disabled) return;
+    sendAction(surface, node, name, event);
   };
   return (
     <div
       className="contents [&>*]:cursor-pointer"
-      onClick={(event) => run(actions["click"], event)}
-      onDoubleClick={(event) => run(actions["dblclick"], event)}
+      onClick={(event) => run(actions?.["click"], event)}
+      onDoubleClick={(event) => run(actions?.["dblclick"], event)}
     >
       {children}
     </div>
   );
 }
 
+function sendAction(surface: SurfaceAccess, node: TspNode, act: string, event: MouseEvent): void {
+  if (act === "toggle") return;
+  if (act === "copy") {
+    void navigator.clipboard?.writeText(copyText(node));
+    return;
+  }
+  const at = act.indexOf("=");
+  surface.send({
+    ev: "action",
+    id: node.id,
+    act: at < 0 ? act : act.slice(0, at),
+    ...(at < 0 ? {} : { value: act.slice(at + 1) }),
+    ...modifiers(event),
+    ...surface.valuesAt(node.id),
+  });
+}
+
 export const NodeView = memo(function NodeView({ node }: { readonly node: TspNode }): ReactElement {
   const Draw: Renderer = isSupported(node.k) ? RENDERERS[node.k] : Unknown;
   const actions = node.p["actions"];
-  const acting = typeof actions === "object" && actions !== null && ("click" in actions || "dblclick" in actions);
+  const acting =
+    node.k !== "button" &&
+    typeof actions === "object" &&
+    actions !== null &&
+    ("click" in actions || "dblclick" in actions);
   return acting ? (
     <Acting node={node}>
       <Draw node={node} />

@@ -1,5 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import type { TspNode } from "./document.ts";
+import { SurfaceProvider } from "./interaction.tsx";
 import {
+  Input,
   clampOffset,
   fieldStatus,
   fieldVariant,
@@ -144,5 +150,73 @@ describe("gridLabelWidth", () => {
     expect(gridLabelWidth(0.3)).toBe("30%");
     expect(gridLabelWidth(undefined)).toBe("calc(12 * var(--sf-cw, 8px))");
     expect(gridLabelWidth("wide")).toBe("calc(12 * var(--sf-cw, 8px))");
+  });
+});
+
+describe("input addons", () => {
+  beforeAll(() => {
+    GlobalRegistrator.register();
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  });
+
+  afterAll(async () => {
+    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+    await GlobalRegistrator.unregister();
+  });
+
+  test("copy writes the raw text locally and sends no action", async () => {
+    const writes: string[] = [];
+    const events: Record<string, unknown>[] = [];
+    const prior = Object.getOwnPropertyDescriptor(globalThis.navigator, "clipboard");
+    Object.defineProperty(globalThis.navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: (text: string) => {
+          writes.push(text);
+          return Promise.resolve();
+        },
+      },
+    });
+    const child: TspNode = {
+      id: "key",
+      k: "input",
+      p: {
+        text: "sk-123",
+        secret: true,
+        buttons: [
+          { act: "copy", icon: "copy" },
+          { act: "send", text: "Send" },
+        ],
+      },
+      c: [],
+    };
+    const rootNode: TspNode = { id: "root", k: "col", p: {}, c: [child] };
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(SurfaceProvider, {
+            root: rootNode,
+            blobs: new Map(),
+            send: (event: Record<string, unknown>) => {
+              events.push(event);
+            },
+            children: createElement(Input, { node: child }),
+          }),
+        ),
+      );
+      const button = (name: string) => host.querySelector<HTMLButtonElement>(`.sf-in-act[data-act="${name}"]`);
+      await act(async () => button("copy")?.click());
+      expect(writes).toEqual(["sk-123"]);
+      expect(events).toEqual([]);
+      await act(async () => button("send")?.click());
+      expect(events).toEqual([{ ev: "action", id: "key", act: "send" }]);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      if (prior !== undefined) Object.defineProperty(globalThis.navigator, "clipboard", prior);
+      else Reflect.deleteProperty(globalThis.navigator, "clipboard");
+    }
   });
 });

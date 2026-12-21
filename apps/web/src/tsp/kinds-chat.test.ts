@@ -1,5 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import type { TspNode } from "./document.ts";
+import { SurfaceProvider } from "./interaction.tsx";
 import {
   actionIcon,
   actionParts,
@@ -11,6 +15,7 @@ import {
   clampStep,
   isChoicePicked,
   mergeAnswer,
+  Message,
   messageCopyText,
   messageSide,
   messageVariant,
@@ -356,5 +361,102 @@ describe("answer type smoke", () => {
   test("Answer accepts string and readonly string arrays", () => {
     const values: readonly Answer[] = ["text", ["a", "b"]];
     expect(values).toEqual(["text", ["a", "b"]]);
+  });
+});
+
+const reactionMessage = (id: string): TspNode =>
+  node(id, { key: "msg-1", reactions: [{ text: "♥", count: 2, on: false }] });
+
+const reactionSurface = (id: string, events: Record<string, unknown>[]) => {
+  const child = reactionMessage(id);
+  return createElement(SurfaceProvider, {
+    root: node(`${id}-root`, {}, [child]),
+    blobs: new Map(),
+    send: (event: Record<string, unknown>) => {
+      events.push(event);
+    },
+    children: createElement(Message, { node: child, renderChild: () => null }),
+  });
+};
+
+describe("message reactions", () => {
+  beforeAll(() => {
+    GlobalRegistrator.register();
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  });
+
+  afterAll(async () => {
+    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+    await GlobalRegistrator.unregister();
+  });
+
+  test("a flip stays in its own surface", async () => {
+    const first: Record<string, unknown>[] = [];
+    const second: Record<string, unknown>[] = [];
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(createElement("div", null, reactionSurface("m1", first), reactionSurface("m2", second))),
+      );
+      const chips = () => Array.from(host.querySelectorAll<HTMLElement>(".sf-msg-react"));
+      expect(chips()).toHaveLength(2);
+      await act(async () => {
+        chips()[0]?.click();
+      });
+      await act(async () =>
+        root.render(createElement("div", null, reactionSurface("m1", first), reactionSurface("m2", second))),
+      );
+      expect(chips().map((chip) => chip.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+      expect(chips().map((chip) => chip.getAttribute("aria-label"))).toEqual(["♥ 3", "♥ 2"]);
+      expect(first).toEqual([{ ev: "change", id: "m1", value: "♥", on: true }]);
+      expect(second).toEqual([]);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+
+  test("the program's on wins whenever it changes", async () => {
+    const events: Record<string, unknown>[] = [];
+    const element = (author: string, on: boolean, count: number) => {
+      const child = node("m1", {
+        key: "msg-1",
+        author,
+        reactions: [{ text: "♥", count, on }],
+      });
+      return createElement(SurfaceProvider, {
+        root: node("root", {}, [child]),
+        blobs: new Map(),
+        send: (event: Record<string, unknown>) => {
+          events.push(event);
+        },
+        children: createElement(Message, { node: child, renderChild: () => null }),
+      });
+    };
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(element("Sarah", false, 2)));
+      const chip = () => host.querySelector<HTMLElement>(".sf-msg-react");
+      expect(chip()?.getAttribute("aria-pressed")).toBe("false");
+      await act(async () => {
+        chip()?.click();
+      });
+      expect(chip()?.getAttribute("aria-pressed")).toBe("true");
+      expect(chip()?.getAttribute("aria-label")).toBe("♥ 3");
+      await act(async () => root.render(element("Sarah K.", false, 2)));
+      expect(chip()?.getAttribute("aria-pressed")).toBe("true");
+      expect(chip()?.getAttribute("aria-label")).toBe("♥ 3");
+      await act(async () => root.render(element("Sarah K.", true, 3)));
+      expect(chip()?.getAttribute("aria-pressed")).toBe("true");
+      await act(async () => root.render(element("Sarah K.", false, 2)));
+      expect(chip()?.getAttribute("aria-pressed")).toBe("false");
+      expect(chip()?.getAttribute("aria-label")).toBe("♥ 2");
+      expect(events).toEqual([{ ev: "change", id: "m1", value: "♥", on: true }]);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 });

@@ -7,15 +7,17 @@ import { MeterBar } from "./kinds-motion.tsx";
 import { Popover, useAsked } from "./popover.tsx";
 import { records, Spans, spansText, TONE_FILL, TONES } from "./spans.tsx";
 import {
-  CELL_PAD_PX,
-  CHAR_PX,
   cellCharacterWidth,
   columnGrow,
   columnMaxChars,
   columnPriority,
+  enabledRowIds,
   GROW_FLOOR_CHARS,
+  naturalWidth,
   neededWidth,
   rowCopyText,
+  rowDisabled,
+  rowRangeIds,
   trackWidths,
   truncateOf,
   truncateValue,
@@ -27,7 +29,7 @@ import { type Json, num, object, str, strings } from "./props.ts";
 const ALIGN: Readonly<Record<string, string>> = { center: "text-center", end: "text-right" };
 
 const CHECK_COLUMN_WIDTH = 32;
-const GROW_FLOOR_PX = GROW_FLOOR_CHARS * CHAR_PX + CELL_PAD_PX;
+const GROW_FLOOR_PX = naturalWidth(GROW_FLOOR_CHARS);
 const COPY_ROW = "Copy row";
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -184,11 +186,13 @@ function Cell({
 
 function Check({
   checked,
+  disabled,
   mixed,
   label,
   onChange,
 }: {
   readonly checked: boolean;
+  readonly disabled?: boolean;
   readonly mixed?: boolean;
   readonly label: string;
   readonly onChange: () => void;
@@ -198,6 +202,7 @@ function Check({
       type="checkbox"
       aria-label={label}
       checked={checked}
+      disabled={disabled}
       ref={(box) => {
         if (box !== null) box.indeterminate = mixed === true;
       }}
@@ -213,7 +218,7 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
   const { p } = node;
   const cols = records(p["cols"]);
   const rows = records(p["rows"]);
-  const rowIds = rows.map((row, at) => str(row["id"]) ?? String(at));
+  const enabledIds = enabledRowIds(rows);
   const selectable = p["selectable"] === true;
   const multi = p["multi"] === true;
   const checks = multi && p["variant"] !== "bar";
@@ -249,11 +254,10 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
   };
   const rowClick = (row: string, event: MouseEvent): void => {
     if (multi) {
-      const from = anchor === null ? -1 : rowIds.indexOf(anchor);
-      const to = rowIds.indexOf(row);
-      const range = event.shiftKey && from >= 0 ? rowIds.slice(Math.min(from, to), Math.max(from, to) + 1) : [row];
+      const from = anchor;
+      const range = event.shiftKey && from !== null ? rowRangeIds(rows, from, row) : [row];
       const next =
-        event.shiftKey && from >= 0
+        event.shiftKey && from !== null
           ? [...picked, ...range.filter((id) => !picked.includes(id))]
           : picked.includes(row)
             ? picked.filter((id) => id !== row)
@@ -293,7 +297,7 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
     const chars = Math.max(headChars, cellChars);
     return {
       id,
-      natural: chars * CHAR_PX + CELL_PAD_PX,
+      natural: naturalWidth(chars),
       grow: columnGrow(col["grow"]),
       priority: columnPriority(col["priority"]),
       truncate: truncateOf(col["truncate"]),
@@ -331,7 +335,7 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
   });
   const tableWidth = checkWidth + tracks.reduce((sum, width) => sum + width, 0);
 
-  const allPicked = rowIds.length > 0 && rowIds.every((id) => picked.includes(id));
+  const allPicked = enabledIds.length > 0 && enabledIds.every((id) => picked.includes(id));
   const hasHead = cols.some((col) => spansText(col["head"]) !== "");
   const menuNode =
     menu === null ? null : (
@@ -411,7 +415,7 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
                     checked={allPicked}
                     mixed={!allPicked && picked.length > 0}
                     label="Select all"
-                    onChange={() => change(allPicked ? [] : rowIds)}
+                    onChange={() => change(allPicked ? [] : enabledIds)}
                   />
                 </th>
               ) : null}
@@ -441,9 +445,9 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
         ) : null}
         <tbody>
           {rows.map((row, at) => {
-            const id = rowIds[at] ?? String(at);
+            const id = str(row["id"]) ?? String(at);
             const cells = object(row["cells"]) ?? {};
-            const off = row["disabled"] === true || typeof row["disabled"] === "string";
+            const off = rowDisabled(row);
             const on = picked.includes(id) || p["selected"] === id;
             return (
               <tr
@@ -465,6 +469,7 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
                   <td className="w-8 px-3 py-1">
                     <Check
                       checked={picked.includes(id)}
+                      disabled={off}
                       label={`Select ${id}`}
                       onChange={() => rowClick(id, { shiftKey: false } as MouseEvent)}
                     />

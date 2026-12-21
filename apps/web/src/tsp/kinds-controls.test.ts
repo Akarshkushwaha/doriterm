@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   clampSlider,
-  filterSelectOptions,
   formatSliderValue,
   markSelectLabel,
   parseSelectOptions,
@@ -430,27 +429,6 @@ describe("markSelectLabel", () => {
       { text: "a😀", hit: false },
       { text: "b", hit: true },
     ]);
-  });
-});
-
-describe("filterSelectOptions", () => {
-  const options = parseSelectOptions([
-    { value: "sonnet", label: "Sonnet 4.5" },
-    { value: "opus", label: "Opus 4.1" },
-    { value: "haiku", label: "Haiku 4.5" },
-  ]);
-
-  test("returns every option for an empty query", () => {
-    expect(filterSelectOptions(options, "")).toEqual(options);
-    expect(filterSelectOptions(options, "   ")).toEqual(options);
-  });
-
-  test("keeps options whose labels the query hits, in order", () => {
-    expect(filterSelectOptions(options, "son").map((option) => option.value)).toEqual(["sonnet"]);
-    expect(filterSelectOptions(options, "OPUS").map((option) => option.value)).toEqual(["opus"]);
-    expect(filterSelectOptions(options, "4.5").map((option) => option.value)).toEqual(["sonnet", "haiku"]);
-    expect(filterSelectOptions(options, "snt").map((option) => option.value)).toEqual(["sonnet"]);
-    expect(filterSelectOptions(options, "zzz")).toEqual([]);
   });
 });
 

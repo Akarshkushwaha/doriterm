@@ -116,9 +116,33 @@ const DRAWS_TABS_LISTS_AND_A_TABLE = [
   'printf \'\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\\'',
   frame(
     1,
-    '[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"tb1","k":"tabs","p":{"active":"files","items":[{"id":"files","label":"Files"},{"id":"commits","label":"Commits","badge":"3"}]}},{"id":"ls","k":"list","c":[{"id":"i1","k":"item","p":{"label":"alpha","icon":"folder"}},{"id":"i2","k":"item","p":{"label":"beta","detail":"second"}}]},{"id":"ic","k":"icon","p":{"name":"check","aria":"done icon"}},{"id":"tt","k":"table","p":{"multi":true,"cols":[{"id":"n","head":"Name","sortable":true},{"id":"t","head":"Trend"},{"id":"u","head":"Use"}],"rows":[{"id":"r1","cells":{"n":"api","t":{"spark":{"values":[1,3,2,5]}},"u":{"meter":{"value":0.5}}}},{"id":"r2","cells":{"n":"web","t":{"spark":{"values":[4,2,3,1]}},"u":{"meter":{"parts":[{"value":0.2,"token":"success","label":"used"}]}}}}],"bar":[{"act":"restart","text":"Restart"}]}}]}]]',
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[
+      {"id":"tb1","k":"tabs","p":{"active":"files","items":[{"id":"files","label":"Files"},{"id":"commits","label":"Commits","badge":"3"}]}},
+      {"id":"ls","k":"list","c":[{"id":"i1","k":"item","p":{"label":"alpha","icon":"folder"}},{"id":"i2","k":"item","p":{"label":"beta","detail":"second"}}]},
+      {"id":"ic","k":"icon","p":{"name":"check","aria":"done icon"}},
+      {"id":"tt","k":"table","p":{"multi":true,"cols":[{"id":"n","head":"Name","sortable":true},{"id":"t","head":"Trend"},{"id":"u","head":"Use"}],"rows":[
+        {"id":"r1","cells":{"n":"api","t":{"spark":{"values":[1,3,2,5]}},"u":{"meter":{"value":0.5}}}},
+        {"id":"r-locked","cells":{"n":"billing"},"disabled":true},
+        {"id":"r2","cells":{"n":"web","t":{"spark":{"values":[4,2,3,1]}},"u":{"meter":{"parts":[{"value":0.2,"token":"success","label":"used"}]}}}},
+        {"id":"r3","cells":{"n":"worker"}}
+      ],"bar":[{"act":"restart","text":"Restart"}]}}
+    ]}]]`,
   ),
-  'buf=; while IFS= read -rsn1 c; do buf="$buf$c"; [ "${#buf}" -gt 600 ] && buf="${buf:300}"; case "$buf" in *\'"ev":"select"\'*\'"item":"commits"\'*) echo tab-ok; buf=;; *\'"ev":"select"\'*\'"item":"i2"\'*) echo list-ok; buf=;; *\'"act":"sort"\'*\'"col":"n"\'*) echo sort-ok; buf=;; *\'"act":"restart"\'*\'"value":["r1","r2"]\'*) echo bar-ok; buf=;; *\'"ev":"change"\'*\'"value":["r1","r2"]\'*) echo picks-ok; buf=;; esac; done',
+  `buf=; while IFS= read -rsn1 c; do
+    buf="$buf$c"
+    case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
+    case "$buf" in
+      *'"ev":"select"'*'"item":"commits"'*) echo tab-ok;;
+      *'"ev":"select"'*'"item":"i2"'*) echo list-ok;;
+      *'"act":"sort"'*'"col":"n"'*) echo sort-ok;;
+      *'"ev":"change"'*'"value":["r-locked"]'*) echo locked-row-picked;;
+      *'"ev":"change"'*'"value":["r1","r2","r3"]'*) echo select-all-ok;;
+      *'"ev":"change"'*'"value":[]'*) echo picks-cleared;;
+      *'"ev":"change"'*'"value":["r1","r2"]'*) echo picks-ok;;
+      *'"act":"restart"'*'"value":["r1","r2"]'*) echo bar-ok;;
+    esac
+    buf=
+  done`,
 ];
 
 const DRAWS_LAYOUT_AND_MOTION = [
@@ -154,7 +178,7 @@ const DRAWS_TABLE_PRIORITY = [
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"services","k":"table","p":{
-      "cols":[{"id":"name","head":"Service","grow":1,"priority":3,"truncate":"middle"},{"id":"state","head":"State","priority":2},{"id":"notes","head":"Notes","priority":0}],
+      "cols":[{"id":"name","head":"Service","grow":1,"priority":3,"truncate":"middle"},{"id":"notes","head":"Notes","priority":0},{"id":"state","head":"State","priority":2}],
       "rows":[{"id":"r1","menu":["restart"],"cells":{
         "name":"release-gateway-production-south-america-primary-blue-replica-rollout-canary-deployment-final",
         "state":"Running",
@@ -222,19 +246,22 @@ const DRAWS_DISABLED_AND_EMPTY_INPUTS = [
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
-      {"id":"locked-switch","k":"switch","p":{"label":"Locked switch","disabled":true}},
+      {"id":"locked-switch","k":"switch","p":{"label":"Locked switch","disabled":true,"actions":{"click":"oops"}}},
       {"id":"locked-select","k":"select","p":{"label":"Locked select","options":["a","b"],"disabled":"Read only"}},
       {"id":"locked-buttons","k":"buttons","p":{"label":"Locked actions"},"c":[
-        {"id":"locked-button","k":"button","p":{"text":"Locked undo","actions":{"click":"undo"},"disabled":"Nothing to undo"}}
+        {"id":"locked-button","k":"button","p":{"text":"Locked undo","actions":{"click":"undo"},"disabled":"Nothing to undo"}},
+        {"id":"busy-button","k":"button","p":{"text":"Saving","busy":true,"actions":{"click":"oops-busy"}}},
+        {"id":"icon-button","k":"button","p":{"icon":"check","title":"Options","actions":{"click":"options"}}}
       ]},
       {"id":"locked-menu","k":"menu","p":{"text":"Locked menu","items":[{"id":"locked-row","label":"Locked row","disabled":true}]}},
       {"id":"empty-select","k":"select","p":{"label":"Empty select","options":[]}},
+      {"id":"freeze","k":"slider","p":{"label":"Freeze","value":10,"input":true,"unit":"%%"}},
       {"id":"clamped-pager","k":"pager","p":{"variant":"pages","page":99,"pages":5}},
       {"id":"loading-pager","k":"pager","p":{"variant":"more","page":1,"pages":5,"loading":true,"aria":"Load more"}},
       {"id":"ready-switch","k":"switch","p":{"label":"Enabled switch"}}
     ]}]]`,
   ),
-  `buf=; menu=initial; while IFS= read -rsn1 c; do
+  `buf=; menu=initial; empty=initial; frozen=; while IFS= read -rsn1 c; do
     buf="$buf$c"
     case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
     case "$buf" in
@@ -242,9 +269,26 @@ const DRAWS_DISABLED_AND_EMPTY_INPUTS = [
         if [ "$menu" = initial ]; then menu=open; else echo unexpected-input-event; fi;;
       *'tsp;e;{"ev":"toggle","id":"locked-menu","open":false,"sf":"s1"}'*)
         if [ "$menu" = open ]; then menu=closed; else echo unexpected-input-event; fi;;
+      *'tsp;e;{"ev":"toggle","id":"empty-select","open":true,"sf":"s1"}'*)
+        if [ "$empty" = initial ]; then empty=open; else echo unexpected-empty-select-event; fi;;
+      *'tsp;e;{"ev":"toggle","id":"empty-select","open":false,"sf":"s1"}'*)
+        if [ "$empty" = open ]; then empty=closed; else echo unexpected-empty-select-event; fi;;
+      *'tsp;e;{'*'"id":"empty-select"'*) echo unexpected-empty-select-event;;
+      *'tsp;e;{"ev":"input","id":"freeze",'*)
+        if [ -z "$frozen" ]; then
+          echo slider-press-ok
+          wait_for D
+          ${frame(2, `[["set","freeze",{"disabled":true}]]`)}
+          frozen=1
+        else
+          echo unexpected-slider-input
+        fi;;
+      *'tsp;e;{"ev":"change","id":"freeze",'*) echo unexpected-slider-change;;
+      *'tsp;e;{'*'"id":"busy-button"'*) echo unexpected-busy-button-event;;
       *'tsp;e;{'*'"id":"locked-'*|*'tsp;e;{'*'"id":"loading-pager"'*) echo unexpected-input-event;;
       *'tsp;e;{"ev":"change","id":"ready-switch","value":true,"sf":"s1"}'*)
         [ "$menu" = closed ] && echo menu-toggles-ok
+        [ "$empty" = closed ] && echo empty-select-toggles-ok
         echo enabled-input-ok; break;;
     esac
     buf=
@@ -322,6 +366,24 @@ const LONG_DOC_TEXT = JSON.stringify(
     ...Array.from({ length: 36 }, (_, index) => `Verification detail ${index + 1}.`),
   ].join("\n\n"),
 ).replaceAll("\\", "\\\\");
+
+const MOUNTS_WITH_A_DOCUMENT_JUMP = [
+  "stty -echo -icanon min 1",
+  WAIT_FOR,
+  HELLO,
+  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[
+      {"id":"reader","k":"scroll","p":{"max":{"h":"3lines"}},"c":[
+        {"id":"help","k":"doc","p":{"text":${LONG_DOC_TEXT},"jump":{"heading":1,"n":1}}}
+      ]}
+    ]}]]`,
+  ),
+  "wait_for K",
+  "echo reader-mounted",
+  "wait_for Z",
+];
 
 const DRAWS_EMPTY_AND_LONG_TEXT = [
   "stty -echo -icanon min 1",
@@ -506,13 +568,28 @@ test("tabs, a list, an icon and a multi-pick table draw and send their events", 
   await expect(terminal, "a tab is chosen").toContainText("tab-ok", { timeout: 20_000 });
   await surface.getByRole("option", { name: /beta/ }).click();
   await expect(terminal, "a list item is chosen").toContainText("list-ok", { timeout: 20_000 });
+  await surface.getByRole("checkbox", { name: "Select r-locked" }).click({ force: true });
   await surface.getByRole("columnheader", { name: /Name/ }).click();
   await expect(terminal, "a header asks for a sort").toContainText("sort-ok", { timeout: 20_000 });
+  await expect(terminal, "the earlier disabled checkbox did not pick its row").not.toContainText("locked-row-picked");
+
+  const selectAll = surface.getByRole("checkbox", { name: "Select all" });
+  await selectAll.click();
+  await expect
+    .soft(surface.getByText("3 selected", { exact: true }), "the bar counts only the enabled rows")
+    .toBeVisible();
+  await expect(terminal, "select all sends only the enabled row ids").toContainText("select-all-ok", {
+    timeout: 20_000,
+  });
+  await selectAll.click();
+  await expect(terminal, "the header clears the selection").toContainText("picks-cleared", { timeout: 20_000 });
 
   await surface.getByRole("row", { name: /api/ }).click();
-  await surface.getByRole("row", { name: /web/ }).click();
+  await surface.getByRole("row", { name: /web/ }).click({ modifiers: ["Shift"] });
+  await expect(terminal, "the shift range skips the disabled row between its endpoints").toContainText("picks-ok", {
+    timeout: 20_000,
+  });
   await expect(surface.getByText("2 selected"), "the selection bar counts the picks").toBeVisible();
-  await expect(terminal, "the picks come back in order").toContainText("picks-ok", { timeout: 20_000 });
   await surface.getByRole("button", { name: "Restart" }).click();
   await expect(terminal, "a bar button acts on the picks").toContainText("bar-ok", { timeout: 20_000 });
 });
@@ -550,7 +627,7 @@ test("table priority hides a column at narrow widths and a row menu sends its ac
   await expect(notes).toBeVisible({ timeout: 20_000 });
 
   await page.setViewportSize({ width: 600, height: 720 });
-  await expect(notes).not.toBeVisible();
+  await expect(notes, "the lowest-priority middle column is hidden, not the last column").not.toBeVisible();
   await expect(table.getByRole("columnheader", { name: "Service", exact: true })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "State", exact: true })).toBeVisible();
   const row = table.getByRole("row", { name: /Running/ });
@@ -638,17 +715,30 @@ test("disabled and empty inputs draw, and only the enabled control sends a chang
   await lockedSelect.click({ force: true });
   await expect(lockedSelect).toHaveAttribute("aria-expanded", "false");
 
-  const lockedButton = surface
-    .getByRole("group", { name: "Locked actions" })
-    .getByRole("button", { name: "Locked undo" });
+  const buttons = surface.getByRole("group", { name: "Locked actions" });
+  const lockedButton = buttons.getByRole("button", { name: "Locked undo" });
   await expect(lockedButton).toBeDisabled();
   await expect(lockedButton).toHaveAttribute("title", "Nothing to undo");
   await lockedButton.click({ force: true });
+  await buttons.getByRole("button", { name: "Saving" }).click({ force: true });
+  await expect(buttons.locator('button[title="Options"] svg'), "the icon-only button draws a glyph").toBeVisible();
 
   const emptySelect = surface.getByRole("combobox", { name: "Empty select" });
   await emptySelect.click();
   await expect(surface.getByRole("listbox")).toContainText("No options");
   await emptySelect.click();
+
+  const slider = surface.getByRole("slider", { name: "Freeze" });
+  const track = await surface.locator(".sf-slider-track").boundingBox();
+  if (track === null) throw new Error("the slider track is on screen");
+  const y = track.y + track.height / 2;
+  await page.mouse.move(track.x + track.width * 0.3, y);
+  await page.mouse.down();
+  await expect(terminal, "the slider sends input while enabled").toContainText("slider-press-ok", { timeout: 20_000 });
+  await page.keyboard.press("Shift+D");
+  await expect(slider, "the program disables the slider during the drag").toHaveAttribute("aria-disabled", "true");
+  await page.mouse.move(track.x + track.width * 0.8, y);
+  await page.mouse.up();
 
   const pager = surface.getByRole("navigation", { name: "Pagination" });
   const pageFive = pager.getByRole("button", { name: "Page 5", exact: true });
@@ -666,9 +756,26 @@ test("disabled and empty inputs draw, and only the enabled control sends a chang
     timeout: 20_000,
   });
   await expect(terminal, "only the two intended menu toggles were received").toContainText("menu-toggles-ok");
+  await expect(terminal, "the empty select opened and closed").toContainText("empty-select-toggles-ok");
+  await expect(terminal, "the empty select sent no change or other event").not.toContainText(
+    "unexpected-empty-select-event",
+  );
+  await expect(terminal, "the busy button sent no event").not.toContainText("unexpected-busy-button-event");
+  await expect(terminal, "the disabled slider sent no more input or change").not.toContainText(
+    /unexpected-slider-(input|change)/,
+  );
   await expect(terminal, "the earlier disabled and loading clicks did not arrive").not.toContainText(
     "unexpected-input-event",
   );
+});
+
+test("a document mounted with a jump does not scroll", async ({ page }) => {
+  const terminal = await start(page, MOUNTS_WITH_A_DOCUMENT_JUMP, true, "doc-mount-jump");
+  const doc = page.locator("[data-tsp-surface]").getByRole("region", { name: "Document" });
+  await expect(doc.getByRole("heading", { name: "Troubleshooting" })).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Shift+K");
+  await expect(terminal).toContainText("reader-mounted", { timeout: 20_000 });
+  expect(await doc.evaluate((element) => element.scrollTop), "the initial jump must not replay").toBe(0);
 });
 
 test("text and work kinds draw and send their events", async ({ page }) => {

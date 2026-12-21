@@ -24,10 +24,32 @@ export const columnGrow = (value: unknown): number => {
   return grow > 0 ? grow : 0;
 };
 
-export const naturalWidth = (text: string): number => countChars(text) * CHAR_PX + CELL_PAD_PX;
+export const naturalWidth = (chars: number): number => chars * CHAR_PX + CELL_PAD_PX;
 
 export const columnMaxChars = (widthPx: number): number =>
   Math.max(0, Math.floor((widthPx - CELL_PAD_PX) / CHAR_PX + 0.01));
+
+export const rowDisabled = (row: Json): boolean => row["disabled"] === true || typeof row["disabled"] === "string";
+
+export function enabledRowIds(rows: readonly Json[]): string[] {
+  return rows.flatMap((row, at) => (rowDisabled(row) ? [] : [str(row["id"]) ?? String(at)]));
+}
+
+export function rowRangeIds(rows: readonly Json[], from: string, to: string): string[] {
+  const ids = rows.map((row, at) => str(row["id"]) ?? String(at));
+  const start = ids.indexOf(from);
+  const end = ids.indexOf(to);
+  if (start < 0 || end < 0) return [];
+  const low = Math.min(start, end);
+  const high = Math.max(start, end);
+  const out: string[] = [];
+  for (let at = low; at <= high; at += 1) {
+    const row = rows[at];
+    const id = ids[at];
+    if (row !== undefined && id !== undefined && !rowDisabled(row)) out.push(id);
+  }
+  return out;
+}
 
 export function spanRuns(value: unknown): readonly SpanRun[] {
   if (typeof value === "string") return [{ t: value }];

@@ -1,6 +1,7 @@
 import { cn } from "@doriface/ui";
 import {
   Fragment,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -404,11 +405,22 @@ export function Slider({ node }: { readonly node: TspNode }): ReactNode {
   const { p } = node;
   const spec = sliderSpec(p);
   const parsed = parseSliderValue(p["value"], spec.min, spec.max, spec.step, spec.decimals);
-  const [asked, ask] = useAsked<readonly [number, number]>({ range: spec.range, values: parsed.values });
+  const [asked, ask] = useAsked<readonly [number, number]>({
+    range: spec.range,
+    values: parsed.values,
+    disabled: spec.disabled,
+  });
   const [dragging, setDragging] = useState<0 | 1 | null>(null);
   const dragRef = useRef<SliderDrag | null>(null);
   const localRef = useRef<readonly [number, number] | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!spec.disabled) return;
+    dragRef.current = null;
+    localRef.current = null;
+    setDragging(null);
+  }, [spec.disabled]);
 
   const raw = asked ?? parsed.values;
   const first = snapSliderValue(raw[0], spec.min, spec.max, spec.step, spec.decimals);
@@ -436,7 +448,7 @@ export function Slider({ node }: { readonly node: TspNode }): ReactNode {
   };
 
   const sendInput = (values: readonly [number, number]): void => {
-    if (surface === null || !spec.input) return;
+    if (surface === null || spec.disabled || !spec.input) return;
     surface.send({ ev: "input", id: node.id, value: sliderEventValue(spec.range, values) });
   };
 
@@ -462,6 +474,7 @@ export function Slider({ node }: { readonly node: TspNode }): ReactNode {
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>): void => {
+    if (spec.disabled) return;
     const drag = dragRef.current;
     if (drag === null) return;
     const target = valueAt(event.clientX);
@@ -750,11 +763,6 @@ export function markSelectLabel(text: string, query: string): readonly SelectTex
     }
   }
   return parts;
-}
-
-export function filterSelectOptions(options: readonly SelectOption[], query: string): readonly SelectOption[] {
-  if (query.trim() === "") return options;
-  return options.filter((option) => selectMatchIndices(option.label, query).length > 0);
 }
 
 export function selectActiveValue(

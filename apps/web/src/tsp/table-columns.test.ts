@@ -7,7 +7,10 @@ import {
   columnGrow,
   columnMaxChars,
   columnPriority,
+  enabledRowIds,
   naturalWidth,
+  rowDisabled,
+  rowRangeIds,
   neededWidth,
   rowCopyText,
   trackWidths,
@@ -32,8 +35,8 @@ describe("column parsing and widths", () => {
   });
 
   test("natural width estimates characters times eight plus padding", () => {
-    expect(naturalWidth("abcd")).toBe(4 * CHAR_PX + CELL_PAD_PX);
-    expect(columnMaxChars(naturalWidth("abcd"))).toBe(4);
+    expect(naturalWidth(4)).toBe(4 * CHAR_PX + CELL_PAD_PX);
+    expect(columnMaxChars(naturalWidth(4))).toBe(4);
     expect(columnMaxChars(0)).toBe(0);
   });
 
@@ -45,6 +48,33 @@ describe("column parsing and widths", () => {
     expect(cellCharacterWidth({ spark: { values: [1, 2] } })).toBe(8);
     expect(cellCharacterWidth({ meter: { value: 0.5 } })).toBe(8);
     expect(cellCharacterWidth([{ t: "ab" }, { t: "cde" }])).toBe(5);
+  });
+});
+
+describe("row picking", () => {
+  const rows = [
+    { id: "a" },
+    { id: "b", disabled: true },
+    { id: "c", disabled: "busy" },
+    { id: "d" },
+    { title: "no id" },
+  ];
+
+  test("a row is disabled by the flag or a reason string", () => {
+    expect(rowDisabled({ id: "a" })).toBe(false);
+    expect(rowDisabled({ id: "b", disabled: true })).toBe(true);
+    expect(rowDisabled({ id: "c", disabled: "busy" })).toBe(true);
+  });
+
+  test("select all collects only enabled row ids", () => {
+    expect(enabledRowIds(rows)).toEqual(["a", "d", "4"]);
+  });
+
+  test("a shift range skips disabled rows in either direction", () => {
+    expect(rowRangeIds(rows, "a", "d")).toEqual(["a", "d"]);
+    expect(rowRangeIds(rows, "d", "a")).toEqual(["a", "d"]);
+    expect(rowRangeIds(rows, "b", "d")).toEqual(["d"]);
+    expect(rowRangeIds(rows, "a", "missing")).toEqual([]);
   });
 });
 

@@ -7,8 +7,6 @@ export interface TspNode {
   readonly c: readonly TspNode[];
 }
 
-export type TspOp = readonly [string, ...unknown[]];
-
 export interface OpError {
   readonly op: number;
   readonly msg: string;
