@@ -2,7 +2,18 @@ import type { TerminalStream } from "@doriface/client";
 import { cn, useCommittedRef } from "@doriface/ui";
 import { Terminal, type TerminalHandle, type WTerm } from "@wterm/react";
 import { TERMINAL_RENDERER } from "./renderer-choice.ts";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useHeldGrid } from "./use-held-grid.ts";
 import { localTerminal, useGridHold } from "./grid-hold.ts";
 import { answersFromAnotherMachine } from "../approval/answerer.ts";
@@ -47,6 +58,8 @@ import { usePreedit } from "./use-preedit.ts";
 import { usePredictionOverlay } from "./use-prediction-overlay.ts";
 import { predictionSeam } from "./prediction-seam.ts";
 import { usePredictionMode } from "./prediction-mode.ts";
+import { nativeSurfacesStore, useNativeSurfaces } from "../dsp/native-surfaces.ts";
+import { createDspBridge } from "../dsp/bridge.ts";
 import { PredictorView } from "./prediction-view.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { wideGlyphScaler } from "./face-scales.ts";
@@ -66,6 +79,10 @@ import { useTerminalSizing } from "./use-terminal-sizing.ts";
 
 /** What moves a terminal's box while its grid and host size wait (grid-hold.ts). */
 const MOVES = [DIVIDER_DRAG, WINDOW_RESIZE, LAYOUT_MOVE] as const;
+
+const NativeSurfaceLayer = lazy(() =>
+  import("../dsp/native-layer.tsx").then((module) => ({ default: module.NativeSurfaceLayer })),
+);
 
 /** One libghostty terminal attached to one hc channel; output credit returns once it is written. */
 export function TerminalView(props: TerminalViewProps) {
@@ -93,6 +110,9 @@ export function TerminalView(props: TerminalViewProps) {
     !localTerminal(answersFromAnotherMachine(connection), address),
   );
   const options = useMemo(() => rendererOptions(config), [config]);
+  const bridge = useMemo(() => createDspBridge(), []);
+  const nativeSurfaces = useNativeSurfaces();
+  const surfaceDrawn = useSyncExternalStore(bridge.subscribe, bridge.surfaceDrawn);
   const dark = useDarkScheme();
   useScreenAwake();
   const [paste, setPaste] = useState<PendingPaste | null>(null);
@@ -111,27 +131,29 @@ export function TerminalView(props: TerminalViewProps) {
   const { core, error } = useTerminalCore();
   const coreNow = useCommittedRef(core);
   // The program's output reaches the core through this: Kitty images sent as PNG are decoded to RGBA on the way.
-  const output = useMemo(
-    () =>
-      new KittyPngTranscoder(
-        (bytes) => {
-          handle.current?.write(bytes);
-          written.current += 1;
-          // Output held behind a decode is written after its frame: the overlays read the grid again for it.
-          outputShown.current();
-        },
-        terminalPngDecoder,
-        // Pixels go straight to the core only while the terminal writes into it: the bytes it hands back for them are
-        // written to it at once.
-        (header, pixels, format) => {
-          const engine = coreNow.current;
-          return engine !== null && handle.current?.instance?.bridge === engine
-            ? engine.kittyRgbaCommand(header, pixels, format)
-            : null;
-        },
-      ),
-    [outputShown, coreNow],
-  );
+  const output = useMemo(() => {
+    const write = (part: Uint8Array): void => {
+      handle.current?.write(part);
+      written.current += 1;
+      // Output held behind a decode is written after its frame: the overlays read the grid again for it.
+      outputShown.current();
+    };
+    return new KittyPngTranscoder(
+      (bytes) => {
+        if (nativeSurfacesStore.value) bridge.settle(bytes, write);
+        else write(bytes);
+      },
+      terminalPngDecoder,
+      // Pixels go straight to the core only while the terminal writes into it: the bytes it hands back for them are
+      // written to it at once.
+      (header, pixels, format) => {
+        const engine = coreNow.current;
+        return engine !== null && handle.current?.instance?.bridge === engine
+          ? engine.kittyRgbaCommand(header, pixels, format)
+          : null;
+      },
+    );
+  }, [outputShown, coreNow, bridge]);
   const warmup = useGlyphWarmup(wt);
   // Output is written once a frame and credited only then, so a flood cannot starve clicks and keys (#560).
   const pacer = useMemo(
@@ -219,6 +241,7 @@ export function TerminalView(props: TerminalViewProps) {
     pending,
     pacer,
     output,
+    dsp: bridge,
     isFocused,
     focusWhenFree,
     onEnd: endWith,
@@ -284,6 +307,17 @@ export function TerminalView(props: TerminalViewProps) {
             if (!regainingFocus(event.target)) hostSize.focus(stream.current, false);
           }}
         />
+        {nativeSurfaces ? (
+          <Suspense fallback={null}>
+            <NativeSurfaceLayer
+              bridge={bridge}
+              stream={stream}
+              wt={wt}
+              scroll={scroll}
+              onPointerEnd={() => handle.current?.focus()}
+            />
+          </Suspense>
+        ) : null}
         <QuietBusy
           busy={attachment.opening}
           surface="terminal"
@@ -294,8 +328,8 @@ export function TerminalView(props: TerminalViewProps) {
         <ResizeVeil veil={veil} />
         {wt === null ? null : (
           <>
-            <TerminalScrollbar wt={wt} scroll={scroll} />
-            <TerminalLinks wt={wt} address={address} connection={connection} />
+            {surfaceDrawn ? null : <TerminalScrollbar wt={wt} scroll={scroll} />}
+            {surfaceDrawn ? null : <TerminalLinks wt={wt} address={address} connection={connection} />}
             {finding === null ? null : (
               <TerminalFind
                 wt={wt}
@@ -311,11 +345,13 @@ export function TerminalView(props: TerminalViewProps) {
                 }}
               />
             )}
-            <JumpToBottom
-              wt={wt}
-              scroll={scroll}
-              {...(jumpClearance === undefined ? {} : { clearance: jumpClearance })}
-            />
+            {surfaceDrawn ? null : (
+              <JumpToBottom
+                wt={wt}
+                scroll={scroll}
+                {...(jumpClearance === undefined ? {} : { clearance: jumpClearance })}
+              />
+            )}
           </>
         )}
         <PasteDialog

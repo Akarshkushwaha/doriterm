@@ -1,0 +1,939 @@
+import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const ESC = "\u001b";
+const ST = `${ESC}\\`;
+const APC = `${ESC}_dsp`;
+const INTRODUCER = `${APC};`;
+const SURFACE = "omo";
+const SWALLOWS_APC = ["TMUX", "STY", "ZELLIJ"] as const;
+const CHUNK_CHARS = 48_000;
+const FRAME_DELAY_MS = 24;
+const BEACON_MS = 1500;
+const MAX_KEPT_BLOB_CHARS = 8 * 1024 * 1024;
+const ACK_TIMEOUT_MS = 1500;
+
+type Op = unknown[];
+interface Node {
+  readonly id: string;
+  readonly k: string;
+  readonly p?: Record<string, unknown>;
+  readonly c?: readonly Node[];
+}
+interface Held {
+  readonly id: string;
+  readonly k: string;
+  readonly p: Record<string, unknown>;
+  c: Held[];
+}
+
+const textOf = (content: unknown): string => {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter(
+      (block): block is { type: "text"; text: string } => block?.type === "text" && typeof block.text === "string",
+    )
+    .map((block) => block.text)
+    .join("\n");
+};
+
+const imagesOf = (content: unknown): { mime: string; data: string }[] =>
+  Array.isArray(content)
+    ? content
+        .filter(
+          (block): block is { type: "image"; data: string; mimeType: string } =>
+            block?.type === "image" && typeof block.data === "string" && typeof block.mimeType === "string",
+        )
+        .map((block) => ({ mime: block.mimeType, data: block.data }))
+    : [];
+
+const thinkingOf = (content: unknown): string => {
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter(
+      (block): block is { type: "thinking"; thinking: string } =>
+        block?.type === "thinking" && typeof block.thinking === "string",
+    )
+    .map((block) => block.thinking)
+    .join("\n\n");
+};
+
+const targetOf = (args: unknown): string => {
+  if (typeof args !== "object" || args === null) return "";
+  const named = args as Record<string, unknown>;
+  const first =
+    named["command"] ?? named["path"] ?? named["file_path"] ?? named["pattern"] ?? named["query"] ?? named["url"];
+  return typeof first === "string" ? (first.split("\n")[0] ?? "").slice(0, 120) : "";
+};
+
+const compactArgs = (args: unknown): string => {
+  if (typeof args === "object" && args !== null && "command" in args && typeof args.command === "string") {
+    return args.command;
+  }
+  return JSON.stringify(args ?? {}, null, 2);
+};
+
+const keep = (node: Node): Held => ({ id: node.id, k: node.k, p: { ...node.p }, c: (node.c ?? []).map(keep) });
+
+const MODEL_ID = "dock/bar/model";
+const THINK_ID = "dock/bar/think";
+
+type ThinkingLevel = Parameters<ExtensionAPI["setThinkingLevel"]>[0];
+
+/** Every space-separated word of a query is somewhere in the model's name, id or provider, whatever its case. */
+const matchesQuery = (option: { label: string; detail: string; group: string }, query: string): boolean => {
+  const haystack = `${option.label} ${option.detail} ${PROVIDER_NAME[option.group] ?? option.group}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== "")
+    .every((word) => haystack.includes(word));
+};
+
+/** The bundled mark (a `provider-icons` file stem) each provider omo supports is drawn with. */
+const PROVIDER_MARK: Readonly<Record<string, string>> = {
+  anthropic: "anthropic",
+  "anthropic-subscription": "claude-color",
+  openai: "openai",
+  "chatgpt-subscription": "openai",
+  "azure-openai-responses": "azure-color",
+  google: "gemini-color",
+  "google-vertex": "vertexai-color",
+  "vertex-garden": "vertexai-color",
+  "amazon-bedrock": "bedrock-color",
+  mistral: "mistral-color",
+  groq: "groq",
+  cerebras: "cerebras-color",
+  venice: "venice-color",
+  "cloudflare-ai-gateway": "cloudflare-color",
+  "cloudflare-workers-ai": "cloudflare-color",
+  xai: "xai",
+  meta: "meta-color",
+  openrouter: "openrouter-color",
+  "vercel-ai-gateway": "vercel",
+  huggingface: "huggingface-color",
+  fireworks: "fireworks-color",
+  together: "together-color",
+  baseten: "baseten",
+  "kimi-coding": "kimi-color",
+  moonshotai: "moonshot",
+  minimax: "minimax-color",
+  "minimax-cn": "minimax-color",
+  "qwen-token-plan": "qwen-color",
+  "qwen-token-plan-individual": "qwen-color",
+  "qwen-token-plan-cn": "qwen-color",
+  "alibaba-token-plan": "alibaba-color",
+  xiaomi: "xiaomimimo",
+  "xiaomi-token-plan-cn": "xiaomimimo",
+  "xiaomi-token-plan-ams": "xiaomimimo",
+  "xiaomi-token-plan-sgp": "xiaomimimo",
+  zai: "zai",
+  "zai-coding-cn": "zai",
+  deepseek: "deepseek-color",
+  nvidia: "nvidia-color",
+  ollama: "ollama",
+  "github-copilot": "githubcopilot",
+  cursor: "cursor",
+  opencode: "opencode",
+  "opencode-go": "opencode",
+  "ant-ling": "ling-color",
+};
+
+const PROVIDER_NAME: Readonly<Record<string, string>> = {
+  anthropic: "Anthropic",
+  "anthropic-subscription": "Claude",
+  openai: "OpenAI",
+  "chatgpt-subscription": "ChatGPT",
+  "azure-openai-responses": "Azure OpenAI",
+  google: "Google",
+  "vertex-garden": "Vertex AI",
+  "amazon-bedrock": "Amazon Bedrock",
+  xai: "xAI",
+  openrouter: "OpenRouter",
+  opencode: "OpenCode Zen",
+  "opencode-go": "OpenCode Go",
+  opengateway: "OpenGateway",
+  "github-copilot": "GitHub Copilot",
+  deepseek: "DeepSeek",
+  nvidia: "NVIDIA",
+  huggingface: "Hugging Face",
+  together: "Together AI",
+  "kimi-coding": "Kimi",
+};
+
+/** A provider with no official mark in the bundled set gets a neutral glyph rather than an invented logo. */
+const providerIcon = (provider: string): string =>
+  PROVIDER_MARK[provider] === undefined ? "cpu" : `provider:${PROVIDER_MARK[provider]}`;
+
+/** A model's own name without the vendor word its provider mark already says, as in `Haiku 5.5`. */
+const shortModelName = (name: string): string => name.replace(/^Claude /, "").replace(/ \(latest\)$/, "");
+const GOAL_TEXT_CHARS = 120;
+
+const finite = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+
+const fmtTokens = (count: number): string =>
+  count >= 1_000_000
+    ? `${(count / 1_000_000).toFixed(1)}M`
+    : count >= 10_000
+      ? `${Math.round(count / 1000)}K`
+      : count >= 1000
+        ? `${(count / 1000).toFixed(1)}K`
+        : String(Math.round(count));
+
+const fmtMoney = (dollars: number): string => `$${dollars.toFixed(dollars < 1 ? 3 : 2)}`;
+
+const stat = (id: string, icon: string, text: string, truncate = false): Node => ({
+  id,
+  k: "row",
+  p: {},
+  c: [
+    { id: `${id}/i`, k: "icon", p: { name: icon, tone: "dim" }, c: [] },
+    { id: `${id}/t`, k: "text", p: { text, tone: "dim", ...(truncate ? { truncate: true } : {}) }, c: [] },
+  ],
+});
+
+const goalRow = (text: string): Node => stat("dock/goal", "goal", text);
+
+/**
+ * Mirrors the omo session to a terminal that speaks the Doriterm Surface Protocol (DSP: its messages are APC strings,
+ * `ESC _ dsp;`). The hello is answered by the terminal after its own DA1 answer when a multiplexer core answers
+ * queries itself, so this side accepts the reply whenever it comes. The terminal's cells keep being drawn as usual;
+ * a DSP terminal covers them with the native surface.
+ * The whole surface is kept here and announced again every moment with `adopt`: a terminal that
+ * does not hold it (a reload, another window) answers `gone`, and the whole surface is sent again, so the terminal
+ * keeps no state of its own across attaches and only ever speaks to a program that has just spoken.
+ */
+export default function (pi: ExtensionAPI) {
+  let uiContext: {
+    ui: { getEditorText?: () => string; onTerminalInput: (handler: (data: string) => unknown) => unknown };
+  } | null = null;
+  let active = false;
+  let opened = false;
+  let seq = 0;
+  let counter = 0;
+  let chunkCounter = 0;
+  let inflight = false;
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let ackTimer: ReturnType<typeof setTimeout> | null = null;
+  let beacon: ReturnType<typeof setInterval> | null = null;
+  let lastEditor = "";
+  let currentAssistant: string | null = null;
+  const structural: Op[] = [];
+  const propUpdates = new Map<string, Record<string, unknown>>();
+  const textUpdates = new Map<string, string>();
+  const toolIds = new Map<string, string>();
+  const thoughts = new Set<string>();
+  const surface: Held = { id: SURFACE, k: "col", p: {}, c: [] };
+  const blobs = new Map<string, { mime: string; data: string }>();
+  let sessionCtx: ExtensionContext | null = null;
+  const spent = { cost: 0, input: 0, cacheRead: 0, cacheWrite: 0 };
+  let branch = "";
+  let tps: number | null = null;
+  let streamStart = 0;
+  let ticks = 0;
+  const picker = { open: false, query: "", cursor: 0, active: "" };
+
+  let terminal: { write(data: string): void } | null = null;
+  const emit = (data: string): void => terminal?.write(data);
+
+  const nextId = (prefix: string): string => `${prefix}${(counter++).toString(36)}`;
+
+  const find = (id: string, from: Held = surface): Held | undefined => {
+    if (from.id === id) return from;
+    for (const child of from.c) {
+      const hit = find(id, child);
+      if (hit !== undefined) return hit;
+    }
+    return undefined;
+  };
+
+  const parentOf = (id: string, from: Held = surface): Held | undefined => {
+    for (const child of from.c) {
+      if (child.id === id) return from;
+      const hit = parentOf(id, child);
+      if (hit !== undefined) return hit;
+    }
+    return undefined;
+  };
+
+  const write = (verb: "q" | "o" | "f" | "x", body: unknown): void => {
+    const json = JSON.stringify(body);
+    if (json.length <= CHUNK_CHARS) {
+      emit(`${APC};${verb};${json}${ST}`);
+      return;
+    }
+    const chunk = `c${(chunkCounter++).toString(36)}`;
+    for (let at = 0; at < json.length;) {
+      let end = Math.min(at + CHUNK_CHARS, json.length);
+      if (end < json.length) {
+        const comma = json.lastIndexOf(",", end);
+        if (comma > at) end = comma + 1;
+        else if (json.charCodeAt(end - 1) >= 0xd800 && json.charCodeAt(end - 1) <= 0xdbff) end -= 1;
+      }
+      const more = end < json.length ? "m=1;" : "";
+      emit(`${APC};${verb};c=${chunk};${more}${json.slice(at, end)}${ST}`);
+      at = end;
+    }
+  };
+
+  const writeBlob = (id: string): void => {
+    const blob = blobs.get(id);
+    if (blob === undefined) return;
+    if (blob.data.length <= CHUNK_CHARS) {
+      emit(`${APC};b;mime=${blob.mime};${blob.data}${ST}`);
+      return;
+    }
+    const group = `c${(chunkCounter++).toString(36)}`;
+    for (let at = 0; at < blob.data.length; at += CHUNK_CHARS) {
+      const end = Math.min(at + CHUNK_CHARS, blob.data.length);
+      const more = end < blob.data.length ? "m=1;" : "";
+      const mime = at === 0 ? `mime=${blob.mime};` : "";
+      emit(`${APC};b;c=${group};${more}${mime}${blob.data.slice(at, end)}${ST}`);
+    }
+  };
+
+  const keepBlob = (image: { mime: string; data: string }): string => {
+    const id = createHash("sha256").update(Buffer.from(image.data, "base64")).digest("hex");
+    blobs.delete(id);
+    blobs.set(id, image);
+    let total = [...blobs.values()].reduce((sum, blob) => sum + blob.data.length, 0);
+    for (const oldest of blobs.keys()) {
+      if (total <= MAX_KEPT_BLOB_CHARS || oldest === id) break;
+      total -= blobs.get(oldest)?.data.length ?? 0;
+      blobs.delete(oldest);
+    }
+    if (opened) writeBlob(id);
+    return id;
+  };
+
+  const imageNode = (parent: string, image: { mime: string; data: string }): Node => ({
+    id: `${parent}/${nextId("i")}`,
+    k: "image",
+    p: { blob: keepBlob(image), alt: "image" },
+  });
+
+  const schedule = (): void => {
+    if (flushTimer === null) flushTimer = setTimeout(flush, FRAME_DELAY_MS);
+  };
+
+  function flush(): void {
+    flushTimer = null;
+    if (!opened || inflight) return;
+    const ops: Op[] = structural.splice(0);
+    for (const [id, props] of propUpdates) ops.push(["set", id, props]);
+    propUpdates.clear();
+    for (const [id, text] of textUpdates) ops.push(["text", id, "replace", text]);
+    textUpdates.clear();
+    if (ops.length === 0) return;
+    inflight = true;
+    seq += 1;
+    write("f", { sf: SURFACE, s: seq, ops });
+    ackTimer = setTimeout(() => {
+      inflight = false;
+      schedule();
+    }, ACK_TIMEOUT_MS);
+  }
+
+  const acked = (): void => {
+    if (ackTimer !== null) clearTimeout(ackTimer);
+    ackTimer = null;
+    inflight = false;
+    schedule();
+  };
+
+  const add = (parent: string, node: Node, before: string | null = null): void => {
+    const holder = find(parent);
+    if (holder === undefined) return;
+    const at = before === null ? -1 : holder.c.findIndex((child) => child.id === before);
+    holder.c.splice(at < 0 ? holder.c.length : at, 0, keep(node));
+    structural.push(["add", node.id, parent, before, node]);
+    schedule();
+  };
+
+  const remove = (id: string): void => {
+    const holder = parentOf(id);
+    if (holder === undefined) return;
+    holder.c = holder.c.filter((child) => child.id !== id);
+    structural.push(["del", id]);
+    schedule();
+  };
+
+  const setProps = (id: string, props: Record<string, unknown>): void => {
+    const node = find(id);
+    if (node !== undefined) Object.assign(node.p, props);
+    propUpdates.set(id, { ...propUpdates.get(id), ...props });
+    schedule();
+  };
+
+  const setText = (id: string, text: string): void => {
+    const node = find(id);
+    if (node !== undefined) node.p["text"] = text;
+    textUpdates.set(id, text);
+    schedule();
+  };
+
+  const addUser = (text: string, images: { mime: string; data: string }[] = []): void => {
+    const id = `main/${nextId("u")}`;
+    add("main", {
+      id,
+      k: "col",
+      p: { chatPart: "prompt" },
+      c: [{ id: `${id}/t`, k: "text", p: { text } }, ...images.map((image) => imageNode(id, image))],
+    });
+  };
+
+  const addAssistant = (text: string): string => {
+    const id = `main/${nextId("a")}`;
+    add("main", { id, k: "col", p: { chatPart: "reply" }, c: [{ id: `${id}/t`, k: "md", p: { text } }] });
+    return id;
+  };
+
+  const showAssistant = (id: string, content: unknown, live: boolean): void => {
+    const thinking = thinkingOf(content);
+    if (thinking !== "") {
+      if (!thoughts.has(id)) {
+        thoughts.add(id);
+        add(
+          id,
+          {
+            id: `${id}/th`,
+            k: "col",
+            p: { chatPart: "thought", live: true },
+            c: [{ id: `${id}/th/t`, k: "md", p: { text: "" } }],
+          },
+          `${id}/t`,
+        );
+      }
+      setText(`${id}/th/t`, thinking);
+      setProps(`${id}/th`, { live });
+    }
+    setText(`${id}/t`, textOf(content));
+  };
+
+  const addTool = (callId: string, name: string, args: unknown): void => {
+    const id = `main/${nextId("t")}`;
+    toolIds.set(callId, id);
+    add("main", {
+      id,
+      k: "tool",
+      p: { name, title: name, status: "running", target: targetOf(args) },
+      c: [
+        { id: `${id}/in`, k: "code", p: { label: "Input", text: compactArgs(args) } },
+        { id: `${id}/out`, k: "ansi", p: { label: "Output", text: "" } },
+      ],
+    });
+  };
+
+  const syncEditor = (): void => {
+    if (!opened || uiContext === null) return;
+    const text = uiContext.ui.getEditorText?.() ?? "";
+    if (text === lastEditor) return;
+    lastEditor = text;
+    setProps("dock/editor", { text, cursor: text.length });
+  };
+
+  const put = (id: string, props: Record<string, unknown>): void => {
+    const node = find(id);
+    if (node === undefined) return;
+    const changed = Object.fromEntries(
+      Object.entries(props).filter(([key, value]) => JSON.stringify(node.p[key]) !== JSON.stringify(value)),
+    );
+    if (Object.keys(changed).length > 0) setProps(id, changed);
+  };
+
+  const present = (id: string, wanted: boolean, parent: string, node: () => Node, before: string | null): void => {
+    const there = find(id) !== undefined;
+    if (wanted && !there) add(parent, node(), before);
+    else if (!wanted && there) remove(id);
+  };
+
+  const account = (usage: unknown): void => {
+    const counts = (usage ?? {}) as {
+      input?: unknown;
+      cacheRead?: unknown;
+      cacheWrite?: unknown;
+      cost?: { total?: unknown };
+    };
+    spent.cost += finite(counts.cost?.total);
+    spent.input += finite(counts.input);
+    spent.cacheRead += finite(counts.cacheRead);
+    spent.cacheWrite += finite(counts.cacheWrite);
+  };
+
+  const modelChoices = (ctx: ExtensionContext) => {
+    const scoped = ctx.scopedModels.map((entry) => entry.model);
+    const home = ctx.model?.provider;
+    const rank = (provider: string): number => (provider === home ? 0 : 1);
+    return [...(scoped.length > 0 ? scoped : ctx.modelRegistry.getAvailable())]
+      .sort(
+        (a, b) =>
+          rank(a.provider) - rank(b.provider) || a.provider.localeCompare(b.provider) || a.id.localeCompare(b.id),
+      )
+      .map((model) => ({
+        value: `${model.provider}/${model.id}`,
+        label: shortModelName(model.name ?? model.id),
+        detail: model.id,
+        group: model.provider,
+      }));
+  };
+
+  const goalLine = (ctx: ExtensionContext): string => {
+    if (ctx.goalStoreFile === undefined) return "";
+    try {
+      const goal = JSON.parse(readFileSync(ctx.goalStoreFile, "utf8")).goal as
+        { objective?: unknown; status?: unknown } | undefined;
+      if (goal === undefined || goal === null || typeof goal.objective !== "string") return "";
+      const first = (goal.objective.split("\n").find((line) => line.trim() !== "") ?? "").trim();
+      const clipped = first.length > GOAL_TEXT_CHARS ? `${first.slice(0, GOAL_TEXT_CHARS)}...` : first;
+      if (goal.status === "active") return clipped;
+      return goal.status === "complete" ? `${clipped} - achieved` : `${clipped} (${String(goal.status)})`;
+    } catch {
+      return "";
+    }
+  };
+
+  const refreshChrome = (): void => {
+    const ctx = sessionCtx;
+    if (!opened || ctx === null) return;
+    const model = ctx.model;
+    const everyModel = modelChoices(ctx);
+    const options = everyModel.filter((option) => matchesQuery(option, picker.query));
+    const providers = [...new Set(everyModel.map((option) => option.group))];
+    if (picker.open && !options.some((option) => option.value === picker.active)) {
+      picker.active = options[0]?.value ?? "";
+    }
+    put(MODEL_ID, {
+      value: model === undefined ? "" : `${model.provider}/${model.id}`,
+      shown: model === undefined ? "" : shortModelName(model.name ?? model.id),
+      shownIcon: model === undefined ? "" : providerIcon(model.provider),
+      options,
+      search: true,
+      open: picker.open,
+      query: picker.query,
+      cursor: picker.cursor,
+      active: picker.active,
+      total: everyModel.length,
+      placeholder: "Search models",
+      empty: "No models match",
+      groupIcons: Object.fromEntries(providers.map((provider) => [provider, providerIcon(provider)])),
+      groupLabels: Object.fromEntries(providers.map((provider) => [provider, PROVIDER_NAME[provider] ?? provider])),
+    });
+
+    const levels = model === undefined ? ["off"] : getSupportedThinkingLevels(model);
+    put(THINK_ID, {
+      value: ctx.thinkingLevel ?? "off",
+      options: levels.map((level) => ({ value: level, label: level, icon: "brain" })),
+      disabled: levels.length > 1 ? false : "This model does not think",
+    });
+
+    const usage = ctx.getContextUsage();
+    const window = usage?.contextWindow ?? model?.contextWindow ?? 0;
+    const tokens = usage?.tokens ?? null;
+    const fraction = tokens !== null && window > 0 ? Math.min(tokens / window, 1) : null;
+    put("dock/bar/ctx", {
+      value: fraction,
+      label: fraction === null ? "-" : `${Math.round(fraction * 100)}%`,
+      title: tokens === null ? "Context unknown" : `Context ${fmtTokens(tokens)} of ${fmtTokens(window)}`,
+    });
+
+    const billed = spent.input + spent.cacheRead + spent.cacheWrite;
+    put("dock/bar/cache/t", { text: billed > 0 ? `${Math.round((spent.cacheRead / billed) * 100)}%` : "-" });
+    put("dock/bar/cost", { text: fmtMoney(spent.cost) });
+    put("dock/bar/tps/t", { text: tps === null ? "- tok/s" : `${Math.round(tps)} tok/s` });
+    present("dock/bar/git", branch !== "", "dock/bar/pick", () => stat("dock/bar/git", "git", branch, true), null);
+    put("dock/bar/git/t", { text: branch });
+
+    const goal = goalLine(ctx);
+    const anchor = find("dock/work") === undefined ? "dock/editor" : "dock/work";
+    present("dock/goal", goal !== "", "dock", () => goalRow(goal), anchor);
+    present("dock/gap", goal === "", "dock", () => ({ id: "dock/gap", k: "spacer", p: {} }), anchor);
+    put("dock/goal/t", { text: goal });
+  };
+
+  const refreshBranch = async (): Promise<void> => {
+    const ctx = sessionCtx;
+    if (ctx === null) return;
+    const run = (args: string[]) => pi.exec("git", args, { cwd: ctx.cwd, timeout: 3000 }).catch(() => null);
+    const head = await run(["rev-parse", "--abbrev-ref", "HEAD"]);
+    let name = head?.code === 0 ? head.stdout.trim() : "";
+    if (name === "HEAD") name = (await run(["rev-parse", "--short", "HEAD"]))?.stdout.trim() ?? "";
+    if (name === branch) return;
+    branch = name;
+    refreshChrome();
+  };
+
+  const tick = (): void => {
+    write("o", { id: SURFACE, adopt: true });
+    ticks += 1;
+    refreshChrome();
+    if (ticks % 7 === 1) void refreshBranch();
+  };
+
+  const publish = (): void => {
+    if (ackTimer !== null) clearTimeout(ackTimer);
+    ackTimer = null;
+    inflight = false;
+    structural.length = 0;
+    propUpdates.clear();
+    textUpdates.clear();
+    write("o", { id: SURFACE, mode: "inline", title: "omo", role: "omo.session", chat: true });
+    for (const id of blobs.keys()) writeBlob(id);
+    for (const section of surface.c) structural.push(["add", section.id, SURFACE, null, structuredClone(section)]);
+    schedule();
+  };
+
+  const open = async (): Promise<void> => {
+    if (opened) return;
+    surface.c = [
+      { id: "main", k: "col", p: {}, c: [] },
+      {
+        id: "dock",
+        k: "col",
+        p: {},
+        c: [
+          { id: "dock/gap", k: "spacer", p: {}, c: [] },
+          {
+            id: "dock/editor",
+            k: "editor",
+            p: { role: "omo.composer", text: "", cursor: 0, placeholder: "Message omo" },
+            c: [],
+          },
+          {
+            id: "dock/bar",
+            k: "row",
+            p: { wrap: true },
+            c: [
+              {
+                id: "dock/bar/pick",
+                k: "row",
+                p: {},
+                c: [
+                  {
+                    id: MODEL_ID,
+                    k: "select",
+                    p: {
+                      variant: "quiet",
+                      size: "sm",
+                      aria: "Model",
+                      fixed: true,
+                      tabs: true,
+                      search: true,
+                      allLabel: "All",
+                      value: "",
+                      options: [],
+                    },
+                    c: [],
+                  },
+                  {
+                    id: THINK_ID,
+                    k: "select",
+                    p: { variant: "quiet", size: "sm", fixed: true, aria: "Thinking level", value: "", options: [] },
+                    c: [],
+                  },
+                ],
+              },
+              {
+                id: "dock/bar/stats",
+                k: "row",
+                p: {},
+                c: [
+                  stat("dock/bar/tps", "running", "- tok/s"),
+                  stat("dock/bar/cache", "cache", "-"),
+                  {
+                    id: "dock/bar/ctx",
+                    k: "meter",
+                    p: {
+                      style: "bar",
+                      size: "sm",
+                      width: 96,
+                      value: null,
+                      label: "-",
+                      thresholds: { warn: 0.7, bad: 0.9 },
+                    },
+                    c: [],
+                  },
+                  { id: "dock/bar/cost", k: "text", p: { text: fmtMoney(0), tone: "dim" }, c: [] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const entries = (await uiContextEntries()) ?? [];
+    for (const entry of entries) {
+      if (entry?.type !== "message") continue;
+      const text = textOf(entry.message?.content);
+      if (entry.message?.role === "user" && text !== "") addUser(text, imagesOf(entry.message?.content));
+      else if (entry.message?.role === "assistant" && text !== "") addAssistant(text);
+      if (entry.message?.role === "assistant") account(entry.message?.usage);
+    }
+    opened = true;
+    publish();
+    refreshChrome();
+    void refreshBranch();
+    beacon = setInterval(tick, BEACON_MS);
+  };
+
+  let sessionEntries: (() => Promise<any[]>) | null = null;
+  const uiContextEntries = async (): Promise<any[] | null> => (sessionEntries === null ? null : sessionEntries());
+
+  const closePicker = (): void => {
+    picker.open = false;
+    picker.query = "";
+    picker.cursor = 0;
+    refreshChrome();
+  };
+
+  const stepActive = (step: number): void => {
+    const ctx = sessionCtx;
+    if (ctx === null) return;
+    const shown = modelChoices(ctx).filter((option) => matchesQuery(option, picker.query));
+    if (shown.length === 0) return;
+    const at = shown.findIndex((option) => option.value === picker.active);
+    picker.active = shown[(at + step + shown.length) % shown.length]?.value ?? picker.active;
+  };
+
+  const choosePicked = (): void => {
+    const [provider, ...rest] = picker.active.split("/");
+    const model = picker.active === "" ? undefined : sessionCtx?.modelRegistry.find(provider ?? "", rest.join("/"));
+    closePicker();
+    if (model !== undefined) void pi.setModel(model).then(refreshChrome);
+  };
+
+  /**
+   * The key a chunk of terminal input stands for, as the plain bytes a legacy terminal sends. A terminal in the kitty
+   * keyboard mode sends Escape, Enter and modified keys as `CSI code ; mods : event u`, and each release as well, so
+   * those are read here; a release is no key at all.
+   */
+  const keyOf = (data: string): string | null => {
+    const kitty = /^\u001b\[(\d+)(?:;(\d+)(?::(\d+))?)?(?:;[\d:]+)?u$/.exec(data);
+    if (kitty === null) return data;
+    if (kitty[3] === "3") return null;
+    const code = Number(kitty[1]);
+    const ctrl = (Number(kitty[2] ?? 1) - 1) & 4;
+    if (ctrl !== 0) return code >= 97 && code <= 122 ? String.fromCharCode(code - 96) : "";
+    if (code === 27) return "\u001b";
+    if (code === 13) return "\r";
+    if (code === 127) return "\u007f";
+    return code >= 32 ? String.fromCodePoint(code) : "";
+  };
+
+  /** While the model picker is open every key edits its search or moves in it, so none reaches the composer. */
+  const pickerKey = (input: string): void => {
+    const data = keyOf(input);
+    if (data === null) return;
+    const typed = picker.query;
+    switch (data) {
+      case "\u001b":
+        closePicker();
+        return;
+      case "\r":
+      case "\n":
+        choosePicked();
+        return;
+      case "\u007f":
+      case "\b":
+        if (picker.cursor > 0) {
+          picker.query = typed.slice(0, picker.cursor - 1) + typed.slice(picker.cursor);
+          picker.cursor -= 1;
+        }
+        break;
+      case `${ESC}[3~`:
+        picker.query = typed.slice(0, picker.cursor) + typed.slice(picker.cursor + 1);
+        break;
+      case `${ESC}[D`:
+        picker.cursor = Math.max(0, picker.cursor - 1);
+        break;
+      case `${ESC}[C`:
+        picker.cursor = Math.min(typed.length, picker.cursor + 1);
+        break;
+      case `${ESC}[H`:
+      case `${ESC}[1~`:
+        picker.cursor = 0;
+        break;
+      case `${ESC}[F`:
+      case `${ESC}[4~`:
+        picker.cursor = typed.length;
+        break;
+      case `${ESC}[A`:
+        stepActive(-1);
+        break;
+      case `${ESC}[B`:
+        stepActive(1);
+        break;
+      case "\u0015":
+        picker.query = "";
+        picker.cursor = 0;
+        break;
+      default:
+        if (!/[\u0000-\u001f\u007f]/.test(data)) {
+          picker.query = typed.slice(0, picker.cursor) + data + typed.slice(picker.cursor);
+          picker.cursor += data.length;
+        }
+    }
+    if (picker.query !== typed) picker.active = "";
+    refreshChrome();
+  };
+
+  const onInput = (data: string): { consume: true } | undefined => {
+    if (!data.startsWith(INTRODUCER) || !data.endsWith(ST)) {
+      if (picker.open) {
+        pickerKey(data);
+        return { consume: true };
+      }
+      setTimeout(syncEditor, 8);
+      return undefined;
+    }
+    const body = data.slice(INTRODUCER.length, data.length - ST.length);
+    const verb = body.slice(0, 1);
+    let json: Record<string, unknown> = {};
+    try {
+      json = JSON.parse(body.slice(2));
+    } catch {
+      return { consume: true };
+    }
+    if (verb === "r" && json["r"] === "hello" && json["v"] === 1) {
+      active = true;
+      void open();
+    } else if (verb === "e" && json["ev"] === "ack") acked();
+    else if (verb === "e" && json["ev"] === "gone" && opened) publish();
+    else if (verb === "e" && json["ev"] === "change" && json["id"] === MODEL_ID && typeof json["value"] === "string") {
+      const [provider, ...rest] = json["value"].split("/");
+      const model = sessionCtx?.modelRegistry.find(provider ?? "", rest.join("/"));
+      void (model === undefined ? Promise.resolve(false) : pi.setModel(model)).then(refreshChrome);
+    } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === MODEL_ID) {
+      picker.open = json["open"] === true;
+      picker.query = "";
+      picker.cursor = 0;
+      const model = sessionCtx?.model;
+      picker.active = model === undefined ? "" : `${model.provider}/${model.id}`;
+      refreshChrome();
+    } else if (
+      verb === "e" &&
+      json["ev"] === "change" &&
+      json["id"] === THINK_ID &&
+      typeof json["value"] === "string"
+    ) {
+      pi.setThinkingLevel(json["value"] as ThinkingLevel);
+      refreshChrome();
+    } else if (verb === "e" && json["ev"] === "toggle" && typeof json["id"] === "string") {
+      const node = find(json["id"]);
+      if (node !== undefined) node.p["collapsed"] = json["collapsed"] === true;
+    }
+    return { consume: true };
+  };
+
+  pi.on("session_start", async (_event, ctx) => {
+    if (ctx.mode !== "tui" || process.env["DORITERM_DSP"] === "0") return;
+    if (SWALLOWS_APC.some((name) => process.env[name])) return;
+    uiContext = ctx as unknown as typeof uiContext;
+    sessionCtx = ctx;
+    sessionEntries = async () => ctx.sessionManager.getEntries() as unknown as any[];
+    ctx.ui.onTerminalInput(onInput);
+    ctx.ui.setWidget("omo-dsp", (tui: { terminal: { write(data: string): void } }) => {
+      if (terminal === null) {
+        terminal = tui.terminal;
+        emit(`${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}${ESC}[c`);
+      }
+      return { render: () => [], invalidate: () => {} };
+    });
+  });
+
+  pi.on("message_start", async (event) => {
+    if (!active) return;
+    const text = textOf(event.message.content);
+    if (event.message.role === "user") {
+      addUser(text, imagesOf(event.message.content));
+      lastEditor = "";
+      setProps("dock/editor", { text: "", cursor: 0 });
+    } else if (event.message.role === "assistant") currentAssistant = addAssistant(text);
+  });
+
+  pi.on("message_update", async (event) => {
+    if (!active || event.message.role !== "assistant" || currentAssistant === null) return;
+    showAssistant(currentAssistant, event.message.content, true);
+    if (streamStart === 0) streamStart = Date.now();
+    const seconds = (Date.now() - streamStart) / 1000;
+    const written = finite((event.message as { usage?: { output?: unknown } }).usage?.output);
+    if (written > 0 && seconds > 0.5) {
+      tps = written / seconds;
+      refreshChrome();
+    }
+  });
+
+  pi.on("message_end", async (event, ctx) => {
+    if (!active || event.message.role !== "assistant" || currentAssistant === null) return;
+    showAssistant(currentAssistant, event.message.content, false);
+    sessionCtx = ctx;
+    const usage = (event.message as { usage?: unknown }).usage;
+    account(usage);
+    const written = finite((usage as { output?: unknown } | undefined)?.output);
+    const seconds = streamStart === 0 ? 0 : (Date.now() - streamStart) / 1000;
+    if (written > 0 && seconds > 0.2) tps = written / seconds;
+    streamStart = 0;
+    refreshChrome();
+  });
+
+  pi.on("model_select", async (_event, ctx) => {
+    sessionCtx = ctx;
+    refreshChrome();
+  });
+
+  pi.on("thinking_level_select", async (_event, ctx) => {
+    sessionCtx = ctx;
+    refreshChrome();
+  });
+
+  pi.on("tool_execution_start", async (event) => {
+    if (active) addTool(event.toolCallId, event.toolName, event.args);
+  });
+
+  pi.on("tool_execution_update", async (event) => {
+    const id = toolIds.get(event.toolCallId);
+    if (!active || id === undefined) return;
+    setText(`${id}/out`, textOf((event.partialResult as { content?: unknown } | undefined)?.content));
+  });
+
+  pi.on("tool_execution_end", async (event) => {
+    const id = toolIds.get(event.toolCallId);
+    if (!active || id === undefined) return;
+    setProps(id, { status: event.isError ? "error" : "done", collapsed: !event.isError });
+    const result = (event.result as { content?: unknown } | undefined)?.content;
+    setText(`${id}/out`, textOf(result));
+    for (const image of imagesOf(result)) add(id, imageNode(id, image));
+  });
+
+  pi.on("agent_start", async () => {
+    if (!active) return;
+    add(
+      "dock",
+      {
+        id: "dock/work",
+        k: "row",
+        p: {},
+        c: [
+          { id: "dock/work/s", k: "spinner", p: {} },
+          { id: "dock/work/t", k: "text", p: { text: "working", tone: "dim" } },
+        ],
+      },
+      "dock/editor",
+    );
+  });
+
+  pi.on("agent_end", async () => {
+    if (!active) return;
+    remove("dock/work");
+    refreshChrome();
+    void refreshBranch();
+  });
+
+  pi.on("session_shutdown", async () => {
+    if (!opened) return;
+    if (beacon !== null) clearInterval(beacon);
+    write("x", { id: SURFACE, keep: true });
+  });
+}

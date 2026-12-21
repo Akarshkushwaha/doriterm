@@ -16,6 +16,7 @@ import { AutoInstallRow } from "./auto-install-row.tsx";
 import { UpdateChannelRow } from "./update-channel-row.tsx";
 import type { DisplayMode } from "../terminal/prediction-display.ts";
 import { predictionModeStore, usePredictionMode } from "../terminal/prediction-mode.ts";
+import { nativeSurfacesStore, useNativeSurfaces } from "../dsp/native-surfaces.ts";
 import { trackOnboardingStep } from "../telemetry/track.ts";
 
 const PREDICT_MODES = [
@@ -36,6 +37,7 @@ function buildStamp(): string {
 export function DeviceSection() {
   const keepAwake = useKeepAwake();
   const predictMode = usePredictionMode();
+  const nativeSurfaces = useNativeSurfaces();
   const offer = useInstallOffer();
   const mesh = useBrowserMembership();
   const [background] = useState(() => desktopBackgroundSetting());
@@ -78,6 +80,19 @@ export function DeviceSection() {
           options={PREDICT_MODES}
           value={predictMode}
           onValueChange={(mode) => predictionModeStore.set(mode)}
+        />
+      }
+    />,
+    <SettingRow
+      key="native-surfaces"
+      inline
+      title="Draw omo natively"
+      description="Shows omo's conversation as native text and panels instead of terminal cells. Takes effect the next time omo starts."
+      control={
+        <Switch
+          aria-label="Draw omo natively"
+          checked={nativeSurfaces}
+          onCheckedChange={(checked) => nativeSurfacesStore.set(checked)}
         />
       }
     />,

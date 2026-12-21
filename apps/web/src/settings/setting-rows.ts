@@ -32,6 +32,13 @@ const ROWS: readonly SettingHit[] = [
     "latency",
     "typing",
   ]),
+  row("device", "Draw omo natively", "Shows omo's conversation as native text and panels", [
+    "omo",
+    "native",
+    "surface",
+    "panels",
+    "dsp",
+  ]),
   row("device", "Install Doriterm", "As an app on this device", ["install", "app"]),
   row("device", "Add to Home Screen", "As an app on this phone", ["install", "home screen", "app"]),
   row("device", "Getting started", "The first-run guide", ["guide", "tour"]),
