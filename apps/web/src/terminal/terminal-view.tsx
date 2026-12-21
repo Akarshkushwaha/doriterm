@@ -47,6 +47,9 @@ import { usePreedit } from "./use-preedit.ts";
 import { usePredictionOverlay } from "./use-prediction-overlay.ts";
 import { predictionSeam } from "./prediction-seam.ts";
 import { usePredictionMode } from "./prediction-mode.ts";
+import { nativeSurfacesStore } from "../tsp/native-surfaces.ts";
+import { FlowLayer, TspSurfaceView, useTspSurface } from "../tsp/surface-view.tsx";
+import { useTspSession } from "../tsp/use-tsp-session.ts";
 import { PredictorView } from "./prediction-view.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { wideGlyphScaler } from "./face-scales.ts";
@@ -93,6 +96,8 @@ export function TerminalView(props: TerminalViewProps) {
     !localTerminal(answersFromAnotherMachine(connection), address),
   );
   const options = useMemo(() => rendererOptions(config), [config]);
+  const tsp = useTspSession(stream, wt);
+  const surfaceDrawn = useTspSurface(tsp) !== null;
   const dark = useDarkScheme();
   useScreenAwake();
   const [paste, setPaste] = useState<PendingPaste | null>(null);
@@ -111,27 +116,29 @@ export function TerminalView(props: TerminalViewProps) {
   const { core, error } = useTerminalCore();
   const coreNow = useCommittedRef(core);
   // The program's output reaches the core through this: Kitty images sent as PNG are decoded to RGBA on the way.
-  const output = useMemo(
-    () =>
-      new KittyPngTranscoder(
-        (bytes) => {
-          handle.current?.write(bytes);
-          written.current += 1;
-          // Output held behind a decode is written after its frame: the overlays read the grid again for it.
-          outputShown.current();
-        },
-        terminalPngDecoder,
-        // Pixels go straight to the core only while the terminal writes into it: the bytes it hands back for them are
-        // written to it at once.
-        (header, pixels, format) => {
-          const engine = coreNow.current;
-          return engine !== null && handle.current?.instance?.bridge === engine
-            ? engine.kittyRgbaCommand(header, pixels, format)
-            : null;
-        },
-      ),
-    [outputShown, coreNow],
-  );
+  const output = useMemo(() => {
+    const write = (part: Uint8Array): void => {
+      handle.current?.write(part);
+      written.current += 1;
+      // Output held behind a decode is written after its frame: the overlays read the grid again for it.
+      outputShown.current();
+    };
+    return new KittyPngTranscoder(
+      (bytes) => {
+        if (nativeSurfacesStore.value) tsp.settle(bytes, write);
+        else write(bytes);
+      },
+      terminalPngDecoder,
+      // Pixels go straight to the core only while the terminal writes into it: the bytes it hands back for them are
+      // written to it at once.
+      (header, pixels, format) => {
+        const engine = coreNow.current;
+        return engine !== null && handle.current?.instance?.bridge === engine
+          ? engine.kittyRgbaCommand(header, pixels, format)
+          : null;
+      },
+    );
+  }, [outputShown, coreNow, tsp]);
   const warmup = useGlyphWarmup(wt);
   // Output is written once a frame and credited only then, so a flood cannot starve clicks and keys (#560).
   const pacer = useMemo(
@@ -219,6 +226,7 @@ export function TerminalView(props: TerminalViewProps) {
     pending,
     pacer,
     output,
+    tsp,
     isFocused,
     focusWhenFree,
     onEnd: endWith,
@@ -284,6 +292,8 @@ export function TerminalView(props: TerminalViewProps) {
             if (!regainingFocus(event.target)) hostSize.focus(stream.current, false);
           }}
         />
+        <FlowLayer session={tsp} scroll={scroll} />
+        <TspSurfaceView session={tsp} onPointerEnd={() => handle.current?.focus()} />
         <QuietBusy
           busy={attachment.opening}
           surface="terminal"
@@ -294,8 +304,8 @@ export function TerminalView(props: TerminalViewProps) {
         <ResizeVeil veil={veil} />
         {wt === null ? null : (
           <>
-            <TerminalScrollbar wt={wt} scroll={scroll} />
-            <TerminalLinks wt={wt} address={address} connection={connection} />
+            {surfaceDrawn ? null : <TerminalScrollbar wt={wt} scroll={scroll} />}
+            {surfaceDrawn ? null : <TerminalLinks wt={wt} address={address} connection={connection} />}
             {finding === null ? null : (
               <TerminalFind
                 wt={wt}
@@ -311,11 +321,13 @@ export function TerminalView(props: TerminalViewProps) {
                 }}
               />
             )}
-            <JumpToBottom
-              wt={wt}
-              scroll={scroll}
-              {...(jumpClearance === undefined ? {} : { clearance: jumpClearance })}
-            />
+            {surfaceDrawn ? null : (
+              <JumpToBottom
+                wt={wt}
+                scroll={scroll}
+                {...(jumpClearance === undefined ? {} : { clearance: jumpClearance })}
+              />
+            )}
           </>
         )}
         <PasteDialog
