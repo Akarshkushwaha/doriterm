@@ -7,7 +7,7 @@ metadata:
 
 # Doriterm
 
-**The SDK is the interface**: typed JSON-RPC; work survives the caller or app closing. Only host installation may need an external installer.
+**The SDK is the interface**: typed JSON-RPC; work survives caller/app exit. Only host install may need an external installer.
 
 **WRITE ONE LARGE SDK CODE BLOCK PER STEP, NEVER A CHAIN OF TINY ONES.** Connect once, then check the machine, run the work, read the results back and clean up in that SAME block. WHEN IN DOUBT, MAKE THE BLOCK BIGGER.
 
@@ -29,11 +29,11 @@ console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdou
 | Run, inspect | `box.exec(command, options)`, `box.stats()` |
 | Fan out | `dt.machines.fanout(selector, (box) => box.exec(...))`; inspect `fulfilled`, `rejected`, `skipped` |
 | Persistent work | `box.spawn(command, { name, labels, cwd })`, then `dt.terminal(address)` |
-| Read, wait, message, label | `term.read(lines)`, `term.wait(options)`, `term.send(text, options)`, `term.label(labels)` |
+| Read, wait, send, keys, label | `term.read(lines)`, `term.wait(options)`, `term.send(text, options)`, `term.keys("down", "enter")`, `term.label(labels)` |
 | Files | `box.files.read/write/edit/list/glob/grep/delete`; bytes: `readBytes` |
 | Browser, ports | `dt.browser.*`, `dt.net.forward()`, `dt.net.connect()` |
 | Mesh, host | `dt.host.status()`, `dt.mesh.status/enroll/invite/join/previewRevoke/revoke/leave/rename()` |
-| Window | `dt.workspace.*`, `dt.panes.*`, `dt.panels.*`, `dt.viewer.*`, `dt.sessions.*` |
+| Window (not labels) | `dt.workspace.spaces({ on })`, `show(term, space, { name })`, `move(tabs, space)`, `hide(tab)`, `renameTab(tab, name)` (`open(folder)` = folder); `panes/panels/viewer/sessions.*` |
 | Agents, waiting questions | `dt.agents.tree/children/stop/waiting/answer()` |
 
 `await using` closes subscriptions at scope exit; spawned jobs stay alive. Shared client: `await dt.close()`. Import `scripts/sdk.ts`, NEVER `src/`.
@@ -47,12 +47,12 @@ console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdou
 
 ## Long jobs and agents
 
-Start with `box.spawn(...)` or `dt.run(...)`, record the address, read via `dt.terminal(address)`. Labels carry ownership and state. Send ONE message; add a stable key and the expected occupant when needed:
+Start with `box.spawn(...)` or `dt.run(...)`; record the address. Send ONE message with a stable `key` and `expect` occupant when needed, then `term.wait(...)`:
 
 ```ts
 const term = await box.spawn("omo", { name: "review", cwd: "~/repo", labels: { task: "review" } });
-await dt.terminal(term.address).send("Review src/x.ts and report findings.", { key: "review.1" });
-const report = await dt.terminal(term.address).wait({ timeoutSeconds: 300 });
+await dt.terminal(term.address).send("Review src/x.ts.", { key: "review.1" });
+await dt.terminal(term.address).wait({ timeoutSeconds: 300 });
 ```
 
-`references/sdk.md`: signatures, returns, error kinds. By topic under `references/`: `browser`, `gui`, `mesh`, `host`, `window`, `recipes`, `orchestration`, `bunshin`, `omo`. Installed binaries are implementation details: build NO workflow on raw command-line syntax.
+`references/sdk.md`: signatures, returns, errors. Topics under `references/`: `browser`, `gui`, `mesh`, `host`, `window`, `recipes`, `orchestration`, `bunshin`, `omo`. Build NO workflow on raw CLI syntax.
