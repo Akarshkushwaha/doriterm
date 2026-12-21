@@ -1,9 +1,10 @@
 import { cn } from "@doriface/ui";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { TspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { MeterBar } from "./kinds-motion.tsx";
+import { Popover, useAsked } from "./popover.tsx";
 import { records, Spans, spansText, TONE_FILL, TONES } from "./spans.tsx";
 import {
   CELL_PAD_PX,
@@ -48,13 +49,6 @@ interface RowMenuState {
   readonly row: Json;
   readonly x: number;
   readonly y: number;
-}
-
-/** What the user chose stands only while the program's own prop is what it was then. */
-function useAsked<T>(sent: unknown): readonly [T | undefined, (value: T) => void] {
-  const key = JSON.stringify(sent ?? null);
-  const [asked, setAsked] = useState<{ readonly value: T; readonly key: string } | null>(null);
-  return [asked !== null && asked.key === key ? asked.value : undefined, (value) => setAsked({ value, key })];
 }
 
 function sortOf(value: unknown): Sort | undefined {
@@ -236,7 +230,6 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
   const sort = askedSort ?? sortOf(p["sort"]);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [menu, setMenu] = useState<RowMenuState | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [available, setAvailable] = useState<number | null>(null);
 
@@ -255,26 +248,6 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
     observer.observe(host);
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    if (menu === null) return undefined;
-    const closeOutside = (event: Event): void => {
-      const element = menuRef.current;
-      if (element !== null && event.target instanceof Node && element.contains(event.target)) return;
-      setMenu(null);
-    };
-    const closeKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") setMenu(null);
-    };
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("click", closeOutside);
-    document.addEventListener("keydown", closeKey);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("click", closeOutside);
-      document.removeEventListener("keydown", closeKey);
-    };
-  }, [menu]);
 
   const send = (event: Json): void => surface?.send({ id: node.id, ...event });
   const change = (next: readonly string[]): void => {
@@ -369,12 +342,12 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
   const hasHead = cols.some((col) => spansText(col["head"]) !== "");
   const menuNode =
     menu === null ? null : (
-      <div
-        ref={menuRef}
+      <Popover
+        anchor={{ x: menu.x, y: menu.y }}
+        onClose={() => setMenu(null)}
         role="menu"
-        style={{ left: menu.x, top: menu.y }}
         onContextMenu={(event) => event.preventDefault()}
-        className="fixed z-50 min-w-28 rounded-md border border-border bg-card p-1 text-xs shadow-md"
+        className="min-w-28 rounded-md border border-border bg-card p-1 text-xs shadow-md"
       >
         {strings(menu.row["menu"]).map((act, index) => (
           <button
@@ -395,7 +368,7 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
         >
           {COPY_ROW}
         </button>
-      </div>
+      </Popover>
     );
 
   if (rows.length === 0) {
