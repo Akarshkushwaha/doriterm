@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
-  CELL_PAD_PX,
-  CHAR_PX,
   cellCharacterWidth,
   cellText,
   columnGrow,
   columnMaxChars,
   columnPriority,
   enabledRowIds,
+  pickAfterClick,
   naturalWidth,
   rowDisabled,
   rowRangeIds,
@@ -35,8 +34,8 @@ describe("column parsing and widths", () => {
   });
 
   test("natural width estimates characters times eight plus padding", () => {
-    expect(naturalWidth(4)).toBe(4 * CHAR_PX + CELL_PAD_PX);
-    expect(columnMaxChars(naturalWidth(4))).toBe(4);
+    expect(naturalWidth(4)).toBe(60);
+    expect(columnMaxChars(60)).toBe(4);
     expect(columnMaxChars(0)).toBe(0);
   });
 
@@ -190,5 +189,28 @@ describe("cellText and rowCopyText", () => {
       },
     };
     expect(rowCopyText(cols, row)).toBe("api\tDeploy");
+  });
+});
+
+describe("what a row click picks", () => {
+  const rows = [{ id: "a" }, { id: "b", disabled: true }, { id: "c" }, { id: "d" }];
+
+  test("a plain click flips the row", () => {
+    expect(pickAfterClick(rows, [], null, "a", false)).toEqual(["a"]);
+    expect(pickAfterClick(rows, ["a", "c"], null, "a", false)).toEqual(["c"]);
+  });
+
+  test("a shift click adds the range from the anchor and skips a disabled row", () => {
+    expect(pickAfterClick(rows, ["a"], "a", "d", true)).toEqual(["a", "c", "d"]);
+  });
+
+  test("a shift click whose anchor row is gone acts as a plain click", () => {
+    expect(pickAfterClick(rows, ["a"], "gone", "c", true)).toEqual(["a", "c"]);
+    expect(pickAfterClick(rows, ["c"], "gone", "c", true)).toEqual([]);
+  });
+
+  test("an empty disabled reason does not disable a row", () => {
+    expect(rowDisabled({ id: "x", disabled: "" })).toBe(false);
+    expect(rowDisabled({ id: "x", disabled: "Locked" })).toBe(true);
   });
 });

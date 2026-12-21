@@ -14,12 +14,7 @@ import { Glyph, lucideName } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { clampOffset } from "./kinds-input.tsx";
 import { Popover, useAsked, type PopoverAnchor, type PopoverRect } from "./popover.tsx";
-import { num, object, str } from "./props.ts";
-
-const nonEmpty = (value: unknown): string | undefined => {
-  const text = str(value);
-  return text === undefined || text === "" ? undefined : text;
-};
+import { nonEmpty, num, object, str } from "./props.ts";
 
 interface DisabledState {
   readonly disabled: boolean;
@@ -27,10 +22,8 @@ interface DisabledState {
 }
 
 const disabledState = (p: TspProps): DisabledState => {
-  const raw = p["disabled"];
-  if (raw === true) return { disabled: true, reason: undefined };
-  if (typeof raw === "string" && raw !== "") return { disabled: true, reason: raw };
-  return { disabled: false, reason: undefined };
+  const reason = nonEmpty(p["disabled"]);
+  return { disabled: p["disabled"] === true || reason !== undefined, reason };
 };
 
 export type SwitchVariant = "default" | "compact" | "segment";

@@ -25,7 +25,7 @@ import { Table } from "./kinds-table.tsx";
 import { Checklist, Rows, Stacktrace, Suggestions } from "./kinds-work.tsx";
 import type { TspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
-import { num, object, str, strings } from "./props.ts";
+import { isDisabled, nonEmpty, num, object, str, strings } from "./props.ts";
 
 const IMAGE_TYPES: ReadonlySet<string> = new Set([
   "image/png",
@@ -306,25 +306,17 @@ function Tool({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-const nonEmpty = (value: unknown): string | undefined => {
-  const text = str(value);
-  return text === undefined || text === "" ? undefined : text;
-};
-
-const isDisabled = (p: TspProps): boolean => p["disabled"] === true || nonEmpty(p["disabled"]) !== undefined;
-
 function buttonKeyLabels(keys: unknown): readonly string[] {
   return strings(keys).map((key) => keyChordLabel([key]) ?? key);
 }
 
 /** A button's tooltip: the disabled reason, else `title`, else its label and keycaps (`Save  R`). */
-export function buttonTooltip(p: TspProps): string | undefined {
+export function buttonTooltip(p: TspProps, keyLabels: readonly string[]): string | undefined {
   const reason = nonEmpty(p["disabled"]);
   if (reason !== undefined) return reason;
   const title = str(p["title"]);
   if (title !== undefined) return title;
-  const keys = buttonKeyLabels(p["keys"]);
-  return keys.length === 0 ? undefined : `${str(p["text"]) ?? ""}  ${keys.join("+")}`;
+  return keyLabels.length === 0 ? undefined : `${str(p["text"]) ?? ""}  ${keyLabels.join("+")}`;
 }
 
 function Button({ node }: { readonly node: TspNode }): ReactNode {
@@ -337,11 +329,11 @@ function Button({ node }: { readonly node: TspNode }): ReactNode {
   const on = p["on"] === true;
   const icon = nonEmpty(p["icon"]);
   const variant = p["variant"] === "primary" ? "primary" : "default";
-  const title = buttonTooltip(p);
+  const keyLabels = buttonKeyLabels(p["keys"]);
+  const title = buttonTooltip(p, keyLabels);
   const actions = object(p["actions"]);
   const clickAct = str(actions?.["click"]) ?? "click";
   const dblclickAct = str(actions?.["dblclick"]);
-  const keyLabels = buttonKeyLabels(p["keys"]);
   const ariaLabel = text !== "" ? str(p["aria"]) : (str(p["aria"]) ?? title ?? clickAct);
   return (
     <button

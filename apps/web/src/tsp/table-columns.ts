@@ -1,4 +1,5 @@
 import { type Json, object, str } from "./props.ts";
+import { isDisabled } from "./props.ts";
 
 export type Truncate = "end" | "start" | "middle";
 
@@ -29,10 +30,22 @@ export const naturalWidth = (chars: number): number => chars * CHAR_PX + CELL_PA
 export const columnMaxChars = (widthPx: number): number =>
   Math.max(0, Math.floor((widthPx - CELL_PAD_PX) / CHAR_PX + 0.01));
 
-export const rowDisabled = (row: Json): boolean => row["disabled"] === true || typeof row["disabled"] === "string";
+export const rowDisabled = (row: Json): boolean => isDisabled(row);
 
 export function enabledRowIds(rows: readonly Json[]): string[] {
   return rows.flatMap((row, at) => (rowDisabled(row) ? [] : [str(row["id"]) ?? String(at)]));
+}
+
+export function pickAfterClick(
+  rows: readonly Json[],
+  picked: readonly string[],
+  anchor: string | null,
+  row: string,
+  shift: boolean,
+): string[] {
+  const range = shift && anchor !== null ? rowRangeIds(rows, anchor, row) : [];
+  if (range.length > 0) return [...picked, ...range.filter((id) => !picked.includes(id))];
+  return picked.includes(row) ? picked.filter((id) => id !== row) : [...picked, row];
 }
 
 export function rowRangeIds(rows: readonly Json[], from: string, to: string): string[] {

@@ -17,7 +17,7 @@ import {
   neededWidth,
   rowCopyText,
   rowDisabled,
-  rowRangeIds,
+  pickAfterClick,
   trackWidths,
   truncateOf,
   truncateValue,
@@ -254,14 +254,7 @@ export function Table({ node }: { readonly node: TspNode }): ReactNode {
   };
   const rowClick = (row: string, event: MouseEvent): void => {
     if (multi) {
-      const from = anchor;
-      const range = event.shiftKey && from !== null ? rowRangeIds(rows, from, row) : [row];
-      const next =
-        event.shiftKey && from !== null
-          ? [...picked, ...range.filter((id) => !picked.includes(id))]
-          : picked.includes(row)
-            ? picked.filter((id) => id !== row)
-            : [...picked, row];
+      const next = pickAfterClick(rows, picked, anchor, row, event.shiftKey);
       setAnchor(row);
       change(next);
     }
