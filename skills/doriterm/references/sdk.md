@@ -58,26 +58,9 @@ waiting for external input. Client close aborts the signal before awaiting itera
 and starts fleet shutdown independently. Cleanup failures are reported after all subscriptions
 have been asked to close.
 
-## Raw hc: `dt.hc`
+## Low-level escape hatch: `dt.hc`
 
-`dt.hc` is generated from the core's own schema (`scripts/schema/hc.openrpc.json`; `dt.hc.coverage()` names its release):
-one typed function per method, grouped as in the schema (`dt.hc.terminal.run`,
-`dt.hc.machine.exec`, `dt.hc.doc.get`). A reply that does not fit the schema is kind `bug` (code
-`bad_reply`). A
-call that would type into, interrupt, relabel, kill or remove the person's own terminal, a
-`doc.set` of the layout document that would move, rename or drop a tab showing one, and
-`server.stop` or `server.restart` on a core that hosts one are refused with `protected` before
-they reach the core. Params go by name: anything that is not an object
-on the wire is a `usage` error, and so is a param the method's schema does not list (a typed
-call checks the names the client was generated with; `callAny` sends them unchecked).
-
-- `dt.hc.callAny(name, params)` calls any method by name and returns the reply unchecked, so a
-  method a newer hc adds works before the client is regenerated.
-- `dt.hc.supports(name)` and `dt.hc.methods()` ask the running core; `dt.hc.require(name)`
-  throws `unsupported` when it lacks the method. `dt.hc.coverage()` returns `{ generatedFor,
-  running, added, removed }`.
-- After an hc upgrade, run `bun run gen:hc:refresh` in `scripts/`; `bun run verify` fails while
-  the generated client is stale.
+Prefer the typed handles above. `dt.hc` is generated from the running core schema when a newer method is required: `dt.hc.supports(name)`, `dt.hc.require(name)`, `dt.hc.methods()`, `dt.hc.callAny(name, params)` and `dt.hc.coverage()`. Keep calls object-shaped and treat replies as untrusted; protected person-owned terminals and cores are refused before dispatch.
 
 ## Machines
 
