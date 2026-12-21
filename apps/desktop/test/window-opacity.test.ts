@@ -56,6 +56,11 @@ describe("window opacity over the material (#3459 U7)", () => {
     expect(WINDOW_OPACITY.default).toBe(100);
   });
 
+  test("at full opacity there is no sheet, so the workspace keeps its own surfaces (#4628)", () => {
+    expect(materialCss(WINDOW_OPACITY.max)).toBe("");
+    expect(materialCss(WINDOW_OPACITY.max - 1)).not.toBe("");
+  });
+
   test("each region of the workspace is tinted once, with its own colour, at the one opacity Settings set", () => {
     const tints = [...materialCss(37).matchAll(TINT)].map(([, colour, percent]) => `${colour} ${percent}%`);
     expect(tints.toSorted()).toEqual(["--chrome 37%", "--sidebar 37%", "--term-bg 37%"]);
