@@ -7,19 +7,19 @@ import { expect, openNewTerminal, test } from "./fixtures.ts";
 test.use({ serviceWorkers: "block" });
 
 const SETTING = "doriface.terminal.native-surfaces";
-const HELLO = `printf '\\033_tsp;q;{"q":"hello","v":[1],"app":"omo"}\\033\\\\\\033[c'`;
-const frame = (seq: number, ops: string): string => `printf '\\033_tsp;f;{"sf":"s1","s":${seq},"ops":${ops}}\\033\\\\'`;
+const HELLO = `printf '\\033_dsp;q;{"q":"hello","v":[1],"app":"omo"}\\033\\\\\\033[c'`;
+const frame = (seq: number, ops: string): string => `printf '\\033_dsp;f;{"sf":"s1","s":${seq},"ops":${ops}}\\033\\\\'`;
 
 /** Waits for a key without taking what the terminal sends back for the program's own queries as that key. */
 const WAIT_FOR = `wait_for() { while IFS= read -rsn1 c; do [ "$c" = "$1" ] && return; done; }`;
 
-/** A program that asks for TSP and says whether the terminal answered its hello. */
+/** A program that asks for DSP and says whether the terminal answered its hello. */
 const REPORTS_ANSWERS = [
   "stty -echo -icanon min 1",
   HELLO,
   "echo asked",
   `buf=; while IFS= read -rsn1 c; do [ "$c" = Q ] && break; buf="$buf$c"; done`,
-  `case "$buf" in *'tsp;r;'*doriterm*) echo hello-answered;; *$'\\033'\\[\\?*) echo no-hello;; *) echo nothing;; esac`,
+  `case "$buf" in *'dsp;r;'*doriterm*) echo hello-answered;; *$'\\033'\\[\\?*) echo no-hello;; *) echo nothing;; esac`,
 ];
 
 /** A program that opens an inline session surface, changes it when told to, and closes it when told again. */
@@ -27,7 +27,7 @@ const DRAWS_A_SURFACE = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"ask","k":"col","p":{"chatPart":"prompt"},"c":[{"id":"hi","k":"text","p":{"text":"Hello native"}}]},{"id":"ans","k":"col","p":{"chatPart":"reply"},"c":[{"id":"ans.t","k":"md","p":{"text":"Plain reply"}}]}]}]]`,
@@ -35,7 +35,7 @@ const DRAWS_A_SURFACE = [
   `wait_for A`,
   frame(2, `[["text","hi","append"," again"]]`),
   `wait_for B`,
-  `printf '\\033_tsp;x;{"id":"s1","keep":true}\\033\\\\'`,
+  `printf '\\033_dsp;x;{"id":"s1","keep":true}\\033\\\\'`,
   `echo closed`,
   `wait_for C`,
 ];
@@ -44,19 +44,19 @@ const DRAWS_A_SURFACE = [
 const ANNOUNCES_ITSELF = [
   "stty -echo -icanon min 1",
   HELLO,
-  `publish() { printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'; ${frame(
+  `publish() { printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'; ${frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"ask","k":"col","p":{"chatPart":"prompt"},"c":[{"id":"hi","k":"text","p":{"text":"Hello native"}}]}]}]]`,
   )}; }`,
   "publish",
-  `buf=; while true; do if IFS= read -rsn1 -t 1 c; then buf="$buf$c"; [ "\${#buf}" -gt 400 ] && buf="\${buf:200}"; case "$buf" in *'"gone"'*) publish; buf=;; esac; else printf '\\033_tsp;o;{"id":"s1","adopt":true}\\033\\\\'; fi; done`,
+  `buf=; while true; do if IFS= read -rsn1 -t 1 c; then buf="$buf$c"; [ "\${#buf}" -gt 400 ] && buf="\${buf:200}"; case "$buf" in *'"gone"'*) publish; buf=;; esac; else printf '\\033_dsp;o;{"id":"s1","adopt":true}\\033\\\\'; fi; done`,
 ];
 
 /** A program that draws a form, a clickable line and a tool, and says which events it heard back. */
 const HEARS_THE_POINTER = [
   "stty -echo -icanon min 1",
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"form","k":"el","p":{"tag":"form"},"c":[{"id":"r.s","k":"el","p":{"tag":"input","type":"radio","name":"size","value":"s"}},{"id":"r.l","k":"el","p":{"tag":"input","type":"radio","name":"size","value":"l"}},{"id":"cb","k":"el","p":{"tag":"input","type":"checkbox","name":"notify","checked":true}},{"id":"go","k":"button","p":{"text":"Go","actions":{"click":"submit"}}}]},{"id":"log","k":"text","p":{"text":"build.log","actions":{"click":"open-log=now"}}},{"id":"t","k":"tool","p":{"title":"fold-me","status":"done"},"c":[{"id":"t.o","k":"ansi","p":{"text":"output"}}]}]}]]`,
@@ -72,13 +72,13 @@ const SENDS_AN_IMAGE_LATE = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"pic","k":"image","p":{"blob":"${PNG_ID}","alt":"red dot"}}]}]]`,
   ),
   "wait_for K",
-  `printf '\\033_tsp;b;mime=image/png;${PNG}\\033\\\\'`,
+  `printf '\\033_dsp;b;mime=image/png;${PNG}\\033\\\\'`,
   "wait_for Z",
 ];
 
@@ -88,8 +88,8 @@ const DRAWS_A_FLOW = [
   WAIT_FOR,
   HELLO,
   "echo BEFORE",
-  `printf '\\033_tsp;o;{"id":"f1","mode":"flow","rows":4}\\033\\\\'`,
-  `printf '\\033_tsp;f;{"sf":"f1","s":1,"ops":[["add","main","f1",null,{"id":"main","k":"col","c":[{"id":"t","k":"text","p":{"text":"Flow card"}}]}]]}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"f1","mode":"flow","rows":4}\\033\\\\'`,
+  `printf '\\033_dsp;f;{"sf":"f1","s":1,"ops":[["add","main","f1",null,{"id":"main","k":"col","c":[{"id":"t","k":"text","p":{"text":"Flow card"}}]}]]}\\033\\\\'`,
   "printf '\\n\\n\\n\\n'",
   "echo AFTER",
   "wait_for K",
@@ -101,7 +101,7 @@ const DRAWS_A_FLOW = [
 const DRAWS_THE_VOCABULARY = [
   "stty -echo -icanon min 1",
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"c","k":"card","p":{"head":"Build","meta":"12s","status":"done"},"c":[{"id":"kv","k":"kv","p":{"items":[{"k":"branch","v":"main"},{"k":"commit","v":"abc123"}]}}]},{"id":"st","k":"stats","p":{"items":[{"label":"Errors","value":"0.4%%","sub":"last 15 min"}]}},{"id":"tb","k":"table","p":{"selectable":true,"cols":[{"id":"n","head":"Name"},{"id":"s","head":"Size","align":"end"}],"rows":[{"id":"r1","cells":{"n":"Cargo.toml","s":"2.1K"}},{"id":"r2","cells":{"n":"README.md","s":"14K"}}]}},{"id":"tr","k":"tree","p":{"nodes":[{"id":"src","label":"src","children":[{"id":"main","label":"main.rs"}]}]}},{"id":"pg","k":"progress","p":{"value":0.5,"label":"half way"}},{"id":"df","k":"diff","p":{"text":"+added line"}},{"id":"bd","k":"badge","p":{"text":"stable","tone":"success"}},{"id":"kb","k":"kbd","p":{"keys":["Ctrl","K"]}},{"id":"sc","k":"section","p":{"head":"Details","collapsible":true},"c":[{"id":"sct","k":"text","p":{"text":"inside section"}}]}]}]]`,
@@ -113,7 +113,7 @@ const DRAWS_THE_VOCABULARY = [
 const DRAWS_TABS_LISTS_AND_A_TABLE = [
   "stty -echo -icanon min 1",
   HELLO,
-  'printf \'\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\\'',
+  'printf \'\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\\'',
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
@@ -149,7 +149,7 @@ const DRAWS_LAYOUT_AND_MOTION = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
@@ -174,7 +174,7 @@ const DRAWS_TABLE_PRIORITY = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[{"id":"services","k":"table","p":{
@@ -194,7 +194,7 @@ const DRAWS_INPUTS_AND_NAVIGATION = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
@@ -222,16 +222,16 @@ const DRAWS_INPUTS_AND_NAVIGATION = [
     buf="$buf$c"
     case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
     case "$buf" in
-      *'tsp;e;{"ev":"change","id":"notify","value":true,"sf":"s1"}'*) echo switch-on-ok;;
-      *'tsp;e;{"ev":"change","id":"opacity","value":'[0-9]*',"sf":"s1"}'*) echo slider-number-ok;;
-      *'tsp;e;{"ev":"change","id":"size","value":"b","sf":"s1"}'*) echo select-b-ok;;
-      *'tsp;e;{"ev":"action","id":"undo","act":"undo","sf":"s1"}'*) echo buttons-undo-ok;;
-      *'tsp;e;{"ev":"action","id":"filter","act":"clear","sf":"s1"}'*) echo input-clear-ok;;
-      *'tsp;e;{"ev":"action","id":"filter","act":"inc","sf":"s1"}'*) echo input-inc-ok;;
-      *'tsp;e;{"ev":"action","id":"files","act":"open-file","sf":"s1"}'*) echo menu-open-file-ok;;
-      *'tsp;e;{"ev":"select","id":"sections","item":"deploys","sf":"s1"}'*) echo nav-deploys-ok;;
-      *'tsp;e;{"ev":"select","id":"location","item":"workspace","sf":"s1"}'*) echo breadcrumb-workspace-ok;;
-      *'tsp;e;{"ev":"change","id":"results","value":2,"sf":"s1"}'*) echo pager-next-ok; break;;
+      *'dsp;e;{"ev":"change","id":"notify","value":true,"sf":"s1"}'*) echo switch-on-ok;;
+      *'dsp;e;{"ev":"change","id":"opacity","value":'[0-9]*',"sf":"s1"}'*) echo slider-number-ok;;
+      *'dsp;e;{"ev":"change","id":"size","value":"b","sf":"s1"}'*) echo select-b-ok;;
+      *'dsp;e;{"ev":"action","id":"undo","act":"undo","sf":"s1"}'*) echo buttons-undo-ok;;
+      *'dsp;e;{"ev":"action","id":"filter","act":"clear","sf":"s1"}'*) echo input-clear-ok;;
+      *'dsp;e;{"ev":"action","id":"filter","act":"inc","sf":"s1"}'*) echo input-inc-ok;;
+      *'dsp;e;{"ev":"action","id":"files","act":"open-file","sf":"s1"}'*) echo menu-open-file-ok;;
+      *'dsp;e;{"ev":"select","id":"sections","item":"deploys","sf":"s1"}'*) echo nav-deploys-ok;;
+      *'dsp;e;{"ev":"select","id":"location","item":"workspace","sf":"s1"}'*) echo breadcrumb-workspace-ok;;
+      *'dsp;e;{"ev":"change","id":"results","value":2,"sf":"s1"}'*) echo pager-next-ok; break;;
     esac
     buf=
   done`,
@@ -242,7 +242,7 @@ const DRAWS_DISABLED_AND_EMPTY_INPUTS = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
@@ -265,16 +265,16 @@ const DRAWS_DISABLED_AND_EMPTY_INPUTS = [
     buf="$buf$c"
     case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
     case "$buf" in
-      *'tsp;e;{"ev":"toggle","id":"locked-menu","open":true,"sf":"s1"}'*)
+      *'dsp;e;{"ev":"toggle","id":"locked-menu","open":true,"sf":"s1"}'*)
         if [ "$menu" = initial ]; then menu=open; else echo unexpected-input-event; fi;;
-      *'tsp;e;{"ev":"toggle","id":"locked-menu","open":false,"sf":"s1"}'*)
+      *'dsp;e;{"ev":"toggle","id":"locked-menu","open":false,"sf":"s1"}'*)
         if [ "$menu" = open ]; then menu=closed; else echo unexpected-input-event; fi;;
-      *'tsp;e;{"ev":"toggle","id":"empty-select","open":true,"sf":"s1"}'*)
+      *'dsp;e;{"ev":"toggle","id":"empty-select","open":true,"sf":"s1"}'*)
         if [ "$empty" = initial ]; then empty=open; else echo unexpected-empty-select-event; fi;;
-      *'tsp;e;{"ev":"toggle","id":"empty-select","open":false,"sf":"s1"}'*)
+      *'dsp;e;{"ev":"toggle","id":"empty-select","open":false,"sf":"s1"}'*)
         if [ "$empty" = open ]; then empty=closed; else echo unexpected-empty-select-event; fi;;
-      *'tsp;e;{'*'"id":"empty-select"'*) echo unexpected-empty-select-event;;
-      *'tsp;e;{"ev":"input","id":"freeze",'*)
+      *'dsp;e;{'*'"id":"empty-select"'*) echo unexpected-empty-select-event;;
+      *'dsp;e;{"ev":"input","id":"freeze",'*)
         if [ -z "$frozen" ]; then
           echo slider-press-ok
           wait_for D
@@ -283,10 +283,10 @@ const DRAWS_DISABLED_AND_EMPTY_INPUTS = [
         else
           echo unexpected-slider-input
         fi;;
-      *'tsp;e;{"ev":"change","id":"freeze",'*) echo unexpected-slider-change;;
-      *'tsp;e;{'*'"id":"busy-button"'*) echo unexpected-busy-button-event;;
-      *'tsp;e;{'*'"id":"locked-'*|*'tsp;e;{'*'"id":"loading-pager"'*) echo unexpected-input-event;;
-      *'tsp;e;{"ev":"change","id":"ready-switch","value":true,"sf":"s1"}'*)
+      *'dsp;e;{"ev":"change","id":"freeze",'*) echo unexpected-slider-change;;
+      *'dsp;e;{'*'"id":"busy-button"'*) echo unexpected-busy-button-event;;
+      *'dsp;e;{'*'"id":"locked-'*|*'dsp;e;{'*'"id":"loading-pager"'*) echo unexpected-input-event;;
+      *'dsp;e;{"ev":"change","id":"ready-switch","value":true,"sf":"s1"}'*)
         [ "$menu" = closed ] && echo menu-toggles-ok
         [ "$empty" = closed ] && echo empty-select-toggles-ok
         echo enabled-input-ok; break;;
@@ -300,7 +300,7 @@ const DRAWS_TEXT_AND_WORK = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
@@ -334,12 +334,12 @@ const DRAWS_TEXT_AND_WORK = [
     buf="$buf$c"
     case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
     case "$buf" in
-      *'tsp;e;{"ev":"activate","id":"suggest","item":"run-tests","sf":"s1"}'*) echo suggestion-activate-ok;;
-      *'tsp;e;{"ev":"change","id":"survey","item":"q1","value":"b","sf":"s1"}'*) echo question-b-ok;;
-      *'tsp;e;{"ev":"action","id":"survey","act":"next","item":"q1","sf":"s1"}'*) echo question-next-ok;;
-      *'tsp;e;{"ev":"select","id":"trace","item":1,"sf":"s1"}'*) echo trace-select-ok;;
-      *'tsp;e;{"ev":"action","id":"reply","act":"retry","sf":"s1"}'*) echo message-retry-ok;;
-      *'tsp;e;{"ev":"action","id":"survey","act":"submit","value":{"q1":"b","q2":"west"},"sf":"s1"}'*|*'tsp;e;{"ev":"action","id":"survey","act":"submit","value":{"q2":"west","q1":"b"},"sf":"s1"}'*) echo question-submit-ok; break;;
+      *'dsp;e;{"ev":"activate","id":"suggest","item":"run-tests","sf":"s1"}'*) echo suggestion-activate-ok;;
+      *'dsp;e;{"ev":"change","id":"survey","item":"q1","value":"b","sf":"s1"}'*) echo question-b-ok;;
+      *'dsp;e;{"ev":"action","id":"survey","act":"next","item":"q1","sf":"s1"}'*) echo question-next-ok;;
+      *'dsp;e;{"ev":"select","id":"trace","item":1,"sf":"s1"}'*) echo trace-select-ok;;
+      *'dsp;e;{"ev":"action","id":"reply","act":"retry","sf":"s1"}'*) echo message-retry-ok;;
+      *'dsp;e;{"ev":"action","id":"survey","act":"submit","value":{"q1":"b","q2":"west"},"sf":"s1"}'*|*'dsp;e;{"ev":"action","id":"survey","act":"submit","value":{"q2":"west","q1":"b"},"sf":"s1"}'*) echo question-submit-ok; break;;
     esac
     buf=
   done`,
@@ -371,7 +371,7 @@ const MOUNTS_WITH_A_DOCUMENT_JUMP = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
@@ -389,7 +389,7 @@ const EDITS_A_DOCUMENT = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
@@ -401,12 +401,12 @@ const EDITS_A_DOCUMENT = [
     buf="$buf$c"
     case "$buf" in *$'\\033\\\\') ;; *) continue;; esac
     case "$buf" in
-      *'tsp;e;{"ev":"editing","id":"plan","on":true,"sf":"s1"}'*) echo editing-on-ok;;
-      *'tsp;e;{"ev":"change","id":"plan","text":"# Plan more","sf":"s1"}'*) echo change-ok;;
-      *'tsp;e;{"ev":"editing","id":"plan","on":false,"sf":"s1"}'*)
+      *'dsp;e;{"ev":"editing","id":"plan","on":true,"sf":"s1"}'*) echo editing-on-ok;;
+      *'dsp;e;{"ev":"change","id":"plan","text":"# Plan more","sf":"s1"}'*) echo change-ok;;
+      *'dsp;e;{"ev":"editing","id":"plan","on":false,"sf":"s1"}'*)
         echo editing-off-ok
         ${frame(2, `[["set","plan",{"text":"# Replaced"}]]`)};;
-      *'tsp;e;{"ev":"editing","id":"notes"'*) echo unexpected-read-only-edit;;
+      *'dsp;e;{"ev":"editing","id":"notes"'*) echo unexpected-read-only-edit;;
     esac
     buf=
   done`,
@@ -416,7 +416,7 @@ const DRAWS_EMPTY_AND_LONG_TEXT = [
   "stty -echo -icanon min 1",
   WAIT_FOR,
   HELLO,
-  `printf '\\033_tsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"demo","role":"demo.page"}\\033\\\\'`,
   frame(
     1,
     `[["add","main","s1",null,{"id":"main","k":"col","c":[
@@ -466,14 +466,14 @@ test("with native surfaces on, a program's hello is answered", async ({ page }) 
 
 test("a surface is drawn over the pane as it changes, and gone when the program closes it", async ({ page }) => {
   const terminal = await start(page, DRAWS_A_SURFACE, true, "surface");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   await expect(surface, "the prompt the frame added").toContainText("Hello native", { timeout: 20_000 });
   const prompt = await surface.getByText("Hello native").boundingBox();
   const reply = await surface.getByText("Plain reply").boundingBox();
   expect(prompt?.x ?? 0, "the prompt sits in a bubble on the right, the reply on the left").toBeGreaterThan(
     (reply?.x ?? Number.POSITIVE_INFINITY) + 300,
   );
-  await expect(surface).toHaveAttribute("data-tsp-role", "omo.session");
+  await expect(surface).toHaveAttribute("data-dsp-role", "omo.session");
 
   await page.keyboard.press("Shift+A");
   await expect(surface, "a later frame's text op").toContainText("Hello native again", { timeout: 20_000 });
@@ -487,7 +487,7 @@ test("a surface is drawn over the pane as it changes, and gone when the program 
 
 test("a surface comes back when the page reloads, because the program announces itself", async ({ page }) => {
   await start(page, ANNOUNCES_ITSELF, true, "restore");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   await expect(surface).toContainText("Hello native", { timeout: 20_000 });
   await page.reload();
   await expect(surface, "the reloaded pane told the program it holds nothing").toContainText("Hello native", {
@@ -497,7 +497,7 @@ test("a surface comes back when the page reloads, because the program announces 
 
 test("clicks, form controls and folds reach the program as events", async ({ page }) => {
   const terminal = await start(page, HEARS_THE_POINTER, true, "pointer");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   await expect(surface.getByText("build.log")).toBeVisible({ timeout: 20_000 });
 
   await surface.locator('input[value="l"]').check();
@@ -515,7 +515,7 @@ test("clicks, form controls and folds reach the program as events", async ({ pag
 
 test("an image shows as a placeholder until its blob arrives, then draws and zooms", async ({ page }) => {
   await start(page, SENDS_AN_IMAGE_LATE, true, "image");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   await expect(surface.getByText("red dot"), "no blob yet, so the placeholder says what it is").toBeVisible({
     timeout: 20_000,
   });
@@ -534,7 +534,7 @@ test("an image shows as a placeholder until its blob arrives, then draws and zoo
 
 test("a flow surface sits on the rows its program reserved and moves with the output around it", async ({ page }) => {
   const terminal = await start(page, DRAWS_A_FLOW, true, "flow");
-  const flow = page.locator("[data-tsp-flow]");
+  const flow = page.locator("[data-dsp-flow]");
   await expect(flow).toContainText("Flow card", { timeout: 20_000 });
   await expect(terminal).toContainText("AFTER");
   const gap = async (): Promise<number> => {
@@ -558,7 +558,7 @@ test("a document of the wider vocabulary draws, and a table pick and a tree fold
   page,
 }) => {
   const terminal = await start(page, DRAWS_THE_VOCABULARY, true, "vocabulary");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   const shown = [
     "Build",
     "branch",
@@ -585,7 +585,7 @@ test("a document of the wider vocabulary draws, and a table pick and a tree fold
 
 test("tabs, a list, an icon and a multi-pick table draw and send their events", async ({ page }) => {
   const terminal = await start(page, DRAWS_TABS_LISTS_AND_A_TABLE, true, "lists");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   await expect(surface.getByRole("tab", { name: /Commits/ })).toBeVisible({ timeout: 20_000 });
   await expect(surface.locator("[aria-label='done icon'] svg"), "an icon draws").toBeVisible({ timeout: 20_000 });
   await expect(surface.locator("svg[role='img']"), "one spark per row").toHaveCount(2);
@@ -623,7 +623,7 @@ test("tabs, a list, an icon and a multi-pick table draw and send their events", 
 
 test("layout and motion kinds draw in a native surface", async ({ page }) => {
   const terminal = await start(page, DRAWS_LAYOUT_AND_MOTION, true, "layout-motion");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   await expect(surface.getByRole("separator", { name: "Resize panes" })).toBeVisible({ timeout: 20_000 });
   await expect(surface.getByText("left-pane", { exact: true })).toBeVisible();
   await expect(surface.getByText("right-pane", { exact: true })).toBeVisible();
@@ -648,7 +648,7 @@ test("layout and motion kinds draw in a native surface", async ({ page }) => {
 
 test("table priority hides a column at narrow widths and a row menu sends its action", async ({ page }) => {
   const terminal = await start(page, DRAWS_TABLE_PRIORITY, true, "table-priority");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   const table = surface.getByRole("table");
   const notes = table.getByRole("columnheader", { name: "Notes", exact: true });
   await expect(notes).toBeVisible({ timeout: 20_000 });
@@ -672,7 +672,7 @@ test("table priority hides a column at narrow widths and a row menu sends its ac
 
 test("inputs and navigation draw and send their events", async ({ page }) => {
   const terminal = await start(page, DRAWS_INPUTS_AND_NAVIGATION, true, "inputs-navigation");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   const notify = surface.getByRole("switch", { name: "Notifications" });
   await expect(notify).toBeVisible({ timeout: 20_000 });
   const knobGap = await notify.evaluate((element) => {
@@ -721,7 +721,7 @@ test("inputs and navigation draw and send their events", async ({ page }) => {
 
 test("disabled and empty inputs draw, and only the enabled control sends a change", async ({ page }) => {
   const terminal = await start(page, DRAWS_DISABLED_AND_EMPTY_INPUTS, true, "disabled-empty-inputs");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   const menu = surface.getByRole("button", { name: "Locked menu" });
   await expect(menu).toBeVisible({ timeout: 20_000 });
   await menu.click();
@@ -798,7 +798,7 @@ test("disabled and empty inputs draw, and only the enabled control sends a chang
 
 test("a document mounted with a jump does not scroll", async ({ page }) => {
   const terminal = await start(page, MOUNTS_WITH_A_DOCUMENT_JUMP, true, "doc-mount-jump");
-  const doc = page.locator("[data-tsp-surface]").getByRole("region", { name: "Document" });
+  const doc = page.locator("[data-dsp-surface]").getByRole("region", { name: "Document" });
   await expect(doc.getByRole("heading", { name: "Troubleshooting" })).toBeVisible({ timeout: 20_000 });
   await page.keyboard.press("Shift+K");
   await expect(terminal).toContainText("reader-mounted", { timeout: 20_000 });
@@ -807,7 +807,7 @@ test("a document mounted with a jump does not scroll", async ({ page }) => {
 
 test("text and work kinds draw and send their events", async ({ page }) => {
   const terminal = await start(page, DRAWS_TEXT_AND_WORK, true, "text-work");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   const doc = surface.getByRole("region", { name: "Release document" });
   await expect(doc.getByRole("heading", { name: "Release notes" })).toBeVisible({ timeout: 20_000 });
   await expect(doc).toContainText("The release is 100% ready for review.");
@@ -861,7 +861,7 @@ test("empty and long text kinds draw without page errors", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   const terminal = await start(page, DRAWS_EMPTY_AND_LONG_TEXT, true, "empty-long-text");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   const doc = surface.getByRole("region", { name: "Document" });
   const firstHeading = doc.getByRole("heading", { name: "Troubleshooting" });
   await expect(firstHeading).toBeVisible({ timeout: 20_000 });
@@ -891,7 +891,7 @@ test("empty and long text kinds draw without page errors", async ({ page }) => {
 
 test("a document with edit true is edited as its Markdown source and reports each change", async ({ page }) => {
   const terminal = await start(page, EDITS_A_DOCUMENT, true, "doc-edit");
-  const surface = page.locator("[data-tsp-surface]");
+  const surface = page.locator("[data-dsp-surface]");
   const plan = surface.getByRole("region", { name: "Plan doc" });
   await expect(plan.getByRole("heading", { name: "Plan" })).toBeVisible({ timeout: 20_000 });
 

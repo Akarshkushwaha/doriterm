@@ -1,17 +1,17 @@
 import { cn } from "@doriface/ui";
 import { useState, type ReactNode } from "react";
 import { parseAnsi } from "./ansi.ts";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { records, Spans, TONES } from "./spans.tsx";
 import { num, str } from "./props.ts";
 
-type Draw = (props: { readonly node: TspNode }) => ReactNode;
+type Draw = (props: { readonly node: DspNode }) => ReactNode;
 
 const SPACERS: Readonly<Record<string, string>> = { sm: "h-2", md: "h-4", lg: "h-6" };
 
-function Kv({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Kv({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const items = records(p["items"]);
   if (p["layout"] === "inline") {
     return (
@@ -43,7 +43,7 @@ function Kv({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Stats({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Stats({ node: { p } }: { readonly node: DspNode }): ReactNode {
   return (
     <div className="flex flex-wrap divide-x divide-border">
       {records(p["items"]).map((item, index) => (
@@ -115,7 +115,7 @@ function TreeRows({
   });
 }
 
-function Tree({ node }: { readonly node: TspNode }): ReactNode {
+function Tree({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const [local, setLocal] = useState<ReadonlyMap<string, boolean>>(new Map());
   const opened = (item: Record<string, unknown>): boolean => local.get(str(item["id"]) ?? "") ?? item["open"] === true;
@@ -132,7 +132,7 @@ function Tree({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Badge({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Badge({ node: { p } }: { readonly node: DspNode }): ReactNode {
   return (
     <span className={cn("inline-block rounded-full border border-border px-2 text-xs", TONES[str(p["tone"]) ?? ""])}>
       {str(p["text"])}
@@ -140,7 +140,7 @@ function Badge({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Kbd({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Kbd({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const keys = Array.isArray(p["keys"])
     ? p["keys"].map(String)
     : str(p["keys"]) === undefined
@@ -157,7 +157,7 @@ function Kbd({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Progress({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Progress({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const value = Math.min(Math.max(num(p["value"]) ?? 0, 0), 1);
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground" title={str(p["title"])}>
@@ -169,7 +169,7 @@ function Progress({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Diff({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Diff({ node: { p } }: { readonly node: DspNode }): ReactNode {
   return (
     <pre className="max-h-96 overflow-auto rounded-lg border border-border bg-muted/50 py-2 font-mono text-[12.5px]">
       {(str(p["text"]) ?? "").split("\n").map((line, index) => (
@@ -190,7 +190,7 @@ function Diff({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Json({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Json({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const text = str(p["text"]) ?? JSON.stringify(p["value"], null, 2) ?? "";
   return (
     <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/50 px-3 py-2 font-mono text-[12.5px]">

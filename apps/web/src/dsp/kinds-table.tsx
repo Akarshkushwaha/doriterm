@@ -1,6 +1,6 @@
 import { cn } from "@doriface/ui";
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { MeterBar } from "./kinds-motion.tsx";
@@ -213,7 +213,7 @@ function Check({
   );
 }
 
-export function Table({ node }: { readonly node: TspNode }): ReactNode {
+export function Table({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const cols = records(p["cols"]);

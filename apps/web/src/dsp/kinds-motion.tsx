@@ -10,7 +10,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import {
@@ -88,7 +88,7 @@ function paletteStyle(value: unknown): CssStyle {
   return style;
 }
 
-export function Shimmer({ node }: { readonly node: TspNode }): ReactNode {
+export function Shimmer({ node }: { readonly node: DspNode }): ReactNode {
   const { p } = node;
   const reduced = useReducedMotion();
   const sweepRef = useRef<HTMLSpanElement | null>(null);
@@ -291,7 +291,7 @@ function SkBlock({
   );
 }
 
-export function Skeleton({ node }: { readonly node: TspNode }): ReactNode {
+export function Skeleton({ node }: { readonly node: DspNode }): ReactNode {
   const { p } = node;
   const variant = skeletonVariant(p["variant"]);
   const shape = skeletonShape(p["shape"]);
@@ -549,7 +549,7 @@ function dueAt(anchor: number, countdown: boolean, format: ElapsedFormat, now: n
   return now + wait;
 }
 
-export function Elapsed({ node }: { readonly node: TspNode }): ReactNode {
+export function Elapsed({ node }: { readonly node: DspNode }): ReactNode {
   const { p } = node;
   const age = num(p["age"]) ?? 0;
   const stopped = num(p["stopped"]);
@@ -1125,7 +1125,7 @@ export function MeterBar({
   );
 }
 
-export function Meter({ node }: { readonly node: TspNode }): ReactNode {
+export function Meter({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const onAct =
     surface === null

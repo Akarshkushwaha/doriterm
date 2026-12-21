@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { useSurface } from "./interaction.tsx";
 import { num, object, str } from "./props.ts";
 
@@ -26,7 +26,7 @@ export function Doc({
   node,
   render,
 }: {
-  readonly node: TspNode;
+  readonly node: DspNode;
   readonly render: (text: string) => ReactNode;
 }): ReactNode {
   const surface = useSurface();

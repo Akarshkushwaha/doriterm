@@ -5,17 +5,17 @@ import { useEffect, useMemo, type RefObject } from "react";
 import { useDarkScheme } from "../terminal/use-dark-scheme.ts";
 import { SUPPORTED_KINDS } from "./kinds.tsx";
 import { useNativeSurfaces } from "./native-surfaces.ts";
-import { TspSession } from "./session.ts";
+import { DspSession } from "./session.ts";
 
 const FALLBACK_CELL = { width: 8, height: 17 };
 
 /** One pane's surface session, answering through the pane's stream; turned off, it drops what it was drawing. */
-export function useTspSession(stream: RefObject<TerminalStream | null>, wt: WTerm | null): TspSession {
+export function useDspSession(stream: RefObject<TerminalStream | null>, wt: WTerm | null): DspSession {
   const dark = useCommittedRef(useDarkScheme());
   const view = useCommittedRef(wt);
   const session = useMemo(
     () =>
-      new TspSession(
+      new DspSession(
         {
           reply: (bytes) => {
             stream.current?.writeAutomatic(bytes);

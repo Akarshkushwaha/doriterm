@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { SurfaceProvider } from "./interaction.tsx";
 import {
   Input,
@@ -177,7 +177,7 @@ describe("input addons", () => {
         },
       },
     });
-    const child: TspNode = {
+    const child: DspNode = {
       id: "key",
       k: "input",
       p: {
@@ -190,7 +190,7 @@ describe("input addons", () => {
       },
       c: [],
     };
-    const rootNode: TspNode = { id: "root", k: "col", p: {}, c: [child] };
+    const rootNode: DspNode = { id: "root", k: "col", p: {}, c: [child] };
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
     try {

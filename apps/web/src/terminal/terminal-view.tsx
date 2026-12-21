@@ -47,9 +47,9 @@ import { usePreedit } from "./use-preedit.ts";
 import { usePredictionOverlay } from "./use-prediction-overlay.ts";
 import { predictionSeam } from "./prediction-seam.ts";
 import { usePredictionMode } from "./prediction-mode.ts";
-import { nativeSurfacesStore } from "../tsp/native-surfaces.ts";
-import { FlowLayer, TspSurfaceView, useTspSurface } from "../tsp/surface-view.tsx";
-import { useTspSession } from "../tsp/use-tsp-session.ts";
+import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
+import { FlowLayer, DspSurfaceView, useDspSurface } from "../dsp/surface-view.tsx";
+import { useDspSession } from "../dsp/use-dsp-session.ts";
 import { PredictorView } from "./prediction-view.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { wideGlyphScaler } from "./face-scales.ts";
@@ -96,8 +96,8 @@ export function TerminalView(props: TerminalViewProps) {
     !localTerminal(answersFromAnotherMachine(connection), address),
   );
   const options = useMemo(() => rendererOptions(config), [config]);
-  const tsp = useTspSession(stream, wt);
-  const surfaceDrawn = useTspSurface(tsp) !== null;
+  const dsp = useDspSession(stream, wt);
+  const surfaceDrawn = useDspSurface(dsp) !== null;
   const dark = useDarkScheme();
   useScreenAwake();
   const [paste, setPaste] = useState<PendingPaste | null>(null);
@@ -125,7 +125,7 @@ export function TerminalView(props: TerminalViewProps) {
     };
     return new KittyPngTranscoder(
       (bytes) => {
-        if (nativeSurfacesStore.value) tsp.settle(bytes, write);
+        if (nativeSurfacesStore.value) dsp.settle(bytes, write);
         else write(bytes);
       },
       terminalPngDecoder,
@@ -138,7 +138,7 @@ export function TerminalView(props: TerminalViewProps) {
           : null;
       },
     );
-  }, [outputShown, coreNow, tsp]);
+  }, [outputShown, coreNow, dsp]);
   const warmup = useGlyphWarmup(wt);
   // Output is written once a frame and credited only then, so a flood cannot starve clicks and keys (#560).
   const pacer = useMemo(
@@ -226,7 +226,7 @@ export function TerminalView(props: TerminalViewProps) {
     pending,
     pacer,
     output,
-    tsp,
+    dsp,
     isFocused,
     focusWhenFree,
     onEnd: endWith,
@@ -292,8 +292,8 @@ export function TerminalView(props: TerminalViewProps) {
             if (!regainingFocus(event.target)) hostSize.focus(stream.current, false);
           }}
         />
-        <FlowLayer session={tsp} scroll={scroll} />
-        <TspSurfaceView session={tsp} onPointerEnd={() => handle.current?.focus()} />
+        <FlowLayer session={dsp} scroll={scroll} />
+        <DspSurfaceView session={dsp} onPointerEnd={() => handle.current?.focus()} />
         <QuietBusy
           busy={attachment.opening}
           surface="terminal"

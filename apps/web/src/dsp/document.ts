@@ -1,10 +1,10 @@
-export type TspProps = Readonly<Record<string, unknown>>;
+export type DspProps = Readonly<Record<string, unknown>>;
 
-export interface TspNode {
+export interface DspNode {
   readonly id: string;
   readonly k: string;
-  readonly p: TspProps;
-  readonly c: readonly TspNode[];
+  readonly p: DspProps;
+  readonly c: readonly DspNode[];
 }
 
 export interface OpError {
@@ -12,13 +12,13 @@ export interface OpError {
   readonly msg: string;
 }
 
-const NO_PROPS: TspProps = {};
+const NO_PROPS: DspProps = {};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function withoutNulls(props: Record<string, unknown>): TspProps {
+function withoutNulls(props: Record<string, unknown>): DspProps {
   return Object.fromEntries(Object.entries(props).filter(([, value]) => value !== null));
 }
 
@@ -26,8 +26,8 @@ function withoutNulls(props: Record<string, unknown>): TspProps {
  * One surface's tree. Every change copies the nodes from the changed one up to the root and leaves the rest as they
  * were, so a view can skip any subtree whose node it already drew.
  */
-export class TspDocument {
-  readonly #nodes = new Map<string, TspNode>();
+export class DspDocument {
+  readonly #nodes = new Map<string, DspNode>();
   readonly #parents = new Map<string, string>();
   readonly #rootId: string;
   #focus: string | null = null;
@@ -37,8 +37,8 @@ export class TspDocument {
     this.#nodes.set(rootId, { id: rootId, k: "col", p: NO_PROPS, c: [] });
   }
 
-  get root(): TspNode {
-    return this.#nodes.get(this.#rootId) as TspNode;
+  get root(): DspNode {
+    return this.#nodes.get(this.#rootId) as DspNode;
   }
 
   get focus(): string | null {
@@ -100,12 +100,12 @@ export class TspDocument {
     return null;
   }
 
-  #build(wire: Record<string, unknown>, fresh: Set<string>): TspNode | string {
+  #build(wire: Record<string, unknown>, fresh: Set<string>): DspNode | string {
     const { id, k, p, c } = wire;
     if (typeof id !== "string" || id === "" || typeof k !== "string") return "malformed node";
     if (this.#nodes.has(id) || fresh.has(id)) return `duplicate id ${id}`;
     fresh.add(id);
-    const children: TspNode[] = [];
+    const children: DspNode[] = [];
     for (const child of Array.isArray(c) ? c : []) {
       if (!isRecord(child)) return "malformed node";
       const built = this.#build(child, fresh);
@@ -115,35 +115,35 @@ export class TspDocument {
     return { id, k, p: isRecord(p) ? withoutNulls(p) : NO_PROPS, c: children };
   }
 
-  #register(node: TspNode, parentId: string): void {
+  #register(node: DspNode, parentId: string): void {
     this.#nodes.set(node.id, node);
     this.#parents.set(node.id, parentId);
     for (const child of node.c) this.#register(child, node.id);
   }
 
-  #forget(node: TspNode): void {
+  #forget(node: DspNode): void {
     this.#nodes.delete(node.id);
     this.#parents.delete(node.id);
     for (const child of node.c) this.#forget(child);
   }
 
-  #insert(parentId: string, node: TspNode, before: string | null): void {
-    const parent = this.#nodes.get(parentId) as TspNode;
+  #insert(parentId: string, node: DspNode, before: string | null): void {
+    const parent = this.#nodes.get(parentId) as DspNode;
     const at = before === null ? parent.c.length : parent.c.findIndex((child) => child.id === before);
     this.#replace({ ...parent, c: [...parent.c.slice(0, at), node, ...parent.c.slice(at)] });
   }
 
-  #detach(node: TspNode): void {
-    const parent = this.#nodes.get(this.#parents.get(node.id) as string) as TspNode;
+  #detach(node: DspNode): void {
+    const parent = this.#nodes.get(this.#parents.get(node.id) as string) as DspNode;
     this.#replace({ ...parent, c: parent.c.filter((child) => child.id !== node.id) });
   }
 
   /** Stores `next` for its id and copies each ancestor so it holds the new node. */
-  #replace(next: TspNode): void {
+  #replace(next: DspNode): void {
     this.#nodes.set(next.id, next);
     const parentId = this.#parents.get(next.id);
     if (parentId === undefined) return;
-    const parent = this.#nodes.get(parentId) as TspNode;
+    const parent = this.#nodes.get(parentId) as DspNode;
     this.#replace({ ...parent, c: parent.c.map((child) => (child.id === next.id ? next : child)) });
   }
 

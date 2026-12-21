@@ -1,6 +1,6 @@
 import { cn } from "@doriface/ui";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { useAsked } from "./popover.tsx";
@@ -100,11 +100,11 @@ export function parseActions(value: unknown): readonly MessageAction[] {
   return actions;
 }
 
-export function nodeCopyText(node: TspNode): string {
+export function nodeCopyText(node: DspNode): string {
   return str(node.p["text"]) ?? node.c.map(nodeCopyText).join("\n");
 }
 
-export function messageCopyText(children: readonly TspNode[]): string {
+export function messageCopyText(children: readonly DspNode[]): string {
   return children.map(nodeCopyText).join("\n");
 }
 
@@ -151,8 +151,8 @@ export function Message({
   node,
   renderChild,
 }: {
-  readonly node: TspNode;
-  readonly renderChild: (child: TspNode) => ReactNode;
+  readonly node: DspNode;
+  readonly renderChild: (child: DspNode) => ReactNode;
 }): ReactNode {
   const surface = useSurface();
   const { p } = node;
@@ -675,8 +675,8 @@ export function Questions({
   node,
   renderChild,
 }: {
-  readonly node: TspNode;
-  readonly renderChild: (child: TspNode) => ReactNode;
+  readonly node: DspNode;
+  readonly renderChild: (child: DspNode) => ReactNode;
 }): ReactNode {
   const surface = useSurface();
   const { p } = node;
@@ -692,7 +692,7 @@ export function Questions({
   if (p["hidden"] === true) return null;
   if (items.length === 0) return null;
 
-  const otherChild = (question: Question): TspNode | undefined => {
+  const otherChild = (question: Question): DspNode | undefined => {
     const key = `${question.id}.other`;
     return node.c.find((child) => child.k === "input" && str(child.p["key"]) === key);
   };

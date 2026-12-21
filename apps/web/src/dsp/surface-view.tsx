@@ -3,18 +3,18 @@ import { useScrollState, type TerminalScroll } from "../terminal/terminal-scroll
 import type { ScrollBox } from "../terminal/scrollbar.ts";
 import { useNativeSurfaces } from "./native-surfaces.ts";
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { SurfaceProvider } from "./interaction.tsx";
 import { Children } from "./kinds.tsx";
-import type { TspBlob, TspFlow, TspSession, TspSurface } from "./session.ts";
+import type { DspBlob, DspFlow, DspSession, DspSurface } from "./session.ts";
 
 const STICKY_PX = 24;
 
-function region(root: TspNode, id: string): TspNode | undefined {
+function region(root: DspNode, id: string): DspNode | undefined {
   return root.c.find((child) => child.id === id);
 }
 
-function Transcript({ main }: { readonly main: TspNode | undefined }) {
+function Transcript({ main }: { readonly main: DspNode | undefined }) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const atEnd = useRef(true);
   useLayoutEffect(() => {
@@ -43,8 +43,8 @@ function SurfaceFrame({
   send,
   onPointerEnd,
 }: {
-  readonly surface: TspSurface;
-  readonly blobs: ReadonlyMap<string, TspBlob>;
+  readonly surface: DspSurface;
+  readonly blobs: ReadonlyMap<string, DspBlob>;
   readonly send: (event: Record<string, unknown>) => void;
   readonly onPointerEnd: () => void;
 }) {
@@ -53,8 +53,8 @@ function SurfaceFrame({
     <SurfaceProvider root={surface.root} blobs={blobs} send={send}>
       <div
         className="absolute inset-0 z-[5] flex min-h-0 flex-col bg-term-bg text-prose text-term-fg"
-        data-tsp-surface={surface.id}
-        data-tsp-role={surface.role}
+        data-dsp-surface={surface.id}
+        data-dsp-role={surface.role}
         aria-label={surface.title}
         onMouseUp={() => {
           if (window.getSelection()?.isCollapsed !== false) onPointerEnd();
@@ -72,11 +72,11 @@ function SurfaceFrame({
 }
 
 /** Draws the program's live surface over the pane. Keys still go to the terminal underneath, so the program reads them. */
-export function TspSurfaceView({
+export function DspSurfaceView({
   session,
   onPointerEnd,
 }: {
-  readonly session: TspSession;
+  readonly session: DspSession;
   readonly onPointerEnd: () => void;
 }) {
   const { surface, blobs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
@@ -92,7 +92,7 @@ export function TspSurfaceView({
   );
 }
 
-export function useTspSurface(session: TspSession): TspSurface | null {
+export function useDspSurface(session: DspSession): DspSurface | null {
   return useSyncExternalStore(session.subscribe, session.getSnapshot).surface;
 }
 
@@ -102,10 +102,10 @@ function FlowSurface({
   blobs,
   session,
 }: {
-  readonly flow: TspFlow;
+  readonly flow: DspFlow;
   readonly box: ScrollBox;
-  readonly blobs: ReadonlyMap<string, TspBlob>;
-  readonly session: TspSession;
+  readonly blobs: ReadonlyMap<string, DspBlob>;
+  readonly session: DspSession;
 }) {
   const send = useCallback((event: Record<string, unknown>) => session.event(flow.id, event), [session, flow.id]);
   const top = flow.anchor * box.rowHeight - box.scrollTop;
@@ -113,7 +113,7 @@ function FlowSurface({
   if (top + height < 0 || top > box.clientHeight) return null;
   return (
     <div
-      data-tsp-flow={flow.id}
+      data-dsp-flow={flow.id}
       className="pointer-events-auto absolute inset-x-3 overflow-auto rounded-lg border border-border bg-term-bg text-prose text-term-fg"
       style={{ top, height }}
     >
@@ -127,7 +127,7 @@ function FlowSurface({
 }
 
 /** Draws each `flow` surface on the rows its program reserved, moving with the scrollback like the output around it. */
-export function FlowLayer({ session, scroll }: { readonly session: TspSession; readonly scroll: TerminalScroll }) {
+export function FlowLayer({ session, scroll }: { readonly session: DspSession; readonly scroll: TerminalScroll }) {
   const { flows, blobs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const { view } = useScrollState(scroll);
   const enabled = useNativeSurfaces();

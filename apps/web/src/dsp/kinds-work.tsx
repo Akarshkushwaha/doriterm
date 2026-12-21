@@ -9,7 +9,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { AnsiText } from "./kinds-data.tsx";
@@ -105,7 +105,7 @@ export function capRowLines(lines: readonly string[]): readonly string[] {
   return shown;
 }
 
-export function Rows({ node }: { readonly node: TspNode }): ReactNode {
+export function Rows({ node }: { readonly node: DspNode }): ReactNode {
   const { p } = node;
   const lines = strings(p["lines"]);
   const shown = capRowLines(lines);
@@ -456,7 +456,7 @@ function ChecklistFull({
   );
 }
 
-export function Checklist({ node }: { readonly node: TspNode }): ReactNode {
+export function Checklist({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const mode = checklistMode(p["mode"]);
@@ -792,7 +792,7 @@ function SuggestionRow({
   );
 }
 
-export function Suggestions({ node }: { readonly node: TspNode }): ReactNode {
+export function Suggestions({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const variant = suggestionVariant(p["variant"]);
@@ -1272,7 +1272,7 @@ function StackHead({
   );
 }
 
-export function Stacktrace({ node }: { readonly node: TspNode }): ReactNode {
+export function Stacktrace({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const error = parseStackError(p["error"]);

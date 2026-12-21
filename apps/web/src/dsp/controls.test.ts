@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { formAround, formValues, radioGroup } from "./controls.ts";
-import { TspDocument, type TspNode } from "./document.ts";
+import { DspDocument, type DspNode } from "./document.ts";
 
 const input = (id: string, props: Record<string, unknown>) => ({ id, k: "el", p: { tag: "input", ...props } });
 
-function surface(...inside: unknown[]): TspNode {
-  const doc = new TspDocument("root");
+function surface(...inside: unknown[]): DspNode {
+  const doc = new DspDocument("root");
   doc.apply([["add", "form", "root", null, { id: "form", k: "el", p: { tag: "form" }, c: inside }]]);
-  return doc.root.c[0] as TspNode;
+  return doc.root.c[0] as DspNode;
 }
 
-const drawn = (node: TspNode): boolean => node.p["checked"] === true;
+const drawn = (node: DspNode): boolean => node.p["checked"] === true;
 
 const sampleForm = () =>
   surface(
@@ -31,7 +31,7 @@ describe("formValues", () => {
 
   test("follows the checks the user flipped", () => {
     const flipped = new Set(["l", "b"]);
-    const checked = (node: TspNode): boolean => (flipped.has(node.id) ? true : drawn(node));
+    const checked = (node: DspNode): boolean => (flipped.has(node.id) ? true : drawn(node));
     expect(formValues(sampleForm(), checked)).toEqual({ size: "l", notify: true, tags: ["a", "b", "c"] });
   });
 
@@ -48,7 +48,7 @@ describe("formValues", () => {
 
 describe("form lookups", () => {
   test("a node's form is the nearest one around it, and a node outside every form has none", () => {
-    const doc = new TspDocument("root");
+    const doc = new DspDocument("root");
     doc.apply([
       ["add", "form", "root", null, { id: "form", k: "el", p: { tag: "form" }, c: [{ id: "go", k: "button" }] }],
       ["add", "plain", "root", null, { id: "plain", k: "text" }],
@@ -64,6 +64,6 @@ describe("form lookups", () => {
       input("l", { type: "radio", name: "size", value: "l" }),
       input("t", { type: "radio", name: "tone", value: "t" }),
     );
-    expect(radioGroup(form, form.c[0] as TspNode).map((radio) => radio.id)).toEqual(["s", "l"]);
+    expect(radioGroup(form, form.c[0] as DspNode).map((radio) => radio.id)).toEqual(["s", "l"]);
   });
 });

@@ -1,19 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { TspDocument, type TspNode } from "./document.ts";
+import { DspDocument, type DspNode } from "./document.ts";
 
 const col = (id: string, ...c: unknown[]) => ({ id, k: "col", c });
 const text = (id: string, value: string) => ({ id, k: "text", p: { text: value } });
-const ids = (node: TspNode): string[] => node.c.map((child) => child.id);
+const ids = (node: DspNode): string[] => node.c.map((child) => child.id);
 
-function surface(): TspDocument {
-  const doc = new TspDocument("s1");
+function surface(): DspDocument {
+  const doc = new DspDocument("s1");
   doc.apply([["add", "main", "s1", null, col("main", text("a", "one"), text("b", "two"))]]);
   return doc;
 }
 
-describe("TspDocument", () => {
+describe("DspDocument", () => {
   test("a surface starts with only its root", () => {
-    expect(new TspDocument("s1").root).toEqual({ id: "s1", k: "col", p: {}, c: [] });
+    expect(new DspDocument("s1").root).toEqual({ id: "s1", k: "col", p: {}, c: [] });
   });
 
   test("add puts a whole subtree before a sibling or last", () => {
@@ -22,13 +22,13 @@ describe("TspDocument", () => {
       ["add", "c", "main", "b", text("c", "three")],
       ["add", "d", "main", null, text("d", "four")],
     ]);
-    expect(ids(doc.root.c[0] as TspNode)).toEqual(["a", "c", "b", "d"]);
+    expect(ids(doc.root.c[0] as DspNode)).toEqual(["a", "c", "b", "d"]);
   });
 
   test("set merges props and a null deletes one", () => {
     const doc = surface();
     doc.apply([["set", "a", { tone: "info", text: null }]]);
-    expect((doc.root.c[0] as TspNode).c[0]?.p).toEqual({ tone: "info" });
+    expect((doc.root.c[0] as DspNode).c[0]?.p).toEqual({ tone: "info" });
   });
 
   test("text appends and replaces, splice edits in place", () => {
@@ -37,7 +37,7 @@ describe("TspDocument", () => {
       ["text", "a", "append", " more"],
       ["splice", "b", 1, 1, "WO"],
     ]);
-    const [a, b] = (doc.root.c[0] as TspNode).c;
+    const [a, b] = (doc.root.c[0] as DspNode).c;
     expect(a?.p["text"]).toBe("one more");
     expect(b?.p["text"]).toBe("tWOo");
   });
@@ -50,7 +50,7 @@ describe("TspDocument", () => {
       ["move", "b", "main", "main"],
     ]);
     expect(ids(doc.root)).toEqual(["main", "dock"]);
-    expect(ids(doc.root.c[1] as TspNode)).toEqual(["a"]);
+    expect(ids(doc.root.c[1] as DspNode)).toEqual(["a"]);
     expect(
       doc.apply([
         ["del", "dock"],
@@ -69,14 +69,14 @@ describe("TspDocument", () => {
       ["wobble"],
     ]);
     expect(errors.map((error) => error.op)).toEqual([0, 1, 2, 4]);
-    expect((doc.root.c[0] as TspNode).c[0]?.p["text"]).toBe("kept");
+    expect((doc.root.c[0] as DspNode).c[0]?.p["text"]).toBe("kept");
   });
 
   test("a change leaves the nodes it did not touch as they were", () => {
     const doc = surface();
-    const before = doc.root.c[0] as TspNode;
+    const before = doc.root.c[0] as DspNode;
     doc.apply([["text", "b", "append", "!"]]);
-    const after = doc.root.c[0] as TspNode;
+    const after = doc.root.c[0] as DspNode;
     expect(after).not.toBe(before);
     expect(after.c[0]).toBe(before.c[0]);
     expect(after.c[1]).not.toBe(before.c[1]);

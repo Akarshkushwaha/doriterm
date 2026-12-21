@@ -1,6 +1,6 @@
 import { cn } from "@doriface/ui";
 import { createContext, useContext, type ReactNode } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { records, Spans, spansText, TONES } from "./spans.tsx";
@@ -34,7 +34,7 @@ function maxHeight(max: unknown): string | undefined {
   return typeof lines === "number" && lines > 0 ? `${lines * ROW_PX}px` : undefined;
 }
 
-export function List({ node, children }: { readonly node: TspNode; readonly children: ReactNode }): ReactNode {
+export function List({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
   const { p } = node;
   const cap = maxHeight(p["max"]);
   return (
@@ -56,7 +56,7 @@ export function List({ node, children }: { readonly node: TspNode; readonly chil
   );
 }
 
-export function Item({ node, children }: { readonly node: TspNode; readonly children: ReactNode }): ReactNode {
+export function Item({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
   const surface = useSurface();
   const list = useContext(ListContext);
   const { p } = node;
@@ -102,7 +102,7 @@ export function Item({ node, children }: { readonly node: TspNode; readonly chil
   );
 }
 
-export function Tabs({ node }: { readonly node: TspNode }): ReactNode {
+export function Tabs({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const segmented = p["variant"] === "segmented";

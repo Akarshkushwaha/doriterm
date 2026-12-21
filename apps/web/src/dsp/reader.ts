@@ -1,8 +1,8 @@
 const ESC = 0x1b;
 const SEMICOLON = 0x3b;
 const BACKSLASH = 0x5c;
-/** `ESC _ tsp;`: how every Tern Surface Protocol message begins on the pane's output. */
-const INTRODUCER = Uint8Array.of(ESC, 0x5f, 0x74, 0x73, 0x70, SEMICOLON);
+/** `ESC _ dsp;`: how every DSP message begins on the pane's output, as an APC string. */
+const INTRODUCER = Uint8Array.of(ESC, 0x5f, 0x64, 0x73, 0x70, SEMICOLON);
 /** Tern abandons an APC string longer than this; the rest of it then shows on screen as text. */
 const MAX_STRING_BYTES = 262_144;
 /** The most a chunked message may join to before it is dropped. */
@@ -10,8 +10,8 @@ const MAX_JOINED_BYTES = 16 * 1024 * 1024;
 const PARAMETER = /^[A-Za-z0-9_-]+=[\x21-\x3a\x3c-\x7e]*$/;
 const EMPTY = new Uint8Array(0);
 
-/** One TSP message: `ESC _ tsp ; <verb> [; key=value]* ; <body> ESC \`, chunks joined. */
-export interface TspMessage {
+/** One DSP message: `ESC _ dsp ; <verb> [; key=value]* ; <body> ESC \`, chunks joined. */
+export interface DspMessage {
   readonly verb: string;
   readonly params: Readonly<Record<string, string>>;
   readonly body: string;
@@ -82,18 +82,18 @@ function parseString(text: Uint8Array): { verb: string; params: Record<string, s
 }
 
 /**
- * Finds the TSP messages in a pane's output, whole however the bytes were cut into chunks. Everything else in the
+ * Finds the DSP messages in a pane's output, whole however the bytes were cut into chunks. Everything else in the
  * output, Kitty graphics included, is skipped: the reader only observes, the terminal still receives every byte.
  */
-export class TspReader {
+export class DspReader {
   #held: Uint8Array = EMPTY;
   #chunked: Chunked | null = null;
 
-  read(bytes: Uint8Array): TspMessage[] {
+  read(bytes: Uint8Array): DspMessage[] {
     const heldBefore = this.#held.byteLength;
     const data = heldBefore === 0 ? bytes : concat(this.#held, bytes);
     this.#held = EMPTY;
-    const messages: TspMessage[] = [];
+    const messages: DspMessage[] = [];
     let at = 0;
     while (at < data.length) {
       const start = indexOfIntroducer(data, at);
@@ -130,7 +130,7 @@ export class TspReader {
     verb: string;
     params: Record<string, string>;
     body: Uint8Array;
-  }): Omit<TspMessage, "end"> | null {
+  }): Omit<DspMessage, "end"> | null {
     const id = params["c"];
     const pending = this.#chunked;
     // Any message but the next chunk of a sequence drops that sequence; the message itself is still handled.
@@ -152,7 +152,7 @@ export class TspReader {
   }
 }
 
-/** The bytes of one terminal-to-program message: `ESC _ tsp;<verb>;<json> ESC \`. */
+/** The bytes of one terminal-to-program message: `ESC _ dsp;<verb>;<json> ESC \`. */
 export function encodeMessage(verb: "r" | "e", body: unknown): Uint8Array {
-  return new TextEncoder().encode(`\x1b_tsp;${verb};${JSON.stringify(body)}\x1b\\`);
+  return new TextEncoder().encode(`\x1b_dsp;${verb};${JSON.stringify(body)}\x1b\\`);
 }

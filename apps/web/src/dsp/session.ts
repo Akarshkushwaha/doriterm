@@ -1,37 +1,37 @@
-import { TspDocument, type TspNode } from "./document.ts";
-import { encodeMessage, TspReader, type TspMessage } from "./reader.ts";
+import { DspDocument, type DspNode } from "./document.ts";
+import { encodeMessage, DspReader, type DspMessage } from "./reader.ts";
 
 export type SurfaceMode = "inline" | "screen" | "flow";
 
-export interface TspSurface {
+export interface DspSurface {
   readonly id: string;
   readonly mode: SurfaceMode;
   readonly title: string;
   readonly role: string;
-  readonly root: TspNode;
+  readonly root: DspNode;
   readonly focus: string | null;
 }
 
-export interface TspBlob {
+export interface DspBlob {
   readonly mime: string;
   readonly bytes: Uint8Array;
 }
 
-export interface TspFlow {
+export interface DspFlow {
   readonly id: string;
   readonly rows: number;
   /** The content line the surface sits on: the scrollback's lines, then the grid's, counted from the top. */
   readonly anchor: number;
-  readonly root: TspNode;
+  readonly root: DspNode;
 }
 
-export interface TspView {
-  readonly surface: TspSurface | null;
-  readonly flows: readonly TspFlow[];
-  readonly blobs: ReadonlyMap<string, TspBlob>;
+export interface DspView {
+  readonly surface: DspSurface | null;
+  readonly flows: readonly DspFlow[];
+  readonly blobs: ReadonlyMap<string, DspBlob>;
 }
 
-export interface TspHost {
+export interface DspHost {
   /** Sends a message to the program, as the terminal's own answer rather than anything the person typed. */
   readonly reply: (bytes: Uint8Array) => void;
   readonly size: () => { readonly cols: number; readonly cellWidth: number; readonly cellHeight: number };
@@ -46,7 +46,7 @@ interface OpenSurface {
   readonly title: string;
   readonly role: string;
   readonly listening: boolean;
-  readonly document: TspDocument;
+  readonly document: DspDocument;
   readonly rows: number;
   anchor: number | null;
   closed: boolean;
@@ -56,11 +56,11 @@ const MODES: ReadonlySet<string> = new Set<SurfaceMode>(["inline", "screen", "fl
 const SHELL_PROMPT = Uint8Array.of(0x1b, 0x5d, 0x31, 0x33, 0x33, 0x3b, 0x41);
 const MAX_BLOB_BYTES = 16 * 1024 * 1024;
 const MAX_BLOBS_BYTES = 128 * 1024 * 1024;
-const NO_BLOBS: ReadonlyMap<string, TspBlob> = new Map();
+const NO_BLOBS: ReadonlyMap<string, DspBlob> = new Map();
 const FLOW_ROWS = 6;
 const MAX_FLOW_ROWS = 200;
 const MAX_FLOWS = 64;
-const NO_SURFACE: TspView = { surface: null, flows: [], blobs: NO_BLOBS };
+const NO_SURFACE: DspView = { surface: null, flows: [], blobs: NO_BLOBS };
 
 function decodeBase64(text: string): Uint8Array | null {
   try {
@@ -99,18 +99,18 @@ function parse(body: string): Record<string, unknown> | null {
  * blobs it sends, and applies the frames it sends, so a view can draw the live one. The program owns the content; this
  * holds nothing it did not send.
  */
-export class TspSession {
-  readonly #host: TspHost;
+export class DspSession {
+  readonly #host: DspHost;
   readonly #kinds: readonly string[];
-  readonly #reader = new TspReader();
-  readonly #placed = new TspReader();
+  readonly #reader = new DspReader();
+  readonly #placed = new DspReader();
   readonly #surfaces = new Map<string, OpenSurface>();
   readonly #listeners = new Set<() => void>();
-  #view: TspView = NO_SURFACE;
+  #view: DspView = NO_SURFACE;
   #changed = false;
-  #blobs: ReadonlyMap<string, TspBlob> = NO_BLOBS;
+  #blobs: ReadonlyMap<string, DspBlob> = NO_BLOBS;
 
-  constructor(host: TspHost, kinds: readonly string[]) {
+  constructor(host: DspHost, kinds: readonly string[]) {
     this.#host = host;
     this.#kinds = kinds;
   }
@@ -120,7 +120,7 @@ export class TspSession {
     return () => this.#listeners.delete(listener);
   };
 
-  getSnapshot = (): TspView => this.#view;
+  getSnapshot = (): DspView => this.#view;
 
   /** Reads the pane's output as it arrives; the bytes themselves still go on to the terminal. */
   read(bytes: Uint8Array): void {
@@ -172,7 +172,7 @@ export class TspSession {
     }
   }
 
-  #handle({ verb, params, body }: TspMessage): void {
+  #handle({ verb, params, body }: DspMessage): void {
     if (verb === "b") return this.#store(params["mime"] ?? "", body);
     const json = parse(body);
     if (json === null) return this.#fail(`malformed ${verb} body`);
@@ -264,7 +264,7 @@ export class TspSession {
       title: typeof title === "string" ? title : "",
       role: typeof role === "string" ? role : "",
       listening,
-      document: new TspDocument(id),
+      document: new DspDocument(id),
       rows,
       anchor: null,
       closed: false,

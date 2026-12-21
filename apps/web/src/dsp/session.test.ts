@@ -1,31 +1,31 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { TspSession, type TspHost } from "./session.ts";
+import { DspSession, type DspHost } from "./session.ts";
 
 const decoder = new TextDecoder();
 const apc = (verb: string, body: unknown): Uint8Array =>
-  new TextEncoder().encode(`\x1b_tsp;${verb};${JSON.stringify(body)}\x1b\\`);
+  new TextEncoder().encode(`\x1b_dsp;${verb};${JSON.stringify(body)}\x1b\\`);
 
 function peer(line: () => number | null = () => 10) {
   const sent: { verb: string; body: Record<string, unknown> }[] = [];
-  const host: TspHost = {
+  const host: DspHost = {
     reply: (bytes) => {
       const text = decoder.decode(bytes);
-      expect(text.startsWith("\u001b_tsp;") && text.endsWith("\u001b\\")).toBe(true);
+      expect(text.startsWith("\u001b_dsp;") && text.endsWith("\u001b\\")).toBe(true);
       sent.push({ verb: text.slice(6, 7), body: JSON.parse(text.slice(8, -2)) });
     },
     size: () => ({ cols: 100, cellWidth: 8, cellHeight: 17 }),
     dark: () => true,
     line,
   };
-  return { session: new TspSession(host, ["col", "text"]), sent };
+  return { session: new DspSession(host, ["col", "text"]), sent };
 }
 
 const open = (id: string, extra: object = {}) =>
   apc("o", { id, mode: "inline", title: "omo", role: "omo.session", ...extra });
 const frame = (sf: string, s: number, ops: unknown[]) => apc("f", { sf, s, ops });
 
-describe("TspSession", () => {
+describe("DspSession", () => {
   test("answers hello with the kinds it draws and the pane's size", () => {
     const { session, sent } = peer();
     session.read(apc("q", { q: "hello", v: [1], app: "omo" }));
@@ -145,7 +145,7 @@ describe("TspSession", () => {
       });
     });
     session.read(
-      new TextEncoder().encode(`\u001b_tsp;b;mime=image/png;${Buffer.from(bytes).toString("base64")}\u001b\\`),
+      new TextEncoder().encode(`\u001b_dsp;b;mime=image/png;${Buffer.from(bytes).toString("base64")}\u001b\\`),
     );
     await kept;
     expect(session.getSnapshot().blobs.get(id)?.mime).toBe("image/png");
@@ -155,7 +155,7 @@ describe("TspSession", () => {
 
   test("a blob that is not base64 is refused", () => {
     const { session, sent } = peer();
-    session.read(new TextEncoder().encode("\u001b_tsp;b;mime=image/png;***\u001b\\"));
+    session.read(new TextEncoder().encode("\u001b_dsp;b;mime=image/png;***\u001b\\"));
     expect(sent).toEqual([{ verb: "e", body: { ev: "error", msg: "blob is not base64" } }]);
   });
 

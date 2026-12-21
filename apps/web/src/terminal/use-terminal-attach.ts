@@ -18,8 +18,8 @@ import { unsentInput } from "./unsent-notice.ts";
 import { type EndHolder, fromEndOf, holdFromEnd, readerInputOn } from "./hold-view-from-end.ts";
 import { type HeldEntry, streamSink } from "./held-input.ts";
 import type { KittyPngTranscoder } from "./kitty-png.ts";
-import { nativeSurfacesStore } from "../tsp/native-surfaces.ts";
-import type { TspSession } from "../tsp/session.ts";
+import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
+import type { DspSession } from "../dsp/session.ts";
 import { openFailure } from "./open-failure.ts";
 import { screenText } from "./screen-text.ts";
 import { afterLeaving, leaveUnopened, noteLeaving } from "./leaving-attach.ts";
@@ -56,7 +56,7 @@ interface AttachSources {
   readonly pacer: OutputPacer;
   readonly output: KittyPngTranscoder;
   /** Reads the live output for a program's surfaces while the native-surfaces setting is on. */
-  readonly tsp: TspSession;
+  readonly dsp: DspSession;
   readonly isFocused: RefObject<boolean>;
   /** The view in use takes keyboard focus once it is ready, unless a modal is open over it. */
   readonly focusWhenFree: (ready: WTerm) => void;
@@ -117,7 +117,7 @@ export interface Attachment {
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
   const { connection, address, pid, live, shown, wt, setWt, stream, pending, pacer, output } = sources;
-  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, tsp } = sources;
+  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp } = sources;
   const toasts = useToastManager();
   // Read when a reattach is answered: the core's version as it is then, not when the effect last ran.
   const repaintingCore = useCommittedRef(useRepaintingCore(connection, address));
@@ -438,7 +438,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           if (catchingUp === null) {
             clipboard.read(bytes);
             // Read before the bytes reach the renderer, so a hello is answered as early as this side can answer it.
-            if (nativeSurfacesStore.value) tsp.read(bytes);
+            if (nativeSurfacesStore.value) dsp.read(bytes);
             deliver(bytes);
           } else {
             // The catch-up waits for the repaint's end (#3655), and a repaint larger than the stream's credit window only
@@ -482,7 +482,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         });
         attached.onClose((close) => {
           clipboard.close();
-          tsp.reset();
+          dsp.reset();
           repaint?.close();
           stopCreditFlush();
           if (stream.current === attached) {

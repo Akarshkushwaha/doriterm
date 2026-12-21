@@ -9,7 +9,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import type { TspNode, TspProps } from "./document.ts";
+import type { DspNode, DspProps } from "./document.ts";
 import { Glyph, lucideName } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { clampOffset } from "./kinds-input.tsx";
@@ -21,7 +21,7 @@ interface DisabledState {
   readonly reason: string | undefined;
 }
 
-const disabledState = (p: TspProps): DisabledState => {
+const disabledState = (p: DspProps): DisabledState => {
   const reason = nonEmpty(p["disabled"]);
   return { disabled: p["disabled"] === true || reason !== undefined, reason };
 };
@@ -37,7 +37,7 @@ export function switchWords(labels: unknown): readonly [string, string] {
   return [word(0, "Off"), word(1, "On")];
 }
 
-export function Switch({ node }: { readonly node: TspNode }): ReactNode {
+export function Switch({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const variant: SwitchVariant =
@@ -342,7 +342,7 @@ export function sliderTickFractions(
   return [];
 }
 
-export function sliderSpec(p: TspProps): SliderSpec {
+export function sliderSpec(p: DspProps): SliderSpec {
   const min = num(p["min"]) ?? 0;
   const max = Math.max(num(p["max"]) ?? 100, min);
   const given = num(p["step"]);
@@ -393,7 +393,7 @@ interface SliderDrag {
   readonly from: readonly [number, number];
 }
 
-export function Slider({ node }: { readonly node: TspNode }): ReactNode {
+export function Slider({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const spec = sliderSpec(p);
@@ -837,7 +837,7 @@ function SelectSearchLine({
   );
 }
 
-export function Select({ node }: { readonly node: TspNode }): ReactNode {
+export function Select({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const quiet = p["variant"] === "quiet";
@@ -1127,7 +1127,7 @@ export function Select({ node }: { readonly node: TspNode }): ReactNode {
 
 export type ButtonsVariant = "joined" | "split" | "toolbar";
 
-export function Buttons({ node, children }: { readonly node: TspNode; readonly children?: ReactNode }): ReactNode {
+export function Buttons({ node, children }: { readonly node: DspNode; readonly children?: ReactNode }): ReactNode {
   const { p } = node;
   const variant: ButtonsVariant =
     p["variant"] === "split" ? "split" : p["variant"] === "toolbar" ? "toolbar" : "joined";

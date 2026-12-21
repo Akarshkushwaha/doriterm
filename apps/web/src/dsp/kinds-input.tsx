@@ -1,6 +1,6 @@
 import { cn } from "@doriface/ui";
 import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import type { TspNode, TspProps } from "./document.ts";
+import type { DspNode, DspProps } from "./document.ts";
 import { Glyph, lucideName } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { extentCss } from "./kinds-layout.tsx";
@@ -102,7 +102,7 @@ export function clampOffset(value: unknown, text: string): number {
   return at;
 }
 
-function hasAddons(p: TspProps): boolean {
+function hasAddons(p: DspProps): boolean {
   return (
     nonEmpty(p["icon"]) ||
     nonEmpty(p["keys"]) ||
@@ -117,13 +117,13 @@ function hasAddons(p: TspProps): boolean {
   );
 }
 
-export function inputVariant(p: TspProps): InputVariant {
+export function inputVariant(p: DspProps): InputVariant {
   const variant = p["variant"];
   if (variant === "well" || variant === "field") return variant;
   return hasAddons(p) ? "field" : "well";
 }
 
-export function inputAriaLabel(p: TspProps): string {
+export function inputAriaLabel(p: DspProps): string {
   const given = str(p["aria"]);
   if (given !== undefined && given !== "") return given;
   if (p["secret"] === true) return "Password";
@@ -134,7 +134,7 @@ export function inputAriaLabel(p: TspProps): string {
 const fieldValuePresent = (value: unknown): boolean =>
   value === true || (typeof value === "string" ? value !== "" : Array.isArray(value) && spansText(value) !== "");
 
-export function fieldStatus(p: TspProps): FieldStatus {
+export function fieldStatus(p: DspProps): FieldStatus {
   const error = p["error"];
   if (fieldValuePresent(error)) {
     return { tone: "error", note: error === true ? undefined : { tone: "error", value: error } };
@@ -261,7 +261,7 @@ function AddonButton({
   );
 }
 
-export function Input({ node }: { readonly node: TspNode }): ReactNode {
+export function Input({ node }: { readonly node: DspNode }): ReactNode {
   const { p } = node;
   const surface = useSurface();
   const text = str(p["text"]) ?? "";
@@ -552,7 +552,7 @@ export function Input({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-export function Field({ node, children }: { readonly node: TspNode; readonly children: ReactNode }): ReactNode {
+export function Field({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
   const { p } = node;
   const variant = fieldVariant(p["variant"]);
   const status = fieldStatus(p);

@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { formAround, formValues, radioGroup, valueOf, type CheckedOf } from "./controls.ts";
-import type { TspNode } from "./document.ts";
-import type { TspBlob } from "./session.ts";
+import type { DspNode } from "./document.ts";
+import type { DspBlob } from "./session.ts";
 
 interface Flip {
   readonly checked: boolean;
@@ -9,9 +9,9 @@ interface Flip {
 }
 
 export interface SurfaceAccess {
-  readonly blobs: ReadonlyMap<string, TspBlob>;
+  readonly blobs: ReadonlyMap<string, DspBlob>;
   readonly checkedOf: CheckedOf;
-  readonly flip: (node: TspNode) => void;
+  readonly flip: (node: DspNode) => void;
   readonly send: (event: Record<string, unknown>) => void;
   readonly valuesAt: (id: string) => { readonly values?: Record<string, unknown> };
 }
@@ -36,8 +36,8 @@ export function SurfaceProvider({
   send,
   children,
 }: {
-  readonly root: TspNode;
-  readonly blobs: ReadonlyMap<string, TspBlob>;
+  readonly root: DspNode;
+  readonly blobs: ReadonlyMap<string, DspBlob>;
   readonly send: (event: Record<string, unknown>) => void;
   readonly children: ReactNode;
 }): ReactNode {
@@ -55,7 +55,7 @@ export function SurfaceProvider({
       valuesAt: (id) => valuesIn(id, checkedOf),
       flip: (node) => {
         const next = new Map(flips);
-        const keep = (target: TspNode, checked: boolean): void => {
+        const keep = (target: DspNode, checked: boolean): void => {
           next.set(target.id, { checked, basedOn: target.p["checked"] === true });
         };
         if (node.p["type"] === "radio") {

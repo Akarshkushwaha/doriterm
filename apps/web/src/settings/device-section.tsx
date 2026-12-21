@@ -16,7 +16,7 @@ import { AutoInstallRow } from "./auto-install-row.tsx";
 import { UpdateChannelRow } from "./update-channel-row.tsx";
 import type { DisplayMode } from "../terminal/prediction-display.ts";
 import { predictionModeStore, usePredictionMode } from "../terminal/prediction-mode.ts";
-import { nativeSurfacesStore, useNativeSurfaces } from "../tsp/native-surfaces.ts";
+import { nativeSurfacesStore, useNativeSurfaces } from "../dsp/native-surfaces.ts";
 import { trackOnboardingStep } from "../telemetry/track.ts";
 
 const PREDICT_MODES = [

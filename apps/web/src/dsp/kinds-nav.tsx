@@ -1,6 +1,6 @@
 import { cn } from "@doriface/ui";
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { Popover, useAsked, type PopoverAnchor } from "./popover.tsx";
@@ -385,7 +385,7 @@ function MenuList({
   );
 }
 
-export function Menu({ node }: { readonly node: TspNode }): ReactNode {
+export function Menu({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const entries = parseMenuEntries(p["items"]);
@@ -594,7 +594,7 @@ export function parseNavItems(value: unknown): readonly NavItem[] {
 
 type NavVariant = "pills" | "links";
 
-export function Nav({ node }: { readonly node: TspNode }): ReactNode {
+export function Nav({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const variant: NavVariant = p["variant"] === "links" ? "links" : "pills";
@@ -983,7 +983,7 @@ function CrumbButton({
 
 const neverChecked = (): boolean => false;
 
-export function Breadcrumb({ node }: { readonly node: TspNode }): ReactNode {
+export function Breadcrumb({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const variant: "chevron" | "path" = p["variant"] === "path" ? "path" : "chevron";
@@ -1283,7 +1283,7 @@ function RangeLabel({
 
 type PagerVariant = "range" | "pages" | "more";
 
-export function Pager({ node }: { readonly node: TspNode }): ReactNode {
+export function Pager({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const variant: PagerVariant = p["variant"] === "pages" ? "pages" : p["variant"] === "more" ? "more" : "range";

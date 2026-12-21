@@ -1,7 +1,7 @@
 import { cn } from "@doriface/ui";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import type { ReactNode } from "react";
-import type { TspNode } from "./document.ts";
+import type { DspNode } from "./document.ts";
 import { TONES } from "./spans.tsx";
 
 /** The glyphs Tern draws with Lucide, as `name` or `name=lucide-name`: the other names it ships have no drawing here. */
@@ -52,7 +52,7 @@ export function Glyph({
   );
 }
 
-export function Icon({ node: { p } }: { readonly node: TspNode }): ReactNode {
+export function Icon({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const name = typeof p["name"] === "string" ? p["name"] : undefined;
   const tone = typeof p["tone"] === "string" ? TONES[p["tone"]] : undefined;
   const label = typeof p["aria"] === "string" ? p["aria"] : undefined;

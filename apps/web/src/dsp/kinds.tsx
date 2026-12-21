@@ -9,7 +9,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { valueOf } from "./controls.ts";
-import type { TspNode, TspProps } from "./document.ts";
+import type { DspNode, DspProps } from "./document.ts";
 import { useSurface, type SurfaceAccess } from "./interaction.tsx";
 import { Glyph, Icon } from "./icons.tsx";
 import { Message, Questions } from "./kinds-chat.tsx";
@@ -23,7 +23,7 @@ import { Elapsed, Meter, Shimmer, Skeleton } from "./kinds-motion.tsx";
 import { Breadcrumb, Menu, Nav, Pager } from "./kinds-nav.tsx";
 import { Table } from "./kinds-table.tsx";
 import { Checklist, Rows, Stacktrace, Suggestions } from "./kinds-work.tsx";
-import type { TspBlob } from "./session.ts";
+import type { DspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
 import { isDisabled, nonEmpty, num, object, str, strings } from "./props.ts";
 
@@ -38,13 +38,13 @@ const CODE_FENCE = /^```.*$/m;
 const INLINE = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
 const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
-const tone = (p: TspProps): string | undefined => TONES[str(p["tone"]) ?? ""];
+const tone = (p: DspProps): string | undefined => TONES[str(p["tone"]) ?? ""];
 
-function Children({ nodes }: { readonly nodes: readonly TspNode[] }): ReactNode {
+function Children({ nodes }: { readonly nodes: readonly DspNode[] }): ReactNode {
   return nodes.map((node) => <NodeView key={node.id} node={node} />);
 }
 
-type Renderer = (props: { readonly node: TspNode }) => ReactNode;
+type Renderer = (props: { readonly node: DspNode }) => ReactNode;
 
 function Chevron(): ReactNode {
   return (
@@ -63,7 +63,7 @@ function Spinner(): ReactNode {
   );
 }
 
-function useFold(node: TspNode, open: boolean): (event: SyntheticEvent<HTMLDetailsElement>) => void {
+function useFold(node: DspNode, open: boolean): (event: SyntheticEvent<HTMLDetailsElement>) => void {
   const surface = useSurface();
   return (event) => {
     const now = event.currentTarget.open;
@@ -71,7 +71,7 @@ function useFold(node: TspNode, open: boolean): (event: SyntheticEvent<HTMLDetai
   };
 }
 
-function Prompt({ node: { c } }: { readonly node: TspNode }): ReactNode {
+function Prompt({ node: { c } }: { readonly node: DspNode }): ReactNode {
   return (
     <div className="flex justify-end">
       <div className="flex min-w-0 max-w-[540px] flex-col gap-1 rounded-[18px_18px_6px_18px] bg-muted px-4 py-2.5">
@@ -81,7 +81,7 @@ function Prompt({ node: { c } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Thought({ node }: { readonly node: TspNode }): ReactNode {
+function Thought({ node }: { readonly node: DspNode }): ReactNode {
   const open = node.p["collapsed"] === false;
   return (
     <details
@@ -100,7 +100,7 @@ function Thought({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Col({ node }: { readonly node: TspNode }): ReactNode {
+function Col({ node }: { readonly node: DspNode }): ReactNode {
   const part = str(node.p["chatPart"]);
   if (part === "prompt") return <Prompt node={node} />;
   if (part === "thought") return <Thought node={node} />;
@@ -111,7 +111,7 @@ function Col({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Row({ node: { c } }: { readonly node: TspNode }): ReactNode {
+function Row({ node: { c } }: { readonly node: DspNode }): ReactNode {
   return (
     <div className="flex min-w-0 flex-row items-center gap-2">
       <Children nodes={c} />
@@ -119,7 +119,7 @@ function Row({ node: { c } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Text({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Text({ node: { p } }: { readonly node: DspNode }): ReactNode {
   return <span className={cn("min-w-0 whitespace-pre-wrap break-words", tone(p))}>{str(p["text"])}</span>;
 }
 
@@ -186,7 +186,7 @@ function Prose({ text }: { readonly text: string }): ReactNode {
     });
 }
 
-function Markdown({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Markdown({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const parts = (str(p["text"]) ?? "").split(CODE_FENCE);
   return (
     <div className="flex min-w-0 flex-col gap-3 leading-relaxed">
@@ -206,7 +206,7 @@ function Markdown({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function DocNode({ node }: { readonly node: TspNode }): ReactNode {
+function DocNode({ node }: { readonly node: DspNode }): ReactNode {
   return <Doc node={node} render={(text) => <Markdown node={{ ...node, p: { ...node.p, text } }} />} />;
 }
 
@@ -223,12 +223,12 @@ function Boxed({ label, children }: { readonly label: string | undefined; readon
   );
 }
 
-function Code({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Code({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const text = str(p["text"]) ?? "";
   return text === "" ? null : <Boxed label={str(p["label"])}>{text}</Boxed>;
 }
 
-function Ansi({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Ansi({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const text = str(p["text"]) ?? "";
   return text === "" ? null : (
     <Boxed label={str(p["label"])}>
@@ -237,7 +237,7 @@ function Ansi({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Editor({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Editor({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const text = str(p["text"]) ?? "";
   const at = Math.min(Math.max(num(p["cursor"]) ?? text.length, 0), text.length);
   const under = text.slice(at, at + 1);
@@ -264,7 +264,7 @@ function StepGlyph({ status }: { readonly status: string | undefined }): ReactNo
   return status === "error" ? <span className="text-destructive">✕</span> : <span className="text-affirmative">✓</span>;
 }
 
-function Tool({ node }: { readonly node: TspNode }): ReactNode {
+function Tool({ node }: { readonly node: DspNode }): ReactNode {
   const { p, c } = node;
   const open = p["collapsed"] !== true;
   return (
@@ -291,7 +291,7 @@ function buttonKeyLabels(keys: unknown): readonly string[] {
 }
 
 /** A button's tooltip: the disabled reason, else `title`, else its label and keycaps (`Save  R`). */
-export function buttonTooltip(p: TspProps, keyLabels: readonly string[]): string | undefined {
+export function buttonTooltip(p: DspProps, keyLabels: readonly string[]): string | undefined {
   const reason = nonEmpty(p["disabled"]);
   if (reason !== undefined) return reason;
   const title = str(p["title"]);
@@ -299,7 +299,7 @@ export function buttonTooltip(p: TspProps, keyLabels: readonly string[]): string
   return keyLabels.length === 0 ? undefined : `${str(p["text"]) ?? ""}  ${keyLabels.join("+")}`;
 }
 
-function Button({ node }: { readonly node: TspNode }): ReactNode {
+function Button({ node }: { readonly node: DspNode }): ReactNode {
   const { p } = node;
   const surface = useSurface();
   const text = str(p["text"]) ?? "";
@@ -357,7 +357,7 @@ function Button({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Control({ node }: { readonly node: TspNode }): ReactNode {
+function Control({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const type = node.p["type"];
   if (surface === null || (type !== "checkbox" && type !== "radio")) return null;
@@ -374,7 +374,7 @@ function Control({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function El({ node }: { readonly node: TspNode }): ReactNode {
+function El({ node }: { readonly node: DspNode }): ReactNode {
   const content = (
     <>
       {str(node.p["text"])}
@@ -411,7 +411,7 @@ function El({ node }: { readonly node: TspNode }): ReactNode {
   }
 }
 
-function useObjectUrl(blob: TspBlob | undefined): string | undefined {
+function useObjectUrl(blob: DspBlob | undefined): string | undefined {
   const [url, setUrl] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (blob === undefined || !IMAGE_TYPES.has(blob.mime)) {
@@ -453,7 +453,7 @@ function Zoomed({
   );
 }
 
-function Image({ node: { p } }: { readonly node: TspNode }): ReactNode {
+function Image({ node: { p } }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
   const id = str(p["blob"]);
   const blob = id === undefined ? undefined : surface?.blobs.get(id);
@@ -490,7 +490,7 @@ function Image({ node: { p } }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Headed({ node, children }: { readonly node: TspNode; readonly children: ReactNode }): ReactNode {
+function Headed({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
   const { p } = node;
   return (
     <>
@@ -510,7 +510,7 @@ function Headed({ node, children }: { readonly node: TspNode; readonly children:
   );
 }
 
-function Card({ node }: { readonly node: TspNode }): ReactNode {
+function Card({ node }: { readonly node: DspNode }): ReactNode {
   const body = (
     <div className="flex flex-col gap-2">
       <Children nodes={node.c} />
@@ -537,7 +537,7 @@ function Card({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function Section({ node }: { readonly node: TspNode }): ReactNode {
+function Section({ node }: { readonly node: DspNode }): ReactNode {
   const open = node.p["collapsed"] !== true;
   const onToggle = useFold(node, open);
   const body = (
@@ -566,7 +566,7 @@ function Section({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function ListNode({ node }: { readonly node: TspNode }): ReactNode {
+function ListNode({ node }: { readonly node: DspNode }): ReactNode {
   return (
     <List node={node}>
       <Children nodes={node.c} />
@@ -574,7 +574,7 @@ function ListNode({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function ItemNode({ node }: { readonly node: TspNode }): ReactNode {
+function ItemNode({ node }: { readonly node: DspNode }): ReactNode {
   return (
     <Item node={node}>
       <Children nodes={node.c} />
@@ -582,7 +582,7 @@ function ItemNode({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function SplitNode({ node }: { readonly node: TspNode }): ReactNode {
+function SplitNode({ node }: { readonly node: DspNode }): ReactNode {
   return (
     <Split
       node={node}
@@ -593,7 +593,7 @@ function SplitNode({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function ScrollNode({ node }: { readonly node: TspNode }): ReactNode {
+function ScrollNode({ node }: { readonly node: DspNode }): ReactNode {
   return (
     <Scroll node={node}>
       <Children nodes={node.c} />
@@ -601,7 +601,7 @@ function ScrollNode({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function EmptyNode({ node }: { readonly node: TspNode }): ReactNode {
+function EmptyNode({ node }: { readonly node: DspNode }): ReactNode {
   return (
     <Empty node={node}>
       <Children nodes={node.c} />
@@ -609,7 +609,7 @@ function EmptyNode({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function FieldNode({ node }: { readonly node: TspNode }): ReactNode {
+function FieldNode({ node }: { readonly node: DspNode }): ReactNode {
   return (
     <Field node={node}>
       <Children nodes={node.c} />
@@ -617,7 +617,7 @@ function FieldNode({ node }: { readonly node: TspNode }): ReactNode {
   );
 }
 
-function ButtonsNode({ node }: { readonly node: TspNode }): ReactNode {
+function ButtonsNode({ node }: { readonly node: DspNode }): ReactNode {
   return (
     <Buttons node={node}>
       <Children nodes={node.c} />
@@ -626,7 +626,7 @@ function ButtonsNode({ node }: { readonly node: TspNode }): ReactNode {
 }
 
 /** A kind this view does not draw: its children still show, so nothing a program sent inside it is lost. */
-function Unknown({ node: { c } }: { readonly node: TspNode }): ReactNode {
+function Unknown({ node: { c } }: { readonly node: DspNode }): ReactNode {
   return <Children nodes={c} />;
 }
 
@@ -684,7 +684,7 @@ function isSupported(kind: string): kind is keyof typeof RENDERERS {
   return Object.hasOwn(RENDERERS, kind);
 }
 
-const copyText = (node: TspNode): string => str(node.p["text"]) ?? node.c.map(copyText).join("\n");
+const copyText = (node: DspNode): string => str(node.p["text"]) ?? node.c.map(copyText).join("\n");
 
 function modifiers(event: MouseEvent): { mods?: string[] } {
   const held = [
@@ -697,7 +697,7 @@ function modifiers(event: MouseEvent): { mods?: string[] } {
 }
 
 /** A node with a click or double-click action: `copy` stays here, a fold is the node's own, the rest go to the program. */
-function Acting({ node, children }: { readonly node: TspNode; readonly children: ReactNode }): ReactNode {
+function Acting({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
   const surface = useSurface();
   const actions = object(node.p["actions"]);
   const disabled = isDisabled(node.p);
@@ -722,7 +722,7 @@ function Acting({ node, children }: { readonly node: TspNode; readonly children:
   );
 }
 
-function sendAction(surface: SurfaceAccess, node: TspNode, act: string, event: MouseEvent): void {
+function sendAction(surface: SurfaceAccess, node: DspNode, act: string, event: MouseEvent): void {
   if (act === "toggle") return;
   if (act === "copy") {
     void navigator.clipboard?.writeText(copyText(node));
@@ -739,7 +739,7 @@ function sendAction(surface: SurfaceAccess, node: TspNode, act: string, event: M
   });
 }
 
-export const NodeView = memo(function NodeView({ node }: { readonly node: TspNode }): ReactElement {
+export const NodeView = memo(function NodeView({ node }: { readonly node: DspNode }): ReactElement {
   const Draw: Renderer = isSupported(node.k) ? RENDERERS[node.k] : Unknown;
   const actions = node.p["actions"];
   const acting =

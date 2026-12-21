@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type UIEvent,
 } from "react";
-import type { TspNode, TspProps } from "./document.ts";
+import type { DspNode, DspProps } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
 import { Spans, spansText } from "./spans.tsx";
@@ -164,7 +164,7 @@ export function nounLabel(count: number, kind: "more" | "new", noun: Noun | unde
 const sameShares = (a: readonly number[], b: readonly number[]): boolean =>
   a.length === b.length && a.every((value, index) => Math.abs(value - (b[index] ?? 0)) < 0.00005);
 
-function commonStyle(p: TspProps): CSSProperties | undefined {
+function commonStyle(p: DspProps): CSSProperties | undefined {
   const style: CSSProperties = {};
   if (p["hidden"] === true) style.display = "none";
   const grow = num(p["grow"]);
@@ -194,7 +194,7 @@ function commonStyle(p: TspProps): CSSProperties | undefined {
   return Object.keys(style).length === 0 ? undefined : style;
 }
 
-function clips(p: TspProps): boolean {
+function clips(p: DspProps): boolean {
   const max = object(p["max"]);
   return max !== undefined && extentCss(max["h"]) !== undefined;
 }
@@ -237,7 +237,7 @@ function savedShares(
   return saved !== undefined && saved.sizesKey === sizesKey ? saved.shares : undefined;
 }
 
-export function Split({ node, panes }: { readonly node: TspNode; readonly panes: readonly ReactNode[] }): ReactNode {
+export function Split({ node, panes }: { readonly node: DspNode; readonly panes: readonly ReactNode[] }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const variant: SplitVariant = p["variant"] === "gutter" || p["variant"] === "tiles" ? p["variant"] : "hairline";
@@ -568,7 +568,7 @@ function glide(view: HTMLDivElement, top: number): void {
   else view.scrollTop = top;
 }
 
-export function Scroll({ node, children }: { readonly node: TspNode; readonly children: ReactNode }): ReactNode {
+export function Scroll({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
   const surface = useSurface();
   const { p } = node;
   const variant: ScrollVariant = p["variant"] === "fade" ? "fade" : "bar";
@@ -928,7 +928,7 @@ export function Scroll({ node, children }: { readonly node: TspNode; readonly ch
   );
 }
 
-export function Empty({ node, children }: { readonly node: TspNode; readonly children: ReactNode }): ReactNode {
+export function Empty({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
   const { p } = node;
   const variant: EmptyVariant = p["variant"] === "inline" ? "inline" : p["variant"] === "drop" ? "drop" : "center";
   const tone = str(p["tone"]);
