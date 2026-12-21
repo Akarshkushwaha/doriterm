@@ -1,6 +1,14 @@
 import type { CDPSession } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { LONG_MACHINE, machineConnected, renameMachine, SEEDS, start, stop, type Seed } from "./sidebar-seed.ts";
+import {
+  LONG_MACHINE,
+  machineConnected,
+  renameMachine,
+  SEEDS,
+  start,
+  stop,
+  type Seed,
+} from "./sidebar-seed.ts";
 import { rows as rowsOf, showAges } from "./sidebar-measure.ts";
 
 /** Enough rows that a layout per row on refit shows up: the six seeds and sixty more. */
@@ -12,6 +20,8 @@ const EXTRA: readonly Seed[] = Array.from({ length: 60 }, (_, index) => ({
 }));
 const ROWS = SEEDS.length + EXTRA.length;
 const MAX_LAYOUTS = 6;
+/** How long the trace waits for the rows' observer to mark a refit before it ends anyway and the spec reports none. */
+const REFIT_BOUND_MS = 5_000;
 
 test.use({ serviceWorkers: "block", viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 
@@ -45,7 +55,10 @@ async function trace(cdp: CDPSession, act: () => Promise<unknown>): Promise<read
     }
   });
   const complete = new Promise((resolve) => cdp.once("Tracing.tracingComplete", resolve));
-  await cdp.send("Tracing.start", { categories: "devtools.timeline,blink.user_timing", transferMode: "ReportEvents" });
+  await cdp.send("Tracing.start", {
+    categories: "devtools.timeline,blink.user_timing",
+    transferMode: "ReportEvents",
+  });
   await act();
   await cdp.send("Tracing.end");
   await complete;
@@ -56,7 +69,10 @@ async function trace(cdp: CDPSession, act: () => Promise<unknown>): Promise<read
  * The layouts a refit costs: every layout while a row observer's callback runs (each one forced by a read after a
  * write), plus the one after it that lays out what it wrote.
  */
-function refitLayouts(events: readonly TraceEvent[]): { readonly refits: number; readonly layouts: number } {
+function refitLayouts(events: readonly TraceEvent[]): {
+  readonly refits: number;
+  readonly layouts: number;
+} {
   let refits = 0;
   let layouts = 0;
   let inside = false;
@@ -76,14 +92,18 @@ function refitLayouts(events: readonly TraceEvent[]): { readonly refits: number;
   return { refits, layouts };
 }
 
-test(`a sidebar width change refits ${ROWS} rows in at most ${MAX_LAYOUTS} layouts`, async ({ page }) => {
+test(`a sidebar width change refits ${ROWS} rows in at most ${MAX_LAYOUTS} layouts`, async ({
+  page,
+}) => {
   // Marks the callbacks of the observers that watch sidebar rows, so the trace shows which layouts the refit causes.
   await page.addInitScript(() => {
     const Native = window.ResizeObserver;
     window.ResizeObserver = class extends Native {
       constructor(callback: ResizeObserverCallback) {
         super((entries, observer) => {
-          const rows = entries.some(({ target }) => target.querySelector(":scope > [data-floor]") !== null);
+          const rows = entries.some(
+            ({ target }) => target.querySelector(":scope > [data-floor]") !== null,
+          );
           if (rows) performance.mark("refit:start");
           callback(entries, observer);
           if (rows) performance.mark("refit:end");
@@ -99,23 +119,40 @@ test(`a sidebar width change refits ${ROWS} rows in at most ${MAX_LAYOUTS} layou
   const floors = () =>
     rows.evaluateAll((buttons) =>
       buttons.map((row) =>
-        [...row.querySelectorAll<HTMLElement>(":scope > [data-floor]")].map((part) => part.style.minWidth).join(),
+        [...row.querySelectorAll<HTMLElement>(":scope > [data-floor]")]
+          .map((part) => part.style.minWidth)
+          .join(),
       ),
     );
   const before = await floors();
   const cdp = await page.context().newCDPSession(page);
+  // Tracing ends only once the rows' observer has marked its refit, and two frames later so the layout of what it
+  // wrote is inside the trace too: under a loaded suite the callback can come after two frames (#4632).
   const events = await trace(cdp, () =>
     page.evaluate(
-      () =>
-        new Promise((resolve) => {
+      (bound) =>
+        new Promise<void>((resolve) => {
+          const done = (): void => {
+            observer.disconnect();
+            clearTimeout(timer);
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          };
+          const observer = new PerformanceObserver((list) => {
+            if (list.getEntriesByName("refit:end").length > 0) done();
+          });
+          observer.observe({ type: "mark" });
+          const timer = setTimeout(done, bound);
           document.documentElement.style.setProperty("--sidebar-width", "15.5rem");
-          requestAnimationFrame(() => requestAnimationFrame(resolve));
         }),
+      REFIT_BOUND_MS,
     ),
   );
   const after = await floors();
   const { refits, layouts } = refitLayouts(events);
-  expect(after.filter((floor, index) => floor !== before[index]).length, "rows were refitted").toBeGreaterThan(0);
+  expect(
+    after.filter((floor, index) => floor !== before[index]).length,
+    "rows were refitted",
+  ).toBeGreaterThan(0);
   expect(refits, "the rows' observer reported the width change").toBeGreaterThan(0);
   expect(layouts, `layouts for refitting ${ROWS} rows`).toBeLessThanOrEqual(MAX_LAYOUTS);
 });
