@@ -1,14 +1,6 @@
 import type { CDPSession } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import {
-  LONG_MACHINE,
-  machineConnected,
-  renameMachine,
-  SEEDS,
-  start,
-  stop,
-  type Seed,
-} from "./sidebar-seed.ts";
+import { LONG_MACHINE, machineConnected, renameMachine, SEEDS, start, stop, type Seed } from "./sidebar-seed.ts";
 import { rows as rowsOf, showAges } from "./sidebar-measure.ts";
 
 /** Enough rows that a layout per row on refit shows up: the six seeds and sixty more. */
@@ -92,18 +84,14 @@ function refitLayouts(events: readonly TraceEvent[]): {
   return { refits, layouts };
 }
 
-test(`a sidebar width change refits ${ROWS} rows in at most ${MAX_LAYOUTS} layouts`, async ({
-  page,
-}) => {
+test(`a sidebar width change refits ${ROWS} rows in at most ${MAX_LAYOUTS} layouts`, async ({ page }) => {
   // Marks the callbacks of the observers that watch sidebar rows, so the trace shows which layouts the refit causes.
   await page.addInitScript(() => {
     const Native = window.ResizeObserver;
     window.ResizeObserver = class extends Native {
       constructor(callback: ResizeObserverCallback) {
         super((entries, observer) => {
-          const rows = entries.some(
-            ({ target }) => target.querySelector(":scope > [data-floor]") !== null,
-          );
+          const rows = entries.some(({ target }) => target.querySelector(":scope > [data-floor]") !== null);
           if (rows) performance.mark("refit:start");
           callback(entries, observer);
           if (rows) performance.mark("refit:end");
@@ -119,9 +107,7 @@ test(`a sidebar width change refits ${ROWS} rows in at most ${MAX_LAYOUTS} layou
   const floors = () =>
     rows.evaluateAll((buttons) =>
       buttons.map((row) =>
-        [...row.querySelectorAll<HTMLElement>(":scope > [data-floor]")]
-          .map((part) => part.style.minWidth)
-          .join(),
+        [...row.querySelectorAll<HTMLElement>(":scope > [data-floor]")].map((part) => part.style.minWidth).join(),
       ),
     );
   const before = await floors();
@@ -149,10 +135,7 @@ test(`a sidebar width change refits ${ROWS} rows in at most ${MAX_LAYOUTS} layou
   );
   const after = await floors();
   const { refits, layouts } = refitLayouts(events);
-  expect(
-    after.filter((floor, index) => floor !== before[index]).length,
-    "rows were refitted",
-  ).toBeGreaterThan(0);
+  expect(after.filter((floor, index) => floor !== before[index]).length, "rows were refitted").toBeGreaterThan(0);
   expect(refits, "the rows' observer reported the width change").toBeGreaterThan(0);
   expect(layouts, `layouts for refitting ${ROWS} rows`).toBeLessThanOrEqual(MAX_LAYOUTS);
 });
