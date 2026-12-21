@@ -111,16 +111,20 @@ function Col({ node }: { readonly node: DspNode }): ReactNode {
   );
 }
 
-function Row({ node: { c } }: { readonly node: DspNode }): ReactNode {
+function Row({ node: { c, p } }: { readonly node: DspNode }): ReactNode {
   return (
-    <div className="flex min-w-0 flex-row items-center gap-2">
+    <div className={cn("flex min-w-0 flex-row items-center gap-2", p["wrap"] === true && "flex-wrap gap-y-1")}>
       <Children nodes={c} />
     </div>
   );
 }
 
 function Text({ node: { p } }: { readonly node: DspNode }): ReactNode {
-  return <span className={cn("min-w-0 whitespace-pre-wrap break-words", tone(p))}>{str(p["text"])}</span>;
+  return (
+    <span className={cn("min-w-0", p["truncate"] === true ? "truncate" : "whitespace-pre-wrap break-words", tone(p))}>
+      {str(p["text"])}
+    </span>
+  );
 }
 
 function inline(text: string): ReactNode[] {

@@ -863,7 +863,11 @@ export function MeterBar({
   const textClass = TONES[fillTone] ?? "text-primary";
   const title = str(meter["title"]) ?? meterTip(parts);
   const ariaNow = shownValue === undefined ? undefined : Math.round(shownValue * 100);
-  const rootStyle: CssStyle = shownValue === undefined ? {} : { "--sf-meter": String(shownValue) };
+  const fixedWidth = num(meter["width"]);
+  const rootStyle: CssStyle = {
+    ...(shownValue === undefined ? {} : { "--sf-meter": String(shownValue) }),
+    ...(fixedWidth === undefined ? {} : { width: fixedWidth }),
+  };
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -1105,7 +1109,11 @@ export function MeterBar({
       data-steps={steps}
       className={cn(
         "min-w-0 items-center gap-2",
-        style === "bar" || style === "wave" ? "flex min-w-[60px] flex-1" : "inline-flex flex-none",
+        style === "bar" || style === "wave"
+          ? fixedWidth === undefined
+            ? "flex min-w-[60px] flex-1"
+            : "flex flex-none"
+          : "inline-flex flex-none",
         unknown && "unknown",
       )}
       style={rootStyle}

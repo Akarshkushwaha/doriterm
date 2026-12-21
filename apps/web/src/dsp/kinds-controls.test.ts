@@ -6,9 +6,12 @@ import {
   parseSelectOptions,
   parseSliderValue,
   selectActiveValue,
+  selectChoosesGroup,
   selectCountLabel,
   selectEmptyText,
+  selectGroups,
   selectMatchIndices,
+  selectTab,
   sliderDecimals,
   sliderDefaultStep,
   sliderSpec,
@@ -368,6 +371,77 @@ describe("parseSelectOptions", () => {
     expect(parseSelectOptions(undefined)).toEqual([]);
     expect(parseSelectOptions("north")).toEqual([]);
     expect(parseSelectOptions({ value: "north" })).toEqual([]);
+  });
+});
+
+describe("selectGroups", () => {
+  const options = parseSelectOptions([
+    { value: "a", group: "anthropic" },
+    { value: "b", group: "openai" },
+    { value: "c", group: "anthropic" },
+    { value: "d" },
+  ]);
+
+  test("lists each group once in the order it first appears, with how many options it holds", () => {
+    expect(selectGroups(options, undefined)).toEqual([
+      { id: "anthropic", label: "anthropic", count: 2 },
+      { id: "openai", label: "openai", count: 1 },
+    ]);
+  });
+
+  test("names a group by its label when one is given", () => {
+    expect(selectGroups(options, { anthropic: "Anthropic", openai: "" }).map((group) => group.label)).toEqual([
+      "Anthropic",
+      "openai",
+    ]);
+  });
+
+  test("has no groups when no option names one", () => {
+    expect(selectGroups(parseSelectOptions(["north"]), undefined)).toEqual([]);
+  });
+});
+
+describe("selectChoosesGroup", () => {
+  test("a phone asks for the provider first, and again once the choice is taken back", () => {
+    expect(selectChoosesGroup(true, true, undefined, "")).toBe(true);
+    expect(selectChoosesGroup(true, true, "claude", "")).toBe(false);
+  });
+
+  test("a typed query shows the matches of every provider at once", () => {
+    expect(selectChoosesGroup(true, true, undefined, "son")).toBe(false);
+  });
+
+  test("a wider screen, or a list without tabs, never asks first", () => {
+    expect(selectChoosesGroup(false, true, undefined, "")).toBe(false);
+    expect(selectChoosesGroup(true, false, undefined, "")).toBe(false);
+  });
+});
+
+describe("selectTab", () => {
+  const groups = selectGroups(
+    parseSelectOptions([
+      { value: "a", group: "anthropic" },
+      { value: "b", group: "openai" },
+    ]),
+    undefined,
+  );
+
+  test("starts on the current option's own group", () => {
+    expect(selectTab(groups, undefined, "openai", "")).toBe("openai");
+  });
+
+  test("keeps the tab the user picked, All included", () => {
+    expect(selectTab(groups, "anthropic", "openai", "")).toBe("anthropic");
+    expect(selectTab(groups, null, "openai", "")).toBeNull();
+  });
+
+  test("shows every group while a query is typed", () => {
+    expect(selectTab(groups, "anthropic", "openai", "son")).toBeNull();
+  });
+
+  test("falls back to All when the wanted group is gone", () => {
+    expect(selectTab(groups, "google", undefined, "")).toBeNull();
+    expect(selectTab(groups, undefined, undefined, "")).toBeNull();
   });
 });
 

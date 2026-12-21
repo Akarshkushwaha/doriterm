@@ -1,5 +1,13 @@
 import { cn } from "@doriface/ui";
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 export interface PopoverRect {
   readonly left: number;
@@ -24,6 +32,7 @@ export type PopoverCloseReason = "escape" | "outside";
 
 const GAP_PX = 4;
 const CLICK_AFTER_PRESS_MS = 400;
+const EDGE_PX = 8;
 
 function positionStyle(anchor: PopoverAnchor): CSSProperties {
   if ("rect" in anchor) {
@@ -39,7 +48,7 @@ function positionStyle(anchor: PopoverAnchor): CSSProperties {
   return { position: "fixed", left: anchor.x, top: anchor.y, zIndex: 50 };
 }
 
-/** A fixed panel anchored to an element rect or a point; Escape and an outside press close it. */
+/** A fixed panel anchored to an element rect or a point; Escape and an outside press close it, and one that would run past the window's edge is moved back inside. */
 export function Popover({
   anchor,
   onClose,
@@ -63,9 +72,23 @@ export function Popover({
   const pressedAt = useRef(0);
   const trigger = anchor.trigger ?? null;
 
+  // A panel wider than the room beside its anchor (a phone) is moved back inside the window, its left edge first.
+  // The move is set on the element itself, not in state, so measuring it can never ask for another render.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (panel === null) return;
+    panel.style.transform = "";
+    const box = panel.getBoundingClientRect();
+    const room = window.innerWidth - EDGE_PX;
+    const shift = box.left < EDGE_PX ? EDGE_PX - box.left : box.right > room ? room - box.right : 0;
+    if (shift !== 0) panel.style.transform = `translateX(${shift}px)`;
+  });
+
   useEffect(() => {
     const inside = (target: EventTarget | null): boolean => {
       if (!(target instanceof Node)) return false;
+      // A press on what its own handler has already taken off the page (a list that replaced itself) was inside.
+      if (!target.isConnected) return true;
       if (panelRef.current?.contains(target) === true) return true;
       return trigger !== null && trigger.contains(target);
     };

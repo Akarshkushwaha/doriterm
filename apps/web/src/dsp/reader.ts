@@ -3,7 +3,7 @@ const SEMICOLON = 0x3b;
 const BACKSLASH = 0x5c;
 /** `ESC _ dsp;`: how every DSP message begins on the pane's output, as an APC string. */
 const INTRODUCER = Uint8Array.of(ESC, 0x5f, 0x64, 0x73, 0x70, SEMICOLON);
-/** Tern abandons an APC string longer than this; the rest of it then shows on screen as text. */
+/** The longest unfinished APC string the reader keeps waiting on; past it the string is let go, as Tern's terminal does. */
 const MAX_STRING_BYTES = 262_144;
 /** The most a chunked message may join to before it is dropped. */
 const MAX_JOINED_BYTES = 16 * 1024 * 1024;

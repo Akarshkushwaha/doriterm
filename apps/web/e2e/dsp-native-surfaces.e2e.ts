@@ -3,6 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
+import { endOwnTerminals } from "./own-terminals.ts";
+import { openPhoneTerminal, PHONE } from "./phone-key-bar.ts";
 
 test.use({ serviceWorkers: "block" });
 
@@ -917,4 +919,62 @@ test("a document with edit true is edited as its Markdown source and reports eac
     "a different text from the program replaces it",
   ).toBeVisible({ timeout: 20_000 });
   await expect(terminal).not.toContainText("unexpected-read-only-edit");
+});
+
+/** A program that draws omo's composer bar with its model picker open (tabs by provider and a search line) and a thinking select beside it, in a wrapping row. */
+const DRAWS_A_MODEL_PICKER = [
+  "stty -echo -icanon min 1",
+  HELLO,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col"}],["add","dock","s1",null,{"id":"dock","k":"col","c":[{"id":"bar","k":"row","p":{"wrap":true},"c":[
+      {"id":"model","k":"select","p":{"variant":"quiet","size":"sm","aria":"Model","tabs":true,"search":true,"open":true,"value":"claude/haiku","groupLabels":{"claude":"Claude","chatgpt":"ChatGPT","openai":"OpenAI","zen":"OpenCode Zen","go":"OpenCode Go","gateway":"OpenGateway","vertex":"Vertex AI"},"options":[
+        {"value":"claude/haiku","label":"Haiku 5.5","detail":"claude-haiku-5-5","group":"claude"},
+        {"value":"claude/haiku-old","label":"Haiku 4.5","detail":"claude-haiku-4-5-20251001","group":"claude"},
+        {"value":"claude/opus","label":"Opus 4.7","detail":"claude-opus-4-7","group":"claude"},
+        {"value":"chatgpt/luna","label":"GPT-5.6 Luna","detail":"gpt-5.6-luna","group":"chatgpt"},
+        {"value":"openai/gpt","label":"GPT-6.2 Sol Healthcare","detail":"gpt-6.2-sol-healthcare","group":"openai"},
+        {"value":"zen/sonnet","label":"Sonnet 5.5","detail":"claude-sonnet-5-5","group":"zen"},
+        {"value":"go/beam","label":"Beam Free","detail":"beam-free","group":"go"},
+        {"value":"gateway/ergo","label":"Ergo 1.0 Ultrafast","detail":"amazon/ergo-1.0-ultrafast","group":"gateway"},
+        {"value":"vertex/glm","label":"GLM 5.2 (Vertex)","detail":"zai-org/glm-5.2-maas","group":"vertex"}
+      ]}},
+      {"id":"think","k":"select","p":{"variant":"quiet","size":"sm","aria":"Thinking level","value":"low","options":["low","medium","high"]}}
+    ]}]}]]`,
+  ),
+  "wait_for Z",
+];
+
+test.describe("on a phone", () => {
+  test.use(PHONE);
+
+  endOwnTerminals();
+
+  test("an open model picker stays on the screen, asks for the provider first, and shows its models after a tap", async ({
+    page,
+  }) => {
+    await page.addInitScript((key) => localStorage.setItem(key, "on"), SETTING);
+    await openPhoneTerminal(page);
+    const path = test.info().outputPath("phone-picker.sh");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${[WAIT_FOR, ...DRAWS_A_MODEL_PICKER].join("\n")}\n`);
+    await page.keyboard.type(`bash ${path}\r`);
+    const picker = page.getByRole("listbox", { name: "Model" });
+    await expect(picker).toBeVisible({ timeout: 20_000 });
+    const box = await picker.boundingBox();
+    expect(box?.x ?? -1, "the picker's left edge is on the screen").toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0), "its right edge is on the screen").toBeLessThanOrEqual(390);
+    await expect(page.getByText("could not be drawn")).toHaveCount(0);
+
+    await expect(picker.getByRole("button", { name: "ChatGPT" })).toBeVisible();
+    await expect(picker.getByRole("option"), "no model shows before a provider is picked").toHaveCount(0);
+
+    await picker.getByRole("button", { name: "ChatGPT" }).tap();
+    await expect(picker.getByRole("option", { name: /GPT-5.6 Luna/ })).toBeVisible();
+    await expect(picker.getByRole("option", { name: /Haiku 5.5/ })).toHaveCount(0);
+
+    await picker.getByRole("button", { name: "Back to providers" }).tap();
+    await expect(picker.getByRole("button", { name: "ChatGPT" })).toBeVisible();
+  });
 });
