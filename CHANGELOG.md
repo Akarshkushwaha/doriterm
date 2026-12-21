@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v0.1.117 - 2026-12-21
+
+### CI
+
+- Batched TLA+ model checks run through a standalone worker file so argument handling stays identical under Bun and Node. (#4563)
+
+### Web app
+
+- Removed the unused `isAgentKind` alias in workspace agent-kind parsing. (#4588)
+
 ## v0.1.116 - 2026-12-21
 
 ### Terminal
