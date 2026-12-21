@@ -298,8 +298,9 @@ jobs:
           name: render-bench
           path: ${{ runner.temp }}/results/*
           if-no-files-found: warn
-          # Only release.yml passes the required version label. Keep its report for 90 days.
-          retention-days: ${{ inputs.label && 90 || 3 }}
+          # Only release.yml passes the required version label. Its report is copied onto the release by "Attach the
+          # render bench" in the same run, so the artifact itself is kept for 1 day.
+          retention-days: ${{ inputs.label && 1 || 3 }}
       - name: Every pane count's bench passed
         env:
           BENCH: ${{ needs.bench.result }}
