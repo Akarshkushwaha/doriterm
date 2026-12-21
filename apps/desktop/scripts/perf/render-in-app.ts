@@ -121,19 +121,36 @@ export interface BenchSetup {
   readonly restore: unknown;
 }
 
-export async function benchInApp(page: Page, setup: BenchSetup, build: string, panes: number): Promise<InAppBenchRun> {
+/** The core calls benchInApp makes: core-rpc's, unless a test passes its own (#4603). */
+export interface BenchCore {
+  readonly runTerminal: typeof runTerminal;
+  readonly killTerminal: typeof killTerminal;
+  readonly writeLayout: typeof writeLayout;
+}
+const CORE_RPC: BenchCore = { runTerminal, killTerminal, writeLayout };
+
+export async function benchInApp(
+  page: Page,
+  setup: BenchSetup,
+  build: string,
+  panes: number,
+  rpc: BenchCore = CORE_RPC,
+): Promise<InAppBenchRun> {
   const dir = mkdtempSync(join(tmpdir(), "bench-"));
   writeFileSync(join(dir, "chunk"), CHUNK);
   const started: string[] = [];
+  // Opened once the panes show; detached once in the finally, so a failed pane count does not leave it attached to
+  // the page the next count reuses (#4603).
+  let session: CDPSession | undefined;
   try {
     for (let pane = 0; pane < panes; pane += 1) {
-      started.push(runTerminal(setup.core, [setup.bun, setup.producer, dir, String(pane)], setup.folder));
+      started.push(rpc.runTerminal(setup.core, [setup.bun, setup.producer, dir, String(pane)], setup.folder));
     }
     const idleArgv = process.platform === "win32" ? ["cmd.exe", "/d", "/k"] : ["sh", "-c", "exec sleep 3600"];
-    const idle = runTerminal(setup.core, idleArgv, setup.folder);
+    const idle = rpc.runTerminal(setup.core, idleArgv, setup.folder);
     started.push(idle);
     const addresses = started.slice(0, panes);
-    writeLayout(
+    rpc.writeLayout(
       setup.core,
       layoutOf(
         [
@@ -152,6 +169,7 @@ export async function benchInApp(page: Page, setup: BenchSetup, build: string, p
     await tabs.getByRole("tab", { name: "bench", selected: true }).waitFor({ timeout: 30_000 });
     await allShow(page, addresses, "bench-ready-");
     const cdp = await page.context().newCDPSession(page);
+    session = cdp;
     await cdp.send("Performance.enable");
 
     await recording(page, true);
@@ -183,7 +201,6 @@ export async function benchInApp(page: Page, setup: BenchSetup, build: string, p
     const drawn = performance.now();
     const eol = process.platform === "win32" ? "\r\n" : "\n";
     const bytes = panes * 600 * (CHUNK.replaceAll("\n", eol).length + eol.length);
-    await cdp.detach();
     return {
       build,
       panes,
@@ -208,15 +225,21 @@ export async function benchInApp(page: Page, setup: BenchSetup, build: string, p
     // (#3675). Then the terminals, each on its own, whether or not the layout went back: a machine out of resources
     // (Windows' desktop heap with every pane's console host live) fails the next process start.
     const failures: unknown[] = [];
+    // A detach that fails is one more cleanup failure: the error that ended the run is the one that propagates.
     try {
-      writeLayout(setup.core, setup.restore);
+      await session?.detach();
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      rpc.writeLayout(setup.core, setup.restore);
       await page.reload();
     } catch (error) {
       failures.push(error);
     }
     for (const address of started) {
       try {
-        killTerminal(setup.core, address);
+        rpc.killTerminal(setup.core, address);
       } catch (error) {
         failures.push(error);
       }
