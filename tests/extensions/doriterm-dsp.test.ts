@@ -493,6 +493,52 @@ describe("doriterm-dsp live TUI<->Native toggle handshake", () => {
     jest.advanceTimersByTime(10_000);
     expect(helloWrites()).toBe(3);
   });
+
+  test("session_shutdown clears a still-pending hello retry so it never fires after shutdown", async () => {
+    jest.useFakeTimers();
+    const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
+    const writes: string[] = [];
+
+    registerDoritermDsp({
+      on: (event: string, handler: (event: unknown, ctx: unknown) => Promise<void>) => handlers.set(event, handler),
+      events: { on: () => () => undefined },
+      exec: async () => ({ code: 1, stdout: "", stderr: "" }),
+      setModel: async () => true,
+      setThinkingLevel: () => undefined,
+    });
+
+    const ctx = {
+      mode: "tui",
+      cwd: "/tmp",
+      scopedModels: [],
+      modelRegistry: { getAvailable: () => [], find: () => undefined },
+      getContextUsage: () => undefined,
+      sessionManager: { getEntries: () => [] },
+      ui: {
+        getEditorText: () => "",
+        setEditorText: () => undefined,
+        onTerminalInput: () => () => undefined,
+        setWidget: (_name: string, factory: (tui: unknown) => unknown) => {
+          factory({ terminal: { write: (data: string) => writes.push(data) } });
+        },
+      },
+    };
+
+    const onStart = handlers.get("session_start");
+    const onShutdown = handlers.get("session_shutdown");
+    if (onStart === undefined || onShutdown === undefined) {
+      throw new Error("session_start or session_shutdown handler was not registered");
+    }
+    await onStart({}, ctx);
+
+    const helloWrites = () => writes.filter((write) => write.includes('"q":"hello"')).length;
+    expect(helloWrites()).toBe(1);
+
+    // The hello never gets answered in this test, so the retry is still pending when shutdown runs.
+    await onShutdown({}, ctx);
+    jest.advanceTimersByTime(10_000);
+    expect(helloWrites()).toBe(1);
+  });
 });
 
 describe("doriterm-dsp pending questions", () => {

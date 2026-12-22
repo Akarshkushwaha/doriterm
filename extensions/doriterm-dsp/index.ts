@@ -1297,6 +1297,8 @@ export default function (pi: ExtensionAPI) {
     flushTimer = null;
     if (ackTimer !== null) clearTimeout(ackTimer);
     ackTimer = null;
+    if (helloRetryTimer !== null) clearTimeout(helloRetryTimer);
+    helloRetryTimer = null;
     if (!opened) return;
     if (beacon !== null) clearInterval(beacon);
     beacon = null;
