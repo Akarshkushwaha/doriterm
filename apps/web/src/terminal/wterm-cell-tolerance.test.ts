@@ -83,6 +83,14 @@ async function terminal() {
   return { term, writes };
 }
 
+test("an initial measurement a hair under a layout unit snaps to the layout unit (#4666)", async () => {
+  layout.char = 10 - ROUNDING;
+  layout.block = 10 - ROUNDING;
+  const { term, writes } = await terminal();
+  expect(term["_measureCharSize"]()).toEqual({ charWidth: 10, rowHeight: 20 });
+  expect(writes).toContain("--term-cell-width=10px");
+});
+
 test("a measurement a rounding apart from the last keeps the cell and writes no variable (#4592)", async () => {
   const { term, writes } = await terminal();
   expect(term["_measureCharSize"]()).toEqual({ charWidth: 10, rowHeight: 20 });
