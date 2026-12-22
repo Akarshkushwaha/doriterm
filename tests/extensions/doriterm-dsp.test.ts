@@ -110,12 +110,25 @@ interface Harness {
     predicate: (props: Record<string, unknown>) => boolean,
     label: string,
   ) => Promise<Record<string, unknown>>;
+  readonly fireBusEvent: (name: string, payload: unknown) => void;
+  readonly root: () => DspNode | undefined;
+  readonly waitFor: (predicate: (root: DspNode) => boolean, label: string) => Promise<DspNode>;
+  readonly setEditorTextCalls: () => readonly string[];
 }
 
 function findNode(node: DspNode, id: string): Record<string, unknown> | undefined {
   if (node.id === id) return node.p;
   for (const child of node.c) {
     const hit = findNode(child, id);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
+function findOneByKind(node: DspNode, kind: string): DspNode | undefined {
+  if (node.k === kind) return node;
+  for (const child of node.c) {
+    const hit = findOneByKind(child, kind);
     if (hit !== undefined) return hit;
   }
   return undefined;
@@ -132,6 +145,8 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
+  const busHandlers = new Map<string, (event: unknown) => void>();
+  const setEditorTextCalls: string[] = [];
   let inputListener: ((data: string) => unknown) | null = null;
 
   const session = new DspSession(
@@ -146,6 +161,12 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
 
   registerDoritermDsp({
     on: (event: string, handler: (event: unknown, ctx: unknown) => Promise<void>) => handlers.set(event, handler),
+    events: {
+      on: (name: string, handler: (event: unknown) => void) => {
+        busHandlers.set(name, handler);
+        return () => busHandlers.delete(name);
+      },
+    },
     exec: async () => ({ code: 1, stdout: "", stderr: "" }),
     setModel: async () => true,
     setThinkingLevel: () => undefined,
@@ -160,6 +181,7 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
     sessionManager: { getEntries: () => [] },
     ui: {
       getEditorText: () => editor.getText(),
+      setEditorText: (text: string) => setEditorTextCalls.push(text),
       onTerminalInput: (handler: (data: string) => unknown) => {
         inputListener = handler;
         return () => {
@@ -175,9 +197,30 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
     },
   };
 
+  const root = (): DspNode | undefined => session.getSnapshot().surface?.root;
+
+  const waitFor = (predicate: (node: DspNode) => boolean, label: string): Promise<DspNode> => {
+    const current = root();
+    if (current !== undefined && predicate(current)) return Promise.resolve(current);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        unsubscribe();
+        reject(new Error(`Timed out waiting for the surface (${label}); last root: ${JSON.stringify(root())}`));
+      }, 1000);
+      const unsubscribe = session.subscribe(() => {
+        const next = root();
+        if (next !== undefined && predicate(next)) {
+          clearTimeout(timer);
+          unsubscribe();
+          resolve(next);
+        }
+      });
+    });
+  };
+
   const editorProps = (): Record<string, unknown> | undefined => {
-    const root = session.getSnapshot().surface?.root;
-    return root === undefined ? undefined : findNode(root, "dock/editor");
+    const current = root();
+    return current === undefined ? undefined : findNode(current, "dock/editor");
   };
 
   const waitForEditor = (
@@ -218,6 +261,10 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
     },
     sendEvent: (event) => session.event("omo", event),
     waitForEditor,
+    fireBusEvent: (name, payload) => busHandlers.get(name)?.(payload),
+    root,
+    waitFor,
+    setEditorTextCalls: () => [...setEditorTextCalls],
   };
 }
 
@@ -277,5 +324,42 @@ describe("doriterm-dsp editor cursor tracking", () => {
 
     harness.sendKey("\u001b");
     await harness.waitForEditor((p) => p["focused"] === true, "composer focused again after Escape");
+  });
+});
+
+describe("doriterm-dsp pending questions", () => {
+  test("a multi-question prompt accumulates every pick into the composer instead of overwriting it, and clears on close", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.fireBusEvent("ask-user:asked", {
+      request: {
+        requestId: "r1",
+        questions: [
+          { id: "q0", question: "Pick A or B", options: [{ label: "A" }, { label: "B" }] },
+          { id: "q1", question: "Pick C or D", options: [{ label: "C" }, { label: "D" }] },
+        ],
+      },
+    });
+
+    const withQuestions = await harness.waitFor(
+      (node) => findOneByKind(node, "questions") !== undefined,
+      "the pending question card is mounted",
+    );
+    const questionsId = findOneByKind(withQuestions, "questions")?.id;
+    if (questionsId === undefined) throw new Error("questions node was not found");
+
+    harness.sendEvent({ ev: "change", id: questionsId, item: "q0", value: "A" });
+    harness.sendEvent({ ev: "change", id: questionsId, item: "q1", value: "C" });
+    harness.sendEvent({ ev: "action", id: questionsId, act: "submit", value: { q0: "A", q1: "C" } });
+
+    // The second pick must extend the first question's answer, not overwrite the whole composer with just its own
+    // value, and submit (already given the full answers map) keeps both.
+    expect(harness.setEditorTextCalls()).toEqual(["A", "A, C", "A, C"]);
+
+    harness.fireBusEvent("ask-user:closed", { requestId: "r1" });
+    await harness.waitFor(
+      (node) => findOneByKind(node, "questions") === undefined,
+      "the question card is removed once the request closes",
+    );
   });
 });

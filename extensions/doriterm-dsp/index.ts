@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { askUserAnswerText, askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
 import { resolveEditorCursor, type EditorUiSurface, type FocusedTuiSurface } from "./editor-cursor.ts";
 
 const ESC = "\u001b";
@@ -209,7 +210,10 @@ const goalRow = (text: string): Node => stat("dock/goal", "goal", text);
  */
 export default function (pi: ExtensionAPI) {
   let uiContext: {
-    ui: EditorUiSurface & { onTerminalInput: (handler: (data: string) => unknown) => unknown };
+    ui: EditorUiSurface & {
+      setEditorText?: (text: string) => void;
+      onTerminalInput: (handler: (data: string) => unknown) => unknown;
+    };
   } | null = null;
   let active = false;
   let opened = false;
@@ -239,6 +243,8 @@ export default function (pi: ExtensionAPI) {
   let streamStart = 0;
   let ticks = 0;
   const picker = { open: false, query: "", cursor: 0, active: "" };
+  const pendingQuestions = new Map<string, string>();
+  const isQuestionNode = (id: string): boolean => [...pendingQuestions.values()].includes(id);
 
   let hostTui: FocusedTuiSurface | null = null;
   let terminal: { write(data: string): void } | null = null;
@@ -853,9 +859,52 @@ export default function (pi: ExtensionAPI) {
     } else if (verb === "e" && json["ev"] === "toggle" && typeof json["id"] === "string") {
       const node = find(json["id"]);
       if (node !== undefined) node.p["collapsed"] = json["collapsed"] === true;
+    } else if (
+      verb === "e" &&
+      json["ev"] === "change" &&
+      typeof json["id"] === "string" &&
+      isQuestionNode(json["id"])
+    ) {
+      // One "change" only carries the one question's own picked value (apps/web/src/dsp/kinds-chat.tsx's
+      // Questions sends { item, value } per question), so a multi-question prompt accumulates every pick onto the
+      // node's own answers map instead of overwriting the composer with just the latest one.
+      const node = find(json["id"]);
+      const item = json["item"];
+      const previous = (node?.p["answers"] as Record<string, unknown> | undefined) ?? {};
+      const answers = typeof item === "string" ? { ...previous, [item]: json["value"] } : previous;
+      setProps(json["id"], { answers });
+      const text = askUserAnswerText(answers);
+      if (text !== "") uiContext?.ui.setEditorText?.(text);
+    } else if (
+      verb === "e" &&
+      json["ev"] === "action" &&
+      json["act"] === "submit" &&
+      typeof json["id"] === "string" &&
+      isQuestionNode(json["id"])
+    ) {
+      const text = askUserAnswerText(json["value"]);
+      if (text !== "") uiContext?.ui.setEditorText?.(text);
     }
     return { consume: true };
   };
+
+  pi.events.on("ask-user:asked", (event: { request?: unknown }) => {
+    const request =
+      typeof event?.request === "object" && event.request !== null ? (event.request as Record<string, unknown>) : {};
+    const requestId = askUserRequestId(request);
+    if (!opened || requestId === "" || pendingQuestions.has(requestId)) return;
+    const id = `main/${nextId("ask")}`;
+    pendingQuestions.set(requestId, id);
+    add("main", askUserQuestionNode(id, request));
+  });
+
+  pi.events.on("ask-user:closed", (event: { requestId?: unknown }) => {
+    const requestId = typeof event?.requestId === "string" ? event.requestId : "";
+    const id = pendingQuestions.get(requestId);
+    if (id === undefined) return;
+    pendingQuestions.delete(requestId);
+    remove(id);
+  });
 
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui" || process.env["DORITERM_DSP"] === "0") return;
