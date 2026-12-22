@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## v0.1.135 - 2026-12-22
+
+### Desktop window
+
+- On first start, the app no longer shows a "wants to join" card for itself for a moment. Another device that asks to join
+  still shows one. (#4731)
+
+### Windows
+
+- Known problem: dictation does not work in the Windows app, because the part that recognizes speech is missing from this
+  build, as it was from v0.1.133 and v0.1.134. The repair is planned for the next release. (#749)
+
 ## v0.1.134 - 2026-12-22
 
 ### Workspace
