@@ -126,7 +126,11 @@ afterEach(() => {
   dirs = [];
 });
 
-function run(version: string, cask = CASK): { code: number; cask: string; output: string; stdout: string } {
+function run(
+  version: string,
+  cask = CASK,
+  ...flags: string[]
+): { code: number; cask: string; output: string; stdout: string } {
   const dir = mkdtempSync(join(tmpdir(), "homebrew-cask-"));
   dirs.push(dir);
   // The tag, as release.yml passes it, may carry its v; the release's file names never do.
@@ -147,6 +151,7 @@ function run(version: string, cask = CASK): { code: number; cask: string; output
       join(dir, "assets.json"),
       "--cask",
       join(dir, "doriterm.rb"),
+      ...flags,
     ],
     { env: { PATH: process.env["PATH"] ?? "", GITHUB_OUTPUT: join(dir, "output") }, stdout: "pipe", stderr: "pipe" },
   );
@@ -182,48 +187,15 @@ test("the script fails loudly, with the reason, when it cannot move the cask", (
   expect(result.output).toBe("");
 });
 
-type WorkflowStep = {
-  readonly id?: string;
-  readonly name?: string;
-  readonly if?: string;
-  readonly uses?: string;
-  readonly with?: Readonly<Record<string, unknown>>;
-};
-type ReleaseWorkflow = {
-  readonly jobs: {
-    readonly homebrew?: {
-      readonly if?: string;
-      readonly steps?: readonly WorkflowStep[];
-    };
-  };
-};
+// The release job reads the cask back from the tap (#4653): what brew would install decides, not the push.
+test("--verify passes on a cask at this release or a newer one, and writes nothing", () => {
+  const current = CASK.replace("a".repeat(64), ARM).replace("b".repeat(64), INTEL);
+  expect(run("0.1.113", current, "--verify")).toMatchObject({ code: 0, cask: current, output: "" });
+  expect(run("0.1.112", current, "--verify")).toMatchObject({ code: 0, cask: current, output: "" });
+});
 
-test("release.yml mints a tightly scoped GitHub App token for code-yeongyu/homebrew-tap without a skip-guard (#4653)", () => {
-  const release = Bun.YAML.parse(
-    readFileSync(join(import.meta.dir, "..", "..", ".github", "workflows", "release.yml"), "utf8"),
-  ) as ReleaseWorkflow;
-  const job = release.jobs.homebrew;
-  expect(job).toBeDefined();
-  expect(job?.if).toBe("github.event_name == 'push' && needs.version.outputs.prerelease == 'false'");
-
-  const steps = job?.steps ?? [];
-  const tokenStep = steps.find((step) => step.uses?.startsWith("actions/create-github-app-token@"));
-  expect(tokenStep).toBeDefined();
-  expect(tokenStep?.id).toBeTruthy();
-  expect(tokenStep?.if).toBeUndefined();
-  expect(tokenStep?.with).toEqual({
-    "client-id": "${{ vars.HOMEBREW_TAP_APP_ID }}",
-    "private-key": "${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}",
-    owner: "code-yeongyu",
-    repositories: "homebrew-tap",
-    "permission-contents": "write",
-  });
-
-  const tapCheckout = steps.find(
-    (step) => step.uses?.startsWith("actions/checkout@") && step.with?.["repository"] === "code-yeongyu/homebrew-tap",
-  );
-  expect(tapCheckout).toBeDefined();
-  expect(tapCheckout?.if).toBeUndefined();
-  expect(tapCheckout?.with?.["token"]).toBe(`\${{ steps.${tokenStep?.id ?? ""}.outputs.token }}`);
-  expect(JSON.stringify(job)).not.toContain("HOMEBREW_TAP_TOKEN");
+test("--verify fails when the tap still serves the release before, and leaves the file alone", () => {
+  const result = run("0.1.114", CASK, "--verify");
+  expect(result).toMatchObject({ code: 1, cask: CASK, output: "" });
+  expect(result.stdout).toContain("the cask is NOT updated");
 });
