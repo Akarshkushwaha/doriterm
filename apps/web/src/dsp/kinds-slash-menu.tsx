@@ -35,7 +35,8 @@ export function SlashMenu({ node: { id, p } }: { readonly node: DspNode }): Reac
               if (surface !== null) surface.send({ ev: "pick", id, index: itemIndex });
             }}
             className={cn(
-              "flex min-w-0 items-center gap-2 rounded px-2 py-1",
+              // A 44 px touch target on a coarse pointer, as other touch rows (file-tree-view.tsx) (#4682).
+              "flex min-w-0 items-center gap-2 rounded px-2 py-1 coarse:min-h-11",
               itemIndex === index ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60",
             )}
           >

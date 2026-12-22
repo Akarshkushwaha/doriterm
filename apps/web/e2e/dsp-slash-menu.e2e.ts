@@ -56,3 +56,23 @@ test("the slash menu sits above the composer, highlights one item, and a click o
     timeout: 20_000,
   });
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("each slash-menu row is at least 44 px tall, a touch target (#4682)", async ({ page }) => {
+    await start(page);
+    const menu = page.locator("[data-dsp-surface]").getByRole("listbox", { name: "Slash commands" });
+    await expect(menu).toBeVisible({ timeout: 20_000 });
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), "the viewport is a coarse pointer").toBe(
+      true,
+    );
+    const rows = menu.getByRole("option");
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) {
+      // oxlint-disable-next-line no-await-in-loop -- two rows, measured one at a time
+      const box = await row.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
