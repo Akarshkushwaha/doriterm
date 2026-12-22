@@ -10,6 +10,8 @@ interface Section {
   readonly title: string;
   readonly links: readonly Link[];
   readonly homebrew?: string;
+  /** What does not work there yet, and the issue that tracks it. */
+  readonly notYet?: { readonly text: string; readonly issue: number };
 }
 
 const SECTIONS: readonly Section[] = [
@@ -32,6 +34,10 @@ const SECTIONS: readonly Section[] = [
       { key: "win-x64.exe", label: "x64 (Intel or AMD)" },
       { key: "win-arm64.exe", label: "ARM64 (Snapdragon)" },
     ],
+    notYet: {
+      text: "On Windows on ARM, Doriterm cannot open this computer's own terminal yet. The app can connect to another computer (not tested on ARM yet).",
+      issue: 4744,
+    },
   },
   {
     id: "linux",
@@ -68,6 +74,10 @@ export function downloadPage(origin: string, version: string | null, userAgent: 
           section.homebrew === undefined
             ? ""
             : `<p>Or with <a href="https://brew.sh">Homebrew</a>:</p><pre><code>${escapeHtml(section.homebrew)}</code></pre>`
+        }${
+          section.notYet === undefined
+            ? ""
+            : `<p>${escapeHtml(section.notYet.text)} <a href="https://github.com/sisyphuslabs/doriterm/issues/${section.notYet.issue}">Issue #${section.notYet.issue}</a></p>`
         }</section>`,
     )
     .join("");
