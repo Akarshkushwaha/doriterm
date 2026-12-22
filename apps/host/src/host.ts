@@ -261,7 +261,7 @@ async function serve(
     telemetry,
     usage,
     surfaces.audit,
-    surfaces.pair,
+    { pair: surfaces.pair, devices: surfaces.devices, mcp: surfaces.mcpSurface },
   );
   e2ee?.slots.start();
   writers.startIfInMesh();
