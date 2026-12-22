@@ -113,6 +113,12 @@ answers with the current release (every release is also on [GitHub Releases](htt
 | Linux, x64 and arm64              | [x64 AppImage](https://get.doriterm.com/dl/linux-x64.AppImage), [arm64 AppImage](https://get.doriterm.com/dl/linux-arm64.AppImage), [x64 deb](https://get.doriterm.com/dl/linux-x64.deb), [arm64 deb](https://get.doriterm.com/dl/linux-arm64.deb) |
 | The web client, to serve yourself | [zip](https://get.doriterm.com/dl/web.zip)                                                                                                                                                                                                         |
 
+On a Mac with [Homebrew](https://brew.sh), one command installs the same app, on Apple silicon or Intel:
+
+```sh
+brew install --cask code-yeongyu/tap/doriterm
+```
+
 The macOS app is signed with a Developer ID certificate and notarized, and its disk image is stapled. The Windows installers
 are not code signed yet, so SmartScreen warns about an unknown publisher: choose **More info**, then **Run anyway**.
 [`SHA256SUMS.txt`](https://get.doriterm.com/dl/SHA256SUMS.txt) lists every file's checksum, and `SHA256SUMS.txt.sig` beside
