@@ -914,7 +914,9 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
   const value = askedValue ?? propValue;
   const active = selectActiveValue(options, value, str(p["active"]));
   const openRef = useRef(open);
-  openRef.current = open;
+  useLayoutEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);

@@ -1,6 +1,7 @@
 import { cn } from "@doriface/ui";
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -71,6 +72,7 @@ export function Popover({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const pressedAt = useRef(0);
   const trigger = anchor.trigger ?? null;
+  const handleClose = useEffectEvent(onClose);
 
   // A panel wider than the room beside its anchor (a phone) is moved back inside the window, its left edge first.
   // The move is set on the element itself, not in state, so measuring it can never ask for another render.
@@ -95,15 +97,15 @@ export function Popover({
     const onPress = (event: Event): void => {
       if (inside(event.target)) return;
       pressedAt.current = Date.now();
-      onClose("outside");
+      handleClose("outside");
     };
     const onClick = (event: Event): void => {
       if (inside(event.target)) return;
       if (Date.now() - pressedAt.current < CLICK_AFTER_PRESS_MS) return;
-      onClose("outside");
+      handleClose("outside");
     };
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") onClose("escape");
+      if (event.key === "Escape") handleClose("escape");
     };
     document.addEventListener("pointerdown", onPress);
     document.addEventListener("click", onClick);
@@ -113,7 +115,7 @@ export function Popover({
       document.removeEventListener("click", onClick);
       document.removeEventListener("keydown", onKey);
     };
-  }, [onClose, trigger]);
+  }, [trigger]);
 
   return (
     <div
