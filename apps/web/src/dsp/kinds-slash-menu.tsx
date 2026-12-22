@@ -37,14 +37,19 @@ export function SlashMenu({ node: { id, p } }: { readonly node: DspNode }): Reac
   }, [items.length, rowHeight]);
 
   const prevActiveRef = useRef(activeIndex);
+  const itemsSignature = items.map((item) => str(item["name"]) ?? "").join("\0");
+  const prevItemsRef = useRef(itemsSignature);
   useEffect(() => {
     const list = listRef.current;
     if (list === null || activeIndex < 0) return;
     const viewHeight = list.clientHeight > 0 ? list.clientHeight : VIEWPORT_MAX_PX;
     const maxScroll = Math.max(0, totalHeight - viewHeight);
     let nextScroll = Math.min(list.scrollTop, maxScroll);
-    if (prevActiveRef.current !== activeIndex) {
-      prevActiveRef.current = activeIndex;
+    const activeChanged = prevActiveRef.current !== activeIndex;
+    const itemsChanged = prevItemsRef.current !== itemsSignature;
+    prevActiveRef.current = activeIndex;
+    prevItemsRef.current = itemsSignature;
+    if (activeChanged || itemsChanged) {
       const itemTop = LIST_PAD + activeIndex * stride;
       const itemBottom = itemTop + rowHeight + LIST_PAD;
       if (itemTop - LIST_PAD < nextScroll) nextScroll = itemTop - LIST_PAD;
@@ -54,7 +59,7 @@ export function SlashMenu({ node: { id, p } }: { readonly node: DspNode }): Reac
       list.scrollTop = nextScroll;
       setScrollTop(nextScroll);
     }
-  }, [activeIndex, rowHeight, stride, totalHeight]);
+  }, [activeIndex, itemsSignature, rowHeight, stride, totalHeight]);
 
   if (items.length === 0) return null;
 

@@ -81,6 +81,8 @@ const DOCK_WITH_LONG_SLASH_MENU = JSON.stringify({
   ],
 });
 
+const FILTERED_RE_ITEMS = LONG_RE_ITEMS.slice(1);
+
 const LONG_SCRIPT = [
   "stty -echo -icanon min 1",
   HELLO,
@@ -98,6 +100,8 @@ const LONG_SCRIPT = [
   '  buf="$buf$c"; [ "${#buf}" -gt 400 ] && buf="${buf:200}"',
   '  case "$buf" in',
   `    *$'\x1b[B') idx=$(( (idx + 1) % ${LONG_RE_ITEMS.length} )); seq=$((seq + 1)); printf '\\033_dsp;f;{"sf":"s1","s":%d,"ops":[["set","dock/slashmenu",{"index":%d}]]}\\033\\\\' "$seq" "$idx"; buf='' ;;`,
+  `    *!) idx=0; seq=$((seq + 1)); printf '\\033_dsp;f;{"sf":"s1","s":%d,"ops":[["set","dock/slashmenu",{"index":0,"items":${JSON.stringify(FILTERED_RE_ITEMS)}}]]}\\033\\\\' "$seq"; buf='' ;;`,
+  `    *@) idx=0; seq=$((seq + 1)); printf '\\033_dsp;f;{"sf":"s1","s":%d,"ops":[["set","dock/slashmenu",{"index":0,"items":${JSON.stringify(LONG_RE_ITEMS)}}]]}\\033\\\\' "$seq"; buf='' ;;`,
   `    *'"ev":"pick"'*'"index":11'*) echo "click-pick-11"; buf='' ;;`,
   "  esac",
   "done",
@@ -146,11 +150,28 @@ test("a slash menu with more than 8 matches scrolls to reveal /rename on 8 Arrow
   await treeOption.click();
   await expect(terminal).toContainText("click-pick-11", { timeout: 10_000 });
 
-  // Reset scroll to top, then press ArrowDown 8 times to highlight and scroll /rename (9th item) into view
-  await menu.evaluate((el) => {
-    el.scrollTop = 0;
-  });
+  // While scrolled down with index 0 off-screen above, filtering the items brings the highlighted row 0 back into view
   await terminal.getByRole("textbox").focus();
+  await page.keyboard.press("!");
+  const filteredFirst = menu.getByRole("option", { name: /recompile/ });
+  await expect(filteredFirst).toHaveAttribute("aria-selected", "true", { timeout: 10_000 });
+  await expect
+    .poll(
+      async () => {
+        const listRect = await menu.boundingBox();
+        const optRect = await filteredFirst.boundingBox();
+        if (listRect === null || optRect === null) return false;
+        return optRect.y >= listRect.y - 1 && optRect.y + optRect.height <= listRect.y + listRect.height + 1;
+      },
+      { timeout: 5_000 },
+    )
+    .toBe(true);
+
+  // Restore full 12-item list, then press ArrowDown 8 times to highlight and scroll /rename (9th item) into view
+  await page.keyboard.press("@");
+  await expect(menu.getByRole("option", { name: /reasoning/ })).toHaveAttribute("aria-selected", "true", {
+    timeout: 10_000,
+  });
   await Array.from({ length: 8 }).reduce<Promise<void>>(
     (chain) => chain.then(() => page.keyboard.press("ArrowDown")),
     Promise.resolve(),
