@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v0.1.127 - 2026-12-22
+
+### Terminal
+
+- The native omo composer's cursor is visible again (a missing `--color-term-cursor` token had left it invisible),
+  and a pending question now surfaces as a card you can answer by picking a choice (it fills the composer; send it
+  to answer) or by typing your own reply. (#4660)
+
 ## v0.1.126 - 2026-12-22
 
 ### Settings
