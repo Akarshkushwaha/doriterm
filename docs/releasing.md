@@ -6,6 +6,10 @@ stays the source of truth: the mirror copies a published release into a private 
 
 ## What a tag does
 
+Tag a dev commit only once CI and From zero have both passed on that very commit, the version bump's merge itself.
+`release.yml` refuses any other tag before it builds (`.github/scripts/release-gate.ts`, which also runs by hand with a
+commit sha). If a tag came too early, re-run its failed `Version` job when both are green.
+
 `release.yml` builds a `vX.Y.Z` tag into a draft, smoke-tests each platform's files on Linux, macOS and Windows as soon
 as they are built (the draft's `SHA256SUMS.txt` must then list the very bytes the smokes tested, #3846), signs the draft's
 `SHA256SUMS.txt` (the `Sign the draft's checksums` job, in the `release-mirror-staging` environment, which attaches
