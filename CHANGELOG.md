@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.126 - 2026-12-22
+
+### Settings
+
+- Desktop Settings ("Other devices", pairing offers, MCP clients, and mesh management) now talk directly to an already-running `doriface-host` service over its peer-uid-guarded control socket instead of failing with `already-running` or opening unused single-use pairing offers. (#4669)
+
 ## v0.1.125 - 2026-12-22
 
 ### Terminal
