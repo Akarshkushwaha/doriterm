@@ -835,7 +835,7 @@ function MarkedSelectText({ text, query }: { readonly text: string; readonly que
   );
 }
 
-function SelectSearchLine({
+export function SelectSearchLine({
   query,
   cursor,
   count,

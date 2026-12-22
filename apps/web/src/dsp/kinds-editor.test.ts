@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { usePreedit } from "../terminal/use-preedit.ts";
+import { SurfaceProvider } from "./interaction.tsx";
+import { SelectSearchLine } from "./kinds-controls.tsx";
 import { SUPPORTED_KINDS } from "./kinds.tsx";
 import { DspSession } from "./session.ts";
 import { DspSurfaceView } from "./surface-view.tsx";
@@ -90,6 +92,29 @@ function ComposerHarness({ session, wt }: { readonly session: DspSession; readon
   });
 }
 
+function SearchAndComposerHarness({ session, wt }: { readonly session: DspSession; readonly wt: WTerm }) {
+  const preedit = usePreedit(wt);
+  const snapshot = session.getSnapshot();
+  const rootNode = snapshot.surface?.root ?? { id: "omo", k: "col", p: {}, c: [] };
+  return createElement(
+    "div",
+    null,
+    createElement(DspSurfaceView, { session, preedit, onPointerEnd: () => undefined }),
+    createElement(SurfaceProvider, {
+      root: rootNode,
+      blobs: snapshot.blobs,
+      preedit,
+      send: () => undefined,
+      children: createElement(SelectSearchLine, {
+        query: "g",
+        cursor: 1,
+        count: undefined,
+        placeholder: "Search models",
+      }),
+    }),
+  );
+}
+
 function fireComposition(
   textarea: HTMLTextAreaElement,
   type: "compositionstart" | "compositionupdate" | "compositionend",
@@ -121,8 +146,8 @@ describe("DSP native composer cursor and live IME preedit", () => {
     document.body.innerHTML = "";
   });
 
-  afterAll(() => {
-    void GlobalRegistrator.unregister();
+  afterAll(async () => {
+    await GlobalRegistrator.unregister();
   });
 
   function mount(session: DspSession, host: FakeTerminalHost): HTMLElement {
@@ -231,35 +256,25 @@ describe("DSP native composer cursor and live IME preedit", () => {
 
   test("routes preedit to an open model search input instead of an unfocused composer", () => {
     const host = createFakeTerminalHost();
-    const session = openComposerSession({ text: "draft", cursor: 5, focused: false }, [
-      {
-        id: "dock/bar/model",
-        k: "select",
-        p: {
-          variant: "quiet",
-          size: "sm",
-          aria: "Model",
-          search: true,
-          open: true,
-          query: "g",
-          cursor: 1,
-          value: "google/gemini",
-          options: [{ value: "google/gemini", label: "Gemini", detail: "gemini", group: "google" }],
-        },
-        c: [],
-      },
-    ]);
-    const textbox = mount(session, host);
+    const session = openComposerSession({ text: "draft", cursor: 5, focused: false });
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root?.render(createElement(SearchAndComposerHarness, { session, wt: host.wt }));
+    });
+    const textbox = container.querySelector<HTMLElement>('[role="textbox"]');
+    if (textbox === null) throw new Error("expected composer textbox to render");
 
     act(() => {
       fireComposition(host.textarea, "compositionupdate", "한");
     });
     expect(textbox.querySelector("[data-dsp-preedit]")).toBeNull();
-    expect(container?.querySelector(".sf-select-field [data-dsp-preedit]")?.textContent).toBe("한");
+    expect(container.querySelector(".sf-select-field [data-dsp-preedit]")?.textContent).toBe("한");
 
     act(() => {
       fireComposition(host.textarea, "compositionend", "한");
     });
-    expect(container?.querySelector("[data-dsp-preedit]")).toBeNull();
+    expect(container.querySelector("[data-dsp-preedit]")).toBeNull();
   });
 });
