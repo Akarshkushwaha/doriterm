@@ -14,7 +14,7 @@ import {
 import { useWidthTier } from "../layout/width-tier.ts";
 import type { DspNode, DspProps } from "./document.ts";
 import { Glyph, hasGlyph } from "./icons.tsx";
-import { useSurface } from "./interaction.tsx";
+import { useSurface, useSurfacePreedit } from "./interaction.tsx";
 import { clampOffset } from "./kinds-input.tsx";
 import { Popover, useAsked, type PopoverAnchor, type PopoverRect } from "./popover.tsx";
 import { nonEmpty, num, object, str } from "./props.ts";
@@ -835,7 +835,7 @@ function MarkedSelectText({ text, query }: { readonly text: string; readonly que
   );
 }
 
-function SelectSearchLine({
+export function SelectSearchLine({
   query,
   cursor,
   count,
@@ -847,6 +847,7 @@ function SelectSearchLine({
   readonly placeholder: string;
 }): ReactNode {
   const at = clampOffset(cursor, query);
+  const preedit = useSurfacePreedit();
   const caret = (
     <span className="relative inline-block h-[1.05em] w-0 align-middle" aria-hidden="true">
       <span className="absolute inset-y-0 -left-px w-0.5 rounded-full bg-primary motion-safe:animate-pulse" />
@@ -858,7 +859,7 @@ function SelectSearchLine({
         <Glyph name="search" size={14} />
       </span>
       <span className="sf-select-field flex min-w-0 flex-1 items-center overflow-hidden whitespace-pre">
-        {query === "" ? (
+        {query === "" && preedit === "" ? (
           <>
             {caret}
             <span className="sf-select-ph truncate text-muted-foreground">{placeholder}</span>
@@ -866,7 +867,13 @@ function SelectSearchLine({
         ) : (
           <>
             {at > 0 ? <span className="sf-select-q">{query.slice(0, at)}</span> : null}
-            {caret}
+            {preedit !== "" ? (
+              <span data-dsp-preedit="" className="bg-muted text-foreground underline decoration-1 underline-offset-2">
+                {preedit}
+              </span>
+            ) : (
+              caret
+            )}
             {at < query.length ? <span className="sf-select-q">{query.slice(at)}</span> : null}
           </>
         )}
