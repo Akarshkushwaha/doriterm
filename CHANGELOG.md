@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.133 - 2026-12-22
+
+### Desktop window
+
+- When the app disconnects from the host on the same computer on purpose, the host now sees a normal close instead of one
+  without a reason. Thanks to @Akarshkushwaha. (#4718)
+
 ## v0.1.132 - 2026-12-22
 
 ### Desktop window
