@@ -171,6 +171,8 @@ async function sessionRound(connection: HcConnection): Promise<void> {
       step("type.echo", async () => note("type.echo", await echo(attached, char, 5000))),
     );
     attached.write("\u0015");
+    // A shell still handling Ctrl+U as the kill lands often takes a second to go, which no End should be timed with.
+    await quiet(attached, 400, 5000);
   } finally {
     // The terminal this round started ends whatever failed, so no run leaves one behind for the next to measure beside.
     await step("close.end_session", () =>
