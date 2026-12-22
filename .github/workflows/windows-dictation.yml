@@ -9,6 +9,8 @@ on:
     paths:
       - .github/workflows/windows-dictation.yml
       - apps/desktop/native/speech/*win*
+      - apps/desktop/src/main/dictation.ts
+      - apps/desktop/src/shared/bridge.ts
       - apps/desktop/scripts/build-speech.ts
       - apps/desktop/scripts/build-speech-win.*
       - apps/desktop/scripts/speech-smoke-win.mjs
