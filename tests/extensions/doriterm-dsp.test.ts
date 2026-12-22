@@ -576,6 +576,8 @@ describe("doriterm-dsp composer attachments", () => {
     const rowId = findOneByKind(withBoth, "attachments")?.id;
     if (rowId === undefined) throw new Error("attachments row was not found");
 
+    harness.sendEvent({ ev: "remove", id: rowId, item: ".*" });
+    harness.sendEvent({ ev: "remove", id: rowId, item: "[bad" });
     harness.sendEvent({ ev: "remove", id: rowId, item: "1" });
     await harness.waitFor(
       (node) => (findOneByKind(node, "attachments")?.p["items"] as unknown[] | undefined)?.length === 1,

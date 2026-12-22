@@ -18,12 +18,12 @@ export function Attachments({ node: { id, p } }: { readonly node: DspNode }): Re
   if (items.length === 0) return null;
   return (
     <div role="list" aria-label="Attachments" className="sf-attachments mb-1 flex min-w-0 gap-2 overflow-x-auto pb-0.5">
-      {items.map((item) => {
+      {items.map((item, index) => {
         const itemId = str(item["id"]) ?? "";
         const label = str(item["label"]) ?? "";
         return (
           <button
-            key={itemId}
+            key={`${itemId}-${index}`}
             type="button"
             role="listitem"
             title={label}

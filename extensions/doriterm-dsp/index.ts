@@ -534,9 +534,8 @@ export default function (pi: ExtensionAPI) {
   };
 
   /**
-   * Candidates for a typed `/` token. omo exposes only extension-registered commands, prompt templates and skills
-   * through `pi.getCommands()` - its own built-in commands (`/model`, `/settings`, ...) have no accessor an
-   * extension can read, so those are not covered here.
+   * Candidates for a typed `/` token, combining `BUILTIN_SLASH_COMMANDS` with the session's own registered
+   * commands, prompt templates and skills from `pi.getCommands()`.
    */
   const slashSuggestions = (query: string): { name: string; description: string }[] => {
     const needle = query.toLowerCase();
@@ -627,7 +626,7 @@ export default function (pi: ExtensionAPI) {
 
   /** The one edit an extension can make to a pending attachment: drop its marker back out of the composer text. */
   const removeAttachment = (markerId: string): void => {
-    if (uiContext === null) return;
+    if (uiContext === null || !/^\d+$/.test(markerId)) return;
     const text = uiContext.ui.getEditorText?.() ?? "";
     const marker = new RegExp(`\\[Image #${markerId}(?:,[^\\]\\n]*)?\\]\\s*`);
     const next = text.replace(marker, "");
