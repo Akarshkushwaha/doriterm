@@ -997,6 +997,106 @@ jobs:
             echo "| Checks | checksums, codesign --verify, spctl (Notarized Developer ID), stapler validate, bundle version, launch; doriface-host-mac-arm64: codesign --verify --strict, Developer ID, hardened runtime, spctl -t install (Notarized Developer ID), --version |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The x64 app on a real Intel Mac (#4721): Sign macOS x64 only asks its host for the version, under Rosetta 2. GitHub's
+  # Intel image, since neither InstaBox nor Blacksmith has one. Installed as a person does it: the dmg marked as a browser
+  # download, the app copied to /Applications.
+  smoke-mac-x64:
+    name: Smoke macOS x64 zip and dmg
+    needs: [version, sign-mac-x64]
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # The launch tests the app the draft ships, never a newer release it would fetch and stage on quit (#3997).
+      DORITERM_UPDATES: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-mac-x64
+          path: ${{ runner.temp }}/dl
+      - name: This is an Intel Mac, not Rosetta 2
+        run: |
+          sw_vers
+          sysctl -n machdep.cpu.brand_string
+          [ "$(uname -m)" = x86_64 ]
+          [ "$(sysctl -in sysctl.proc_translated || echo 0)" != 1 ]
+      - name: The zip, the dmg and the standalone host this smoke tests, by sha256
+        working-directory: ${{ runner.temp }}/dl
+        run: |
+          zip="Doriterm-$VERSION-x64-mac.zip"
+          dmg="Doriterm-$VERSION-x64.dmg"
+          host=doriface-host-mac-x64
+          mkdir -p "$RUNNER_TEMP/smoked"
+          shasum -a 256 -- "$zip" "$dmg" "$host" | tee "$RUNNER_TEMP/smoked/mac-x64.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoked-mac-x64
+          path: ${{ runner.temp }}/smoked/mac-x64.txt
+          if-no-files-found: error
+          retention-days: 1
+      - name: Install the dmg as a browser download, and unpack the zip
+        working-directory: ${{ runner.temp }}/dl
+        run: |
+          dmg="Doriterm-$VERSION-x64.dmg"
+          xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$dmg"
+          spctl -a -vv -t open --context context:primary-signature "$dmg" 2>&1 | tee spctl-dmg.txt
+          grep -q "source=Notarized Developer ID" spctl-dmg.txt
+          bash "$GITHUB_WORKSPACE/.github/scripts/macos-stapler.sh" validate "$dmg"
+          mkdir mnt
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mnt" "$dmg"
+          ditto mnt/Doriterm.app /Applications/Doriterm.app
+          hdiutil detach mnt
+          xattr -p com.apple.quarantine /Applications/Doriterm.app
+          ditto -x -k "Doriterm-$VERSION-x64-mac.zip" app
+      - name: Both apps are signed, notarized, x86_64 and this version
+        working-directory: ${{ runner.temp }}/dl
+        run: |
+          for app in /Applications/Doriterm.app app/Doriterm.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            spctl -a -vv -t exec "$app" 2>&1 | tee spctl-app.txt
+            grep -q "source=Notarized Developer ID" spctl-app.txt
+            bash "$GITHUB_WORKSPACE/.github/scripts/macos-stapler.sh" validate "$app"
+            archs=$(lipo -archs "$app/Contents/MacOS/Doriterm")
+            bundled=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")
+            if [ "$archs $bundled" != "x86_64 $VERSION" ]; then
+              echo "::error title=Wrong app::$app is $archs $bundled, expected x86_64 $VERSION"
+              exit 1
+            fi
+          done
+      # Nobody is here to answer the question macOS asks before it opens a download, so the mark goes once spctl has
+      # assessed the app with it.
+      - name: The installed app starts and draws its first window
+        run: |
+          xattr -dr com.apple.quarantine /Applications/Doriterm.app
+          bun .github/scripts/app-first-window.ts /Applications/Doriterm.app/Contents/MacOS/Doriterm "$RUNNER_TEMP/profile"
+      - name: The standalone host is signed and notarized and starts
+        working-directory: ${{ runner.temp }}/dl
+        run: |
+          chmod +x doriface-host-mac-x64
+          bash "$GITHUB_WORKSPACE/.github/scripts/macos-assess-binary.sh" doriface-host-mac-x64
+          ./doriface-host-mac-x64 --version
+      - name: Workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Smoke: macOS x64 zip and dmg"
+            echo
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Job status | ${{ job.status }} |"
+            echo "| Machine | $(sysctl -n machdep.cpu.brand_string), macOS $(sw_vers -productVersion) |"
+            echo "| Files | Doriterm-$VERSION-x64.dmg, Doriterm-$VERSION-x64-mac.zip, doriface-host-mac-x64 |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   smoke-windows:
     name: Smoke Windows ${{ matrix.arch }} setup.exe
     needs: [version, desktop]
@@ -1107,7 +1207,7 @@ jobs:
   # in the draft's SHA256SUMS.txt at the sha256 that smoke recorded (#3846), so what is signed is what was smoked.
   attach-bench:
     name: Attach the render bench
-    needs: [version, release, render-bench, smoke-linux, smoke-mac, smoke-windows]
+    needs: [version, release, render-bench, smoke-linux, smoke-mac, smoke-mac-x64, smoke-windows]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
@@ -1141,6 +1241,9 @@ jobs:
             "Doriterm-$VERSION-arm64-mac.zip"
             "Doriterm-$VERSION-arm64.dmg"
             doriface-host-mac-arm64
+            "Doriterm-$VERSION-x64-mac.zip"
+            "Doriterm-$VERSION-x64.dmg"
+            doriface-host-mac-x64
           )
           cat "$RUNNER_TEMP"/smoked/*.txt > "$RUNNER_TEMP/smoked.txt"
           cat "$RUNNER_TEMP/smoked.txt"
@@ -1219,7 +1322,7 @@ jobs:
     name: Sign the draft's checksums
     if: github.event_name == 'push'
     # sentry too: a release whose source maps did not reach Sentry stays a draft.
-    needs: [version, smoke-linux, smoke-mac, smoke-windows, attach-bench, sentry]
+    needs: [version, smoke-linux, smoke-mac, smoke-mac-x64, smoke-windows, attach-bench, sentry]
     # A GitHub-hosted runner: it holds the release signing key, so it builds nothing and installs only what
     # release-r2.ts imports (@doriface/crypto), without install scripts (#3832).
     runs-on: ubuntu-latest
@@ -1253,7 +1356,7 @@ jobs:
     if: github.event_name == 'push'
     # The sign job puts SHA256SUMS.txt.sig on the draft, and the first step refuses without it: a release is never public
     # unsigned (#2297).
-    needs: [version, smoke-linux, smoke-mac, smoke-windows, attach-bench, sign]
+    needs: [version, smoke-linux, smoke-mac, smoke-mac-x64, smoke-windows, attach-bench, sign]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     permissions:
@@ -1405,7 +1508,7 @@ jobs:
   mirror-staging:
     name: Mirror the draft to staging.get.doriterm.com
     if: github.event_name == 'workflow_dispatch'
-    needs: [version, smoke-linux, smoke-mac, smoke-windows, attach-bench, sentry]
+    needs: [version, smoke-linux, smoke-mac, smoke-mac-x64, smoke-windows, attach-bench, sentry]
     permissions:
       contents: write
     uses: ./.github/workflows/release-mirror.yml
