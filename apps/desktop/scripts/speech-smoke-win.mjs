@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DictationHost } from "../src/main/dictation.ts";
 
 const addon = createRequire(import.meta.url)(process.argv[2]);
 for (const method of [
@@ -67,6 +68,26 @@ if (!addon.supportsOnDevice("en-US")) {
   console.log(message);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${message}\n`);
 } else {
+  // The app's own call path: DictationHost starts a live session on this addon, so the two must agree on start's
+  // arguments (#749). The runner has no microphone, so only the start and the one end are checked, not words.
+  const hosted = [];
+  const ended = Promise.withResolvers();
+  const timer = setTimeout(() => ended.reject(new Error("the live session did not end within 30 seconds")), 30_000);
+  const host = new DictationHost(addon, { status: () => "granted", ask: async () => true }, "win32");
+  const owner = {
+    id: 1,
+    isDestroyed: () => false,
+    send: (_channel, event) => {
+      hosted.push(event);
+      if (event.kind === "end") ended.resolve();
+    },
+  };
+  const answer = await host.start(owner, "en-US");
+  assert.ok("session" in answer, `the app cannot start the addon: ${JSON.stringify(answer)}`);
+  await ended.promise;
+  clearTimeout(timer);
+  console.log(`PASS: DictationHost starts a live session (${hosted.map(({ kind, code }) => code ?? kind).join(", ")})`);
+
   const directory = mkdtempSync(join(tmpdir(), "doriterm-sapi-"));
   try {
     const wav = join(directory, "speech.wav");
