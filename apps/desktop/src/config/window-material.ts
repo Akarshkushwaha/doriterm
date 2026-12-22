@@ -37,10 +37,14 @@ export function windowMaterial(env: MaterialEnvironment): WindowMaterial | undef
 export const TRANSPARENT_BACKGROUND = "#00000000";
 
 /**
- * How much of a surface's own colour stays over the material, in percent: by default enough to keep its text contrast
- * in either theme. Settings > Appearance moves it between the bounds; 100 hides the material.
+ * The slider value stored by Settings > Appearance. At 100 both schemes hide the material.
  */
 export const WINDOW_OPACITY = { min: 20, max: 100, default: 100 } as const;
+
+// The lowest light opacity that keeps muted text in every bundled light theme at 4.5:1 or more over a black backdrop
+// (Ayu Light is the tightest). Scale the whole range instead of clamping the slider, so the low end still responds and
+// the saved dark setting is never lost.
+const LIGHT_MIN_OPACITY = 93;
 
 /** An opacity the renderer asked for, or undefined when it is not a whole percent within the bounds. */
 export function windowOpacity(candidate: unknown): number | undefined {
@@ -64,16 +68,25 @@ export function windowOpacity(candidate: unknown): number | undefined {
  */
 export function materialCss(opacity: number): string {
   if (opacity >= WINDOW_OPACITY.max) return "";
-  const tint = (color: string): string =>
-    `background-color: color-mix(in srgb, var(${color}) ${opacity}%, transparent);`;
+  const transparency = WINDOW_OPACITY.max - opacity;
+  const lightTransparency = (transparency * (100 - LIGHT_MIN_OPACITY)) / (100 - WINDOW_OPACITY.min);
+  const tint = (selector: string, color: string): string => {
+    const mix = (clear: number) => `color-mix(in srgb, transparent ${clear}%, var(${color}))`;
+    // Keep the original tint as a fallback. light-dark follows the app's resolved color-scheme,
+    // including custom themes and live changes to the system appearance.
+    return [
+      `${selector} { background-color: color-mix(in srgb, var(${color}) ${opacity}%, transparent); }`,
+      `${selector} { background-color: light-dark(${mix(lightTransparency)}, ${mix(transparency)}); }`,
+    ].join(" ");
+  };
   return [
     "html:has([data-window-backdrop]) { background: transparent; }",
     "[data-window-backdrop] { background-color: transparent; }",
     "[data-window-backdrop] { --term-bg-alpha: 0; }",
     "[data-window-content] { background-color: transparent; }",
-    `[data-window-material] { ${tint("--sidebar")} }`,
-    `[data-window-backdrop] > .bg-chrome, [data-window-content] > .bg-chrome { ${tint("--chrome")} }`,
-    `[data-window-content] > main { ${tint("--term-bg")} }`,
+    tint("[data-window-material]", "--sidebar"),
+    tint("[data-window-backdrop] > .bg-chrome, [data-window-content] > .bg-chrome", "--chrome"),
+    tint("[data-window-content] > main", "--term-bg"),
     // PaneFrame paints a card behind the terminal. Keep other pane kinds opaque.
     "[data-window-content] > main :is([data-pane-kind=terminal], [data-terminal-pane], [data-slot=terminal-viewport]) { background-color: transparent; }",
   ].join(" ");
