@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.1.124 - 2026-12-22
+
+### Machine mesh
+
+- Shared the mesh log's 256-slot removal reserve across top-level invitation lineages (up to 32 slots per lineage) and
+  let removals fit wide concurrent heads once the open log is full. (#4122)
+
 ## v0.1.123 - 2026-12-22
 
 ### Desktop window
