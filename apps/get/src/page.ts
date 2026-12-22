@@ -25,12 +25,13 @@ const SECTIONS: readonly Section[] = [
     homebrew: "brew install --cask code-yeongyu/tap/doriterm",
   },
   {
-    // Both builds, named by CPU: a user agent does not say which one this PC needs (#1298).
+    // Both builds, named by CPU: a user agent does not say which one this PC needs (#1298). On ARM it is the x64 one:
+    // herdr-core has no Windows arm64 build, so the arm64 app cannot run this PC's own terminals (#4744).
     id: "win",
     title: "Windows",
     links: [
-      { key: "win-x64.exe", label: "x64 (Intel or AMD)" },
-      { key: "win-arm64.exe", label: "ARM64 (Snapdragon)" },
+      { key: "win-x64.exe", label: "x64 (Intel, AMD or ARM)" },
+      { key: "win-arm64.exe", label: "ARM64 (only shows other computers, no terminals on this PC yet)" },
     ],
   },
   {
