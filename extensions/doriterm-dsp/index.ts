@@ -259,9 +259,9 @@ export default function (pi: ExtensionAPI) {
   const subagentLabel = (args: unknown, toolName: string): string => {
     if (typeof args !== "object" || args === null) return toolName;
     const named = args as Record<string, unknown>;
-    const first =
-      named["description"] ?? named["subagent_type"] ?? named["agent"] ?? named["prompt"] ?? named["task_summary"];
-    return typeof first === "string" && first !== "" ? (first.split("\n")[0] ?? "").slice(0, 120) : toolName;
+    const fields = ["description", "subagent_type", "agent", "prompt", "task_summary"] as const;
+    const first = fields.map((field) => named[field]).find((value) => typeof value === "string" && value !== "");
+    return typeof first === "string" ? (first.split("\n")[0] ?? "").slice(0, 120) : toolName;
   };
   const refreshSubagents = (): void => {
     const items = [...subagents.entries()].map(([id, value]) => ({ id, label: value.label, status: value.status }));
@@ -1047,6 +1047,12 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_end", async () => {
     if (!active) return;
     remove("dock/work");
+    // A turn that ends without every tool call's own tool_execution_end firing (aborted mid-tool) would otherwise
+    // leave that tool's subagent entry marked running forever.
+    if (subagents.size > 0) {
+      subagents.clear();
+      refreshSubagents();
+    }
     refreshChrome();
     void refreshBranch();
   });

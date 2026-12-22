@@ -361,4 +361,49 @@ describe("doriterm-dsp turn and goal lifecycle", () => {
     await harness.fire("model_select", {});
     await harness.waitFor((node) => findNode(node, "dock/goal") === undefined, "goal badge gone once complete");
   });
+
+  test("the subagents badge counts only real subagent spawns, labels them from their own args, and clears on end", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    await harness.fire("tool_execution_start", {
+      toolCallId: "c1",
+      toolName: "task",
+      args: { description: "fix the bug" },
+    });
+    await harness.fire("tool_execution_start", {
+      toolCallId: "c2",
+      toolName: "TaskCreate",
+      args: { content: "write tests" },
+    });
+    await harness.fire("tool_execution_start", { toolCallId: "c3", toolName: "task_output", args: {} });
+
+    const withOne = await harness.waitFor(
+      (node) => (findNode(node, "dock/subagents")?.["count"] as number | undefined) === 1,
+      "only the real task spawn counts, not TaskCreate or task_output",
+    );
+    expect(findNode(withOne, "dock/subagents")?.["items"]).toEqual([
+      { id: "c1", label: "fix the bug", status: "running" },
+    ]);
+
+    await harness.fire("tool_execution_end", { toolCallId: "c1", isError: false, result: { content: "done" } });
+    await harness.waitFor((node) => findNode(node, "dock/subagents") === undefined, "badge gone once the spawn ends");
+
+    await harness.fire("tool_execution_start", {
+      toolCallId: "c4",
+      toolName: "task",
+      args: { description: "abandoned" },
+    });
+    await harness.waitFor(
+      (node) => (findNode(node, "dock/subagents")?.["count"] as number | undefined) === 1,
+      "a second spawn starts running",
+    );
+
+    // An aborted turn can skip tool_execution_end for a tool it never finished; agent_end must still clear it so
+    // the badge does not report a subagent as running forever.
+    await harness.fire("agent_end", {});
+    await harness.waitFor(
+      (node) => findNode(node, "dock/subagents") === undefined,
+      "agent_end clears a spawn that never got its own tool_execution_end",
+    );
+  });
 });

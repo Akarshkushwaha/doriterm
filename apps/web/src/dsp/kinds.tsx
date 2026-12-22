@@ -91,6 +91,7 @@ const TURN_SUMMARY_CHARS = 72;
 function turnSummary(node: DspNode): string {
   const prompt = node.c.find((child) => child.p["chatPart"] === "prompt");
   const text = (prompt?.c.map((child) => str(child.p["text"]) ?? "").join(" ") ?? "").replace(/\s+/g, " ").trim();
+  if (text === "") return prompt?.c.some((child) => child.k === "image") === true ? "[image]" : "Turn";
   return text.length > TURN_SUMMARY_CHARS ? `${text.slice(0, TURN_SUMMARY_CHARS)}\u2026` : text;
 }
 
