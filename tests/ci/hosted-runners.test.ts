@@ -51,6 +51,9 @@ allow("ci", "windows-latest", "windows-private-state");
 // The via child count test needs native Windows process and pipe semantics (#3667).
 allow("via-cleanup", "windows-latest", "redial");
 allow("ci", "windows-11-arm", "windows-private-state");
+// The dictation addon needs MSVC, SAPI and Electron on both Windows architectures (#749).
+allow("windows-dictation", "windows-2025", "addon");
+allow("windows-dictation", "windows-11-arm", "addon");
 // The public release needs Windows ARM hardware and a clean Ubuntu smoke test. Both Macs build on Apple silicon (#3846).
 allow("release", "windows-11-arm", "desktop smoke-windows");
 allow("release", "ubuntu-24.04", "smoke-linux");
