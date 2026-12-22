@@ -437,9 +437,6 @@ describe("doriterm-dsp turn and goal lifecycle", () => {
 });
 
 describe("doriterm-dsp slash-command popups", () => {
-  // The slash menu (#4676) auto-opens as soon as the composer's text matches a command and claims the first Enter
-  // itself (picking the suggestion, appending a trailing space); reaching this redirect needs a second Enter once
-  // the menu has closed - see "the slash menu's own Enter picks /model first" below for that exact interaction.
   test("/model, once the composer holds exactly that text with no menu open, opens the dock's model picker", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true });
 
@@ -644,7 +641,7 @@ describe("doriterm-dsp composer slash commands", () => {
     expect(harness.setEditorTextCalls()).toEqual(["/rename "]);
   });
 
-  test("the slash menu's own Enter picks /model first; a second Enter then opens the dock's model picker", async () => {
+  test("picking /model from the slash menu with Enter opens the dock's model picker directly, in one Enter", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true, commands: [] });
     const withModel = await openMenu(harness, "/mod");
     expect(findOneByKind(withModel, "slashMenu")?.p["items"]).toContainEqual({
@@ -652,19 +649,12 @@ describe("doriterm-dsp composer slash commands", () => {
       description: "Select model (opens selector UI)",
     });
 
-    // The menu is open, so slashMenuKey (not the /model redirect) handles this first Enter: it picks "model" and
-    // sets the composer to "/model " (trailing space), closing the menu.
+    // pickSlashCommand itself redirects a picked name that SLASH_REDIRECTS knows (today: model, thinking) straight
+    // to its dock popup, instead of just writing "/model " into the composer and waiting for a second Enter.
     harness.sendKey("\r");
-    await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "the first Enter picks /model");
-    expect(harness.setEditorTextCalls()).toEqual(["/model "]);
-
-    // The harness's setEditorText mock only records calls; it does not feed back into getEditorText the way the
-    // real TUI's composer would. Bridge that gap explicitly to simulate the real composer adopting the picked text.
-    harness.editor.setState("/model ", 0, 7);
-
-    // The menu is now closed, so this second Enter reaches the /model redirect instead.
-    harness.sendKey("\r", () => harness.editor.insert("\n"));
-    await harness.waitFor((node) => findNode(node, "dock/bar/model")?.["open"] === true, "the second Enter opens it");
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "Enter picks /model and closes");
+    await harness.waitFor((node) => findNode(node, "dock/bar/model")?.["open"] === true, "the picker opens");
+    expect(harness.setEditorTextCalls()).toEqual([""]);
   });
 });
 

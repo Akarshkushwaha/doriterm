@@ -589,12 +589,22 @@ export default function (pi: ExtensionAPI) {
     slashMenu.open = true;
   };
 
-  /** Applies the highlighted (or clicked) command: prefills the composer the same way an ask-user pick does. */
+  /**
+   * Applies the highlighted (or clicked) command: a redirected command (today, /model and /thinking) opens its own
+   * dock popup directly instead of just prefilling the composer, so one Enter is enough - the same path a user
+   * typing the whole command and pressing Enter without ever opening the menu already takes.
+   */
   const pickSlashCommand = (index: number): void => {
     const item = slashMenu.items[index];
     if (item === undefined) return;
     slashMenu.dismissedFor = null;
     closeSlashMenu();
+    const redirect = SLASH_REDIRECTS.get(`/${item.name}`);
+    if (redirect !== undefined) {
+      uiContext?.ui.setEditorText?.("");
+      redirect();
+      return;
+    }
     uiContext?.ui.setEditorText?.(`/${item.name} `);
     syncEditor();
   };
@@ -740,7 +750,6 @@ export default function (pi: ExtensionAPI) {
     if (picker.open && !options.some((option) => option.value === picker.active)) {
       picker.active = options[0]?.value ?? "";
     }
-
     put(MODEL_ID, {
       value: model === undefined ? "" : `${model.provider}/${model.id}`,
       shown: model === undefined ? "" : shortModelName(model.name ?? model.id),
