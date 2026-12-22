@@ -458,6 +458,35 @@ describe("doriterm-dsp slash-command popups", () => {
     expect(harness.setEditorTextCalls()).toContain("");
   });
 
+  test("/thinking can reopen the think picker after the client closed it once", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.editor.setState("/thinking", 0, 9);
+    harness.sendKey("\r", () => harness.editor.insert("\n"));
+    await harness.waitFor((node) => findNode(node, "dock/bar/think")?.["open"] === true, "think picker opens");
+
+    // The client sends this same toggle event when a pick, or an outside click, closes the picker (kinds-controls.tsx).
+    harness.sendEvent({ ev: "toggle", id: "dock/bar/think", open: false });
+    await harness.waitFor((node) => findNode(node, "dock/bar/think")?.["open"] === false, "think picker closes");
+
+    harness.editor.setState("/thinking", 0, 9);
+    harness.sendKey("\r", () => harness.editor.insert("\n"));
+    await harness.waitFor((node) => findNode(node, "dock/bar/think")?.["open"] === true, "think picker reopens");
+  });
+
+  test("a message that names an Object.prototype property is sent as a real message, not swallowed as a redirect", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    for (const text of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      harness.editor.setState(text, 0, text.length);
+      harness.sendKey("\r", () => harness.editor.insert("\n"));
+    }
+
+    expect(findNode(harness.root() as DspNode, "dock/bar/model")?.["open"]).not.toBe(true);
+    expect(findNode(harness.root() as DspNode, "dock/bar/think")?.["open"]).not.toBe(true);
+    expect(harness.setEditorTextCalls()).not.toContain("");
+  });
+
   test("an ordinary message ending in Enter is left alone (not treated as a slash popup)", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true });
 

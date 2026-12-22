@@ -804,10 +804,12 @@ export default function (pi: ExtensionAPI) {
 
   // /settings has no DSP-native equivalent yet (no extension->client navigation op exists), so it keeps today's
   // raw-ANSI-overlay behavior; only these two, already-wired dock pickers are redirected.
-  const SLASH_REDIRECTS: Record<string, () => void> = {
-    "/model": openModelPicker,
-    "/thinking": openThinkPicker,
-  };
+  // A Map, not a plain object: an object literal lookup also resolves an inherited Object.prototype property (a
+  // composer message of literally "constructor" or "__proto__" would otherwise match and get swallowed).
+  const SLASH_REDIRECTS = new Map<string, () => void>([
+    ["/model", openModelPicker],
+    ["/thinking", openThinkPicker],
+  ]);
 
   const refreshBranch = async (): Promise<void> => {
     const ctx = sessionCtx;
@@ -1076,7 +1078,7 @@ export default function (pi: ExtensionAPI) {
       }
       if (opened && slashMenu.open && slashMenuKey(data)) return { consume: true };
       if (opened && isEnterKey(data)) {
-        const redirect = SLASH_REDIRECTS[(uiContext?.ui.getEditorText?.() ?? "").trim()];
+        const redirect = SLASH_REDIRECTS.get((uiContext?.ui.getEditorText?.() ?? "").trim());
         if (redirect !== undefined) {
           uiContext?.ui.setEditorText?.("");
           redirect();
@@ -1135,6 +1137,12 @@ export default function (pi: ExtensionAPI) {
     ) {
       pi.setThinkingLevel(json["value"] as ThinkingLevel);
       refreshChrome();
+    } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === THINK_ID) {
+      // Without this, the client's own close (a pick, or clicking away) never reaches the server's "open" prop - the
+      // generic toggle handler below only ever writes "collapsed", so a later openThinkPicker()'s put() would see
+      // "open" already true and skip writing it, leaving a once-closed picker unable to reopen via /thinking.
+      if (json["open"] === true) openThinkPicker();
+      else put(THINK_ID, { open: false });
     } else if (verb === "e" && json["ev"] === "toggle" && typeof json["id"] === "string") {
       const node = find(json["id"]);
       if (node !== undefined) node.p["collapsed"] = json["collapsed"] === true;
