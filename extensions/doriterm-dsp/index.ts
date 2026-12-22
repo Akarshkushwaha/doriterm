@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { askUserAnswerText, askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
 import { resolveEditorCursor, type EditorUiSurface, type FocusedTuiSurface } from "./editor-cursor.ts";
 
 const ESC = "\u001b";
@@ -196,7 +197,7 @@ const stat = (id: string, icon: string, text: string, truncate = false): Node =>
   ],
 });
 
-const goalRow = (text: string): Node => stat("dock/goal", "goal", text);
+const goalBadge = (text: string): Node => ({ id: "dock/goal", k: "goal", p: { text } });
 
 /**
  * Mirrors the omo session to a terminal that speaks the Doriterm Surface Protocol (DSP: its messages are APC strings,
@@ -209,7 +210,10 @@ const goalRow = (text: string): Node => stat("dock/goal", "goal", text);
  */
 export default function (pi: ExtensionAPI) {
   let uiContext: {
-    ui: EditorUiSurface & { onTerminalInput: (handler: (data: string) => unknown) => unknown };
+    ui: EditorUiSurface & {
+      setEditorText?: (text: string) => void;
+      onTerminalInput: (handler: (data: string) => unknown) => unknown;
+    };
   } | null = null;
   let active = false;
   let opened = false;
@@ -225,6 +229,7 @@ export default function (pi: ExtensionAPI) {
   let lastCursor = 0;
   const pendingCursorKeys: string[] = [];
   let currentAssistant: string | null = null;
+  let currentTurn: string | null = null;
   const structural: Op[] = [];
   const propUpdates = new Map<string, Record<string, unknown>>();
   const textUpdates = new Map<string, string>();
@@ -239,6 +244,38 @@ export default function (pi: ExtensionAPI) {
   let streamStart = 0;
   let ticks = 0;
   const picker = { open: false, query: "", cursor: 0, active: "" };
+  const subagents = new Map<string, { label: string; status: string }>();
+  /**
+   * Whether a tool call is one of the session's own subagent spawns. omo's extension API exposes no dedicated event
+   * for this (pi.lifecycle.reportChild / SessionLifecycle.waitingOn.childReports is an RPC-session-state concept
+   * with no documented ctx accessor here), so this reads the one signal an in-process extension does get - the tool
+   * call's own name - matched exactly (not as a substring, so an unrelated todo/task-list tool such as TaskCreate,
+   * TaskUpdate, TaskList or TaskGet does not count as one) against this best guess at the built-in names, pending a
+   * live run to confirm them (issue DSP backlog 2026-12-22).
+   */
+  const SUBAGENT_TOOL_NAMES = new Set(["task", "subagent", "spawn_subagent"]);
+  const looksLikeSubagentTool = (name: string): boolean => SUBAGENT_TOOL_NAMES.has(name.toLowerCase());
+  /** A subagent spawn's own target fields, read before falling back to the raw tool name as its dock label. */
+  const subagentLabel = (args: unknown, toolName: string): string => {
+    if (typeof args !== "object" || args === null) return toolName;
+    const named = args as Record<string, unknown>;
+    const fields = ["description", "subagent_type", "agent", "prompt", "task_summary"] as const;
+    const first = fields.map((field) => named[field]).find((value) => typeof value === "string" && value !== "");
+    return typeof first === "string" ? (first.split("\n")[0] ?? "").slice(0, 120) : toolName;
+  };
+  const refreshSubagents = (): void => {
+    const items = [...subagents.entries()].map(([id, value]) => ({ id, label: value.label, status: value.status }));
+    present(
+      "dock/subagents",
+      items.length > 0,
+      "dock/bar/badges",
+      () => ({ id: "dock/subagents", k: "subagents", p: {} }),
+      null,
+    );
+    put("dock/subagents", { count: items.length, items });
+  };
+  const pendingQuestions = new Map<string, string>();
+  const isQuestionNode = (id: string): boolean => [...pendingQuestions.values()].includes(id);
 
   let hostTui: FocusedTuiSurface | null = null;
   let terminal: { write(data: string): void } | null = null;
@@ -381,8 +418,12 @@ export default function (pi: ExtensionAPI) {
   };
 
   const addUser = (text: string, images: { mime: string; data: string }[] = []): void => {
-    const id = `main/${nextId("u")}`;
-    add("main", {
+    if (currentTurn !== null) setProps(currentTurn, { collapsed: true });
+    const turnId = `main/${nextId("turn")}`;
+    add("main", { id: turnId, k: "turn", p: { collapsed: false }, c: [] });
+    currentTurn = turnId;
+    const id = `${turnId}/u`;
+    add(turnId, {
       id,
       k: "col",
       p: { chatPart: "prompt" },
@@ -391,8 +432,9 @@ export default function (pi: ExtensionAPI) {
   };
 
   const addAssistant = (text: string): string => {
-    const id = `main/${nextId("a")}`;
-    add("main", { id, k: "col", p: { chatPart: "reply" }, c: [{ id: `${id}/t`, k: "md", p: { text } }] });
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("a")}`;
+    add(parent, { id, k: "col", p: { chatPart: "reply" }, c: [{ id: `${id}/t`, k: "md", p: { text } }] });
     return id;
   };
 
@@ -406,22 +448,23 @@ export default function (pi: ExtensionAPI) {
           {
             id: `${id}/th`,
             k: "col",
-            p: { chatPart: "thought", live: true },
+            p: { chatPart: "thought", live: true, collapsed: false },
             c: [{ id: `${id}/th/t`, k: "md", p: { text: "" } }],
           },
           `${id}/t`,
         );
       }
       setText(`${id}/th/t`, thinking);
-      setProps(`${id}/th`, { live });
+      setProps(`${id}/th`, live ? { live } : { live, collapsed: true });
     }
     setText(`${id}/t`, textOf(content));
   };
 
   const addTool = (callId: string, name: string, args: unknown): void => {
-    const id = `main/${nextId("t")}`;
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("t")}`;
     toolIds.set(callId, id);
-    add("main", {
+    add(parent, {
       id,
       k: "tool",
       p: { name, title: name, status: "running", target: targetOf(args) },
@@ -508,11 +551,12 @@ export default function (pi: ExtensionAPI) {
     try {
       const goal = JSON.parse(readFileSync(ctx.goalStoreFile, "utf8")).goal as
         { objective?: unknown; status?: unknown } | undefined;
-      if (goal === undefined || goal === null || typeof goal.objective !== "string") return "";
+      if (goal === undefined || goal === null || goal.status !== "active" || typeof goal.objective !== "string") {
+        return "";
+      }
       const first = (goal.objective.split("\n").find((line) => line.trim() !== "") ?? "").trim();
-      const clipped = first.length > GOAL_TEXT_CHARS ? `${first.slice(0, GOAL_TEXT_CHARS)}...` : first;
-      if (goal.status === "active") return clipped;
-      return goal.status === "complete" ? `${clipped} - achieved` : `${clipped} (${String(goal.status)})`;
+      if (first === "") return "";
+      return first.length > GOAL_TEXT_CHARS ? `${first.slice(0, GOAL_TEXT_CHARS)}...` : first;
     } catch {
       return "";
     }
@@ -570,10 +614,8 @@ export default function (pi: ExtensionAPI) {
     put("dock/bar/git/t", { text: branch });
 
     const goal = goalLine(ctx);
-    const anchor = find("dock/work") === undefined ? "dock/editor" : "dock/work";
-    present("dock/goal", goal !== "", "dock", () => goalRow(goal), anchor);
-    present("dock/gap", goal === "", "dock", () => ({ id: "dock/gap", k: "spacer", p: {} }), anchor);
-    put("dock/goal/t", { text: goal });
+    present("dock/goal", goal !== "", "dock/bar/badges", () => goalBadge(goal), null);
+    put("dock/goal", { text: goal });
     put("dock/editor", { focused: !picker.open });
   };
 
@@ -619,7 +661,6 @@ export default function (pi: ExtensionAPI) {
         k: "col",
         p: {},
         c: [
-          { id: "dock/gap", k: "spacer", p: {}, c: [] },
           {
             id: "dock/editor",
             k: "editor",
@@ -631,6 +672,7 @@ export default function (pi: ExtensionAPI) {
             k: "row",
             p: { wrap: true },
             c: [
+              { id: "dock/bar/badges", k: "row", p: {}, c: [] },
               {
                 id: "dock/bar/pick",
                 k: "row",
@@ -853,9 +895,53 @@ export default function (pi: ExtensionAPI) {
     } else if (verb === "e" && json["ev"] === "toggle" && typeof json["id"] === "string") {
       const node = find(json["id"]);
       if (node !== undefined) node.p["collapsed"] = json["collapsed"] === true;
+    } else if (
+      verb === "e" &&
+      json["ev"] === "change" &&
+      typeof json["id"] === "string" &&
+      isQuestionNode(json["id"])
+    ) {
+      // One "change" only carries the one question's own picked value (apps/web/src/dsp/kinds-chat.tsx's
+      // Questions sends { item, value } per question), so a multi-question prompt accumulates every pick onto the
+      // node's own answers map instead of overwriting the composer with just the latest one.
+      const node = find(json["id"]);
+      const item = json["item"];
+      const previous = (node?.p["answers"] as Record<string, unknown> | undefined) ?? {};
+      const answers = typeof item === "string" ? { ...previous, [item]: json["value"] } : previous;
+      setProps(json["id"], { answers });
+      const text = askUserAnswerText(answers);
+      if (text !== "") uiContext?.ui.setEditorText?.(text);
+    } else if (
+      verb === "e" &&
+      json["ev"] === "action" &&
+      json["act"] === "submit" &&
+      typeof json["id"] === "string" &&
+      isQuestionNode(json["id"])
+    ) {
+      const text = askUserAnswerText(json["value"]);
+      if (text !== "") uiContext?.ui.setEditorText?.(text);
     }
     return { consume: true };
   };
+
+  pi.events.on("ask-user:asked", (event: { request?: unknown }) => {
+    const request =
+      typeof event?.request === "object" && event.request !== null ? (event.request as Record<string, unknown>) : {};
+    const requestId = askUserRequestId(request);
+    if (!opened || requestId === "" || pendingQuestions.has(requestId)) return;
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("ask")}`;
+    pendingQuestions.set(requestId, id);
+    add(parent, askUserQuestionNode(id, request));
+  });
+
+  pi.events.on("ask-user:closed", (event: { requestId?: unknown }) => {
+    const requestId = typeof event?.requestId === "string" ? event.requestId : "";
+    const id = pendingQuestions.get(requestId);
+    if (id === undefined) return;
+    pendingQuestions.delete(requestId);
+    remove(id);
+  });
 
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui" || process.env["DORITERM_DSP"] === "0") return;
@@ -925,7 +1011,12 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("tool_execution_start", async (event) => {
-    if (active) addTool(event.toolCallId, event.toolName, event.args);
+    if (!active) return;
+    addTool(event.toolCallId, event.toolName, event.args);
+    if (looksLikeSubagentTool(event.toolName)) {
+      subagents.set(event.toolCallId, { label: subagentLabel(event.args, event.toolName), status: "running" });
+      refreshSubagents();
+    }
   });
 
   pi.on("tool_execution_update", async (event) => {
@@ -936,6 +1027,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("tool_execution_end", async (event) => {
     const id = toolIds.get(event.toolCallId);
+    if (subagents.delete(event.toolCallId)) refreshSubagents();
     if (!active || id === undefined) return;
     setProps(id, { status: event.isError ? "error" : "done", collapsed: !event.isError });
     const result = (event.result as { content?: unknown } | undefined)?.content;
@@ -963,6 +1055,12 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_end", async () => {
     if (!active) return;
     remove("dock/work");
+    // A turn that ends without every tool call's own tool_execution_end firing (aborted mid-tool) would otherwise
+    // leave that tool's subagent entry marked running forever.
+    if (subagents.size > 0) {
+      subagents.clear();
+      refreshSubagents();
+    }
     refreshChrome();
     void refreshBranch();
   });

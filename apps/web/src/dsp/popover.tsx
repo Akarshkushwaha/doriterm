@@ -74,16 +74,27 @@ export function Popover({
   const trigger = anchor.trigger ?? null;
   const handleClose = useEffectEvent(onClose);
 
-  // A panel wider than the room beside its anchor (a phone) is moved back inside the window, its left edge first.
-  // The move is set on the element itself, not in state, so measuring it can never ask for another render.
+  // A panel wider than the room beside its anchor (a phone) is moved back inside the window, its left edge first;
+  // one that would run past the bottom edge (the dock, pinned to the viewport's bottom) flips above its anchor
+  // when there is room there, or is clamped onto the screen otherwise. The move is set on the element itself, not
+  // in state, so measuring it can never ask for another render.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (panel === null) return;
     panel.style.transform = "";
     const box = panel.getBoundingClientRect();
     const room = window.innerWidth - EDGE_PX;
-    const shift = box.left < EDGE_PX ? EDGE_PX - box.left : box.right > room ? room - box.right : 0;
-    if (shift !== 0) panel.style.transform = `translateX(${shift}px)`;
+    const shiftX = box.left < EDGE_PX ? EDGE_PX - box.left : box.right > room ? room - box.right : 0;
+
+    const viewportBottom = window.innerHeight - EDGE_PX;
+    const anchorTop = "rect" in anchor ? anchor.rect.top : anchor.y;
+    let shiftY = 0;
+    if (box.bottom > viewportBottom) {
+      const flippedTop = anchorTop - GAP_PX - box.height;
+      shiftY = flippedTop >= EDGE_PX ? flippedTop - box.top : Math.max(EDGE_PX, viewportBottom - box.height) - box.top;
+    }
+
+    if (shiftX !== 0 || shiftY !== 0) panel.style.transform = `translate(${shiftX}px, ${shiftY}px)`;
   });
 
   useEffect(() => {

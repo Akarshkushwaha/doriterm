@@ -54,14 +54,12 @@ import { vaultPolicy } from "./vault-policy.ts";
 import { localHostSignPub } from "./local-host-key.ts";
 import { localKeyholder, serveKeyholder } from "@doriface/vault";
 import { LocalHost } from "./local-host.ts";
+import { createHostOwner } from "./host-owner.ts";
 import { menuTemplate } from "./menu.ts";
 import { showNotice } from "./notice.ts";
 import { readNoticeAuthorization } from "./notice-authorization.ts";
 import { loadNoticeAuthorization } from "./notice-addon.ts";
 import { NoticeRequest, noticesSupported } from "./notice-request.ts";
-import { requestPairOffer } from "./pair-offer.ts";
-import { requestPairedDevices, revokePairedDevice } from "./devices.ts";
-import { requestMcp } from "./mcp.ts";
 import {
   createDesktopTelemetryClient,
   DESKTOP_TELEMETRY_FILE,
@@ -493,49 +491,26 @@ function ready(): void {
   });
   registerLocalFilesIpc({ origin, hc, env: hostChildEnv(context) });
   registerOpenPathIpc({ origin, takeGesture: (contentsId) => gestures.take(contentsId) });
+  const hostOwner = createHostOwner(localHost);
   registerMeshJoinIpc({
     origin,
     takeGesture: (contentsId) => gestures.take(contentsId),
-    localHost: () => localHost.start(),
+    join: hostOwner.meshJoin,
     keepRunning: () => saveRunInBackground(backgroundFile(), true),
   });
   registerMeshRevokeIpc({
     origin,
     takeGesture: (contentsId) => gestures.take(contentsId),
-    localHost: () => localHost.start(),
+    revoke: hostOwner.meshRevoke,
   });
   registerIpc({
     origin,
     startLocalHost: () => localHost.start(),
     restartLocalHost: () => localHost.stop(),
-    pairOffer: async (request) => {
-      try {
-        return await requestPairOffer(await localHost.start(), request);
-      } catch (error) {
-        return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
-      }
-    },
-    pairedDevices: async () => {
-      try {
-        return await requestPairedDevices(await localHost.start());
-      } catch (error) {
-        return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
-      }
-    },
-    revokeDevice: async (id) => {
-      try {
-        return await revokePairedDevice(await localHost.start(), id);
-      } catch (error) {
-        return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
-      }
-    },
-    mcp: async (request) => {
-      try {
-        return await requestMcp(await localHost.start(), request);
-      } catch (error) {
-        return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
-      }
-    },
+    pairOffer: hostOwner.pairOffer,
+    pairedDevices: hostOwner.pairedDevices,
+    revokeDevice: hostOwner.revokeDevice,
+    mcp: hostOwner.mcp,
     openExternal: (url) => shell.openExternal(url),
     setWindowBackground,
     setWindowOpacity,
