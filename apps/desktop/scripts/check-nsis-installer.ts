@@ -86,10 +86,16 @@ export function checkInstaller(facts: InstallerFacts, path: string): { ok: boole
   return lines.length === 0 ? { ok: true, lines: [`NSIS_OK ${path}`] } : { ok: false, lines };
 }
 
-async function sevenZip(args: string[]): Promise<void> {
-  const proc = Bun.spawn([process.env["SEVEN_ZIP"] ?? "7z", ...args], { stdout: "ignore", stderr: "pipe" });
-  const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
+/** Runs the full 7-Zip and returns what it printed. */
+export async function sevenZip(args: string[]): Promise<string> {
+  const proc = Bun.spawn([process.env["SEVEN_ZIP"] ?? "7z", ...args], { stdout: "pipe", stderr: "pipe" });
+  const [code, stdout, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ]);
   if (code !== 0) throw new Error(`7-Zip exited ${String(code)}: ${stderr.trim()}`);
+  return stdout;
 }
 
 /** Unpacks $PLUGINSDIR's DLLs from the installer at `path` and hashes them. */

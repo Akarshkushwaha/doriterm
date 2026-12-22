@@ -243,6 +243,11 @@ jobs:
         if: matrix.os == 'win'
         working-directory: apps/desktop
         run: bun scripts/check-nsis-installer.ts dist/release/*-setup.exe
+      # Read from the finished installer: an addon that was built but not packaged stops the release too (#749).
+      - name: The installer carries the dictation addon
+        if: matrix.os == 'win'
+        working-directory: apps/desktop
+        run: bun scripts/check-installer-speech.ts dist/release/*-setup.exe
       # What electron-builder packages on the signing Mac, per architecture: the web client, the app, that architecture's
       # host and the dictation addon, as built here. Only the host differs: the bundles are JavaScript, the addon is built
       # universal (build-speech.ts) and bun build --compile cross-compiles the x64 host from the one x64 runtime Bun ships
