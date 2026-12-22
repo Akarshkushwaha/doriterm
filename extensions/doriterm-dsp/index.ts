@@ -16,6 +16,7 @@ const FRAME_DELAY_MS = 24;
 const BEACON_MS = 1500;
 const MAX_KEPT_BLOB_CHARS = 8 * 1024 * 1024;
 const ACK_TIMEOUT_MS = 1500;
+const HELLO_RETRY_MS = 2000;
 
 type Op = unknown[];
 interface Node {
@@ -261,6 +262,7 @@ export default function (pi: ExtensionAPI) {
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let ackTimer: ReturnType<typeof setTimeout> | null = null;
   let editorSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  let helloRetryTimer: ReturnType<typeof setTimeout> | null = null;
   let beacon: ReturnType<typeof setInterval> | null = null;
   let lastEditor = "";
   let lastCursor = 0;
@@ -1068,6 +1070,8 @@ export default function (pi: ExtensionAPI) {
       return { consume: true };
     }
     if (verb === "r" && json["r"] === "hello" && json["v"] === 1) {
+      if (helloRetryTimer !== null) clearTimeout(helloRetryTimer);
+      helloRetryTimer = null;
       active = true;
       void open();
     } else if (verb === "e" && json["ev"] === "ack") acked();
@@ -1169,7 +1173,15 @@ export default function (pi: ExtensionAPI) {
         hostTui = tui;
         if (terminal === null) {
           terminal = tui.terminal;
-          emit(`${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}${ESC}[c`);
+          // A session that starts with native-surfaces off never answers this first hello (the client gates its own
+          // byte-parsing on that live toggle), so without a retry this surface could never activate even after the
+          // user later turns the toggle on. Once active, open()'s own BEACON_MS broadcast makes a later off/on
+          // toggle self-heal on its own, so this retry only ever matters for the one, first handshake.
+          const sendHello = (): void => {
+            emit(`${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}${ESC}[c`);
+            helloRetryTimer = setTimeout(sendHello, HELLO_RETRY_MS);
+          };
+          sendHello();
         }
         return { render: () => [], invalidate: () => {} };
       },
