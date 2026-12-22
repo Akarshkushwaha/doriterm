@@ -16,7 +16,12 @@ const RUN_LIMIT_MS = 3_500;
 const GONE_LIMIT_MS = 1_000;
 const nothing = () => {};
 
-type Model = { readonly id: string; readonly behavior?: string; readonly timeoutMs?: number | undefined };
+type Model = {
+  readonly id: string;
+  readonly behavior?: string;
+  readonly timeoutMs?: number | undefined;
+  readonly checkDeadlock?: boolean | undefined;
+};
 type Outcome = {
   readonly id: string;
   readonly status: string;
@@ -108,11 +113,12 @@ async function runEvidence(
   for (const { id, behavior } of models) {
     if (behavior !== undefined) writeFileSync(join(dir, `${id}.tla.ts`), behavior);
   }
-  const entries = models.map(({ id, timeoutMs }) => ({
+  const entries = models.map(({ id, timeoutMs, checkDeadlock }) => ({
     id,
     spec: `${id}.tla.ts`,
     watch: [],
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(checkDeadlock === undefined ? {} : { checkDeadlock }),
   }));
   writeFileSync(join(dir, "manifest.json"), JSON.stringify({ version: 1, models: entries }));
   const children = await observe(childSocket);
@@ -267,4 +273,25 @@ test("Bun receives the checker path and the full batch even when Node is install
   );
   expect(run.code).toBe(0);
   expect(run.checksByChild).toEqual([["first", "second"]]);
+});
+
+test("checkDeadlock opt-in forwards config.checkDeadlock to TLA-ts", async () => {
+  const run = await runEvidence([
+    { id: "enabled", behavior: "terminal", checkDeadlock: true },
+    { id: "disabled", behavior: "terminal", checkDeadlock: false },
+    { id: "default", behavior: "terminal" },
+  ]);
+  expect(run.statuses).toEqual({ enabled: "violation", disabled: "pass", default: "pass" });
+  expect(run.outcome("enabled")?.violation?.name).toBe("deadlock");
+  expect(run.code).toBe(1);
+});
+
+test("a vacuous model that explores zero distinct states fails", async () => {
+  const run = await runEvidence([
+    { id: "vacuous", behavior: "vacuous" },
+    { id: "ok", behavior: "pass" },
+  ]);
+  expect(run.statuses).toEqual({ vacuous: "error", ok: "pass" });
+  expect(run.outcome("vacuous")?.error).toContain("explored 0 distinct states");
+  expect(run.code).toBe(1);
 });

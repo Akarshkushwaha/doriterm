@@ -336,6 +336,13 @@ function modelOutcome(entry, run, result) {
     drift: run.drift,
     matchedFiles: run.matchedFiles,
   };
+  if (result.status === "success" && !(base.distinctStates > 0)) {
+    return {
+      ...base,
+      status: "error",
+      error: `TLA-ts explored ${base.distinctStates} distinct states, so no invariant was checked (vacuous Init or constraint)`,
+    };
+  }
   if (result.status === "success") return { ...base, status: "pass" };
   if (result.violationTrace) {
     const violation = {
