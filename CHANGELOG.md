@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## v0.1.136 - 2026-12-22
+
+### Machine mesh
+
+- Ending a session on another machine finishes sooner: its removal is sent together with the kill instead of after it,
+  once that machine runs this version too. (#1271)
+
+### Windows
+
+- Dictation is in the Windows app for the first time: every earlier release was missing the part that recognizes speech.
+  Speech stays on the computer. It is tested with recorded speech, not yet with a microphone. (#749, #4734)
+
 ## v0.1.135 - 2026-12-22
 
 ### Desktop window
