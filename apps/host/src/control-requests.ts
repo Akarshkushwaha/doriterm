@@ -5,8 +5,14 @@ export type ControlRequest =
   | { readonly op: "pair" }
   /** The desktop app on a machine whose host runs as a service (#2805): one device offer, as the app's own `/v1/pair`. */
   | { readonly op: "pair-offer" }
+  | { readonly op: "pair-state" }
+  | { readonly op: "pair-open"; readonly agent?: boolean | undefined }
   | { readonly op: "audit-status" }
+  | { readonly op: "devices-list" }
+  | { readonly op: "device-revoke"; readonly id: string }
   | { readonly op: "devices-changed" }
+  | { readonly op: "mcp-state" }
+  | { readonly op: "mcp-set"; readonly enabled: boolean }
   | { readonly op: "mcp-changed" }
   | { readonly op: "mcp-status" }
   | { readonly op: "mesh-changed" }
@@ -88,8 +94,11 @@ export function parseRequest(line: string): ControlRequest {
   switch (op) {
     case "pair":
     case "pair-offer":
+    case "pair-state":
     case "audit-status":
+    case "devices-list":
     case "devices-changed":
+    case "mcp-state":
     case "mcp-changed":
     case "mcp-status":
     case "mesh-changed":
@@ -99,6 +108,12 @@ export function parseRequest(line: string): ControlRequest {
     case "skill-changed":
     case "telemetry-changed":
       return { op };
+    case "pair-open":
+      return { op, agent: get("agent") === true };
+    case "device-revoke":
+      return { op, id: field(get("id"), (candidate): candidate is string => isString(candidate) && candidate !== "") };
+    case "mcp-set":
+      return { op, enabled: field(get("enabled"), isBoolean) };
     case "telemetry-forget":
       return {
         op,

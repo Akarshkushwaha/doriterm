@@ -54,6 +54,8 @@ allow("ci", "windows-11-arm", "windows-private-state");
 // The public release needs Windows ARM hardware and a clean Ubuntu smoke test. Both Macs build on Apple silicon (#3846).
 allow("release", "windows-11-arm", "desktop smoke-windows");
 allow("release", "ubuntu-24.04", "smoke-linux");
+// The x64 app is started on an Intel Mac, which only GitHub offers (#4721).
+allow("release", "macos-15-intel", "smoke-mac-x64");
 // The draft gathers 2.1 GB of artifacts: next to GitHub's artifact store it reads them in seconds, where a Blacksmith
 // runner took over 3 minutes (#3846). It builds nothing and holds only the run's token.
 allow("release", "ubuntu-latest", "release");
@@ -66,6 +68,8 @@ allow("soak", "windows-latest", "client");
 allow("soak", "ubuntu-latest", "report");
 allow("perf-windows", "ubuntu-24.04", "plan report");
 allow("render-bench", "ubuntu-24.04", "bench relay-latency");
+// Fills the render bench's caches, whose keys name its image and workspace.
+allow("bench-cache", "ubuntu-24.04", "fill");
 // The phone scenario smoke and nightly matrix measure on the render bench's image, so their numbers compare (#3459 M2).
 allow("perf", "ubuntu-24.04", "scenarios");
 // Merges the pane counts' runs into one report (no browser, no build); a fork's pull request reaches it too (#3846).

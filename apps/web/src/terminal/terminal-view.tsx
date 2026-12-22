@@ -214,7 +214,7 @@ export function TerminalView(props: TerminalViewProps) {
   }, []);
   const paintHeldNow = useCallback((): boolean => paintHolds.current.replay || paintHolds.current.update, []);
   const predictedCursor = usePredictionOverlay(wt, prediction, paintHeldNow);
-  usePreedit(wt, predictedCursor);
+  const preedit = usePreedit(wt, predictedCursor);
   const shown = usePaneVisibility(wt, pacer);
   // @wterm/react's <Terminal> runs setRenderingPaused(false) inside a dependency-less useLayoutEffect on every parent
   // render; restore any active hold or hidden-pane pause in the same commit before paint (#3611).
@@ -314,6 +314,7 @@ export function TerminalView(props: TerminalViewProps) {
               stream={stream}
               wt={wt}
               scroll={scroll}
+              preedit={preedit}
               onPointerEnd={() => handle.current?.focus()}
             />
           </Suspense>

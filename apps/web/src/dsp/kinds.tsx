@@ -13,9 +13,12 @@ import type { DspNode, DspProps } from "./document.ts";
 import { useSurface, type SurfaceAccess } from "./interaction.tsx";
 import { Glyph, Icon } from "./icons.tsx";
 import { Message, Questions } from "./kinds-chat.tsx";
+import { useAsked } from "./popover.tsx";
 import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
 import { Doc } from "./kinds-doc.tsx";
+import { Editor } from "./kinds-editor.tsx";
+import { GoalBadge, SubagentsBadge } from "./kinds-dock.tsx";
 import { Field, Input, keyChordLabel } from "./kinds-input.tsx";
 import { Empty, Scroll, Split } from "./kinds-layout.tsx";
 import { Item, List, Tabs } from "./kinds-lists.tsx";
@@ -23,6 +26,8 @@ import { Elapsed, Meter, Shimmer, Skeleton } from "./kinds-motion.tsx";
 import { Breadcrumb, Menu, Nav, Pager } from "./kinds-nav.tsx";
 import { Table } from "./kinds-table.tsx";
 import { Checklist, Rows, Stacktrace, Suggestions } from "./kinds-work.tsx";
+import { Attachments } from "./kinds-attachments.tsx";
+import { SlashMenu } from "./kinds-slash-menu.tsx";
 import type { DspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
 import { isDisabled, nonEmpty, num, object, str, strings } from "./props.ts";
@@ -84,6 +89,66 @@ function Prompt({ node: { c } }: { readonly node: DspNode }): ReactNode {
   );
 }
 
+type TurnSection =
+  { readonly kind: "message"; readonly node: DspNode } | { readonly kind: "aside"; readonly nodes: readonly DspNode[] };
+
+/**
+ * A turn's own messages (the user's prompt, each of the assistant's replies, an ask-user question card) always
+ * render in place; a run of tool calls between them groups into one aside, folded once the turn is no longer live.
+ * Thoughts never reach here as their own turn child: they sit inside a reply's own children, not beside it.
+ */
+export function groupTurnChildren(children: readonly DspNode[]): readonly TurnSection[] {
+  const sections: TurnSection[] = [];
+  let aside: DspNode[] = [];
+  const flushAside = (): void => {
+    if (aside.length > 0) sections.push({ kind: "aside", nodes: aside });
+    aside = [];
+  };
+  for (const child of children) {
+    if (child.k === "tool") aside.push(child);
+    else {
+      flushAside();
+      sections.push({ kind: "message", node: child });
+    }
+  }
+  flushAside();
+  return sections;
+}
+
+function TurnAside({ nodes, finished }: { readonly nodes: readonly DspNode[]; readonly finished: boolean }): ReactNode {
+  const [asked, ask] = useAsked<boolean>(finished);
+  const open = asked ?? !finished;
+  const label = nodes.length === 1 ? "1 tool call" : `${nodes.length} tool calls`;
+  return (
+    <details open={open} onToggle={(event) => ask(event.currentTarget.open)} className="group min-w-0">
+      <summary className="flex min-w-0 cursor-default items-center gap-2 py-1 text-muted-foreground hover:text-foreground">
+        <Chevron />
+        <span className="min-w-0 truncate text-sm group-open:hidden">{label}</span>
+      </summary>
+      <div className="flex min-w-0 flex-col gap-5">
+        <Children nodes={nodes} />
+      </div>
+    </details>
+  );
+}
+
+/** One user prompt and every one of the assistant's replies to it, always visible; only the tool calls between them fold. */
+function Turn({ node }: { readonly node: DspNode }): ReactNode {
+  const finished = node.p["collapsed"] === true;
+  const sections = groupTurnChildren(node.c);
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      {sections.map((section, index) =>
+        section.kind === "message" ? (
+          <NodeView key={section.node.id} node={section.node} />
+        ) : (
+          <TurnAside key={`${node.id}/aside${index}`} nodes={section.nodes} finished={finished} />
+        ),
+      )}
+    </div>
+  );
+}
+
 function Thought({ node }: { readonly node: DspNode }): ReactNode {
   const open = node.p["collapsed"] === false;
   return (
@@ -116,7 +181,16 @@ function Col({ node }: { readonly node: DspNode }): ReactNode {
 
 function Row({ node: { c, p } }: { readonly node: DspNode }): ReactNode {
   return (
-    <div className={cn("flex min-w-0 flex-row items-center gap-2", p["wrap"] === true && "flex-wrap gap-y-1")}>
+    <div
+      className={cn(
+        "flex min-w-0 flex-row items-center gap-2",
+        // A wrapping row moves a whole child to a new line instead of squeezing it: without shrink-0 here, a flex
+        // child still shrinks before the row ever wraps, and its own text then breaks mid-word at narrow widths.
+        // max-w-full bounds a single child wider than the whole row (otherwise it would overflow the viewport
+        // instead of wrapping), while still letting a normal child keep its own natural width.
+        p["wrap"] === true && "flex-wrap gap-y-1 [&>*]:max-w-full [&>*]:shrink-0",
+      )}
+    >
       <Children nodes={c} />
     </div>
   );
@@ -153,6 +227,75 @@ function inline(text: string): ReactNode[] {
   });
 }
 
+const TABLE_CELL_SPLIT = /(?<!\\)\|/;
+
+export function tableRowCells(line: string): string[] {
+  const trimmed = line.trim();
+  const body = trimmed.startsWith("|") ? trimmed.slice(1) : trimmed;
+  const withoutTrailing = body.endsWith("|") ? body.slice(0, -1) : body;
+  return withoutTrailing.split(TABLE_CELL_SPLIT).map((cell) => cell.trim().replaceAll("\\|", "|"));
+}
+
+export function tableColumnAlign(separatorCell: string): "left" | "right" | "center" | undefined {
+  const left = separatorCell.startsWith(":");
+  const right = separatorCell.endsWith(":");
+  if (left && right) return "center";
+  if (right) return "right";
+  if (left) return "left";
+  return undefined;
+}
+
+export function isTableSeparatorRow(line: string): boolean {
+  const cells = tableRowCells(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+/** GFM recognizes a table only when the delimiter row has exactly as many cells as the header row. */
+export function isGfmTableHead(headerLine: string, separatorLine: string): boolean {
+  return isTableSeparatorRow(separatorLine) && tableRowCells(headerLine).length === tableRowCells(separatorLine).length;
+}
+
+/** A GFM table: a header row, its `| --- |` alignment row, then any number of body rows. */
+function MdTable({ lines }: { readonly lines: readonly string[] }): ReactNode {
+  const header = tableRowCells(lines[0] ?? "");
+  const aligns = tableRowCells(lines[1] ?? "").map(tableColumnAlign);
+  // GFM pads a short body row with empty cells and drops any extra cells beyond the header's own count.
+  const rows = lines.slice(2).map((line) => {
+    const cells = tableRowCells(line);
+    return header.map((_, at) => cells[at] ?? "");
+  });
+  return (
+    <div className="min-w-0 overflow-x-auto">
+      <table className="min-w-0 border-collapse text-[13px]">
+        <thead>
+          <tr>
+            {header.map((cell, at) => (
+              <th
+                key={at}
+                className="border-b border-border px-3 py-1 text-left font-semibold"
+                style={{ textAlign: aligns[at] }}
+              >
+                {inline(cell)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r} className={r === rows.length - 1 ? undefined : "border-b border-border/60"}>
+              {row.map((cell, at) => (
+                <td key={at} className="px-3 py-1 align-top" style={{ textAlign: aligns[at] }}>
+                  {inline(cell)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Prose({ text }: { readonly text: string }): ReactNode {
   return text
     .trim()
@@ -169,6 +312,9 @@ function Prose({ text }: { readonly text: string }): ReactNode {
             {inline(block.replace(/^#{1,6}[ \t]+/, ""))}
           </Heading>
         );
+      }
+      if (lines.length >= 2 && (lines[0]?.includes("|") ?? false) && isGfmTableHead(lines[0] ?? "", lines[1] ?? "")) {
+        return <MdTable key={index} lines={lines} />;
       }
       if (lines.every((line) => /^\s*[-*]\s+/.test(line))) {
         return (
@@ -248,28 +394,6 @@ function Ansi({ node: { p } }: { readonly node: DspNode }): ReactNode {
     <Boxed label={str(p["label"])}>
       <AnsiText text={text} />
     </Boxed>
-  );
-}
-
-function Editor({ node: { p } }: { readonly node: DspNode }): ReactNode {
-  const text = str(p["text"]) ?? "";
-  const at = Math.min(Math.max(num(p["cursor"]) ?? text.length, 0), text.length);
-  const under = text.slice(at, at + 1);
-  return (
-    <div
-      className="min-h-6 whitespace-pre-wrap break-words rounded-2xl border border-border bg-card px-4 py-3 font-mono"
-      role="textbox"
-      aria-multiline="true"
-    >
-      {text === "" && str(p["placeholder"]) !== undefined ? (
-        <span className="text-muted-foreground">{str(p["placeholder"])}</span>
-      ) : (
-        text.slice(0, at)
-      )}
-      <span className="bg-term-cursor text-term-bg">{under === "" || under === "\n" ? " " : under}</span>
-      {under === "\n" ? "\n" : ""}
-      {text.slice(at + 1)}
-    </div>
   );
 }
 
@@ -680,6 +804,11 @@ const RENDERERS = {
   stacktrace: Stacktrace,
   message: ({ node }) => <Message node={node} renderChild={(child) => <NodeView key={child.id} node={child} />} />,
   questions: ({ node }) => <Questions node={node} renderChild={(child) => <NodeView key={child.id} node={child} />} />,
+  goal: GoalBadge,
+  subagents: SubagentsBadge,
+  slashMenu: SlashMenu,
+  attachments: Attachments,
+  turn: Turn,
   spinner: Spinner,
   tool: Tool,
   button: Button,

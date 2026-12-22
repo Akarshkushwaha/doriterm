@@ -921,6 +921,19 @@ test("a document with edit true is edited as its Markdown source and reports eac
   await expect(terminal).not.toContainText("unexpected-read-only-edit");
 });
 
+/** A program that draws an omo composer with a mid-text cursor and updates it when a Hangul syllable arrives. */
+const DRAWS_A_COMPOSER = [
+  "stty -echo -icanon min 1",
+  HELLO,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col"}],["add","dock","s1",null,{"id":"dock","k":"col","c":[{"id":"dock/editor","k":"editor","p":{"role":"omo.composer","text":"hello","cursor":2,"placeholder":"Message omo"}}]}]]`,
+  ),
+  `buf=; while IFS= read -rsn1 c; do buf="$buf$c"; case "$buf" in *한*) ${frame(2, `[["set","dock/editor",{"text":"he한llo","cursor":3}]]`)}; echo hangul-ok; break;; esac; done`,
+  "wait_for Z",
+];
+
 /** A program that draws omo's composer bar with its model picker open (tabs by provider and a search line) and a thinking select beside it, in a wrapping row. */
 const DRAWS_A_MODEL_PICKER = [
   "stty -echo -icanon min 1",
@@ -945,6 +958,34 @@ const DRAWS_A_MODEL_PICKER = [
   ),
   "wait_for Z",
 ];
+
+test("a native composer draws the cursor at the real offset and shows live Hangul IME preedit before commit", async ({
+  page,
+  browserName,
+}) => {
+  const terminal = await start(page, [WAIT_FOR, ...DRAWS_A_COMPOSER], true, "composer-ime");
+  const composer = page.locator('[data-dsp-surface] [role="textbox"]');
+  await expect(composer).toBeVisible({ timeout: 20_000 });
+  await expect(composer).toHaveText("hello");
+  await expect(composer.locator("[data-dsp-cursor]")).toHaveText("l");
+
+  if (browserName !== "chromium") return;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "ㅎ", selectionStart: 1, selectionEnd: 1 });
+  await expect(composer.locator("[data-dsp-preedit]")).toHaveText("ㅎ");
+  await expect(composer.locator("[data-dsp-cursor]")).toHaveCount(0);
+  await expect(composer).toHaveText("heㅎllo");
+
+  await cdp.send("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
+  await expect(composer.locator("[data-dsp-preedit]")).toHaveText("한");
+  await expect(composer).toHaveText("he한llo");
+
+  await cdp.send("Input.insertText", { text: "한" });
+  await expect(composer.locator("[data-dsp-preedit]")).toHaveCount(0);
+  await expect(terminal).toContainText("hangul-ok", { timeout: 20_000 });
+  await expect(composer).toHaveText("he한llo");
+  await expect(composer.locator("[data-dsp-cursor]")).toHaveText("l");
+});
 
 test.describe("on a phone", () => {
   test.use(PHONE);
