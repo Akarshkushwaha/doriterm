@@ -111,8 +111,10 @@ interface Harness {
     label: string,
   ) => Promise<Record<string, unknown>>;
   readonly fire: (event: string, payload: Record<string, unknown>) => Promise<void>;
+  readonly fireBusEvent: (name: string, payload: unknown) => void;
   readonly root: () => DspNode | undefined;
   readonly waitFor: (predicate: (root: DspNode) => boolean, label: string) => Promise<DspNode>;
+  readonly setEditorTextCalls: () => readonly string[];
 }
 
 function findNode(node: DspNode, id: string): Record<string, unknown> | undefined {
@@ -130,6 +132,15 @@ function findAllNodes(node: DspNode, predicate: (candidate: DspNode) => boolean)
   return hits;
 }
 
+function findOneByKind(node: DspNode, kind: string): DspNode | undefined {
+  if (node.k === kind) return node;
+  for (const child of node.c) {
+    const hit = findOneByKind(child, kind);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 const cleanups: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
@@ -144,6 +155,8 @@ async function createHarness(options: {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
+  const busHandlers = new Map<string, (event: unknown) => void>();
+  const setEditorTextCalls: string[] = [];
   let inputListener: ((data: string) => unknown) | null = null;
 
   const session = new DspSession(
@@ -158,7 +171,12 @@ async function createHarness(options: {
 
   registerDoritermDsp({
     on: (event: string, handler: (event: unknown, ctx: unknown) => Promise<void>) => handlers.set(event, handler),
-    events: { on: () => undefined },
+    events: {
+      on: (name: string, handler: (event: unknown) => void) => {
+        busHandlers.set(name, handler);
+        return () => busHandlers.delete(name);
+      },
+    },
     exec: async () => ({ code: 1, stdout: "", stderr: "" }),
     setModel: async () => true,
     setThinkingLevel: () => undefined,
@@ -174,6 +192,7 @@ async function createHarness(options: {
     ...(options.goalStoreFile === undefined ? {} : { goalStoreFile: options.goalStoreFile }),
     ui: {
       getEditorText: () => editor.getText(),
+      setEditorText: (text: string) => setEditorTextCalls.push(text),
       onTerminalInput: (handler: (data: string) => unknown) => {
         inputListener = handler;
         return () => {
@@ -256,8 +275,10 @@ async function createHarness(options: {
     fire: async (event, payload) => {
       await handlers.get(event)?.(payload, ctx);
     },
+    fireBusEvent: (name, payload) => busHandlers.get(name)?.(payload),
     root,
     waitFor,
+    setEditorTextCalls: () => [...setEditorTextCalls],
   };
 }
 
@@ -404,6 +425,43 @@ describe("doriterm-dsp turn and goal lifecycle", () => {
     await harness.waitFor(
       (node) => findNode(node, "dock/subagents") === undefined,
       "agent_end clears a spawn that never got its own tool_execution_end",
+    );
+  });
+});
+
+describe("doriterm-dsp pending questions", () => {
+  test("a multi-question prompt accumulates every pick into the composer instead of overwriting it, and clears on close", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.fireBusEvent("ask-user:asked", {
+      request: {
+        requestId: "r1",
+        questions: [
+          { id: "q0", question: "Pick A or B", options: [{ label: "A" }, { label: "B" }] },
+          { id: "q1", question: "Pick C or D", options: [{ label: "C" }, { label: "D" }] },
+        ],
+      },
+    });
+
+    const withQuestions = await harness.waitFor(
+      (node) => findOneByKind(node, "questions") !== undefined,
+      "the pending question card is mounted",
+    );
+    const questionsId = findOneByKind(withQuestions, "questions")?.id;
+    if (questionsId === undefined) throw new Error("questions node was not found");
+
+    harness.sendEvent({ ev: "change", id: questionsId, item: "q0", value: "A" });
+    harness.sendEvent({ ev: "change", id: questionsId, item: "q1", value: "C" });
+    harness.sendEvent({ ev: "action", id: questionsId, act: "submit", value: { q0: "A", q1: "C" } });
+
+    // The second pick must extend the first question's answer, not overwrite the whole composer with just its own
+    // value, and submit (already given the full answers map) keeps both.
+    expect(harness.setEditorTextCalls()).toEqual(["A", "A, C", "A, C"]);
+
+    harness.fireBusEvent("ask-user:closed", { requestId: "r1" });
+    await harness.waitFor(
+      (node) => findOneByKind(node, "questions") === undefined,
+      "the question card is removed once the request closes",
     );
   });
 });
