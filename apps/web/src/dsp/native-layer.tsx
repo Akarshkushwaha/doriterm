@@ -2,6 +2,7 @@ import type { TerminalStream } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
 import { useEffect, type RefObject } from "react";
 import type { TerminalScroll } from "../terminal/terminal-scroll.tsx";
+import type { LivePreedit } from "../terminal/use-preedit.ts";
 import type { DspBridge } from "./bridge.ts";
 import { DspSurfaceView, FlowLayer } from "./surface-view.tsx";
 import { useDspSession } from "./use-dsp-session.ts";
@@ -12,12 +13,14 @@ export function NativeSurfaceLayer({
   stream,
   wt,
   scroll,
+  preedit,
   onPointerEnd,
 }: {
   readonly bridge: DspBridge;
   readonly stream: RefObject<TerminalStream | null>;
   readonly wt: WTerm | null;
   readonly scroll: TerminalScroll;
+  readonly preedit?: LivePreedit;
   readonly onPointerEnd: () => void;
 }) {
   const session = useDspSession(stream, wt);
@@ -25,7 +28,7 @@ export function NativeSurfaceLayer({
   return (
     <>
       <FlowLayer session={session} scroll={scroll} />
-      <DspSurfaceView session={session} onPointerEnd={onPointerEnd} />
+      <DspSurfaceView session={session} {...(preedit === undefined ? {} : { preedit })} onPointerEnd={onPointerEnd} />
     </>
   );
 }

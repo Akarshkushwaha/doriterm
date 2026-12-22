@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { resolveEditorCursor, type EditorUiSurface, type FocusedTuiSurface } from "./editor-cursor.ts";
 
 const ESC = "\u001b";
 const ST = `${ESC}\\`;
@@ -208,7 +209,7 @@ const goalRow = (text: string): Node => stat("dock/goal", "goal", text);
  */
 export default function (pi: ExtensionAPI) {
   let uiContext: {
-    ui: { getEditorText?: () => string; onTerminalInput: (handler: (data: string) => unknown) => unknown };
+    ui: EditorUiSurface & { onTerminalInput: (handler: (data: string) => unknown) => unknown };
   } | null = null;
   let active = false;
   let opened = false;
@@ -218,8 +219,11 @@ export default function (pi: ExtensionAPI) {
   let inflight = false;
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let ackTimer: ReturnType<typeof setTimeout> | null = null;
+  let editorSyncTimer: ReturnType<typeof setTimeout> | null = null;
   let beacon: ReturnType<typeof setInterval> | null = null;
   let lastEditor = "";
+  let lastCursor = 0;
+  const pendingCursorKeys: string[] = [];
   let currentAssistant: string | null = null;
   const structural: Op[] = [];
   const propUpdates = new Map<string, Record<string, unknown>>();
@@ -236,6 +240,7 @@ export default function (pi: ExtensionAPI) {
   let ticks = 0;
   const picker = { open: false, query: "", cursor: 0, active: "" };
 
+  let hostTui: FocusedTuiSurface | null = null;
   let terminal: { write(data: string): void } | null = null;
   const emit = (data: string): void => terminal?.write(data);
 
@@ -430,9 +435,27 @@ export default function (pi: ExtensionAPI) {
   const syncEditor = (): void => {
     if (!opened || uiContext === null) return;
     const text = uiContext.ui.getEditorText?.() ?? "";
-    if (text === lastEditor) return;
+    const pendingKeys = pendingCursorKeys.splice(0);
+    const cursor = resolveEditorCursor({
+      text,
+      lastText: lastEditor,
+      lastCursor,
+      pendingKeys,
+      ui: uiContext.ui,
+      tui: hostTui,
+    });
+    if (text === lastEditor && cursor === lastCursor) return;
     lastEditor = text;
-    setProps("dock/editor", { text, cursor: text.length });
+    lastCursor = cursor;
+    setProps("dock/editor", { text, cursor });
+  };
+
+  const scheduleEditorSync = (): void => {
+    if (editorSyncTimer !== null) return;
+    editorSyncTimer = setTimeout(() => {
+      editorSyncTimer = null;
+      syncEditor();
+    }, 8);
   };
 
   const put = (id: string, props: Record<string, unknown>): void => {
@@ -551,6 +574,7 @@ export default function (pi: ExtensionAPI) {
     present("dock/goal", goal !== "", "dock", () => goalRow(goal), anchor);
     present("dock/gap", goal === "", "dock", () => ({ id: "dock/gap", k: "spacer", p: {} }), anchor);
     put("dock/goal/t", { text: goal });
+    put("dock/editor", { focused: !picker.open });
   };
 
   const refreshBranch = async (): Promise<void> => {
@@ -568,6 +592,7 @@ export default function (pi: ExtensionAPI) {
   const tick = (): void => {
     write("o", { id: SURFACE, adopt: true });
     ticks += 1;
+    syncEditor();
     refreshChrome();
     if (ticks % 7 === 1) void refreshBranch();
   };
@@ -673,6 +698,7 @@ export default function (pi: ExtensionAPI) {
     }
     opened = true;
     publish();
+    syncEditor();
     refreshChrome();
     void refreshBranch();
     beacon = setInterval(tick, BEACON_MS);
@@ -785,7 +811,11 @@ export default function (pi: ExtensionAPI) {
         pickerKey(data);
         return { consume: true };
       }
-      setTimeout(syncEditor, 8);
+      if (opened) {
+        if (pendingCursorKeys.length >= 64) pendingCursorKeys.shift();
+        pendingCursorKeys.push(data);
+        scheduleEditorSync();
+      }
       return undefined;
     }
     const body = data.slice(INTRODUCER.length, data.length - ST.length);
@@ -834,13 +864,17 @@ export default function (pi: ExtensionAPI) {
     sessionCtx = ctx;
     sessionEntries = async () => ctx.sessionManager.getEntries() as unknown as any[];
     ctx.ui.onTerminalInput(onInput);
-    ctx.ui.setWidget("omo-dsp", (tui: { terminal: { write(data: string): void } }) => {
-      if (terminal === null) {
-        terminal = tui.terminal;
-        emit(`${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}${ESC}[c`);
-      }
-      return { render: () => [], invalidate: () => {} };
-    });
+    ctx.ui.setWidget(
+      "omo-dsp",
+      (tui: { terminal: { write(data: string): void }; getFocusedComponent?: () => unknown }) => {
+        hostTui = tui;
+        if (terminal === null) {
+          terminal = tui.terminal;
+          emit(`${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}${ESC}[c`);
+        }
+        return { render: () => [], invalidate: () => {} };
+      },
+    );
   });
 
   pi.on("message_start", async (event) => {
@@ -849,6 +883,8 @@ export default function (pi: ExtensionAPI) {
     if (event.message.role === "user") {
       addUser(text, imagesOf(event.message.content));
       lastEditor = "";
+      lastCursor = 0;
+      pendingCursorKeys.length = 0;
       setProps("dock/editor", { text: "", cursor: 0 });
     } else if (event.message.role === "assistant") currentAssistant = addAssistant(text);
   });
@@ -932,8 +968,15 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", async () => {
+    if (editorSyncTimer !== null) clearTimeout(editorSyncTimer);
+    editorSyncTimer = null;
+    if (flushTimer !== null) clearTimeout(flushTimer);
+    flushTimer = null;
+    if (ackTimer !== null) clearTimeout(ackTimer);
+    ackTimer = null;
     if (!opened) return;
     if (beacon !== null) clearInterval(beacon);
+    beacon = null;
     write("x", { id: SURFACE, keep: true });
   });
 }

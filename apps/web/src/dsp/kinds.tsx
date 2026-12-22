@@ -16,6 +16,7 @@ import { Message, Questions } from "./kinds-chat.tsx";
 import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
 import { Doc } from "./kinds-doc.tsx";
+import { Editor } from "./kinds-editor.tsx";
 import { Field, Input, keyChordLabel } from "./kinds-input.tsx";
 import { Empty, Scroll, Split } from "./kinds-layout.tsx";
 import { Item, List, Tabs } from "./kinds-lists.tsx";
@@ -248,28 +249,6 @@ function Ansi({ node: { p } }: { readonly node: DspNode }): ReactNode {
     <Boxed label={str(p["label"])}>
       <AnsiText text={text} />
     </Boxed>
-  );
-}
-
-function Editor({ node: { p } }: { readonly node: DspNode }): ReactNode {
-  const text = str(p["text"]) ?? "";
-  const at = Math.min(Math.max(num(p["cursor"]) ?? text.length, 0), text.length);
-  const under = text.slice(at, at + 1);
-  return (
-    <div
-      className="min-h-6 whitespace-pre-wrap break-words rounded-2xl border border-border bg-card px-4 py-3 font-mono"
-      role="textbox"
-      aria-multiline="true"
-    >
-      {text === "" && str(p["placeholder"]) !== undefined ? (
-        <span className="text-muted-foreground">{str(p["placeholder"])}</span>
-      ) : (
-        text.slice(0, at)
-      )}
-      <span className="bg-term-cursor text-term-bg">{under === "" || under === "\n" ? " " : under}</span>
-      {under === "\n" ? "\n" : ""}
-      {text.slice(at + 1)}
-    </div>
   );
 }
 
