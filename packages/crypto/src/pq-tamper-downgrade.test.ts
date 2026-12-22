@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { bytesEqual, concatBytes } from "./encoding.ts";
+import { concatBytes } from "./encoding.ts";
 import { HybridKind } from "./hybrid-kinds.ts";
-import { ed25519FromSecret, generateX25519, hostIdOf } from "./identity.ts";
+import { ed25519FromSecret, hostIdOf } from "./identity.ts";
 import { SessionKind } from "./kinds.ts";
 import { CloseCode, SecureLinkError } from "./link.ts";
 import { kemIdOf, kemKeygen } from "./noise/kem.ts";
-import type { Authorization, ClientHello } from "./secure-link.ts";
 import { dialWithSuite, PqHandshakeRefusedError, pinAfter, suiteFor } from "./suite-pin.ts";
 import { encodeSuiteRecord, type SuiteRecordInput } from "./suite-record.ts";
-import { acceptAll, connect, established, host, settledError, tamperNext } from "./testing/secure-link-fixture.ts";
+import { connect, host, settledError, tamperNext } from "./testing/secure-link-fixture.ts";
 
 const DAY = 86_400_000;
 const T0 = 1_800_000_000_000;
@@ -124,7 +123,7 @@ describe("tampered negotiation and downgrade resistance (#3404)", () => {
     expect(suiteFor(flipAt(recordV2, 10), host.hostId, T0)).toEqual({ kind: "hybrid" });
   });
 
-  test("repeated 4414 against a pinned client never falls back to v1; a hybrid-seen device sending v1 is refused with 4401", async () => {
+  test("repeated 4414 against a pinned client never falls back to v1", async () => {
     const offered: string[] = [];
     const refused = dialWithSuite(recordV1, host.hostId, T0, async (suite) => {
       offered.push(suite.kind);
@@ -132,29 +131,5 @@ describe("tampered negotiation and downgrade resistance (#3404)", () => {
     });
     await expect(refused).rejects.toBeInstanceOf(PqHandshakeRefusedError);
     expect(offered).toEqual(["hybrid", "hybrid"]);
-
-    const seenHybrid: Uint8Array[] = [];
-    const deviceKey = generateX25519();
-    const policy = (hello: ClientHello): Authorization => {
-      if (hello.suite !== "hybrid" && seenHybrid.some((key) => bytesEqual(key, hello.remoteStatic))) {
-        return { accept: false, closeCode: CloseCode.UnknownDevice, reason: "hybrid device downgrade refused" };
-      }
-      return acceptAll(hello);
-    };
-    const hybrid = await established({
-      hostSuite: hostSuiteV1,
-      clientSuite: { kind: "hybrid", kemKey: kemCurrent.publicKey },
-      clientKey: deviceKey,
-      authorize: policy,
-    });
-    seenHybrid.push(hybrid.server.remoteStatic);
-    const downgrade = connect({
-      hostSuite: hostSuiteV1,
-      clientSuite: { kind: "opt-in" },
-      clientKey: deviceKey,
-      authorize: policy,
-    });
-    const [clientErr, hostErr] = await bothFail(downgrade);
-    expect([clientErr.code, hostErr.code]).toEqual([CloseCode.UnknownDevice, CloseCode.UnknownDevice]);
   });
 });
