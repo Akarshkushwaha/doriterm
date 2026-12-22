@@ -21,6 +21,11 @@
 - A new terminal no longer shrinks to 80 columns and 24 rows when its view opens before the machine has confirmed the
   start: the page now opens one connection per new terminal, at its real size. (#4695)
 
+### Workspace
+
+- Dragging the line between two panes now shows both sides' shares, and the line lands on halves, thirds and the lines
+  of neighbouring rows and columns when it comes near them, so a 2x2 grid lines up. Hold Alt to move it freely. (#4703)
+
 ### Desktop window
 
 - Dictation keeps the words it showed while listening when the recognizer ends with an empty result, instead of dropping
