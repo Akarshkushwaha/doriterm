@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v0.1.129 - 2026-12-22
+
+### CI
+
+- `Update the Homebrew cask` in `release.yml` now skips the cask update with a visible warning and a summary note
+  (`cask NOT updated`, #4653) when `vars.HOMEBREW_TAP_APP_ID` is not configured, so published releases end green
+  while staying fail-closed once the tap app is configured. (#4677)
+
 ## v0.1.128 - 2026-12-22
 
 ### Terminal
