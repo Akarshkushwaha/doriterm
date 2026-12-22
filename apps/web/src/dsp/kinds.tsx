@@ -251,24 +251,38 @@ function Ansi({ node: { p } }: { readonly node: DspNode }): ReactNode {
   );
 }
 
-function Editor({ node: { p } }: { readonly node: DspNode }): ReactNode {
+function Editor({ node }: { readonly node: DspNode }): ReactNode {
+  const { p } = node;
   const text = str(p["text"]) ?? "";
   const at = Math.min(Math.max(num(p["cursor"]) ?? text.length, 0), text.length);
-  const under = text.slice(at, at + 1);
+  // A composing IME syllable never reaches this node's own `text` (pty bytes only carry a commit), so the composer
+  // role reads it from the pane's own terminal composition instead and draws it in place of the static cursor, the
+  // same way the terminal grid's own preedit overlay does for ordinary typing (issue #4657).
+  const composing = useSurface()?.composing ?? "";
+  const showComposing = composing !== "" && p["role"] === "omo.composer";
+  const before = text.slice(0, at);
+  const after = text.slice(at);
   return (
     <div
+      data-id={node.id}
       className="min-h-6 whitespace-pre-wrap break-words rounded-2xl border border-border bg-card px-4 py-3 font-mono"
       role="textbox"
       aria-multiline="true"
     >
-      {text === "" && str(p["placeholder"]) !== undefined ? (
+      {text === "" && !showComposing && str(p["placeholder"]) !== undefined ? (
         <span className="text-muted-foreground">{str(p["placeholder"])}</span>
       ) : (
-        text.slice(0, at)
+        before
       )}
-      <span className="bg-term-cursor text-term-bg">{under === "" || under === "\n" ? " " : under}</span>
-      {under === "\n" ? "\n" : ""}
-      {text.slice(at + 1)}
+      {showComposing ? (
+        <span className="underline decoration-2 underline-offset-2" data-dsp-composing="">
+          {composing}
+        </span>
+      ) : (
+        <span className="bg-term-cursor text-term-bg">{after === "" || after[0] === "\n" ? " " : after[0]}</span>
+      )}
+      {!showComposing && after[0] === "\n" ? "\n" : ""}
+      {showComposing ? after : after.slice(1)}
     </div>
   );
 }

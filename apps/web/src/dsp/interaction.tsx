@@ -14,6 +14,8 @@ export interface SurfaceAccess {
   readonly flip: (node: DspNode) => void;
   readonly send: (event: Record<string, unknown>) => void;
   readonly valuesAt: (id: string) => { readonly values?: Record<string, unknown> };
+  /** The IME syllable the pane's own terminal is composing right now, or "" when none is (issue #4657). */
+  readonly composing: string;
 }
 
 const SurfaceContext = createContext<SurfaceAccess | null>(null);
@@ -34,11 +36,13 @@ export function SurfaceProvider({
   root,
   blobs,
   send,
+  composing = "",
   children,
 }: {
   readonly root: DspNode;
   readonly blobs: ReadonlyMap<string, DspBlob>;
   readonly send: (event: Record<string, unknown>) => void;
+  readonly composing?: string;
   readonly children: ReactNode;
 }): ReactNode {
   const [flips, setFlips] = useState<ReadonlyMap<string, Flip>>(new Map());
@@ -52,6 +56,7 @@ export function SurfaceProvider({
       blobs,
       checkedOf,
       send,
+      composing,
       valuesAt: (id) => valuesIn(id, checkedOf),
       flip: (node) => {
         const next = new Map(flips);
@@ -76,6 +81,6 @@ export function SurfaceProvider({
         });
       },
     };
-  }, [flips, root, blobs, send]);
+  }, [flips, root, blobs, send, composing]);
   return <SurfaceContext.Provider value={access}>{children}</SurfaceContext.Provider>;
 }

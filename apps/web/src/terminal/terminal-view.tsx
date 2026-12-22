@@ -55,6 +55,7 @@ import { TerminalLinks } from "./terminal-links.tsx";
 import { useTerminalActions } from "./use-terminal-actions.ts";
 import { useTerminalFont } from "./use-terminal-font.ts";
 import { usePreedit } from "./use-preedit.ts";
+import { ComposingStore } from "./composing-store.ts";
 import { usePredictionOverlay } from "./use-prediction-overlay.ts";
 import { predictionSeam } from "./prediction-seam.ts";
 import { usePredictionMode } from "./prediction-mode.ts";
@@ -111,6 +112,7 @@ export function TerminalView(props: TerminalViewProps) {
   );
   const options = useMemo(() => rendererOptions(config), [config]);
   const bridge = useMemo(() => createDspBridge(), []);
+  const composing = useMemo(() => new ComposingStore(), []);
   const nativeSurfaces = useNativeSurfaces();
   const surfaceDrawn = useSyncExternalStore(bridge.subscribe, bridge.surfaceDrawn);
   const dark = useDarkScheme();
@@ -214,7 +216,7 @@ export function TerminalView(props: TerminalViewProps) {
   }, []);
   const paintHeldNow = useCallback((): boolean => paintHolds.current.replay || paintHolds.current.update, []);
   const predictedCursor = usePredictionOverlay(wt, prediction, paintHeldNow);
-  usePreedit(wt, predictedCursor);
+  usePreedit(wt, predictedCursor, composing.set);
   const shown = usePaneVisibility(wt, pacer);
   // @wterm/react's <Terminal> runs setRenderingPaused(false) inside a dependency-less useLayoutEffect on every parent
   // render; restore any active hold or hidden-pane pause in the same commit before paint (#3611).
@@ -314,6 +316,7 @@ export function TerminalView(props: TerminalViewProps) {
               stream={stream}
               wt={wt}
               scroll={scroll}
+              composing={composing}
               onPointerEnd={() => handle.current?.focus()}
             />
           </Suspense>

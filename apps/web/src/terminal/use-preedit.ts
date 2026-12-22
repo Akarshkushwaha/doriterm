@@ -29,9 +29,15 @@ function preeditCells(element: HTMLElement, codepoints: readonly PreeditCodepoin
  * (#674). Like Ghostty's per-frame preedit, it is placed again whenever the grid changes or resizes while composing, so
  * output that moves the cursor (the echo of a key typed just before) takes the preedit with it. While predicted keys are
  * drawn it starts at the predicted cursor, after them, not at the real cursor, which lags it by every unconfirmed cell
- * (design review HIGH 3(b), #1439), and it moves when that cursor does.
+ * (design review HIGH 3(b), #1439), and it moves when that cursor does. `onComposing` gets the same composing string
+ * (or "" once there is none), so a surface drawn over the grid - which covers this overlay - can show it its own way
+ * (issue #4657: the DSP native composer has no other path to a composition still in progress).
  */
-export function usePreedit(wt: WTerm | null, predicted: PredictedCursor | null = null): void {
+export function usePreedit(
+  wt: WTerm | null,
+  predicted: PredictedCursor | null = null,
+  onComposing?: (text: string) => void,
+): void {
   useEffect(() => {
     if (wt === null) return undefined;
     const element = wt.element;
@@ -56,6 +62,7 @@ export function usePreedit(wt: WTerm | null, predicted: PredictedCursor | null =
     const unpredict = predicted?.subscribe(replace);
     const clear = (): void => {
       generation += 1;
+      if (composing !== "") onComposing?.("");
       composing = "";
       cancelAnimationFrame(frame);
       frame = 0;
@@ -101,6 +108,7 @@ export function usePreedit(wt: WTerm | null, predicted: PredictedCursor | null =
         resized.observe(element);
       }
       composing = text;
+      onComposing?.(text);
       void draw(composing);
     };
     const onUpdate = (event: CompositionEvent): void => {
@@ -126,5 +134,5 @@ export function usePreedit(wt: WTerm | null, predicted: PredictedCursor | null =
       clear();
       widths.dispose();
     };
-  }, [wt, predicted]);
+  }, [wt, predicted, onComposing]);
 }

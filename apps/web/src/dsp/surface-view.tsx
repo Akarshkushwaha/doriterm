@@ -1,4 +1,5 @@
 import { cn } from "@doriface/ui";
+import { type ComposingStore, useComposing } from "../terminal/composing-store.ts";
 import { useScrollState, type TerminalScroll } from "../terminal/terminal-scroll.tsx";
 import type { ScrollBox } from "../terminal/scrollbar.ts";
 import { useNativeSurfaces } from "./native-surfaces.ts";
@@ -41,16 +42,18 @@ function SurfaceFrame({
   surface,
   blobs,
   send,
+  composing,
   onPointerEnd,
 }: {
   readonly surface: DspSurface;
   readonly blobs: ReadonlyMap<string, DspBlob>;
   readonly send: (event: Record<string, unknown>) => void;
+  readonly composing: string;
   readonly onPointerEnd: () => void;
 }) {
   const dock = region(surface.root, "dock");
   return (
-    <SurfaceProvider root={surface.root} blobs={blobs} send={send}>
+    <SurfaceProvider root={surface.root} blobs={blobs} send={send} composing={composing}>
       <div
         className="absolute inset-0 z-[5] flex min-h-0 flex-col bg-term-bg text-prose text-term-fg"
         data-dsp-surface={surface.id}
@@ -74,12 +77,15 @@ function SurfaceFrame({
 /** Draws the program's live surface over the pane. Keys still go to the terminal underneath, so the program reads them. */
 export function DspSurfaceView({
   session,
+  composing,
   onPointerEnd,
 }: {
   readonly session: DspSession;
+  readonly composing: ComposingStore;
   readonly onPointerEnd: () => void;
 }) {
   const { surface, blobs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const composingText = useComposing(composing);
   const id = surface?.id;
   const send = useCallback(
     (event: Record<string, unknown>) => {
@@ -88,7 +94,7 @@ export function DspSurfaceView({
     [session, id],
   );
   return surface === null ? null : (
-    <SurfaceFrame surface={surface} blobs={blobs} send={send} onPointerEnd={onPointerEnd} />
+    <SurfaceFrame surface={surface} blobs={blobs} send={send} composing={composingText} onPointerEnd={onPointerEnd} />
   );
 }
 
