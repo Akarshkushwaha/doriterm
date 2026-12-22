@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## v0.1.123 - 2026-12-22
+
+### Desktop window
+
+- In light mode the lowest window opacity no longer washes out text: at 20% the sidebar, tab bar and terminals stay
+  93% opaque over the vibrancy or Mica, and higher settings scale up to fully opaque at 100%. Dark mode keeps the full
+  20% to 100% range, and the saved setting is the same in both modes. (#4617)
+
+### CI
+
+- Switched `Update the Homebrew cask` in `release.yml` from `HOMEBREW_TAP_TOKEN` to a short-lived GitHub App token (`actions/create-github-app-token`, scoped to `code-yeongyu/homebrew-tap` with `contents: write`) and omitted `--target` on `workflow_dispatch` in `Draft release`. (#4654)
+
 ## v0.1.122 - 2026-12-21
 
 ### Terminal
