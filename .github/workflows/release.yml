@@ -47,6 +47,10 @@ jobs:
     name: Version
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
+    # actions: read lets release-gate.ts read the runs of the tagged commit.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
@@ -56,6 +60,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      # A tag publishes, so its own commit must be green, not the one before it. A dispatch only builds a draft.
+      - name: CI and From zero passed on this commit
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun .github/scripts/release-gate.ts "$GITHUB_SHA"
       - name: Resolve the version from apps/desktop/package.json
         id: resolve
         env:
