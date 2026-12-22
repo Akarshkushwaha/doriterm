@@ -205,11 +205,20 @@ export function isTableSeparatorRow(line: string): boolean {
   return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
 }
 
+/** GFM recognizes a table only when the delimiter row has exactly as many cells as the header row. */
+export function isGfmTableHead(headerLine: string, separatorLine: string): boolean {
+  return isTableSeparatorRow(separatorLine) && tableRowCells(headerLine).length === tableRowCells(separatorLine).length;
+}
+
 /** A GFM table: a header row, its `| --- |` alignment row, then any number of body rows. */
 function MdTable({ lines }: { readonly lines: readonly string[] }): ReactNode {
   const header = tableRowCells(lines[0] ?? "");
   const aligns = tableRowCells(lines[1] ?? "").map(tableColumnAlign);
-  const rows = lines.slice(2).map(tableRowCells);
+  // GFM pads a short body row with empty cells and drops any extra cells beyond the header's own count.
+  const rows = lines.slice(2).map((line) => {
+    const cells = tableRowCells(line);
+    return header.map((_, at) => cells[at] ?? "");
+  });
   return (
     <div className="min-w-0 overflow-x-auto">
       <table className="min-w-0 border-collapse text-[13px]">
@@ -259,7 +268,7 @@ function Prose({ text }: { readonly text: string }): ReactNode {
           </Heading>
         );
       }
-      if (lines.length >= 2 && (lines[0]?.includes("|") ?? false) && isTableSeparatorRow(lines[1] ?? "")) {
+      if (lines.length >= 2 && (lines[0]?.includes("|") ?? false) && isGfmTableHead(lines[0] ?? "", lines[1] ?? "")) {
         return <MdTable key={index} lines={lines} />;
       }
       if (lines.every((line) => /^\s*[-*]\s+/.test(line))) {

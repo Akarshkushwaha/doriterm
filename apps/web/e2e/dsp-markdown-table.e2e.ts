@@ -61,3 +61,43 @@ test("a GFM table in an assistant reply renders as a real table, not raw pipe sy
   await expect(surface.getByText("---", { exact: false })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("markdown-table.png") });
 });
+
+const MISMATCH_TEXT = "a | b\\n---";
+const SHORT_ROW_TEXT = "| x | y | z |\\n| --- | --- | --- |\\n| only-one |\\n| p | q | r | extra |";
+const REPLY_2 =
+  '{"id":"main/turn1/a","k":"col","p":{"chatPart":"reply"},' +
+  `"c":[{"id":"main/turn1/a/t","k":"md","p":{"text":"${MISMATCH_TEXT}\\n\\n${SHORT_ROW_TEXT}"}}]}`;
+const TURN_2 =
+  '{"id":"main/turn1","k":"turn","p":{"collapsed":false},' +
+  `"c":[{"id":"main/turn1/u","k":"col","p":{"chatPart":"prompt"},"c":[{"id":"main/turn1/u/t","k":"text","p":{"text":"edge cases"}}]},${REPLY_2}]}`;
+
+const DRAWS_EDGE_CASES = [
+  "stty -echo -icanon min 1",
+  HELLO,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
+  frame(1, `[["add","main","s1",null,{"id":"main","k":"col","c":[${TURN_2}]}]]`),
+  "cat",
+];
+
+test("a header/separator cell-count mismatch is left as plain text, and a mismatched body row is padded or truncated to the header", async ({
+  page,
+}) => {
+  await start(page, DRAWS_EDGE_CASES, "markdown-table-edges");
+  const surface = page.locator("[data-dsp-surface]");
+
+  // GFM requires the delimiter row to have the same cell count as the header; "a | b" over "---" (one cell) is not
+  // a table at all, so it must render as its own literal text, not a one-column table.
+  await expect(surface.getByText("a | b")).toBeVisible({ timeout: 20_000 });
+  await expect(surface.locator("table")).toHaveCount(1);
+
+  const table = surface.locator("table");
+  const bodyRows = table.locator("tbody tr");
+  await expect(bodyRows).toHaveCount(2);
+  // "| only-one |" has 1 cell against a 3-column header: the other two cells pad in empty, never "undefined".
+  await expect(bodyRows.nth(0).locator("td")).toHaveCount(3);
+  await expect(bodyRows.nth(0).locator("td").nth(0)).toHaveText("only-one");
+  await expect(bodyRows.nth(0).locator("td").nth(1)).toHaveText("");
+  // "| p | q | r | extra |" has 4 cells against the same 3-column header: the 4th is dropped, not drawn past it.
+  await expect(bodyRows.nth(1).locator("td")).toHaveCount(3);
+  await expect(surface.getByText("extra")).toHaveCount(0);
+});

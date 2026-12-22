@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buttonTooltip, isTableSeparatorRow, tableColumnAlign, tableRowCells } from "./kinds.tsx";
+import { buttonTooltip, isGfmTableHead, isTableSeparatorRow, tableColumnAlign, tableRowCells } from "./kinds.tsx";
 
 describe("tableRowCells", () => {
   test("splits a piped row into trimmed cells, dropping the leading and trailing pipe", () => {
@@ -29,6 +29,21 @@ describe("isTableSeparatorRow", () => {
     expect(isTableSeparatorRow("| --- | :--- | ---: | :---: |")).toBe(true);
     expect(isTableSeparatorRow("| a | b |")).toBe(false);
     expect(isTableSeparatorRow("|  |")).toBe(false);
+  });
+});
+
+describe("isGfmTableHead", () => {
+  test("accepts a header and separator with the same cell count", () => {
+    expect(isGfmTableHead("| a | b |", "| --- | --- |")).toBe(true);
+  });
+
+  test("rejects a separator row whose cell count does not match the header, per the GFM spec", () => {
+    expect(isGfmTableHead("| a | b |", "| --- |")).toBe(false);
+    expect(isGfmTableHead("a | b", "---")).toBe(false);
+  });
+
+  test("rejects a non-separator second line regardless of cell count", () => {
+    expect(isGfmTableHead("| a | b |", "| x | y |")).toBe(false);
   });
 });
 
