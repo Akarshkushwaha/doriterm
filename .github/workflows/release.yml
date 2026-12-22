@@ -1273,6 +1273,12 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
           done < <(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
             --jq '.artifacts[] | select((.name | test("^(desktop|unsigned|sourcemaps)-")) or .name == "web") | .id')
+      # The homebrew job is skipped then, and a skipped job can say nothing itself (#4653).
+      - name: Homebrew cask not updated
+        if: needs.version.outputs.prerelease == 'false' && vars.HOMEBREW_TAP_APP_ID == ''
+        run: |
+          echo "::warning title=Homebrew cask NOT updated::vars.HOMEBREW_TAP_APP_ID is not set (#4653), so brew still installs the version before"
+          printf '## Homebrew cask: NOT updated\n\n`vars.HOMEBREW_TAP_APP_ID` is not set (#4653).\n\n' >> "$GITHUB_STEP_SUMMARY"
       - name: Workflow summary
         if: always()
         run: |
@@ -1290,13 +1296,12 @@ jobs:
   # only: the cask follows stable. Each sha256 is the release's SHA256SUMS.txt entry for that DMG, checked against
   # GitHub's own digest of the asset (homebrew-cask.ts). A short-lived GitHub App installation token
   # (vars.HOMEBREW_TAP_APP_ID + secrets.HOMEBREW_TAP_APP_PRIVATE_KEY) is minted strictly for code-yeongyu/homebrew-tap
-  # with Contents: write and revoked at job end; the job builds and installs nothing (#3832, #4653). When
-  # vars.HOMEBREW_TAP_APP_ID is not configured yet, the job skips the update with a warning and a summary note naming
-  # #4653 ("cask NOT updated") so published releases do not end red; once configured, every error fails the job and
-  # leaves the cask at the release before until the job is re-run.
+  # with Contents: write and revoked at job end; the job builds and installs nothing (#3832, #4653). Until
+  # vars.HOMEBREW_TAP_APP_ID is set the whole job is skipped, so it never shows green for a cask it did not move, and
+  # Publish says "NOT updated"; once set, every error fails the job, a cask the tap does not serve included.
   homebrew:
     name: Update the Homebrew cask
-    if: github.event_name == 'push' && needs.version.outputs.prerelease == 'false'
+    if: github.event_name == 'push' && needs.version.outputs.prerelease == 'false' && vars.HOMEBREW_TAP_APP_ID != ''
     needs: [version, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1312,29 +1317,20 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
-      HOMEBREW_TAP_APP_ID: ${{ vars.HOMEBREW_TAP_APP_ID }}
     steps:
-      - name: Warn when Homebrew tap app is not configured
-        if: vars.HOMEBREW_TAP_APP_ID == ''
-        run: |
-          echo "::warning title=Homebrew cask::vars.HOMEBREW_TAP_APP_ID is not configured (#4653); skipping Homebrew cask update (cask NOT updated)."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: vars.HOMEBREW_TAP_APP_ID != ''
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: vars.HOMEBREW_TAP_APP_ID != ''
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Read the release's checksums and GitHub's digests
-        if: vars.HOMEBREW_TAP_APP_ID != ''
         run: |
           mkdir -p "$RUNNER_TEMP/cask"
           gh release download "$TAG" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP/cask"
           gh release view "$TAG" --json assets --jq '[.assets[] | {name, digest}]' > "$RUNNER_TEMP/cask/assets.json"
       - name: Mint a short-lived token for code-yeongyu/homebrew-tap
         id: tap-token
-        if: vars.HOMEBREW_TAP_APP_ID != ''
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.HOMEBREW_TAP_APP_ID }}
@@ -1343,19 +1339,17 @@ jobs:
           repositories: homebrew-tap
           permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: vars.HOMEBREW_TAP_APP_ID != ''
         with:
           repository: code-yeongyu/homebrew-tap
           token: ${{ steps.tap-token.outputs.token }}
           path: tap
       - name: Move the cask to this release
         id: cask
-        if: vars.HOMEBREW_TAP_APP_ID != ''
         run: |
           bun .github/scripts/homebrew-cask.ts --version "$VERSION" --sums "$RUNNER_TEMP/cask/SHA256SUMS.txt" \
             --assets "$RUNNER_TEMP/cask/assets.json" --cask tap/Casks/doriterm.rb
       - name: Push the cask to the tap
-        if: vars.HOMEBREW_TAP_APP_ID != '' && steps.cask.outputs.changed == 'true'
+        if: steps.cask.outputs.changed == 'true'
         working-directory: tap
         run: |
           git config user.name "github-actions[bot]"
@@ -1363,6 +1357,14 @@ jobs:
           git add Casks/doriterm.rb
           git commit -m "Update doriterm to $TAG"
           git push origin HEAD
+      # What brew installs is what the tap serves, so the job's success rests on that and not on the push.
+      - name: Read the cask back from the tap
+        id: readback
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" repos/code-yeongyu/homebrew-tap/contents/Casks/doriterm.rb \
+            > "$RUNNER_TEMP/cask/tap.rb"
+          bun .github/scripts/homebrew-cask.ts --verify --version "$VERSION" --sums "$RUNNER_TEMP/cask/SHA256SUMS.txt" \
+            --assets "$RUNNER_TEMP/cask/assets.json" --cask "$RUNNER_TEMP/cask/tap.rb"
       - name: Workflow summary
         if: always()
         run: |
@@ -1373,11 +1375,8 @@ jobs:
             echo "| --- | --- |"
             echo "| Job status | ${{ job.status }} |"
             echo "| Version | ${VERSION:-not resolved} |"
-            if [ -z "${HOMEBREW_TAP_APP_ID:-}" ]; then
-              echo "| Cask moved | skipped - cask NOT updated (#4653: vars.HOMEBREW_TAP_APP_ID is not configured) |"
-            else
-              echo "| Cask moved | ${{ steps.cask.outputs.changed || 'no' }} |"
-            fi
+            echo "| Cask moved | ${{ steps.cask.outputs.changed || 'no' }} |"
+            echo "| Read back from the tap | ${{ steps.readback.outcome == 'success' && 'yes' || 'NOT confirmed' }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The mirror job lives in release-mirror.yml (run by hand for an already-published release); these call it.
