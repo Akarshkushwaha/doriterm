@@ -123,7 +123,7 @@ const KEYS = [
   "R2_SECRET_ACCESS_KEY",
   "CLOUDFLARE_API_TOKEN",
   "SENTRY_AUTH_TOKEN",
-  "HOMEBREW_TAP_TOKEN",
+  "HOMEBREW_TAP_APP_PRIVATE_KEY",
 ];
 const HOSTED_LABEL = /^(?:ubuntu|macos|windows)-[\w.-]+$/;
 // The one install a key job may run: the lockfile's versions of one workspace's dependencies, without install scripts.

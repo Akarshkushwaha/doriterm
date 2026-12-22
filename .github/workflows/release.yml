@@ -724,12 +724,10 @@ jobs:
         run: |
           pre=()
           [ "$PRERELEASE" = true ] && pre=(--prerelease)
-          target=()
-          # Tag pushes already point $TAG at $GITHUB_SHA. Passing --target there makes GitHub's release endpoint diff
-          # target_commitish against the default branch and reject GITHUB_TOKEN with 403 whenever a workflow file moved
-          # on dev while this release was building (#4650, cli/cli#9514). Keep --target for workflow_dispatch, where no
-          # tag exists yet.
-          [ "$GITHUB_EVENT_NAME" != push ] && target=(--target "$GITHUB_SHA")
+          # Never pass --target "$GITHUB_SHA": GitHub's release endpoint diffs an explicit target_commitish against the
+          # default branch and rejects GITHUB_TOKEN with 403 whenever a workflow PR merged to dev while this release was
+          # building (#4650, #4653, cli/cli#9514). On tag pushes $TAG already points at $GITHUB_SHA; on workflow_dispatch
+          # the release stays an unpublished draft.
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
           case "$draft" in
             false)
@@ -741,10 +739,10 @@ jobs:
               gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r name; do
                 gh release delete-asset "$TAG" "$name" --yes
               done
-              gh release edit "$TAG" --title "Doriterm $TAG" --notes-file "$RUNNER_TEMP/notes.md" "${target[@]}" "${pre[@]}"
+              gh release edit "$TAG" --title "Doriterm $TAG" --notes-file "$RUNNER_TEMP/notes.md" "${pre[@]}"
               ;;
             *)
-              gh release create "$TAG" --draft --title "Doriterm $TAG" --notes-file "$RUNNER_TEMP/notes.md" "${target[@]}" "${pre[@]}"
+              gh release create "$TAG" --draft --title "Doriterm $TAG" --notes-file "$RUNNER_TEMP/notes.md" "${pre[@]}"
               ;;
           esac
           gh release upload "$TAG" assets/*
@@ -1291,8 +1289,9 @@ jobs:
   # in the same run, so `brew install --cask` never offers an older Doriterm than GitHub does (#3360). Stable tags
   # only: the cask follows stable. Each sha256 is the release's SHA256SUMS.txt entry for that DMG, checked against
   # GitHub's own digest of the asset (homebrew-cask.ts). A failure fails the release run with the reason and leaves
-  # the cask at the release before; re-run this job once the cause is fixed. HOMEBREW_TAP_TOKEN is a fine-grained
-  # token with Contents read and write on code-yeongyu/homebrew-tap only; the job builds and installs nothing (#3832).
+  # the cask at the release before; re-run this job once the cause is fixed. A short-lived GitHub App installation token
+  # (vars.HOMEBREW_TAP_APP_ID + secrets.HOMEBREW_TAP_APP_PRIVATE_KEY) is minted strictly for code-yeongyu/homebrew-tap
+  # with Contents: write and revoked at job end; the job builds and installs nothing (#3832, #4653).
   homebrew:
     name: Update the Homebrew cask
     if: github.event_name == 'push' && needs.version.outputs.prerelease == 'false'
@@ -1323,10 +1322,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/cask"
           gh release download "$TAG" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP/cask"
           gh release view "$TAG" --json assets --jq '[.assets[] | {name, digest}]' > "$RUNNER_TEMP/cask/assets.json"
+      - name: Mint a short-lived token for code-yeongyu/homebrew-tap
+        id: tap-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.HOMEBREW_TAP_APP_ID }}
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          owner: code-yeongyu
+          repositories: homebrew-tap
+          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: code-yeongyu/homebrew-tap
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          token: ${{ steps.tap-token.outputs.token }}
           path: tap
       - name: Move the cask to this release
         id: cask

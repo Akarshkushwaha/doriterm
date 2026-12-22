@@ -3,10 +3,10 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// #4650: On a tag push, $TAG already points at $GITHUB_SHA. Passing --target "$GITHUB_SHA" to gh release create or
-// edit causes GitHub's release endpoint to diff target_commitish against the default branch and reject GITHUB_TOKEN
-// with HTTP 403 whenever a workflow PR merged to dev while the release was building (cli/cli#9514). Keep --target for
-// workflow_dispatch, where no tag exists yet.
+// #4650 / #4653: Passing --target "$GITHUB_SHA" to gh release create or edit makes GitHub's release endpoint diff
+// target_commitish against the default branch and reject GITHUB_TOKEN with HTTP 403 whenever a workflow PR merged to
+// dev while the release was building (cli/cli#9514). Omit --target on both tag pushes (where $TAG already points at
+// $GITHUB_SHA) and workflow_dispatch (which only ever creates/refreshes an unpublished draft release).
 
 type Step = { name?: string; run?: string };
 type Workflow = { jobs: { release: { steps: Step[] } } };
@@ -104,19 +104,19 @@ test("tag push omits --target when creating or refreshing a draft release (#4650
   expect(editCall).not.toContain("--target");
 });
 
-test("workflow_dispatch keeps --target when creating or refreshing a draft release (#4650)", async () => {
+test("workflow_dispatch also omits --target when creating or refreshing a draft release (#4653)", async () => {
   const created = await runDraftStep({ eventName: "workflow_dispatch", existingDraft: "none", prerelease: true });
   expect(created.code).toBe(0);
   const createCall = created.calls.find((args) => args[0] === "release" && args[1] === "create");
-  expect(createCall).toContain("--target");
-  expect(createCall).toContain("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
+  expect(createCall).toBeDefined();
+  expect(createCall).not.toContain("--target");
   expect(createCall).toContain("--prerelease");
 
   const refreshed = await runDraftStep({ eventName: "workflow_dispatch", existingDraft: "true" });
   expect(refreshed.code).toBe(0);
   const editCall = refreshed.calls.find((args) => args[0] === "release" && args[1] === "edit");
-  expect(editCall).toContain("--target");
-  expect(editCall).toContain("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
+  expect(editCall).toBeDefined();
+  expect(editCall).not.toContain("--target");
 });
 
 test("an already published release is still refused", async () => {
