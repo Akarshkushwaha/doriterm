@@ -110,6 +110,7 @@ interface Harness {
     predicate: (props: Record<string, unknown>) => boolean,
     label: string,
   ) => Promise<Record<string, unknown>>;
+  readonly fire: (event: string, payload: Record<string, unknown>) => Promise<void>;
   readonly fireBusEvent: (name: string, payload: unknown) => void;
   readonly root: () => DspNode | undefined;
   readonly waitFor: (predicate: (root: DspNode) => boolean, label: string) => Promise<DspNode>;
@@ -123,6 +124,12 @@ function findNode(node: DspNode, id: string): Record<string, unknown> | undefine
     if (hit !== undefined) return hit;
   }
   return undefined;
+}
+
+function findAllNodes(node: DspNode, predicate: (candidate: DspNode) => boolean): DspNode[] {
+  const hits = predicate(node) ? [node] : [];
+  for (const child of node.c) hits.push(...findAllNodes(child, predicate));
+  return hits;
 }
 
 function findOneByKind(node: DspNode, kind: string): DspNode | undefined {
@@ -140,7 +147,10 @@ afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((fn) => fn()));
 });
 
-async function createHarness(options: { readonly exposeFocusedEditor: boolean }): Promise<Harness> {
+async function createHarness(options: {
+  readonly exposeFocusedEditor: boolean;
+  readonly goalStoreFile?: string;
+}): Promise<Harness> {
   const editor = new FakeTuiEditor();
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -179,6 +189,7 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
     modelRegistry: { getAvailable: () => [], find: () => undefined },
     getContextUsage: () => undefined,
     sessionManager: { getEntries: () => [] },
+    ...(options.goalStoreFile === undefined ? {} : { goalStoreFile: options.goalStoreFile }),
     ui: {
       getEditorText: () => editor.getText(),
       setEditorText: (text: string) => setEditorTextCalls.push(text),
@@ -261,6 +272,9 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
     },
     sendEvent: (event) => session.event("omo", event),
     waitForEditor,
+    fire: async (event, payload) => {
+      await handlers.get(event)?.(payload, ctx);
+    },
     fireBusEvent: (name, payload) => busHandlers.get(name)?.(payload),
     root,
     waitFor,
@@ -324,6 +338,94 @@ describe("doriterm-dsp editor cursor tracking", () => {
 
     harness.sendKey("\u001b");
     await harness.waitForEditor((p) => p["focused"] === true, "composer focused again after Escape");
+  });
+});
+
+describe("doriterm-dsp turn and goal lifecycle", () => {
+  test("a second assistant message in the same turn (a tool-using reply) gets its own id and is not dropped", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    await harness.fire("message_start", { message: { role: "user", content: "fix the bug" } });
+    await harness.fire("message_start", { message: { role: "assistant", content: "" } });
+    await harness.fire("message_end", { message: { role: "assistant", content: "let me check the file" } });
+    await harness.fire("tool_execution_start", { toolCallId: "c1", toolName: "read", args: { path: "/tmp/x" } });
+    await harness.fire("tool_execution_end", { toolCallId: "c1", isError: false, result: { content: "ok" } });
+    await harness.fire("message_start", { message: { role: "assistant", content: "" } });
+    await harness.fire("message_end", { message: { role: "assistant", content: "fixed it" } });
+
+    const root = await harness.waitFor(
+      (node) => findAllNodes(node, (candidate) => candidate.p["chatPart"] === "reply").length === 2,
+      "two assistant replies in one turn",
+    );
+    const replies = findAllNodes(root, (candidate) => candidate.p["chatPart"] === "reply");
+    expect(new Set(replies.map((reply) => reply.id)).size).toBe(2);
+    const texts = replies.map((reply) => findNode(reply, `${reply.id}/t`)?.["text"]);
+    expect(texts).toEqual(["let me check the file", "fixed it"]);
+  });
+
+  test("the Goal badge's node carries the objective only while the goal is active, and disappears once it completes", async () => {
+    const goalFile = join(mkdtempSync(join(tmpdir(), "dh-dsp-goal-")), "goal.json");
+    writeFileSync(goalFile, JSON.stringify({ goal: { status: "active", objective: "Ship the thing\nmore detail" } }));
+    const harness = await createHarness({ exposeFocusedEditor: true, goalStoreFile: goalFile });
+
+    await harness.fire("message_start", { message: { role: "user", content: "go" } });
+    await harness.fire("message_start", { message: { role: "assistant", content: "" } });
+    await harness.fire("message_end", { message: { role: "assistant", content: "on it" } });
+
+    const activeRoot = await harness.waitFor(
+      (node) => findNode(node, "dock/goal") !== undefined,
+      "goal badge present while active",
+    );
+    expect(findNode(activeRoot, "dock/goal")?.["text"]).toBe("Ship the thing");
+
+    writeFileSync(goalFile, JSON.stringify({ goal: { status: "complete", objective: "Ship the thing\nmore detail" } }));
+    await harness.fire("model_select", {});
+    await harness.waitFor((node) => findNode(node, "dock/goal") === undefined, "goal badge gone once complete");
+  });
+
+  test("the subagents badge counts only real subagent spawns, labels them from their own args, and clears on end", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    await harness.fire("tool_execution_start", {
+      toolCallId: "c1",
+      toolName: "task",
+      args: { description: "fix the bug" },
+    });
+    await harness.fire("tool_execution_start", {
+      toolCallId: "c2",
+      toolName: "TaskCreate",
+      args: { content: "write tests" },
+    });
+    await harness.fire("tool_execution_start", { toolCallId: "c3", toolName: "task_output", args: {} });
+
+    const withOne = await harness.waitFor(
+      (node) => (findNode(node, "dock/subagents")?.["count"] as number | undefined) === 1,
+      "only the real task spawn counts, not TaskCreate or task_output",
+    );
+    expect(findNode(withOne, "dock/subagents")?.["items"]).toEqual([
+      { id: "c1", label: "fix the bug", status: "running" },
+    ]);
+
+    await harness.fire("tool_execution_end", { toolCallId: "c1", isError: false, result: { content: "done" } });
+    await harness.waitFor((node) => findNode(node, "dock/subagents") === undefined, "badge gone once the spawn ends");
+
+    await harness.fire("tool_execution_start", {
+      toolCallId: "c4",
+      toolName: "task",
+      args: { description: "abandoned" },
+    });
+    await harness.waitFor(
+      (node) => (findNode(node, "dock/subagents")?.["count"] as number | undefined) === 1,
+      "a second spawn starts running",
+    );
+
+    // An aborted turn can skip tool_execution_end for a tool it never finished; agent_end must still clear it so
+    // the badge does not report a subagent as running forever.
+    await harness.fire("agent_end", {});
+    await harness.waitFor(
+      (node) => findNode(node, "dock/subagents") === undefined,
+      "agent_end clears a spawn that never got its own tool_execution_end",
+    );
   });
 });
 
