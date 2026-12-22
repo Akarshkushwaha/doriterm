@@ -39,6 +39,17 @@ describe("groupTurnChildren", () => {
       { kind: "message", node: reply },
     ]);
   });
+
+  test("an ask-user question card between tool calls stays visible, splitting the run into two asides", () => {
+    const tool1 = node("t1");
+    const question: DspNode = { id: "q", k: "questions", p: {}, c: [] };
+    const tool2 = node("t2");
+    expect(groupTurnChildren([tool1, question, tool2])).toEqual([
+      { kind: "aside", nodes: [tool1] },
+      { kind: "message", node: question },
+      { kind: "aside", nodes: [tool2] },
+    ]);
+  });
 });
 
 describe("buttonTooltip", () => {

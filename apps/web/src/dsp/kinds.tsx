@@ -93,8 +93,9 @@ type TurnSection =
   { readonly kind: "message"; readonly node: DspNode } | { readonly kind: "aside"; readonly nodes: readonly DspNode[] };
 
 /**
- * A turn's own messages (the user's prompt, each of the assistant's replies) always render in place; a run of
- * anything else between them (tool calls) groups into one aside, folded once the turn is no longer live.
+ * A turn's own messages (the user's prompt, each of the assistant's replies, an ask-user question card) always
+ * render in place; a run of tool calls between them groups into one aside, folded once the turn is no longer live.
+ * Thoughts never reach here as their own turn child: they sit inside a reply's own children, not beside it.
  */
 export function groupTurnChildren(children: readonly DspNode[]): readonly TurnSection[] {
   const sections: TurnSection[] = [];
@@ -104,11 +105,11 @@ export function groupTurnChildren(children: readonly DspNode[]): readonly TurnSe
     aside = [];
   };
   for (const child of children) {
-    const chatPart = child.p["chatPart"];
-    if (chatPart === "prompt" || chatPart === "reply") {
+    if (child.k === "tool") aside.push(child);
+    else {
       flushAside();
       sections.push({ kind: "message", node: child });
-    } else aside.push(child);
+    }
   }
   flushAside();
   return sections;
