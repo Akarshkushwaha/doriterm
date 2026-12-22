@@ -48,8 +48,8 @@ version and the sha256 of `Doriterm-<version>-arm64.dmg` and `Doriterm-<version>
 release's `SHA256SUMS.txt` entry, checked against GitHub's own digest of that asset
 (`.github/scripts/homebrew-cask.ts`). A prerelease leaves the cask alone, and so does a run for a release older than the
 one the cask already names. A failure fails the release run with the reason and leaves the cask at the release before:
-`brew` keeps offering that one until the job is re-run. The job needs the repository secret `HOMEBREW_TAP_TOKEN`
-(below).
+`brew` keeps offering that one until the job is re-run. The job mints a short-lived GitHub App installation token from
+the repository variable `HOMEBREW_TAP_APP_ID` and secret `HOMEBREW_TAP_APP_PRIVATE_KEY` (below).
 
 ## Mirroring a release by hand
 
@@ -122,8 +122,10 @@ with the old one. Then, with the new key in the environments, re-run `core-mirro
 with the new key's signature over the same manifest; a manifest or an archive is never replaced. Only then sign the
 next release, the first whose builds trust the new key alone, with the new key only.
 
-`HOMEBREW_TAP_TOKEN`, a repository secret, is a fine-grained personal access token with Contents read and write on
-code-yeongyu/homebrew-tap and nothing else. Only `release.yml`'s homebrew job reads it.
+`HOMEBREW_TAP_APP_ID` (repository variable) and `HOMEBREW_TAP_APP_PRIVATE_KEY` (repository secret) identify a GitHub App
+installed only on `code-yeongyu/homebrew-tap` with Contents read and write. Only `release.yml`'s homebrew job reads
+them, minting a short-lived installation token scoped to `code-yeongyu/homebrew-tap` (`permission-contents: write`) that
+is revoked when the job finishes.
 
 ## Download counts
 
