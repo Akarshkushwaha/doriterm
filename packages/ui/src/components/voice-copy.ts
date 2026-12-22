@@ -1,7 +1,7 @@
 /**
  * Why a dictation ended without a transcript. `mic-system`, `speech-system`, `device-mac` and `dictation-mac` come
  * only from the macOS desktop app, whose recognizer is the system's own (#726); `mic-windows` and `device-windows` only from the Windows
- * app, which dictates through SAPI on the device (#749).
+ * app, which dictates through SAPI on the device (#749). `start-failed` is either app's recognizer failing to start.
  */
 export type VoiceError =
   | "permission"
@@ -16,6 +16,7 @@ export type VoiceError =
   | "speech-system"
   | "device-mac"
   | "dictation-mac"
+  | "start-failed"
   | "mic-windows"
   | "device-windows";
 
@@ -105,6 +106,13 @@ export const VOICE_ERROR_COPY: Readonly<Record<VoiceError, ErrorCopy>> = {
     title: () => "Dictation is off in macOS",
     body: () =>
       "macOS recognizes speech only while Dictation is on. Turn it on in System Settings > Keyboard > Dictation, then try again. Nothing was typed.",
+    retry: true,
+  },
+  "start-failed": {
+    tone: "error",
+    title: () => "Dictation didn't start",
+    body: () =>
+      "The speech recognizer on this computer failed to start. Nothing was typed. Try again. If it fails again, report the message below.",
     retry: true,
   },
   "mic-windows": {

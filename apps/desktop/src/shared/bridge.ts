@@ -125,11 +125,16 @@ export const DICTATION_REFUSALS = [
   "mic-windows",
   "device-windows",
   "busy",
+  "start-failed",
   "service",
 ] as const;
 export type DictationRefusal = (typeof DICTATION_REFUSALS)[number];
 
-export type DictationStartAnswer = { readonly session: number } | { readonly refused: DictationRefusal };
+/** `detail` comes with `start-failed` only: the native addon's own error message. */
+export type DictationStartAnswer =
+  { readonly session: number } | { readonly refused: DictationRefusal; readonly detail?: string };
+
+export const MAX_START_DETAIL = 200;
 
 /** Where macOS can recognize a language: on this Mac, only on Apple's servers (no on-device download), or nowhere. */
 export const DICTATION_REACHES = ["device", "server", "none"] as const;
@@ -184,7 +189,11 @@ export function isDictationStartAnswer(value: unknown): value is DictationStartA
   if (typeof value !== "object" || value === null) return false;
   if (isDictationSession(Reflect.get(value, "session"))) return true;
   const refused: unknown = Reflect.get(value, "refused");
-  return DICTATION_REFUSALS.some((known) => known === refused);
+  const detail: unknown = Reflect.get(value, "detail");
+  return (
+    DICTATION_REFUSALS.some((known) => known === refused) &&
+    (detail === undefined || (typeof detail === "string" && detail.length <= MAX_START_DETAIL))
+  );
 }
 
 export type DesktopPlatform = "darwin" | "linux" | "win32";
