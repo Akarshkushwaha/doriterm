@@ -1224,11 +1224,14 @@ export default function (pi: ExtensionAPI) {
           // byte-parsing on that live toggle), so without a retry this surface could never activate even after the
           // user later turns the toggle on. Once active, open()'s own BEACON_MS broadcast makes a later off/on
           // toggle self-heal on its own, so this retry only ever matters for the one, first handshake.
+          const hello = `${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}`;
           const sendHello = (): void => {
-            emit(`${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}${ESC}[c`);
+            emit(hello);
             helloRetryTimer = setTimeout(sendHello, HELLO_RETRY_MS);
           };
-          sendHello();
+          // ESC[c only once: a terminal answers it even when it ignores the hello, and the answer reaches omo as input.
+          emit(`${hello}${ESC}[c`);
+          helloRetryTimer = setTimeout(sendHello, HELLO_RETRY_MS);
         }
         return { render: () => [], invalidate: () => {} };
       },

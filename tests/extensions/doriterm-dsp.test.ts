@@ -486,6 +486,8 @@ describe("doriterm-dsp live TUI<->Native toggle handshake", () => {
     expect(helloWrites()).toBe(3);
 
     const ESC = "\u001b";
+    // A terminal answers ESC[c even when it ignores the hello, and that answer goes on to omo as input.
+    expect(writes.filter((write) => write.includes(`${ESC}[c`))).toHaveLength(1);
     const ST = `${ESC}\\`;
     const APC = `${ESC}_dsp`;
     inputListener?.(`${APC};r;${JSON.stringify({ r: "hello", v: 1 })}${ST}`);
