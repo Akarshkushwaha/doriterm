@@ -1,5 +1,6 @@
 import { cn } from "@doriface/ui";
 import { useScrollState, type TerminalScroll } from "../terminal/terminal-scroll.tsx";
+import type { LivePreedit } from "../terminal/use-preedit.ts";
 import type { ScrollBox } from "../terminal/scrollbar.ts";
 import { useNativeSurfaces } from "./native-surfaces.ts";
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
@@ -40,17 +41,19 @@ function Transcript({ main }: { readonly main: DspNode | undefined }) {
 function SurfaceFrame({
   surface,
   blobs,
+  preedit,
   send,
   onPointerEnd,
 }: {
   readonly surface: DspSurface;
   readonly blobs: ReadonlyMap<string, DspBlob>;
+  readonly preedit: LivePreedit | undefined;
   readonly send: (event: Record<string, unknown>) => void;
   readonly onPointerEnd: () => void;
 }) {
   const dock = region(surface.root, "dock");
   return (
-    <SurfaceProvider root={surface.root} blobs={blobs} send={send}>
+    <SurfaceProvider root={surface.root} blobs={blobs} {...(preedit === undefined ? {} : { preedit })} send={send}>
       <div
         className="absolute inset-0 z-[5] flex min-h-0 flex-col bg-term-bg text-prose text-term-fg"
         data-dsp-surface={surface.id}
@@ -74,9 +77,11 @@ function SurfaceFrame({
 /** Draws the program's live surface over the pane. Keys still go to the terminal underneath, so the program reads them. */
 export function DspSurfaceView({
   session,
+  preedit,
   onPointerEnd,
 }: {
   readonly session: DspSession;
+  readonly preedit?: LivePreedit;
   readonly onPointerEnd: () => void;
 }) {
   const { surface, blobs } = useSyncExternalStore(session.subscribe, session.getSnapshot);
@@ -88,7 +93,7 @@ export function DspSurfaceView({
     [session, id],
   );
   return surface === null ? null : (
-    <SurfaceFrame surface={surface} blobs={blobs} send={send} onPointerEnd={onPointerEnd} />
+    <SurfaceFrame surface={surface} blobs={blobs} preedit={preedit} send={send} onPointerEnd={onPointerEnd} />
   );
 }
 
