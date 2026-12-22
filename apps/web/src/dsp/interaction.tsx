@@ -1,7 +1,13 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { LivePreedit } from "../terminal/use-preedit.ts";
 import { formAround, formValues, radioGroup, valueOf, type CheckedOf } from "./controls.ts";
 import type { DspNode } from "./document.ts";
 import type { DspBlob } from "./session.ts";
+
+const NO_PREEDIT: LivePreedit = {
+  text: () => "",
+  subscribe: () => () => undefined,
+};
 
 interface Flip {
   readonly checked: boolean;
@@ -10,17 +16,22 @@ interface Flip {
 
 export interface SurfaceAccess {
   readonly blobs: ReadonlyMap<string, DspBlob>;
+  readonly preedit: LivePreedit;
   readonly checkedOf: CheckedOf;
   readonly flip: (node: DspNode) => void;
   readonly send: (event: Record<string, unknown>) => void;
   readonly valuesAt: (id: string) => { readonly values?: Record<string, unknown> };
-  /** The IME syllable the pane's own terminal is composing right now, or "" when none is (issue #4657). */
-  readonly composing: string;
 }
 
 const SurfaceContext = createContext<SurfaceAccess | null>(null);
 
 export const useSurface = (): SurfaceAccess | null => useContext(SurfaceContext);
+
+export function useSurfacePreedit(): string {
+  const surface = useSurface();
+  const source = surface?.preedit ?? NO_PREEDIT;
+  return useSyncExternalStore(source.subscribe, source.text, source.text);
+}
 
 /** A flip the user made stands only while the program's own `checked` is what it was then. */
 const checkedWith =
@@ -35,14 +46,14 @@ const checkedWith =
 export function SurfaceProvider({
   root,
   blobs,
+  preedit = NO_PREEDIT,
   send,
-  composing = "",
   children,
 }: {
   readonly root: DspNode;
   readonly blobs: ReadonlyMap<string, DspBlob>;
+  readonly preedit?: LivePreedit;
   readonly send: (event: Record<string, unknown>) => void;
-  readonly composing?: string;
   readonly children: ReactNode;
 }): ReactNode {
   const [flips, setFlips] = useState<ReadonlyMap<string, Flip>>(new Map());
@@ -54,9 +65,9 @@ export function SurfaceProvider({
     const checkedOf = checkedWith(flips);
     return {
       blobs,
+      preedit,
       checkedOf,
       send,
-      composing,
       valuesAt: (id) => valuesIn(id, checkedOf),
       flip: (node) => {
         const next = new Map(flips);
@@ -81,6 +92,6 @@ export function SurfaceProvider({
         });
       },
     };
-  }, [flips, root, blobs, send, composing]);
+  }, [flips, root, blobs, preedit, send]);
   return <SurfaceContext.Provider value={access}>{children}</SurfaceContext.Provider>;
 }

@@ -1,8 +1,32 @@
 import type { WTerm } from "@wterm/react";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { wideGlyphScaler } from "./face-scales.ts";
 import { CodepointWidths, type PreeditCodepoint, preeditRange } from "./preedit.ts";
 import type { PredictedCursor } from "./use-prediction-overlay.ts";
+
+export interface LivePreedit {
+  readonly text: () => string;
+  readonly subscribe: (changed: () => void) => () => void;
+}
+
+function preeditChannel(): LivePreedit & { readonly set: (next: string) => void } {
+  let current = "";
+  const listeners = new Set<() => void>();
+  return {
+    text: () => current,
+    subscribe: (changed) => {
+      listeners.add(changed);
+      return () => {
+        listeners.delete(changed);
+      };
+    },
+    set: (next) => {
+      if (next === current) return;
+      current = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
 
 /** The cells a preedit is drawn in, built as the renderer builds a row's cells so a wide one gets its fitted size. */
 function preeditCells(element: HTMLElement, codepoints: readonly PreeditCodepoint[]): HTMLElement[] {
@@ -29,20 +53,21 @@ function preeditCells(element: HTMLElement, codepoints: readonly PreeditCodepoin
  * (#674). Like Ghostty's per-frame preedit, it is placed again whenever the grid changes or resizes while composing, so
  * output that moves the cursor (the echo of a key typed just before) takes the preedit with it. While predicted keys are
  * drawn it starts at the predicted cursor, after them, not at the real cursor, which lags it by every unconfirmed cell
- * (design review HIGH 3(b), #1439), and it moves when that cursor does. `onComposing` gets the same composing string
- * (or "" once there is none), so a surface drawn over the grid - which covers this overlay - can show it its own way
- * (issue #4657: the DSP native composer has no other path to a composition still in progress).
+ * (design review HIGH 3(b), #1439), and it moves when that cursor does.
  */
-export function usePreedit(
-  wt: WTerm | null,
-  predicted: PredictedCursor | null = null,
-  onComposing?: (text: string) => void,
-): void {
+export function usePreedit(wt: WTerm | null, predicted: PredictedCursor | null = null): LivePreedit {
+  const channel = useMemo(() => preeditChannel(), []);
   useEffect(() => {
-    if (wt === null) return undefined;
+    if (wt === null) {
+      channel.set("");
+      return undefined;
+    }
     const element = wt.element;
     const input = element.querySelector("textarea");
-    if (input === null) return undefined;
+    if (input === null) {
+      channel.set("");
+      return undefined;
+    }
     const grid = element.querySelector(".term-grid") ?? element;
     const widths = new CodepointWidths();
     let shown: HTMLElement | null = null;
@@ -62,8 +87,8 @@ export function usePreedit(
     const unpredict = predicted?.subscribe(replace);
     const clear = (): void => {
       generation += 1;
-      if (composing !== "") onComposing?.("");
       composing = "";
+      channel.set("");
       cancelAnimationFrame(frame);
       frame = 0;
       changed.disconnect();
@@ -74,6 +99,7 @@ export function usePreedit(
     };
     const draw = async (text: string): Promise<void> => {
       const mine = (generation += 1);
+      if (wt.bridge === null) return;
       const codepoints = await widths.of(text);
       const bridge = wt.bridge;
       const first = element.querySelector<HTMLElement>(".term-row:not(.term-scrollback-row)");
@@ -108,8 +134,11 @@ export function usePreedit(
         resized.observe(element);
       }
       composing = text;
-      onComposing?.(text);
+      channel.set(text);
       void draw(composing);
+    };
+    const onStart = (event: CompositionEvent): void => {
+      if (event.data !== "") show(event.data);
     };
     const onUpdate = (event: CompositionEvent): void => {
       if (event.data === "") {
@@ -118,6 +147,7 @@ export function usePreedit(
       }
       show(event.data);
     };
+    input.addEventListener("compositionstart", onStart);
     input.addEventListener("compositionupdate", onUpdate);
     input.addEventListener("compositionend", clear);
     input.addEventListener("blur", clear);
@@ -127,6 +157,7 @@ export function usePreedit(
     wt.setPreeditListener((text) => (text === "" ? clear() : show(text)));
     return () => {
       wt.setPreeditListener(null);
+      input.removeEventListener("compositionstart", onStart);
       input.removeEventListener("compositionupdate", onUpdate);
       input.removeEventListener("compositionend", clear);
       input.removeEventListener("blur", clear);
@@ -134,5 +165,6 @@ export function usePreedit(
       clear();
       widths.dispose();
     };
-  }, [wt, predicted, onComposing]);
+  }, [wt, predicted, channel]);
+  return channel;
 }

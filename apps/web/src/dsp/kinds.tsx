@@ -16,6 +16,7 @@ import { Message, Questions } from "./kinds-chat.tsx";
 import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
 import { Doc } from "./kinds-doc.tsx";
+import { Editor } from "./kinds-editor.tsx";
 import { Field, Input, keyChordLabel } from "./kinds-input.tsx";
 import { Empty, Scroll, Split } from "./kinds-layout.tsx";
 import { Item, List, Tabs } from "./kinds-lists.tsx";
@@ -248,42 +249,6 @@ function Ansi({ node: { p } }: { readonly node: DspNode }): ReactNode {
     <Boxed label={str(p["label"])}>
       <AnsiText text={text} />
     </Boxed>
-  );
-}
-
-function Editor({ node }: { readonly node: DspNode }): ReactNode {
-  const { p } = node;
-  const text = str(p["text"]) ?? "";
-  const at = Math.min(Math.max(num(p["cursor"]) ?? text.length, 0), text.length);
-  // A composing IME syllable never reaches this node's own `text` (pty bytes only carry a commit), so the composer
-  // role reads it from the pane's own terminal composition instead and draws it in place of the static cursor, the
-  // same way the terminal grid's own preedit overlay does for ordinary typing (issue #4657).
-  const composing = useSurface()?.composing ?? "";
-  const showComposing = composing !== "" && p["role"] === "omo.composer";
-  const before = text.slice(0, at);
-  const after = text.slice(at);
-  return (
-    <div
-      data-id={node.id}
-      className="min-h-6 whitespace-pre-wrap break-words rounded-2xl border border-border bg-card px-4 py-3 font-mono"
-      role="textbox"
-      aria-multiline="true"
-    >
-      {text === "" && !showComposing && str(p["placeholder"]) !== undefined ? (
-        <span className="text-muted-foreground">{str(p["placeholder"])}</span>
-      ) : (
-        before
-      )}
-      {showComposing ? (
-        <span className="underline decoration-2 underline-offset-2" data-dsp-composing="">
-          {composing}
-        </span>
-      ) : (
-        <span className="bg-term-cursor text-term-bg">{after === "" || after[0] === "\n" ? " " : after[0]}</span>
-      )}
-      {!showComposing && after[0] === "\n" ? "\n" : ""}
-      {showComposing ? after : after.slice(1)}
-    </div>
   );
 }
 
