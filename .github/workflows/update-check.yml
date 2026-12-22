@@ -94,7 +94,7 @@ jobs:
               sudo apt-get install -yq "./$setup" pkexec polkitd
               app=/opt/Doriterm/Doriterm
               # A deb update asks for an administrator's password; nobody is here to type it, so a rule answers.
-              echo 'polkit.addRule((action) => action.id === "org.freedesktop.policykit.exec" ? polkit.Result.YES : undefined);' |
+              echo 'polkit.addRule(function (action) { if (action.id == "org.freedesktop.policykit.exec") return polkit.Result.YES; });' |
                 sudo tee /etc/polkit-1/rules.d/49-update-check.rules > /dev/null
               sudo systemctl restart polkit
               ;;
