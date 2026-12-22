@@ -542,3 +542,57 @@ describe("doriterm-dsp composer slash commands", () => {
     expect(harness.setEditorTextCalls()).toEqual(["/share "]);
   });
 });
+
+describe("doriterm-dsp composer attachments", () => {
+  test("an [Image #N] marker in the composer shows as a labeled card, and typing around it keeps both", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.sendKey("x", () => harness.editor.insert("[Image #1] x"));
+    const withOne = await harness.waitFor(
+      (node) => findOneByKind(node, "attachments") !== undefined,
+      "the attachment row mounts for the one marker",
+    );
+    expect(findOneByKind(withOne, "attachments")?.p["items"]).toEqual([{ id: "1", label: "Image #1" }]);
+
+    harness.sendKey("y", () => harness.editor.insert("[Image #2] y"));
+    const withTwo = await harness.waitFor(
+      (node) => (findOneByKind(node, "attachments")?.p["items"] as unknown[] | undefined)?.length === 2,
+      "a second marker adds a second card",
+    );
+    expect(findOneByKind(withTwo, "attachments")?.p["items"]).toEqual([
+      { id: "1", label: "Image #1" },
+      { id: "2", label: "Image #2" },
+    ]);
+  });
+
+  test("clicking a card's remove button drops only that marker from the composer text", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.sendKey("x", () => harness.editor.insert("[Image #1] [Image #2] caption"));
+    const withBoth = await harness.waitFor(
+      (node) => (findOneByKind(node, "attachments")?.p["items"] as unknown[] | undefined)?.length === 2,
+      "both markers show as cards",
+    );
+    const rowId = findOneByKind(withBoth, "attachments")?.id;
+    if (rowId === undefined) throw new Error("attachments row was not found");
+
+    harness.sendEvent({ ev: "remove", id: rowId, item: "1" });
+    await harness.waitFor(
+      (node) => (findOneByKind(node, "attachments")?.p["items"] as unknown[] | undefined)?.length === 1,
+      "only the removed marker's card disappears",
+    );
+    expect(harness.setEditorTextCalls()).toEqual(["[Image #2] caption"]);
+  });
+
+  test("removing the last marker closes the attachment row", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.sendKey("x", () => harness.editor.insert("[Image #1]"));
+    const withOne = await harness.waitFor((node) => findOneByKind(node, "attachments") !== undefined, "the row mounts");
+    const rowId = findOneByKind(withOne, "attachments")?.id;
+    if (rowId === undefined) throw new Error("attachments row was not found");
+
+    harness.sendEvent({ ev: "remove", id: rowId, item: "1" });
+    await harness.waitFor((node) => findOneByKind(node, "attachments") === undefined, "the row closes");
+  });
+});

@@ -25,6 +25,7 @@ import { Elapsed, Meter, Shimmer, Skeleton } from "./kinds-motion.tsx";
 import { Breadcrumb, Menu, Nav, Pager } from "./kinds-nav.tsx";
 import { Table } from "./kinds-table.tsx";
 import { Checklist, Rows, Stacktrace, Suggestions } from "./kinds-work.tsx";
+import { Attachments } from "./kinds-attachments.tsx";
 import { SlashMenu } from "./kinds-slash-menu.tsx";
 import type { DspBlob } from "./session.ts";
 import { Spans, TONES } from "./spans.tsx";
@@ -689,6 +690,7 @@ const RENDERERS = {
   goal: GoalBadge,
   subagents: SubagentsBadge,
   slashMenu: SlashMenu,
+  attachments: Attachments,
   turn: Turn,
   spinner: Spinner,
   tool: Tool,

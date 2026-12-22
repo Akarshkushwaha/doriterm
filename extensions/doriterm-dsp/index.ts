@@ -82,6 +82,7 @@ const keep = (node: Node): Held => ({ id: node.id, k: node.k, p: { ...node.p }, 
 
 const MODEL_ID = "dock/bar/model";
 const THINK_ID = "dock/bar/think";
+const ATTACHMENTS_ID = "dock/attachments";
 const SLASH_MENU_ID = "dock/slashmenu";
 const SLASH_MENU_MAX = 8;
 /**
@@ -598,6 +599,46 @@ export default function (pi: ExtensionAPI) {
     syncEditor();
   };
 
+  /**
+   * A pasted image becomes an `[Image #N]` marker right in the composer's own text (the TUI's own
+   * `insertImageMarker()`); the actual bytes live only in the TUI session controller's private `pendingImages` map,
+   * with no extension-facing accessor, so this reads the one signal reachable here - the marker text itself - to
+   * show each one as a labeled card instead of leaving it as bracket noise in the middle of the message.
+   */
+  const IMAGE_MARKER_RE = /\[Image #(\d+)(?:,[^\]\n]*)?\]/g;
+
+  const attachmentsOf = (text: string): { id: string; label: string }[] =>
+    [...text.matchAll(IMAGE_MARKER_RE)].map((match) => {
+      const number = match[1] ?? "";
+      return { id: number, label: `Image #${number}` };
+    });
+
+  const updateAttachments = (text: string): void => {
+    const items = attachmentsOf(text);
+    present(
+      ATTACHMENTS_ID,
+      items.length > 0,
+      "dock",
+      () => ({ id: ATTACHMENTS_ID, k: "attachments", p: { items } }),
+      "dock/editor",
+    );
+    put(ATTACHMENTS_ID, { items });
+  };
+
+  /** The one edit an extension can make to a pending attachment: drop its marker back out of the composer text. */
+  const removeAttachment = (markerId: string): void => {
+    if (uiContext === null) return;
+    const text = uiContext.ui.getEditorText?.() ?? "";
+    const marker = new RegExp(`\\[Image #${markerId}(?:,[^\\]\\n]*)?\\]\\s*`);
+    const next = text.replace(marker, "");
+    if (next === text) return;
+    uiContext.ui.setEditorText?.(next);
+    // syncEditor() reads the text straight back from the host; this updates the attachment row from the value just
+    // sent instead, in case that read-back does not happen synchronously.
+    updateAttachments(next);
+    syncEditor();
+  };
+
   const syncEditor = (): void => {
     if (!opened || uiContext === null) return;
     const text = uiContext.ui.getEditorText?.() ?? "";
@@ -614,6 +655,9 @@ export default function (pi: ExtensionAPI) {
     lastEditor = text;
     lastCursor = cursor;
     setProps("dock/editor", { text, cursor });
+    // Order matters: each present()s with before:"dock/editor", so calling this first keeps the attachment row
+    // above the transient slash menu, which then sits right against the composer.
+    updateAttachments(text);
     updateSlashMenu(text);
   };
 
@@ -1040,6 +1084,13 @@ export default function (pi: ExtensionAPI) {
       typeof json["index"] === "number"
     ) {
       pickSlashCommand(json["index"]);
+    } else if (
+      verb === "e" &&
+      json["ev"] === "remove" &&
+      json["id"] === ATTACHMENTS_ID &&
+      typeof json["item"] === "string"
+    ) {
+      removeAttachment(json["item"]);
     } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === MODEL_ID) {
       picker.open = json["open"] === true;
       picker.query = "";
