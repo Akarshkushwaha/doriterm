@@ -541,6 +541,45 @@ describe("doriterm-dsp composer slash commands", () => {
     await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "the click picks and closes it");
     expect(harness.setEditorTextCalls()).toEqual(["/share "]);
   });
+
+  test("when /re has 9+ matches, all matches are sent and 8 ArrowDown presses highlight and pick the 9th (/rename)", async () => {
+    const extraCommands = [
+      { name: "reasoning", description: "Show or toggle reasoning" },
+      { name: "recompile", description: "Recompile memory" },
+      { name: "redraw", description: "Redraw screen" },
+      { name: "reflect", description: "Run reflection" },
+      { name: "reload-rules", description: "Reload rules" },
+      { name: "remember", description: "Persist memory" },
+      { name: "remote", description: "Remote devices" },
+    ];
+    const harness = await createHarness({ exposeFocusedEditor: true, commands: extraCommands });
+
+    const withRe = await openMenu(harness, "/re");
+    const names = (findOneByKind(withRe, "slashMenu")?.p["items"] as { name: string }[] | undefined)?.map(
+      (item) => item.name,
+    );
+    expect(names).toEqual([
+      "reasoning",
+      "recompile",
+      "redraw",
+      "reflect",
+      "reload",
+      "reload-rules",
+      "remember",
+      "remote",
+      "rename",
+      "resume",
+      "share",
+      "tree",
+    ]);
+
+    for (let step = 0; step < 8; step += 1) harness.sendKey("\u001b[B");
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu")?.p["index"] === 8, "8 ArrowDowns reach index 8");
+
+    harness.sendKey("\r");
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "Enter picks /rename and closes");
+    expect(harness.setEditorTextCalls()).toEqual(["/rename "]);
+  });
 });
 
 describe("doriterm-dsp composer attachments", () => {

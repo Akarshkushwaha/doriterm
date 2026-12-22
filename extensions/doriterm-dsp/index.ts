@@ -84,7 +84,6 @@ const MODEL_ID = "dock/bar/model";
 const THINK_ID = "dock/bar/think";
 const ATTACHMENTS_ID = "dock/attachments";
 const SLASH_MENU_ID = "dock/slashmenu";
-const SLASH_MENU_MAX = 8;
 /**
  * omo's own built-in slash commands - `pi.getCommands()` covers only extension-registered commands, prompt
  * templates and skills, not these, and there is no extension-facing accessor for them either. Hand-copied from
@@ -550,8 +549,7 @@ export default function (pi: ExtensionAPI) {
         const leftPrefix = left.name.toLowerCase().startsWith(needle) ? 0 : 1;
         const rightPrefix = right.name.toLowerCase().startsWith(needle) ? 0 : 1;
         return leftPrefix !== rightPrefix ? leftPrefix - rightPrefix : left.name.localeCompare(right.name);
-      })
-      .slice(0, SLASH_MENU_MAX);
+      });
   };
 
   const closeSlashMenu = (): void => {

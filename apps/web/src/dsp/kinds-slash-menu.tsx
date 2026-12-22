@@ -1,5 +1,5 @@
 import { cn } from "@doriface/ui";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { DspNode } from "./document.ts";
 import { useSurface } from "./interaction.tsx";
 import { num, str } from "./props.ts";
@@ -14,14 +14,25 @@ import { records } from "./spans.tsx";
  */
 export function SlashMenu({ node: { id, p } }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
+  const listRef = useRef<HTMLDivElement | null>(null);
   const items = records(p["items"]);
   const index = num(p["index"]) ?? 0;
+  const activeIndex = items.length === 0 ? -1 : Math.min(Math.max(index, 0), items.length - 1);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (list === null || activeIndex < 0) return;
+    const active = list.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (typeof active?.scrollIntoView === "function") active.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, items.length]);
+
   if (items.length === 0) return null;
   return (
     <div
+      ref={listRef}
       role="listbox"
       aria-label="Slash commands"
-      className="sf-slash-menu mb-1 flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-popover p-1 text-xs text-popover-foreground shadow-md"
+      className="sf-slash-menu mb-1 flex max-h-60 min-w-0 flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y rounded-md border border-border bg-popover p-1 text-xs text-popover-foreground shadow-md"
     >
       {items.map((item, itemIndex) => {
         const name = str(item["name"]) ?? "";
@@ -30,13 +41,13 @@ export function SlashMenu({ node: { id, p } }: { readonly node: DspNode }): Reac
           <div
             key={name}
             role="option"
-            aria-selected={itemIndex === index}
+            aria-selected={itemIndex === activeIndex}
             onClick={() => {
               if (surface !== null) surface.send({ ev: "pick", id, index: itemIndex });
             }}
             className={cn(
-              "flex min-w-0 items-center gap-2 rounded px-2 py-1",
-              itemIndex === index ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60",
+              "flex min-w-0 shrink-0 items-center gap-2 rounded px-2 py-1",
+              itemIndex === activeIndex ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60",
             )}
           >
             <span className="shrink-0 font-medium text-foreground">/{name}</span>

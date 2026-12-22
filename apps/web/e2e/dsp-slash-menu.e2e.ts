@@ -56,3 +56,122 @@ test("the slash menu sits above the composer, highlights one item, and a click o
     timeout: 20_000,
   });
 });
+
+const LONG_RE_ITEMS = [
+  { name: "reasoning", description: "Show or toggle reasoning" },
+  { name: "recompile", description: "Recompile memory" },
+  { name: "redraw", description: "Redraw screen" },
+  { name: "reflect", description: "Run reflection" },
+  { name: "reload", description: "Reload extensions and skills" },
+  { name: "reload-rules", description: "Reload rules" },
+  { name: "remember", description: "Persist memory" },
+  { name: "remote", description: "Remote devices" },
+  { name: "rename", description: "Rename the current session" },
+  { name: "resume", description: "Resume a different session" },
+  { name: "share", description: "Share session as gist" },
+  { name: "tree", description: "Navigate session tree" },
+];
+
+const DOCK_WITH_LONG_SLASH_MENU = JSON.stringify({
+  id: "dock",
+  k: "col",
+  c: [
+    { id: "dock/slashmenu", k: "slashMenu", p: { index: 0, items: LONG_RE_ITEMS } },
+    { id: "dock/editor", k: "editor", p: { role: "omo.composer", text: "/re", cursor: 3 } },
+  ],
+});
+
+const LONG_SCRIPT = [
+  "stty -echo -icanon min 1",
+  HELLO,
+  `printf '\\033_dsp;o;{"id":"s1","mode":"inline","title":"omo","role":"omo.session"}\\033\\\\'`,
+  frame(
+    1,
+    `[["add","main","s1",null,{"id":"main","k":"col","c":[]}],["add","dock","s1",null,${DOCK_WITH_LONG_SLASH_MENU}]]`,
+  ),
+  "idx=0; seq=1; buf=''",
+  "while IFS= read -rsn1 c; do",
+  '  if [ -z "$c" ]; then',
+  `    echo "enter-pick-$idx"; seq=$((seq + 1)); printf '\\033_dsp;f;{"sf":"s1","s":%d,"ops":[["del","dock/slashmenu"],["set","dock/editor",{"text":"/rename ","cursor":8}]]}\\033\\\\' "$seq"; buf=''`,
+  "    continue",
+  "  fi",
+  '  buf="$buf$c"; [ "${#buf}" -gt 400 ] && buf="${buf:200}"',
+  '  case "$buf" in',
+  `    *$'\x1b[B') idx=$(( (idx + 1) % ${LONG_RE_ITEMS.length} )); seq=$((seq + 1)); printf '\\033_dsp;f;{"sf":"s1","s":%d,"ops":[["set","dock/slashmenu",{"index":%d}]]}\\033\\\\' "$seq" "$idx"; buf='' ;;`,
+  `    *'"ev":"pick"'*'"index":11'*) echo "click-pick-11"; buf='' ;;`,
+  "  esac",
+  "done",
+];
+
+test("a slash menu with more than 8 matches scrolls to reveal /rename on 8 ArrowDown presses, Enter inserts it, and wheel/touch scroll reaches later entries", async ({
+  page,
+}) => {
+  await page.addInitScript((key) => localStorage.setItem(key, "on"), SETTING);
+  await page.goto("/");
+  const terminal = await openNewTerminal(page);
+  const path = test.info().outputPath("slash-menu-scroll.sh");
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${LONG_SCRIPT.join("\n")}\n`);
+  await terminal.getByRole("textbox").focus();
+  await page.keyboard.type(`bash ${path}`);
+  await page.keyboard.press("Enter");
+
+  const surface = page.locator("[data-dsp-surface]");
+  const menu = surface.getByRole("listbox", { name: "Slash commands" });
+  await expect(menu).toBeVisible({ timeout: 20_000 });
+
+  const scrollMetrics = await menu.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      overflowY: style.overflowY,
+      touchAction: style.touchAction,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    };
+  });
+  expect(scrollMetrics.overflowY).toBe("auto");
+  expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.clientHeight);
+
+  // Wheel scrolling reaches entries past the 8th (12th item: /tree)
+  const menuBox = await menu.boundingBox();
+  if (menuBox === null) throw new Error("slash menu has no bounding box");
+  await page.mouse.move(menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => menu.evaluate((el) => el.scrollTop), { timeout: 5_000 }).toBeGreaterThan(0);
+
+  const treeOption = menu.getByRole("option", { name: /tree/ });
+  const treeBox = await treeOption.boundingBox();
+  if (treeBox === null) throw new Error("tree option has no bounding box");
+  expect(treeBox.y + treeBox.height).toBeLessThanOrEqual(menuBox.y + menuBox.height + 2);
+  await treeOption.click();
+  await expect(terminal).toContainText("click-pick-11", { timeout: 10_000 });
+
+  // Reset scroll to top, then press ArrowDown 8 times to highlight and scroll /rename (9th item) into view
+  await menu.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await terminal.getByRole("textbox").focus();
+  await Array.from({ length: 8 }).reduce<Promise<void>>(
+    (chain) => chain.then(() => page.keyboard.press("ArrowDown")),
+    Promise.resolve(),
+  );
+
+  const renameOption = menu.getByRole("option", { name: /rename/ });
+  await expect(renameOption).toHaveAttribute("aria-selected", "true", { timeout: 10_000 });
+  await expect
+    .poll(
+      async () => {
+        const listRect = await menu.boundingBox();
+        const optRect = await renameOption.boundingBox();
+        if (listRect === null || optRect === null) return false;
+        return optRect.y >= listRect.y - 1 && optRect.y + optRect.height <= listRect.y + listRect.height + 1;
+      },
+      { timeout: 5_000 },
+    )
+    .toBe(true);
+
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeHidden({ timeout: 10_000 });
+  await expect(surface.getByRole("textbox")).toContainText("/rename ", { timeout: 10_000 });
+  await expect(terminal).toContainText("enter-pick-8", { timeout: 10_000 });
+});
