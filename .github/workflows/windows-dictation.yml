@@ -2,8 +2,10 @@ name: Windows dictation
 
 # The SAPI 5 addon (apps/desktop/native/speech/speech-win.cc, #749) compiles with MSVC on both release CPUs, loads in the
 # Electron the app ships and recognizes a synthesized WAV. A real microphone still needs a person with a Windows PC.
+# A draft pull request skips it, and leaving draft runs it.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/windows-dictation.yml
       - apps/desktop/native/speech/*win*
@@ -24,6 +26,7 @@ concurrency:
 jobs:
   addon:
     name: Addon (${{ matrix.arch }})
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:

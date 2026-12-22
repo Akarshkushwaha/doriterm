@@ -270,6 +270,7 @@ test("a draft pull request runs no job and reports no merge check; ready for rev
     "render-bench.yml",
     "review-evidence.yml",
     "via-cleanup.yml",
+    "windows-dictation.yml",
   ]);
   const reported: string[] = [];
   for (const { file, workflow } of pullRequestWorkflows) {
