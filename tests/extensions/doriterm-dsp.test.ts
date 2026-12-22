@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, jest, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -433,6 +433,113 @@ describe("doriterm-dsp turn and goal lifecycle", () => {
       (node) => findNode(node, "dock/subagents") === undefined,
       "agent_end clears a spawn that never got its own tool_execution_end",
     );
+  });
+});
+
+describe("doriterm-dsp live TUI<->Native toggle handshake", () => {
+  afterEach(() => jest.useRealTimers());
+
+  test("a hello that goes unanswered retries on an interval, and stops once the client finally replies", async () => {
+    jest.useFakeTimers();
+    const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
+    const writes: string[] = [];
+    let inputListener: ((data: string) => unknown) | null = null;
+
+    registerDoritermDsp({
+      on: (event: string, handler: (event: unknown, ctx: unknown) => Promise<void>) => handlers.set(event, handler),
+      events: { on: () => () => undefined },
+      exec: async () => ({ code: 1, stdout: "", stderr: "" }),
+      setModel: async () => true,
+      setThinkingLevel: () => undefined,
+    });
+
+    const ctx = {
+      mode: "tui",
+      cwd: "/tmp",
+      scopedModels: [],
+      modelRegistry: { getAvailable: () => [], find: () => undefined },
+      getContextUsage: () => undefined,
+      sessionManager: { getEntries: () => [] },
+      ui: {
+        getEditorText: () => "",
+        setEditorText: () => undefined,
+        onTerminalInput: (handler: (data: string) => unknown) => {
+          inputListener = handler;
+          return () => undefined;
+        },
+        setWidget: (_name: string, factory: (tui: unknown) => unknown) => {
+          factory({ terminal: { write: (data: string) => writes.push(data) } });
+        },
+      },
+    };
+
+    const onStart = handlers.get("session_start");
+    if (onStart === undefined) throw new Error("session_start handler was not registered");
+    await onStart({}, ctx);
+
+    const helloWrites = () => writes.filter((write) => write.includes('"q":"hello"')).length;
+    expect(helloWrites()).toBe(1);
+
+    jest.advanceTimersByTime(2000);
+    expect(helloWrites()).toBe(2);
+    jest.advanceTimersByTime(2000);
+    expect(helloWrites()).toBe(3);
+
+    const ESC = "\u001b";
+    // A terminal answers ESC[c even when it ignores the hello, and that answer goes on to omo as input.
+    expect(writes.filter((write) => write.includes(`${ESC}[c`))).toHaveLength(1);
+    const ST = `${ESC}\\`;
+    const APC = `${ESC}_dsp`;
+    inputListener?.(`${APC};r;${JSON.stringify({ r: "hello", v: 1 })}${ST}`);
+
+    jest.advanceTimersByTime(10_000);
+    expect(helloWrites()).toBe(3);
+  });
+
+  test("session_shutdown clears a still-pending hello retry so it never fires after shutdown", async () => {
+    jest.useFakeTimers();
+    const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
+    const writes: string[] = [];
+
+    registerDoritermDsp({
+      on: (event: string, handler: (event: unknown, ctx: unknown) => Promise<void>) => handlers.set(event, handler),
+      events: { on: () => () => undefined },
+      exec: async () => ({ code: 1, stdout: "", stderr: "" }),
+      setModel: async () => true,
+      setThinkingLevel: () => undefined,
+    });
+
+    const ctx = {
+      mode: "tui",
+      cwd: "/tmp",
+      scopedModels: [],
+      modelRegistry: { getAvailable: () => [], find: () => undefined },
+      getContextUsage: () => undefined,
+      sessionManager: { getEntries: () => [] },
+      ui: {
+        getEditorText: () => "",
+        setEditorText: () => undefined,
+        onTerminalInput: () => () => undefined,
+        setWidget: (_name: string, factory: (tui: unknown) => unknown) => {
+          factory({ terminal: { write: (data: string) => writes.push(data) } });
+        },
+      },
+    };
+
+    const onStart = handlers.get("session_start");
+    const onShutdown = handlers.get("session_shutdown");
+    if (onStart === undefined || onShutdown === undefined) {
+      throw new Error("session_start or session_shutdown handler was not registered");
+    }
+    await onStart({}, ctx);
+
+    const helloWrites = () => writes.filter((write) => write.includes('"q":"hello"')).length;
+    expect(helloWrites()).toBe(1);
+
+    // The hello never gets answered in this test, so the retry is still pending when shutdown runs.
+    await onShutdown({}, ctx);
+    jest.advanceTimersByTime(10_000);
+    expect(helloWrites()).toBe(1);
   });
 });
 
