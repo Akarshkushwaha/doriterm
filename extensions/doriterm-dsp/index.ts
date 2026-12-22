@@ -85,7 +85,6 @@ const MODEL_ID = "dock/bar/model";
 const THINK_ID = "dock/bar/think";
 const ATTACHMENTS_ID = "dock/attachments";
 const SLASH_MENU_ID = "dock/slashmenu";
-const SLASH_MENU_MAX = 8;
 /**
  * omo's own built-in slash commands - `pi.getCommands()` covers only extension-registered commands, prompt
  * templates and skills, not these, and there is no extension-facing accessor for them either. Hand-copied from
@@ -552,8 +551,7 @@ export default function (pi: ExtensionAPI) {
         const leftPrefix = left.name.toLowerCase().startsWith(needle) ? 0 : 1;
         const rightPrefix = right.name.toLowerCase().startsWith(needle) ? 0 : 1;
         return leftPrefix !== rightPrefix ? leftPrefix - rightPrefix : left.name.localeCompare(right.name);
-      })
-      .slice(0, SLASH_MENU_MAX);
+      });
   };
 
   const closeSlashMenu = (): void => {
@@ -841,11 +839,11 @@ export default function (pi: ExtensionAPI) {
             k: "row",
             p: { wrap: true },
             c: [
-              { id: "dock/bar/badges", k: "row", p: {}, c: [] },
+              { id: "dock/bar/badges", k: "row", p: { wrap: true }, c: [] },
               {
                 id: "dock/bar/pick",
                 k: "row",
-                p: {},
+                p: { wrap: true },
                 c: [
                   {
                     id: MODEL_ID,
@@ -874,7 +872,7 @@ export default function (pi: ExtensionAPI) {
               {
                 id: "dock/bar/stats",
                 k: "row",
-                p: {},
+                p: { wrap: true },
                 c: [
                   stat("dock/bar/tps", "running", "- tok/s"),
                   stat("dock/bar/cache", "cache", "-"),
@@ -1204,12 +1202,6 @@ export default function (pi: ExtensionAPI) {
     if (!active || event.message.role !== "assistant" || currentAssistant === null) return;
     showAssistant(currentAssistant, event.message.content, true);
     if (streamStart === 0) streamStart = Date.now();
-    const seconds = (Date.now() - streamStart) / 1000;
-    const written = finite((event.message as { usage?: { output?: unknown } }).usage?.output);
-    if (written > 0 && seconds > 0.5) {
-      tps = written / seconds;
-      refreshChrome();
-    }
   });
 
   pi.on("message_end", async (event, ctx) => {

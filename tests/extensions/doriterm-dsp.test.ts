@@ -541,6 +541,70 @@ describe("doriterm-dsp live TUI<->Native toggle handshake", () => {
   });
 });
 
+describe("doriterm-dsp tok/s meter", () => {
+  // The extension's tps gate is pure Date.now() arithmetic, not a setTimeout - stubbing Date.now directly lets this
+  // test move virtual time for that arithmetic while the extension's own real setTimeout-based wire/ack flush (which
+  // harness.waitFor already knows how to await elsewhere in this file) keeps running on the real clock unmodified.
+  let realDateNow: () => number;
+  let fakeNow: number;
+
+  afterEach(() => {
+    if (realDateNow !== undefined) Date.now = realDateNow;
+  });
+
+  test("a streaming update never touches the dock's tok/s text; only the message finishing does", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+    realDateNow = Date.now;
+    fakeNow = realDateNow();
+    Date.now = () => fakeNow;
+
+    await harness.fire("message_start", { message: { role: "user", content: "go" } });
+    await harness.fire("message_start", { message: { role: "assistant", content: "" } });
+
+    await harness.waitFor((node) => findNode(node, "dock/bar/tps/t") !== undefined, "tps text mounted");
+    const tpsText = () => findNode(harness.root() as DspNode, "dock/bar/tps/t")?.["text"];
+    expect(tpsText()).toBe("- tok/s");
+
+    // A live update with a low written/seconds ratio used to dip the displayed value toward 0 before it climbed
+    // back; now message_update never writes tps at all, so the text stays exactly as it was.
+    await harness.fire("message_update", {
+      message: { role: "assistant", content: "a", usage: { output: 2 } },
+    });
+    expect(tpsText()).toBe("- tok/s");
+
+    // message_end only sets tps once seconds > 0.2 has genuinely elapsed since streamStart - that gate is itself
+    // part of the behavior under test, so this moves Date.now() past it instead of guessing at real elapsed time.
+    fakeNow += 300;
+    await harness.fire("message_end", {
+      message: { role: "assistant", content: "a whole reply", usage: { output: 120 } },
+    });
+    await harness.waitFor((node) => findNode(node, "dock/bar/tps/t")?.["text"] !== "- tok/s", "a final tok/s shows");
+    const firstFinal = tpsText();
+    expect(firstFinal).not.toBe("- tok/s");
+
+    // A second turn's own early, low-ratio update must not dip the dock away from the first turn's final value.
+    // streamStart latches on the FIRST message_update of a turn, so an initial chunk sets it, then moving Date.now()
+    // 600ms before the next chunk is what actually crosses the old code's own seconds > 0.5 gate.
+    await harness.fire("message_start", { message: { role: "user", content: "go again" } });
+    await harness.fire("message_start", { message: { role: "assistant", content: "" } });
+    await harness.fire("message_update", {
+      message: { role: "assistant", content: "b", usage: { output: 0 } },
+    });
+    fakeNow += 600;
+    await harness.fire("message_update", {
+      message: { role: "assistant", content: "b", usage: { output: 1 } },
+    });
+    // There is no further state transition to await for "no dip happened" directly, so this fires one more, clearly
+    // marked update and waits for its own content to land - the extension flushes every queued write through one
+    // ordered pipe, so once this marker is visible, an earlier dip (if any) must already have landed too.
+    await harness.fire("message_update", {
+      message: { role: "assistant", content: "tps-marker", usage: { output: 1 } },
+    });
+    await harness.waitFor((node) => JSON.stringify(node).includes("tps-marker"), "the marker content lands");
+    expect(tpsText()).toBe(firstFinal);
+  });
+});
+
 describe("doriterm-dsp pending questions", () => {
   test("a multi-question prompt accumulates every pick into the composer instead of overwriting it, and clears on close", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true });
@@ -645,6 +709,45 @@ describe("doriterm-dsp composer slash commands", () => {
     harness.sendEvent({ ev: "pick", id: menuId, index: 3 });
     await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "the click picks and closes it");
     expect(harness.setEditorTextCalls()).toEqual(["/share "]);
+  });
+
+  test("when /re has 9+ matches, all matches are sent and 8 ArrowDown presses highlight and pick the 9th (/rename)", async () => {
+    const extraCommands = [
+      { name: "reasoning", description: "Show or toggle reasoning" },
+      { name: "recompile", description: "Recompile memory" },
+      { name: "redraw", description: "Redraw screen" },
+      { name: "reflect", description: "Run reflection" },
+      { name: "reload-rules", description: "Reload rules" },
+      { name: "remember", description: "Persist memory" },
+      { name: "remote", description: "Remote devices" },
+    ];
+    const harness = await createHarness({ exposeFocusedEditor: true, commands: extraCommands });
+
+    const withRe = await openMenu(harness, "/re");
+    const names = (findOneByKind(withRe, "slashMenu")?.p["items"] as { name: string }[] | undefined)?.map(
+      (item) => item.name,
+    );
+    expect(names).toEqual([
+      "reasoning",
+      "recompile",
+      "redraw",
+      "reflect",
+      "reload",
+      "reload-rules",
+      "remember",
+      "remote",
+      "rename",
+      "resume",
+      "share",
+      "tree",
+    ]);
+
+    for (let step = 0; step < 8; step += 1) harness.sendKey("\u001b[B");
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu")?.p["index"] === 8, "8 ArrowDowns reach index 8");
+
+    harness.sendKey("\r");
+    await harness.waitFor((node) => findOneByKind(node, "slashMenu") === undefined, "Enter picks /rename and closes");
+    expect(harness.setEditorTextCalls()).toEqual(["/rename "]);
   });
 });
 
