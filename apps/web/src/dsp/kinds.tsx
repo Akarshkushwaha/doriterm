@@ -17,6 +17,7 @@ import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
 import { Doc } from "./kinds-doc.tsx";
 import { Editor } from "./kinds-editor.tsx";
+import { GoalBadge, SubagentsBadge } from "./kinds-dock.tsx";
 import { Field, Input, keyChordLabel } from "./kinds-input.tsx";
 import { Empty, Scroll, Split } from "./kinds-layout.tsx";
 import { Item, List, Tabs } from "./kinds-lists.tsx";
@@ -82,6 +83,30 @@ function Prompt({ node: { c } }: { readonly node: DspNode }): ReactNode {
         <Children nodes={c} />
       </div>
     </div>
+  );
+}
+
+const TURN_SUMMARY_CHARS = 72;
+
+function turnSummary(node: DspNode): string {
+  const prompt = node.c.find((child) => child.p["chatPart"] === "prompt");
+  const text = (prompt?.c.map((child) => str(child.p["text"]) ?? "").join(" ") ?? "").replace(/\s+/g, " ").trim();
+  return text.length > TURN_SUMMARY_CHARS ? `${text.slice(0, TURN_SUMMARY_CHARS)}\u2026` : text;
+}
+
+/** One user prompt and the assistant's full reply to it: open while it is the live turn, folded to one line once it is not. */
+function Turn({ node }: { readonly node: DspNode }): ReactNode {
+  const open = node.p["collapsed"] !== true;
+  return (
+    <details open={open} onToggle={useFold(node, open)} className="group min-w-0">
+      <summary className="flex min-w-0 cursor-default items-center gap-2 py-1 text-muted-foreground group-open:hidden hover:text-foreground">
+        <Chevron />
+        <span className="min-w-0 truncate text-sm">{turnSummary(node)}</span>
+      </summary>
+      <div className="flex min-w-0 flex-col gap-5">
+        <Children nodes={node.c} />
+      </div>
+    </details>
   );
 }
 
@@ -659,6 +684,9 @@ const RENDERERS = {
   stacktrace: Stacktrace,
   message: ({ node }) => <Message node={node} renderChild={(child) => <NodeView key={child.id} node={child} />} />,
   questions: ({ node }) => <Questions node={node} renderChild={(child) => <NodeView key={child.id} node={child} />} />,
+  goal: GoalBadge,
+  subagents: SubagentsBadge,
+  turn: Turn,
   spinner: Spinner,
   tool: Tool,
   button: Button,

@@ -197,7 +197,7 @@ const stat = (id: string, icon: string, text: string, truncate = false): Node =>
   ],
 });
 
-const goalRow = (text: string): Node => stat("dock/goal", "goal", text);
+const goalBadge = (text: string): Node => ({ id: "dock/goal", k: "goal", p: { text } });
 
 /**
  * Mirrors the omo session to a terminal that speaks the Doriterm Surface Protocol (DSP: its messages are APC strings,
@@ -229,6 +229,7 @@ export default function (pi: ExtensionAPI) {
   let lastCursor = 0;
   const pendingCursorKeys: string[] = [];
   let currentAssistant: string | null = null;
+  let currentTurn: string | null = null;
   const structural: Op[] = [];
   const propUpdates = new Map<string, Record<string, unknown>>();
   const textUpdates = new Map<string, string>();
@@ -243,6 +244,26 @@ export default function (pi: ExtensionAPI) {
   let streamStart = 0;
   let ticks = 0;
   const picker = { open: false, query: "", cursor: 0, active: "" };
+  const subagents = new Map<string, { label: string; status: string }>();
+  /**
+   * Whether a tool call is one of the session's own subagent spawns. omo's extension API exposes no dedicated event
+   * for this (pi.lifecycle.reportChild / SessionLifecycle.waitingOn.childReports is an RPC-session-state concept
+   * with no documented ctx accessor here), so this reads the one signal an in-process extension does get - the tool
+   * call's own name - and is a best guess pending a live run to confirm the exact built-in tool name (issue DSP
+   * backlog 2026-12-22).
+   */
+  const looksLikeSubagentTool = (name: string): boolean => /task/i.test(name);
+  const refreshSubagents = (): void => {
+    const items = [...subagents.entries()].map(([id, value]) => ({ id, label: value.label, status: value.status }));
+    present(
+      "dock/subagents",
+      items.length > 0,
+      "dock/bar/badges",
+      () => ({ id: "dock/subagents", k: "subagents", p: {} }),
+      null,
+    );
+    put("dock/subagents", { count: items.length, items });
+  };
   const pendingQuestions = new Map<string, string>();
   const isQuestionNode = (id: string): boolean => [...pendingQuestions.values()].includes(id);
 
@@ -387,8 +408,12 @@ export default function (pi: ExtensionAPI) {
   };
 
   const addUser = (text: string, images: { mime: string; data: string }[] = []): void => {
-    const id = `main/${nextId("u")}`;
-    add("main", {
+    if (currentTurn !== null) setProps(currentTurn, { collapsed: true });
+    const turnId = `main/${nextId("turn")}`;
+    add("main", { id: turnId, k: "turn", p: { collapsed: false }, c: [] });
+    currentTurn = turnId;
+    const id = `${turnId}/u`;
+    add(turnId, {
       id,
       k: "col",
       p: { chatPart: "prompt" },
@@ -397,8 +422,9 @@ export default function (pi: ExtensionAPI) {
   };
 
   const addAssistant = (text: string): string => {
-    const id = `main/${nextId("a")}`;
-    add("main", { id, k: "col", p: { chatPart: "reply" }, c: [{ id: `${id}/t`, k: "md", p: { text } }] });
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/a`;
+    add(parent, { id, k: "col", p: { chatPart: "reply" }, c: [{ id: `${id}/t`, k: "md", p: { text } }] });
     return id;
   };
 
@@ -412,22 +438,23 @@ export default function (pi: ExtensionAPI) {
           {
             id: `${id}/th`,
             k: "col",
-            p: { chatPart: "thought", live: true },
+            p: { chatPart: "thought", live: true, collapsed: false },
             c: [{ id: `${id}/th/t`, k: "md", p: { text: "" } }],
           },
           `${id}/t`,
         );
       }
       setText(`${id}/th/t`, thinking);
-      setProps(`${id}/th`, { live });
+      setProps(`${id}/th`, live ? { live } : { live, collapsed: true });
     }
     setText(`${id}/t`, textOf(content));
   };
 
   const addTool = (callId: string, name: string, args: unknown): void => {
-    const id = `main/${nextId("t")}`;
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("t")}`;
     toolIds.set(callId, id);
-    add("main", {
+    add(parent, {
       id,
       k: "tool",
       p: { name, title: name, status: "running", target: targetOf(args) },
@@ -576,10 +603,8 @@ export default function (pi: ExtensionAPI) {
     put("dock/bar/git/t", { text: branch });
 
     const goal = goalLine(ctx);
-    const anchor = find("dock/work") === undefined ? "dock/editor" : "dock/work";
-    present("dock/goal", goal !== "", "dock", () => goalRow(goal), anchor);
-    present("dock/gap", goal === "", "dock", () => ({ id: "dock/gap", k: "spacer", p: {} }), anchor);
-    put("dock/goal/t", { text: goal });
+    present("dock/goal", goal !== "", "dock/bar/badges", () => goalBadge(goal), null);
+    put("dock/goal", { text: goal });
     put("dock/editor", { focused: !picker.open });
   };
 
@@ -625,7 +650,6 @@ export default function (pi: ExtensionAPI) {
         k: "col",
         p: {},
         c: [
-          { id: "dock/gap", k: "spacer", p: {}, c: [] },
           {
             id: "dock/editor",
             k: "editor",
@@ -637,6 +661,7 @@ export default function (pi: ExtensionAPI) {
             k: "row",
             p: { wrap: true },
             c: [
+              { id: "dock/bar/badges", k: "row", p: {}, c: [] },
               {
                 id: "dock/bar/pick",
                 k: "row",
@@ -885,9 +910,10 @@ export default function (pi: ExtensionAPI) {
       typeof event?.request === "object" && event.request !== null ? (event.request as Record<string, unknown>) : {};
     const requestId = askUserRequestId(request);
     if (!opened || requestId === "" || pendingQuestions.has(requestId)) return;
-    const id = `main/${nextId("ask")}`;
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("ask")}`;
     pendingQuestions.set(requestId, id);
-    add("main", askUserQuestionNode(id, request));
+    add(parent, askUserQuestionNode(id, request));
   });
 
   pi.events.on("ask-user:closed", (event: { requestId?: unknown }) => {
@@ -966,7 +992,12 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("tool_execution_start", async (event) => {
-    if (active) addTool(event.toolCallId, event.toolName, event.args);
+    if (!active) return;
+    addTool(event.toolCallId, event.toolName, event.args);
+    if (looksLikeSubagentTool(event.toolName)) {
+      subagents.set(event.toolCallId, { label: targetOf(event.args) || event.toolName, status: "running" });
+      refreshSubagents();
+    }
   });
 
   pi.on("tool_execution_update", async (event) => {
@@ -977,6 +1008,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("tool_execution_end", async (event) => {
     const id = toolIds.get(event.toolCallId);
+    if (subagents.delete(event.toolCallId)) refreshSubagents();
     if (!active || id === undefined) return;
     setProps(id, { status: event.isError ? "error" : "done", collapsed: !event.isError });
     const result = (event.result as { content?: unknown } | undefined)?.content;
