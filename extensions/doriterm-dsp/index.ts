@@ -873,11 +873,11 @@ export default function (pi: ExtensionAPI) {
             k: "row",
             p: { wrap: true },
             c: [
-              { id: "dock/bar/badges", k: "row", p: {}, c: [] },
+              { id: "dock/bar/badges", k: "row", p: { wrap: true }, c: [] },
               {
                 id: "dock/bar/pick",
                 k: "row",
-                p: {},
+                p: { wrap: true },
                 c: [
                   {
                     id: MODEL_ID,
@@ -906,7 +906,7 @@ export default function (pi: ExtensionAPI) {
               {
                 id: "dock/bar/stats",
                 k: "row",
-                p: {},
+                p: { wrap: true },
                 c: [
                   stat("dock/bar/tps", "running", "- tok/s"),
                   stat("dock/bar/cache", "cache", "-"),
@@ -1239,12 +1239,6 @@ export default function (pi: ExtensionAPI) {
     if (!active || event.message.role !== "assistant" || currentAssistant === null) return;
     showAssistant(currentAssistant, event.message.content, true);
     if (streamStart === 0) streamStart = Date.now();
-    const seconds = (Date.now() - streamStart) / 1000;
-    const written = finite((event.message as { usage?: { output?: unknown } }).usage?.output);
-    if (written > 0 && seconds > 0.5) {
-      tps = written / seconds;
-      refreshChrome();
-    }
   });
 
   pi.on("message_end", async (event, ctx) => {
