@@ -10,6 +10,9 @@ const ST = `${ESC}\\`;
 const APC = `${ESC}_dsp`;
 const INTRODUCER = `${APC};`;
 const SURFACE = "omo";
+// A plain CR/LF in legacy mode, or a kitty-protocol CSI (ESC [ 13 u, with an optional modifier field) in extended mode.
+const ENTER_KEY = /^(?:\r|\n|\u001b\[13(?:;\d+)?u)$/;
+const isEnterKey = (data: string): boolean => ENTER_KEY.test(data);
 const SWALLOWS_APC = ["TMUX", "STY", "ZELLIJ"] as const;
 const CHUNK_CHARS = 48_000;
 const FRAME_DELAY_MS = 24;
@@ -737,6 +740,7 @@ export default function (pi: ExtensionAPI) {
     if (picker.open && !options.some((option) => option.value === picker.active)) {
       picker.active = options[0]?.value ?? "";
     }
+
     put(MODEL_ID, {
       value: model === undefined ? "" : `${model.provider}/${model.id}`,
       shown: model === undefined ? "" : shortModelName(model.name ?? model.id),
@@ -782,6 +786,27 @@ export default function (pi: ExtensionAPI) {
     present("dock/goal", goal !== "", "dock/bar/badges", () => goalBadge(goal), null);
     put("dock/goal", { text: goal });
     put("dock/editor", { focused: !picker.open });
+  };
+
+  const openModelPicker = (): void => {
+    picker.open = true;
+    picker.query = "";
+    picker.cursor = 0;
+    const model = sessionCtx?.model;
+    picker.active = model === undefined ? "" : `${model.provider}/${model.id}`;
+    refreshChrome();
+  };
+
+  const openThinkPicker = (): void => {
+    put(THINK_ID, { open: true });
+    refreshChrome();
+  };
+
+  // /settings has no DSP-native equivalent yet (no extension->client navigation op exists), so it keeps today's
+  // raw-ANSI-overlay behavior; only these two, already-wired dock pickers are redirected.
+  const SLASH_REDIRECTS: Record<string, () => void> = {
+    "/model": openModelPicker,
+    "/thinking": openThinkPicker,
   };
 
   const refreshBranch = async (): Promise<void> => {
@@ -1050,6 +1075,14 @@ export default function (pi: ExtensionAPI) {
         return { consume: true };
       }
       if (opened && slashMenu.open && slashMenuKey(data)) return { consume: true };
+      if (opened && isEnterKey(data)) {
+        const redirect = SLASH_REDIRECTS[(uiContext?.ui.getEditorText?.() ?? "").trim()];
+        if (redirect !== undefined) {
+          uiContext?.ui.setEditorText?.("");
+          redirect();
+          return { consume: true };
+        }
+      }
       if (opened) {
         if (pendingCursorKeys.length >= 64) pendingCursorKeys.shift();
         pendingCursorKeys.push(data);
@@ -1089,12 +1122,11 @@ export default function (pi: ExtensionAPI) {
     ) {
       removeAttachment(json["item"]);
     } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === MODEL_ID) {
-      picker.open = json["open"] === true;
-      picker.query = "";
-      picker.cursor = 0;
-      const model = sessionCtx?.model;
-      picker.active = model === undefined ? "" : `${model.provider}/${model.id}`;
-      refreshChrome();
+      if (json["open"] === true) openModelPicker();
+      else {
+        picker.open = false;
+        refreshChrome();
+      }
     } else if (
       verb === "e" &&
       json["ev"] === "change" &&

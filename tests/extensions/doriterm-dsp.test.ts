@@ -436,6 +436,39 @@ describe("doriterm-dsp turn and goal lifecycle", () => {
   });
 });
 
+describe("doriterm-dsp slash-command popups", () => {
+  test("/model opens the dock's model picker instead of being sent as a chat turn", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.sendKey("/model", () => harness.editor.insert("/model"));
+    await harness.waitForEditor((p) => p["text"] === "/model", "typed /model");
+    harness.sendKey("\r", () => harness.editor.insert("\n"));
+    await harness.waitFor((node) => findNode(node, "dock/bar/model")?.["open"] === true, "model picker opens");
+    expect(harness.setEditorTextCalls()).toContain("");
+  });
+
+  test("/thinking opens the dock's think picker instead of being sent as a chat turn", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.sendKey("/thinking", () => harness.editor.insert("/thinking"));
+    await harness.waitForEditor((p) => p["text"] === "/thinking", "typed /thinking");
+    harness.sendKey("\r", () => harness.editor.insert("\n"));
+    await harness.waitFor((node) => findNode(node, "dock/bar/think")?.["open"] === true, "think picker opens");
+    expect(harness.setEditorTextCalls()).toContain("");
+  });
+
+  test("an ordinary message ending in Enter is left alone (not treated as a slash popup)", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.sendKey("hello", () => harness.editor.insert("hello"));
+    await harness.waitForEditor((p) => p["text"] === "hello", "typed hello");
+    harness.sendKey("\r", () => harness.editor.insert("\n"));
+
+    expect(findNode(harness.root() as DspNode, "dock/bar/model")?.["open"]).not.toBe(true);
+    expect(findNode(harness.root() as DspNode, "dock/bar/think")?.["open"]).not.toBe(true);
+  });
+});
+
 describe("doriterm-dsp pending questions", () => {
   test("a multi-question prompt accumulates every pick into the composer instead of overwriting it, and clears on close", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true });
