@@ -51,11 +51,8 @@ export function askUserQuestionNode(id: string, request: Record<string, unknown>
   return {
     id,
     k: "questions",
-    p: {
-      items,
-      variant: "list",
-      hint: "답을 고르면 입력창에 채워집니다. 그대로 보내면 답이 전달됩니다.",
-    },
+    // No hint string here: Questions in kinds-chat.tsx only renders p["hint"] for variant "inline", not "list".
+    p: { items, variant: "list" },
     c: [],
   };
 }

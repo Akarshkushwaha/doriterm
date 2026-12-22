@@ -865,7 +865,15 @@ export default function (pi: ExtensionAPI) {
       typeof json["id"] === "string" &&
       isQuestionNode(json["id"])
     ) {
-      const text = askUserAnswerText(json["value"]);
+      // One "change" only carries the one question's own picked value (apps/web/src/dsp/kinds-chat.tsx's
+      // Questions sends { item, value } per question), so a multi-question prompt accumulates every pick onto the
+      // node's own answers map instead of overwriting the composer with just the latest one.
+      const node = find(json["id"]);
+      const item = json["item"];
+      const previous = (node?.p["answers"] as Record<string, unknown> | undefined) ?? {};
+      const answers = typeof item === "string" ? { ...previous, [item]: json["value"] } : previous;
+      setProps(json["id"], { answers });
+      const text = askUserAnswerText(answers);
       if (text !== "") uiContext?.ui.setEditorText?.(text);
     } else if (
       verb === "e" &&
