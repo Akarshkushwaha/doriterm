@@ -1,5 +1,36 @@
 import { describe, expect, test } from "bun:test";
-import { buttonTooltip } from "./kinds.tsx";
+import { buttonTooltip, isTableSeparatorRow, tableColumnAlign, tableRowCells } from "./kinds.tsx";
+
+describe("tableRowCells", () => {
+  test("splits a piped row into trimmed cells, dropping the leading and trailing pipe", () => {
+    expect(tableRowCells("| a | b | c |")).toEqual(["a", "b", "c"]);
+  });
+
+  test("keeps an escaped pipe inside a cell instead of splitting on it", () => {
+    expect(tableRowCells("| a\\|b | c |")).toEqual(["a|b", "c"]);
+  });
+
+  test("tolerates missing outer pipes", () => {
+    expect(tableRowCells("a | b")).toEqual(["a", "b"]);
+  });
+});
+
+describe("tableColumnAlign", () => {
+  test("reads left, right, center and no alignment from a separator cell's colons", () => {
+    expect(tableColumnAlign("---")).toBeUndefined();
+    expect(tableColumnAlign(":---")).toBe("left");
+    expect(tableColumnAlign("---:")).toBe("right");
+    expect(tableColumnAlign(":---:")).toBe("center");
+  });
+});
+
+describe("isTableSeparatorRow", () => {
+  test("accepts a row of only dashes and colons, rejects ordinary text", () => {
+    expect(isTableSeparatorRow("| --- | :--- | ---: | :---: |")).toBe(true);
+    expect(isTableSeparatorRow("| a | b |")).toBe(false);
+    expect(isTableSeparatorRow("|  |")).toBe(false);
+  });
+});
 
 describe("buttonTooltip", () => {
   test("prefers the disabled reason, then the title, then the label with keycaps", () => {

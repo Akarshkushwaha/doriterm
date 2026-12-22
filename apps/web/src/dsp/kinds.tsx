@@ -182,6 +182,66 @@ function inline(text: string): ReactNode[] {
   });
 }
 
+const TABLE_CELL_SPLIT = /(?<!\\)\|/;
+
+export function tableRowCells(line: string): string[] {
+  const trimmed = line.trim();
+  const body = trimmed.startsWith("|") ? trimmed.slice(1) : trimmed;
+  const withoutTrailing = body.endsWith("|") ? body.slice(0, -1) : body;
+  return withoutTrailing.split(TABLE_CELL_SPLIT).map((cell) => cell.trim().replaceAll("\\|", "|"));
+}
+
+export function tableColumnAlign(separatorCell: string): "left" | "right" | "center" | undefined {
+  const left = separatorCell.startsWith(":");
+  const right = separatorCell.endsWith(":");
+  if (left && right) return "center";
+  if (right) return "right";
+  if (left) return "left";
+  return undefined;
+}
+
+export function isTableSeparatorRow(line: string): boolean {
+  const cells = tableRowCells(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+/** A GFM table: a header row, its `| --- |` alignment row, then any number of body rows. */
+function MdTable({ lines }: { readonly lines: readonly string[] }): ReactNode {
+  const header = tableRowCells(lines[0] ?? "");
+  const aligns = tableRowCells(lines[1] ?? "").map(tableColumnAlign);
+  const rows = lines.slice(2).map(tableRowCells);
+  return (
+    <div className="min-w-0 overflow-x-auto">
+      <table className="min-w-0 border-collapse text-[13px]">
+        <thead>
+          <tr>
+            {header.map((cell, at) => (
+              <th
+                key={at}
+                className="border-b border-border px-3 py-1 text-left font-semibold"
+                style={{ textAlign: aligns[at] }}
+              >
+                {inline(cell)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r} className={r === rows.length - 1 ? undefined : "border-b border-border/60"}>
+              {row.map((cell, at) => (
+                <td key={at} className="px-3 py-1 align-top" style={{ textAlign: aligns[at] }}>
+                  {inline(cell)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Prose({ text }: { readonly text: string }): ReactNode {
   return text
     .trim()
@@ -198,6 +258,9 @@ function Prose({ text }: { readonly text: string }): ReactNode {
             {inline(block.replace(/^#{1,6}[ \t]+/, ""))}
           </Heading>
         );
+      }
+      if (lines.length >= 2 && (lines[0]?.includes("|") ?? false) && isTableSeparatorRow(lines[1] ?? "")) {
+        return <MdTable key={index} lines={lines} />;
       }
       if (lines.every((line) => /^\s*[-*]\s+/.test(line))) {
         return (
