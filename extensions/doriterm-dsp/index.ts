@@ -10,6 +10,9 @@ const ST = `${ESC}\\`;
 const APC = `${ESC}_dsp`;
 const INTRODUCER = `${APC};`;
 const SURFACE = "omo";
+// A plain CR/LF in legacy mode, or a kitty-protocol CSI (ESC [ 13 u, with an optional modifier field) in extended mode.
+const ENTER_KEY = /^(?:\r|\n|\u001b\[13(?:;\d+)?u)$/;
+const isEnterKey = (data: string): boolean => ENTER_KEY.test(data);
 const SWALLOWS_APC = ["TMUX", "STY", "ZELLIJ"] as const;
 const CHUNK_CHARS = 48_000;
 const FRAME_DELAY_MS = 24;
@@ -586,12 +589,22 @@ export default function (pi: ExtensionAPI) {
     slashMenu.open = true;
   };
 
-  /** Applies the highlighted (or clicked) command: prefills the composer the same way an ask-user pick does. */
+  /**
+   * Applies the highlighted (or clicked) command: a redirected command (today, /model and /thinking) opens its own
+   * dock popup directly instead of just prefilling the composer, so one Enter is enough - the same path a user
+   * typing the whole command and pressing Enter without ever opening the menu already takes.
+   */
   const pickSlashCommand = (index: number): void => {
     const item = slashMenu.items[index];
     if (item === undefined) return;
     slashMenu.dismissedFor = null;
     closeSlashMenu();
+    const redirect = SLASH_REDIRECTS.get(`/${item.name}`);
+    if (redirect !== undefined) {
+      uiContext?.ui.setEditorText?.("");
+      redirect();
+      return;
+    }
     uiContext?.ui.setEditorText?.(`/${item.name} `);
     syncEditor();
   };
@@ -783,6 +796,29 @@ export default function (pi: ExtensionAPI) {
     put("dock/goal", { text: goal });
     put("dock/editor", { focused: !picker.open });
   };
+
+  const openModelPicker = (): void => {
+    picker.open = true;
+    picker.query = "";
+    picker.cursor = 0;
+    const model = sessionCtx?.model;
+    picker.active = model === undefined ? "" : `${model.provider}/${model.id}`;
+    refreshChrome();
+  };
+
+  const openThinkPicker = (): void => {
+    put(THINK_ID, { open: true });
+    refreshChrome();
+  };
+
+  // /settings has no DSP-native equivalent yet (no extension->client navigation op exists), so it keeps today's
+  // raw-ANSI-overlay behavior; only these two, already-wired dock pickers are redirected.
+  // A Map, not a plain object: an object literal lookup also resolves an inherited Object.prototype property (a
+  // composer message of literally "constructor" or "__proto__" would otherwise match and get swallowed).
+  const SLASH_REDIRECTS = new Map<string, () => void>([
+    ["/model", openModelPicker],
+    ["/thinking", openThinkPicker],
+  ]);
 
   const refreshBranch = async (): Promise<void> => {
     const ctx = sessionCtx;
@@ -1050,6 +1086,14 @@ export default function (pi: ExtensionAPI) {
         return { consume: true };
       }
       if (opened && slashMenu.open && slashMenuKey(data)) return { consume: true };
+      if (opened && isEnterKey(data)) {
+        const redirect = SLASH_REDIRECTS.get((uiContext?.ui.getEditorText?.() ?? "").trim());
+        if (redirect !== undefined) {
+          uiContext?.ui.setEditorText?.("");
+          redirect();
+          return { consume: true };
+        }
+      }
       if (opened) {
         if (pendingCursorKeys.length >= 64) pendingCursorKeys.shift();
         pendingCursorKeys.push(data);
@@ -1089,12 +1133,11 @@ export default function (pi: ExtensionAPI) {
     ) {
       removeAttachment(json["item"]);
     } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === MODEL_ID) {
-      picker.open = json["open"] === true;
-      picker.query = "";
-      picker.cursor = 0;
-      const model = sessionCtx?.model;
-      picker.active = model === undefined ? "" : `${model.provider}/${model.id}`;
-      refreshChrome();
+      if (json["open"] === true) openModelPicker();
+      else {
+        picker.open = false;
+        refreshChrome();
+      }
     } else if (
       verb === "e" &&
       json["ev"] === "change" &&
@@ -1103,6 +1146,12 @@ export default function (pi: ExtensionAPI) {
     ) {
       pi.setThinkingLevel(json["value"] as ThinkingLevel);
       refreshChrome();
+    } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === THINK_ID) {
+      // Without this, the client's own close (a pick, or clicking away) never reaches the server's "open" prop - the
+      // generic toggle handler below only ever writes "collapsed", so a later openThinkPicker()'s put() would see
+      // "open" already true and skip writing it, leaving a once-closed picker unable to reopen via /thinking.
+      if (json["open"] === true) openThinkPicker();
+      else put(THINK_ID, { open: false });
     } else if (verb === "e" && json["ev"] === "toggle" && typeof json["id"] === "string") {
       const node = find(json["id"]);
       if (node !== undefined) node.p["collapsed"] = json["collapsed"] === true;
