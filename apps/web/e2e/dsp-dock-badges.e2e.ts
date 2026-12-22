@@ -45,6 +45,9 @@ test("the goal badge shows only an icon while a goal is active, and its text in 
   await badge.click();
   const popover = page.getByRole("dialog", { name: /Goal:/ });
   await expect(popover).toContainText("Ship the DSP dock badges");
+  // The dock sits pinned to the bottom of the viewport, so a popover that only positioned itself below its
+  // trigger (never flipping up when there is no room) would render off the bottom edge of the screen.
+  await expect(popover).toBeInViewport();
 
   // Escape never reaches the popover's document listener: the terminal's own focused textarea consumes it first
   // (kitty keyboard mode), so an outside click is this surface's real close path.
@@ -73,4 +76,5 @@ test("the subagents badge shows the running count, and each one's status in a po
   const popover = page.getByRole("dialog", { name: "2 subagents running" });
   await expect(popover).toContainText("audit the docs");
   await expect(popover).toContainText("write the tests");
+  await expect(popover).toBeInViewport();
 });

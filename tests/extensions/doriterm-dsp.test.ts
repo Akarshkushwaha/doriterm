@@ -110,6 +110,9 @@ interface Harness {
     predicate: (props: Record<string, unknown>) => boolean,
     label: string,
   ) => Promise<Record<string, unknown>>;
+  readonly fire: (event: string, payload: Record<string, unknown>) => Promise<void>;
+  readonly root: () => DspNode | undefined;
+  readonly waitFor: (predicate: (root: DspNode) => boolean, label: string) => Promise<DspNode>;
 }
 
 function findNode(node: DspNode, id: string): Record<string, unknown> | undefined {
@@ -121,13 +124,22 @@ function findNode(node: DspNode, id: string): Record<string, unknown> | undefine
   return undefined;
 }
 
+function findAllNodes(node: DspNode, predicate: (candidate: DspNode) => boolean): DspNode[] {
+  const hits = predicate(node) ? [node] : [];
+  for (const child of node.c) hits.push(...findAllNodes(child, predicate));
+  return hits;
+}
+
 const cleanups: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((fn) => fn()));
 });
 
-async function createHarness(options: { readonly exposeFocusedEditor: boolean }): Promise<Harness> {
+async function createHarness(options: {
+  readonly exposeFocusedEditor: boolean;
+  readonly goalStoreFile?: string;
+}): Promise<Harness> {
   const editor = new FakeTuiEditor();
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -159,6 +171,7 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
     modelRegistry: { getAvailable: () => [], find: () => undefined },
     getContextUsage: () => undefined,
     sessionManager: { getEntries: () => [] },
+    ...(options.goalStoreFile === undefined ? {} : { goalStoreFile: options.goalStoreFile }),
     ui: {
       getEditorText: () => editor.getText(),
       onTerminalInput: (handler: (data: string) => unknown) => {
@@ -176,9 +189,30 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
     },
   };
 
+  const root = (): DspNode | undefined => session.getSnapshot().surface?.root;
+
+  const waitFor = (predicate: (node: DspNode) => boolean, label: string): Promise<DspNode> => {
+    const current = root();
+    if (current !== undefined && predicate(current)) return Promise.resolve(current);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        unsubscribe();
+        reject(new Error(`Timed out waiting for the surface (${label}); last root: ${JSON.stringify(root())}`));
+      }, 1000);
+      const unsubscribe = session.subscribe(() => {
+        const next = root();
+        if (next !== undefined && predicate(next)) {
+          clearTimeout(timer);
+          unsubscribe();
+          resolve(next);
+        }
+      });
+    });
+  };
+
   const editorProps = (): Record<string, unknown> | undefined => {
-    const root = session.getSnapshot().surface?.root;
-    return root === undefined ? undefined : findNode(root, "dock/editor");
+    const current = root();
+    return current === undefined ? undefined : findNode(current, "dock/editor");
   };
 
   const waitForEditor = (
@@ -219,6 +253,11 @@ async function createHarness(options: { readonly exposeFocusedEditor: boolean })
     },
     sendEvent: (event) => session.event("omo", event),
     waitForEditor,
+    fire: async (event, payload) => {
+      await handlers.get(event)?.(payload, ctx);
+    },
+    root,
+    waitFor,
   };
 }
 
@@ -278,5 +317,48 @@ describe("doriterm-dsp editor cursor tracking", () => {
 
     harness.sendKey("\u001b");
     await harness.waitForEditor((p) => p["focused"] === true, "composer focused again after Escape");
+  });
+});
+
+describe("doriterm-dsp turn and goal lifecycle", () => {
+  test("a second assistant message in the same turn (a tool-using reply) gets its own id and is not dropped", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    await harness.fire("message_start", { message: { role: "user", content: "fix the bug" } });
+    await harness.fire("message_start", { message: { role: "assistant", content: "" } });
+    await harness.fire("message_end", { message: { role: "assistant", content: "let me check the file" } });
+    await harness.fire("tool_execution_start", { toolCallId: "c1", toolName: "read", args: { path: "/tmp/x" } });
+    await harness.fire("tool_execution_end", { toolCallId: "c1", isError: false, result: { content: "ok" } });
+    await harness.fire("message_start", { message: { role: "assistant", content: "" } });
+    await harness.fire("message_end", { message: { role: "assistant", content: "fixed it" } });
+
+    const root = await harness.waitFor(
+      (node) => findAllNodes(node, (candidate) => candidate.p["chatPart"] === "reply").length === 2,
+      "two assistant replies in one turn",
+    );
+    const replies = findAllNodes(root, (candidate) => candidate.p["chatPart"] === "reply");
+    expect(new Set(replies.map((reply) => reply.id)).size).toBe(2);
+    const texts = replies.map((reply) => findNode(reply, `${reply.id}/t`)?.["text"]);
+    expect(texts).toEqual(["let me check the file", "fixed it"]);
+  });
+
+  test("the Goal badge's node carries the objective only while the goal is active, and disappears once it completes", async () => {
+    const goalFile = join(mkdtempSync(join(tmpdir(), "dh-dsp-goal-")), "goal.json");
+    writeFileSync(goalFile, JSON.stringify({ goal: { status: "active", objective: "Ship the thing\nmore detail" } }));
+    const harness = await createHarness({ exposeFocusedEditor: true, goalStoreFile: goalFile });
+
+    await harness.fire("message_start", { message: { role: "user", content: "go" } });
+    await harness.fire("message_start", { message: { role: "assistant", content: "" } });
+    await harness.fire("message_end", { message: { role: "assistant", content: "on it" } });
+
+    const activeRoot = await harness.waitFor(
+      (node) => findNode(node, "dock/goal") !== undefined,
+      "goal badge present while active",
+    );
+    expect(findNode(activeRoot, "dock/goal")?.["text"]).toBe("Ship the thing");
+
+    writeFileSync(goalFile, JSON.stringify({ goal: { status: "complete", objective: "Ship the thing\nmore detail" } }));
+    await harness.fire("model_select", {});
+    await harness.waitFor((node) => findNode(node, "dock/goal") === undefined, "goal badge gone once complete");
   });
 });

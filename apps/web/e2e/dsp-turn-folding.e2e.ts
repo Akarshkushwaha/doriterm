@@ -53,6 +53,14 @@ test("the previous turn folds to one line when a new turn starts, and the live o
   await expect(surface.getByText("Sunny and warm"), "its reply is folded away").toBeHidden();
   await expect(surface, "the new, live turn is fully expanded").toContainText("Rain expected");
 
-  await surface.getByText("What is the weather today").first().click();
+  const turn1Summary = surface.locator("summary").first();
+  await turn1Summary.click();
   await expect(surface.getByText("Sunny and warm"), "expanding the folded turn reveals its reply again").toBeVisible();
+
+  // The summary row (with its chevron) is the only fold control; it must stay visible while expanded, or there
+  // would be nothing left to click to fold the turn back up.
+  await expect(turn1Summary, "the toggle row stays visible once expanded").toBeVisible();
+  await turn1Summary.click();
+  await expect(surface.getByText("Sunny and warm"), "clicking it again folds the reply back away").toBeHidden();
+  await expect(surface, "the summary line is back once re-collapsed").toContainText("What is the weather today");
 });

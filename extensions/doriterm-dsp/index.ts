@@ -249,10 +249,20 @@ export default function (pi: ExtensionAPI) {
    * Whether a tool call is one of the session's own subagent spawns. omo's extension API exposes no dedicated event
    * for this (pi.lifecycle.reportChild / SessionLifecycle.waitingOn.childReports is an RPC-session-state concept
    * with no documented ctx accessor here), so this reads the one signal an in-process extension does get - the tool
-   * call's own name - and is a best guess pending a live run to confirm the exact built-in tool name (issue DSP
-   * backlog 2026-12-22).
+   * call's own name - matched exactly (not as a substring, so an unrelated todo/task-list tool such as TaskCreate,
+   * TaskUpdate, TaskList or TaskGet does not count as one) against this best guess at the built-in names, pending a
+   * live run to confirm them (issue DSP backlog 2026-12-22).
    */
-  const looksLikeSubagentTool = (name: string): boolean => /task/i.test(name);
+  const SUBAGENT_TOOL_NAMES = new Set(["task", "subagent", "spawn_subagent"]);
+  const looksLikeSubagentTool = (name: string): boolean => SUBAGENT_TOOL_NAMES.has(name.toLowerCase());
+  /** A subagent spawn's own target fields, read before falling back to the raw tool name as its dock label. */
+  const subagentLabel = (args: unknown, toolName: string): string => {
+    if (typeof args !== "object" || args === null) return toolName;
+    const named = args as Record<string, unknown>;
+    const first =
+      named["description"] ?? named["subagent_type"] ?? named["agent"] ?? named["prompt"] ?? named["task_summary"];
+    return typeof first === "string" && first !== "" ? (first.split("\n")[0] ?? "").slice(0, 120) : toolName;
+  };
   const refreshSubagents = (): void => {
     const items = [...subagents.entries()].map(([id, value]) => ({ id, label: value.label, status: value.status }));
     present(
@@ -423,7 +433,7 @@ export default function (pi: ExtensionAPI) {
 
   const addAssistant = (text: string): string => {
     const parent = currentTurn ?? "main";
-    const id = `${parent}/a`;
+    const id = `${parent}/${nextId("a")}`;
     add(parent, { id, k: "col", p: { chatPart: "reply" }, c: [{ id: `${id}/t`, k: "md", p: { text } }] });
     return id;
   };
@@ -541,11 +551,12 @@ export default function (pi: ExtensionAPI) {
     try {
       const goal = JSON.parse(readFileSync(ctx.goalStoreFile, "utf8")).goal as
         { objective?: unknown; status?: unknown } | undefined;
-      if (goal === undefined || goal === null || typeof goal.objective !== "string") return "";
+      if (goal === undefined || goal === null || goal.status !== "active" || typeof goal.objective !== "string") {
+        return "";
+      }
       const first = (goal.objective.split("\n").find((line) => line.trim() !== "") ?? "").trim();
-      const clipped = first.length > GOAL_TEXT_CHARS ? `${first.slice(0, GOAL_TEXT_CHARS)}...` : first;
-      if (goal.status === "active") return clipped;
-      return goal.status === "complete" ? `${clipped} - achieved` : `${clipped} (${String(goal.status)})`;
+      if (first === "") return "";
+      return first.length > GOAL_TEXT_CHARS ? `${first.slice(0, GOAL_TEXT_CHARS)}...` : first;
     } catch {
       return "";
     }
@@ -995,7 +1006,7 @@ export default function (pi: ExtensionAPI) {
     if (!active) return;
     addTool(event.toolCallId, event.toolName, event.args);
     if (looksLikeSubagentTool(event.toolName)) {
-      subagents.set(event.toolCallId, { label: targetOf(event.args) || event.toolName, status: "running" });
+      subagents.set(event.toolCallId, { label: subagentLabel(event.args, event.toolName), status: "running" });
       refreshSubagents();
     }
   });

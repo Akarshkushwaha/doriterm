@@ -99,9 +99,9 @@ function Turn({ node }: { readonly node: DspNode }): ReactNode {
   const open = node.p["collapsed"] !== true;
   return (
     <details open={open} onToggle={useFold(node, open)} className="group min-w-0">
-      <summary className="flex min-w-0 cursor-default items-center gap-2 py-1 text-muted-foreground group-open:hidden hover:text-foreground">
+      <summary className="flex min-w-0 cursor-default items-center gap-2 py-1 text-muted-foreground hover:text-foreground">
         <Chevron />
-        <span className="min-w-0 truncate text-sm">{turnSummary(node)}</span>
+        <span className="min-w-0 truncate text-sm group-open:hidden">{turnSummary(node)}</span>
       </summary>
       <div className="flex min-w-0 flex-col gap-5">
         <Children nodes={node.c} />
