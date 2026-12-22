@@ -13,6 +13,7 @@ import type { DspNode, DspProps } from "./document.ts";
 import { useSurface, type SurfaceAccess } from "./interaction.tsx";
 import { Glyph, Icon } from "./icons.tsx";
 import { Message, Questions } from "./kinds-chat.tsx";
+import { useAsked } from "./popover.tsx";
 import { Buttons, Select, Slider, Switch } from "./kinds-controls.tsx";
 import { AnsiText, DATA_RENDERERS } from "./kinds-data.tsx";
 import { Doc } from "./kinds-doc.tsx";
@@ -88,28 +89,62 @@ function Prompt({ node: { c } }: { readonly node: DspNode }): ReactNode {
   );
 }
 
-const TURN_SUMMARY_CHARS = 72;
+type TurnSection =
+  { readonly kind: "message"; readonly node: DspNode } | { readonly kind: "aside"; readonly nodes: readonly DspNode[] };
 
-function turnSummary(node: DspNode): string {
-  const prompt = node.c.find((child) => child.p["chatPart"] === "prompt");
-  const text = (prompt?.c.map((child) => str(child.p["text"]) ?? "").join(" ") ?? "").replace(/\s+/g, " ").trim();
-  if (text === "") return prompt?.c.some((child) => child.k === "image") === true ? "[image]" : "Turn";
-  return text.length > TURN_SUMMARY_CHARS ? `${text.slice(0, TURN_SUMMARY_CHARS)}\u2026` : text;
+/**
+ * A turn's own messages (the user's prompt, each of the assistant's replies) always render in place; a run of
+ * anything else between them (tool calls) groups into one aside, folded once the turn is no longer live.
+ */
+export function groupTurnChildren(children: readonly DspNode[]): readonly TurnSection[] {
+  const sections: TurnSection[] = [];
+  let aside: DspNode[] = [];
+  const flushAside = (): void => {
+    if (aside.length > 0) sections.push({ kind: "aside", nodes: aside });
+    aside = [];
+  };
+  for (const child of children) {
+    const chatPart = child.p["chatPart"];
+    if (chatPart === "prompt" || chatPart === "reply") {
+      flushAside();
+      sections.push({ kind: "message", node: child });
+    } else aside.push(child);
+  }
+  flushAside();
+  return sections;
 }
 
-/** One user prompt and the assistant's full reply to it: open while it is the live turn, folded to one line once it is not. */
-function Turn({ node }: { readonly node: DspNode }): ReactNode {
-  const open = node.p["collapsed"] !== true;
+function TurnAside({ nodes, finished }: { readonly nodes: readonly DspNode[]; readonly finished: boolean }): ReactNode {
+  const [asked, ask] = useAsked<boolean>(finished);
+  const open = asked ?? !finished;
+  const label = nodes.length === 1 ? "1 tool call" : `${nodes.length} tool calls`;
   return (
-    <details open={open} onToggle={useFold(node, open)} className="group min-w-0">
+    <details open={open} onToggle={(event) => ask(event.currentTarget.open)} className="group min-w-0">
       <summary className="flex min-w-0 cursor-default items-center gap-2 py-1 text-muted-foreground hover:text-foreground">
         <Chevron />
-        <span className="min-w-0 truncate text-sm group-open:hidden">{turnSummary(node)}</span>
+        <span className="min-w-0 truncate text-sm group-open:hidden">{label}</span>
       </summary>
       <div className="flex min-w-0 flex-col gap-5">
-        <Children nodes={node.c} />
+        <Children nodes={nodes} />
       </div>
     </details>
+  );
+}
+
+/** One user prompt and every one of the assistant's replies to it, always visible; only the tool calls between them fold. */
+function Turn({ node }: { readonly node: DspNode }): ReactNode {
+  const finished = node.p["collapsed"] === true;
+  const sections = groupTurnChildren(node.c);
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      {sections.map((section, index) =>
+        section.kind === "message" ? (
+          <NodeView key={section.node.id} node={section.node} />
+        ) : (
+          <TurnAside key={`${node.id}/aside${index}`} nodes={section.nodes} finished={finished} />
+        ),
+      )}
+    </div>
   );
 }
 
