@@ -44,6 +44,12 @@ the draft and skips the mirror, since the staging environment holds the real sig
 reproducible and a mirrored file is never replaced, so a second dispatch of the same version fails against the staging
 bucket: try again with a new prerelease version, or empty that version's folder in the staging bucket first.
 
+## When InstaBox starts no Mac
+
+The macOS build and the arm64 smoke run on InstaBox. Before tagging, set the repository variable
+`DORITERM_RELEASE_MAC_RUNNERS` to `blacksmith` to run both on Blacksmith; delete it afterwards. A manual dispatch can choose
+with its `mac_runners` input instead. The signing jobs stay on GitHub's runners either way: they hold the keys.
+
 ## The Homebrew cask
 
 On a stable tag, the `Update the Homebrew cask` job moves `Casks/doriterm.rb` in
