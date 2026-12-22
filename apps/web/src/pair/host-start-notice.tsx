@@ -1,11 +1,19 @@
 import { Button, Notice } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { desktopHcChooser, desktopHcInstaller, type HostStartFailure } from "../desktop/bridge.ts";
+import {
+  desktopHcChooser,
+  desktopHcInstaller,
+  type HcInstallFailure,
+  type HostStartFailure,
+} from "../desktop/bridge.ts";
 import { HERDR_CORE_URL, hostStartCopy, installStepCopy } from "../desktop/host-start-copy.ts";
 
 /** The failures a different hc can fix. */
 const HC_FAILURES: ReadonlySet<string> = new Set(["hc-binary-missing", "hc-version-failed"]);
+
+/** The setup that runs herdr-core on Windows on ARM, through the system's x64 emulation (#4744). */
+const X64_SETUP_URL = "https://get.doriterm.com/dl/win-x64.exe";
 
 interface HostStartNoticeProps {
   readonly failure: HostStartFailure;
@@ -14,7 +22,7 @@ interface HostStartNoticeProps {
   /** Offers Settings beside Retry, where another connection can be chosen instead. */
   readonly settings?: boolean;
   /** Why the install that ran before this notice failed, when one did. */
-  readonly installFailure?: string | null;
+  readonly installFailure?: HcInstallFailure | null;
 }
 
 /** This computer's host did not start: the plain cause, what to do, Retry, and the host's own output behind Details. */
@@ -38,13 +46,29 @@ export function HostStartNotice({
     run(setInstalling)
       .then((outcome) => {
         setInstalling(null);
-        return "error" in outcome ? setInstallError(outcome.error) : onRetry();
+        return "error" in outcome ? setInstallError(outcome) : onRetry();
       })
       .catch((error: unknown) => {
         setInstalling(null);
-        setInstallError(error instanceof Error ? error.message : String(error));
+        setInstallError({ error: error instanceof Error ? error.message : String(error) });
       });
   };
+  if (installError?.noBuild === true)
+    return (
+      <Notice tone="error" title="This version of Doriterm can't run terminals here" className="w-full max-w-md">
+        <p data-hc-install-error className="text-foreground">
+          This is Doriterm for ARM64, and herdr-core, which runs the terminals, has no ARM64 build for Windows yet.
+        </p>
+        <p className="mt-1">
+          Install Doriterm for x64 instead: it runs on this computer too. Or pair another computer.
+        </p>
+        <div className="mt-3">
+          <Button size="sm" render={<a href={X64_SETUP_URL} target="_blank" rel="noreferrer" />}>
+            Download Doriterm for x64
+          </Button>
+        </div>
+      </Notice>
+    );
   return (
     <Notice tone="error" title="This computer's host did not start" className="w-full max-w-md">
       <p data-host-start-code={failure.code} className="text-foreground">
@@ -73,7 +97,7 @@ export function HostStartNotice({
       )}
       {installError === null ? null : (
         <p data-hc-install-error className="mt-2 text-foreground [overflow-wrap:anywhere]">
-          herdr-core was not installed: {installError}
+          herdr-core was not installed: {installError.error}
         </p>
       )}
       {/* Under the message, not beside it: beside, Retry and Open settings left the message about 120 px at 390 (#265). */}
