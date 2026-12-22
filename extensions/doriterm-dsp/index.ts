@@ -839,11 +839,11 @@ export default function (pi: ExtensionAPI) {
             k: "row",
             p: { wrap: true },
             c: [
-              { id: "dock/bar/badges", k: "row", p: {}, c: [] },
+              { id: "dock/bar/badges", k: "row", p: { wrap: true }, c: [] },
               {
                 id: "dock/bar/pick",
                 k: "row",
-                p: {},
+                p: { wrap: true },
                 c: [
                   {
                     id: MODEL_ID,
@@ -872,7 +872,7 @@ export default function (pi: ExtensionAPI) {
               {
                 id: "dock/bar/stats",
                 k: "row",
-                p: {},
+                p: { wrap: true },
                 c: [
                   stat("dock/bar/tps", "running", "- tok/s"),
                   stat("dock/bar/cache", "cache", "-"),
