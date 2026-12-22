@@ -1,9 +1,9 @@
 name: Update check
 
-# Run by hand once a release is published and mirrored: installs the release before it on every Windows and Linux
-# package, updates it from inside the app and starts the new version five times
-# (apps/desktop/scripts/update-check/check.ts). It is red wherever the new version does not open this computer's own
-# terminal, Windows on ARM included (#4744).
+# Run by hand once a release is published and mirrored. On every Windows and Linux package it installs the new release on
+# a clean machine and starts it five times, and on another machine it does the same after updating the release before it
+# from inside the app (apps/desktop/scripts/update-check/check.ts). It is red wherever the new version does not open this
+# computer's own terminal, Windows on ARM included (#4744).
 on:
   workflow_dispatch:
     inputs:
@@ -19,11 +19,12 @@ permissions:
 
 jobs:
   update:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.package.name }}, ${{ matrix.from == 'old' && 'updated' || 'first install' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        from: [new, old]
+        package:
           - { name: Windows x64, kind: nsis, runner: windows-2025, file: Doriterm-VERSION-x64-setup.exe }
           - { name: Windows arm64, kind: nsis, runner: windows-11-arm, file: Doriterm-VERSION-arm64-setup.exe }
           - { name: Windows x64 app on ARM, kind: nsis, runner: windows-11-arm, file: Doriterm-VERSION-x64-setup.exe }
@@ -36,17 +37,18 @@ jobs:
             }
           - { name: Linux x64 deb, kind: deb, runner: ubuntu-24.04, file: Doriterm_VERSION_amd64.deb }
           - { name: Linux arm64 deb, kind: deb, runner: ubuntu-24.04-arm, file: Doriterm_VERSION_arm64.deb }
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.package.runner }}
     timeout-minutes: 45
     defaults:
       run:
         shell: bash
         working-directory: apps/desktop
     env:
-      KIND: ${{ matrix.kind }}
-      FILE: ${{ matrix.file }}
+      KIND: ${{ matrix.package.kind }}
+      FILE: ${{ matrix.package.file }}
       OLD: ${{ inputs.old }}
       NEW: ${{ inputs.new }}
+      INSTALL: ${{ matrix.from == 'old' && inputs.old || inputs.new }}
       RELEASES: https://github.com/sisyphuslabs/doriterm/releases/download
       # Git Bash would turn the installer's /S flag into a path.
       MSYS2_ARG_CONV_EXCL: "*"
@@ -58,17 +60,17 @@ jobs:
         with:
           bun-version: 1.5.0
           # setup-bun's cache restore on windows-11-arm comes back without bun.exe (ci.yml's windows-private-state)
-          no-cache: ${{ matrix.runner == 'windows-11-arm' }}
+          no-cache: ${{ matrix.package.runner == 'windows-11-arm' }}
       - run: bun install --frozen-lockfile
         working-directory: .
-      - name: Install the old release
+      - name: Install the release
         run: |
           sum() { curl -fsSL "$RELEASES/v$1/SHA256SUMS.txt" | grep " [ *]${FILE/VERSION/$1}$" | cut -d ' ' -f 1; }
           mkdir "$RUNNER_TEMP/app"
           cd "$RUNNER_TEMP/app"
-          setup="${FILE/VERSION/$OLD}"
-          curl -fsSLO "$RELEASES/v$OLD/$setup"
-          echo "$(sum "$OLD")  $setup" | sha256sum --check
+          setup="${FILE/VERSION/$INSTALL}"
+          curl -fsSLO "$RELEASES/v$INSTALL/$setup"
+          echo "$(sum "$INSTALL")  $setup" | sha256sum --check
           case "$KIND" in
             nsis)
               "./$setup" /S
@@ -100,7 +102,7 @@ jobs:
               ;;
           esac
           echo "APP=$app" >> "$GITHUB_ENV"
-      - name: Update from inside the app, then start it five times
+      - name: Update it from inside the app where it is the old one, then start it five times
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             command -v xvfb-run || sudo apt-get install -yq xvfb

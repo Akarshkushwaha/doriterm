@@ -1,9 +1,13 @@
 #!/usr/bin/env bun
 /**
  * Updates an installed Doriterm from inside the app, as a person does, then starts the new version `RESTARTS` times.
- * .github/workflows/update-check.yml installs the old release first and runs this with:
+ * .github/workflows/update-check.yml installs a release first and runs this with:
  *
  *   KIND=nsis|appimage|deb OLD=0.1.135 NEW=0.1.136 bun scripts/update-check/check.ts <installed app>
+ *
+ * With the new release installed there is nothing to update, and the first start is a new user's. That case needs a clean
+ * machine of its own: a "Use this computer" that failed in the old release can leave herdr-core behind, and every later
+ * start then passes in a release whose own first start fails (#4744).
  *
  * (an AppImage also needs OLD_SHA256 and NEW_SHA256). Every start of the new version must open this computer's own
  * terminal through "Use this computer" and run a command in it: an app that only starts is not an app that works
@@ -103,27 +107,34 @@ async function useThisComputer(page: Page): Promise<void> {
     });
 }
 
-if (app.version() !== old) throw new Error(`expected ${old} installed, found ${app.version()}`);
-const first = await open();
-// The old release is history: what it cannot do is said, and the new one is judged below.
-await useThisComputer(first).then(
-  () => say(`${old}: this computer's terminal works`),
-  (error: unknown) => say(`${old}: no terminal of this computer: ${reason(error)}`),
-);
-const banner = first.locator('[data-slot="update-banner"]');
-await banner.getByText(`Doriterm ${next} is ready`).waitFor({ timeout: 300_000 });
-const before = app.mainPids();
-await banner.getByRole("button", { name: "Restart to update" }).click();
-// The installer takes about 10 minutes on GitHub's Windows on ARM machines.
-await until(
-  `the update to ${next}`,
-  900_000,
-  () => app.mainPids().every((pid) => !before.includes(pid)) && app.version() === next,
-);
-await until("the restart after the update", 120_000, () => app.mainPids().length > 0);
-await sleep(8000);
-if (app.mainPids().length === 0) throw new Error("the updated app did not stay up");
-say(`UPDATE ${old} to ${next} PASS: installed, and the app came back by itself`);
+/** From the old release to the new one through the app's own banner. */
+async function update(): Promise<void> {
+  const first = await open();
+  // The old release is history: what it cannot do is said, and the new one is judged below.
+  await useThisComputer(first).then(
+    () => say(`${old}: this computer's terminal works`),
+    (error: unknown) => say(`${old}: no terminal of this computer: ${reason(error)}`),
+  );
+  const banner = first.locator('[data-slot="update-banner"]');
+  await banner.getByText(`Doriterm ${next} is ready`).waitFor({ timeout: 300_000 });
+  const before = app.mainPids();
+  await banner.getByRole("button", { name: "Restart to update" }).click();
+  // The installer takes about 10 minutes on GitHub's Windows on ARM machines.
+  await until(
+    `the update to ${next}`,
+    900_000,
+    () => app.mainPids().every((pid) => !before.includes(pid)) && app.version() === next,
+  );
+  await until("the restart after the update", 120_000, () => app.mainPids().length > 0);
+  await sleep(8000);
+  if (app.mainPids().length === 0) throw new Error("the updated app did not stay up");
+  say(`UPDATE ${old} to ${next} PASS: installed, and the app came back by itself`);
+}
+
+const found = app.version();
+if (found === old) await update();
+else if (found === next) say(`${next} is installed on a clean machine: its first start is a new user's`);
+else throw new Error(`expected ${old} or ${next} installed, found ${found}`);
 
 let failed = 0;
 for (let start = 1; start <= restarts; start++) {
