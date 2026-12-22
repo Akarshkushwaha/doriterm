@@ -158,6 +158,8 @@ test("a slash menu with more than 8 matches scrolls to reveal /rename on 8 Arrow
 
   const renameOption = menu.getByRole("option", { name: /rename/ });
   await expect(renameOption).toHaveAttribute("aria-selected", "true", { timeout: 10_000 });
+  await expect(renameOption).toHaveAttribute("aria-setsize", String(LONG_RE_ITEMS.length));
+  await expect(renameOption).toHaveAttribute("aria-posinset", "9");
   await expect
     .poll(
       async () => {
