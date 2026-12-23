@@ -3,6 +3,8 @@ import type { Hc } from "./hc/client.ts";
 
 export type Ran = {
   readonly code: number | null;
+  /** The core ended it because its seconds were up. */
+  readonly timedOut: boolean;
   readonly stdout: string;
   readonly stderr: string;
 };
@@ -90,6 +92,7 @@ export const exec = async (
   });
   return {
     code: reply.code ?? null,
+    timedOut: reply.timed_out,
     stdout: Buffer.from(reply.stdout, "base64").toString(),
     stderr: Buffer.from(reply.stderr, "base64").toString(),
   };

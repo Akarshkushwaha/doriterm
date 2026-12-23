@@ -30,6 +30,13 @@ export type MeshStatus = {
 
 export const parseMeshStatus = (reply: unknown): MeshStatus => {
   const raw = rawOf(reply);
+  const unreadable = text(raw, "unreadable");
+  if (unreadable !== undefined)
+    throw new DoritermError(
+      "host_unreadable",
+      `the host here cannot tell which mesh it is in: ${unreadable}`,
+      "repair that file; removing it takes this machine out of its mesh",
+    );
   const [meshId, self] = [text(raw, "meshId"), text(raw, "self")];
   if (meshId === undefined || self === undefined)
     throw new DoritermError("bad_reply", "mesh-status had no meshId or self", HOST_SKEW);
