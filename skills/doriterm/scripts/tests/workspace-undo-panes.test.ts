@@ -111,3 +111,49 @@ describe("undoing a pane change that wrote two tabs", () => {
     ]);
   });
 });
+
+describe("undoing a hide", () => {
+  test("shows no terminal twice when it has a pane again by now", async () => {
+    const core = window();
+    const workspace = workspaceApi(depsFor(core), NO_CONFIG);
+    await workspace.hide("t2");
+    core.edit((value) => ({
+      ...value,
+      spaces: list(value, "spaces").map((each) => ({
+        ...rawOf(each),
+        tabs: [...list(rawOf(each), "tabs"), tab("tb-again", "b", "t2")],
+      })),
+    }));
+
+    const undone = await workspace.undo();
+
+    expect(undone.written).toBe(false);
+    expect(undone.notes.join()).toContain("t2 is shown in another tab now");
+    expect(shown(core)).toEqual({ "tb-a": ["t1", "t3"], "tb-q": ["t5"], "tb-again": ["t2"] });
+  });
+
+  test("brings the tab back when nothing shows its terminal", async () => {
+    const core = window();
+    const workspace = workspaceApi(depsFor(core), NO_CONFIG);
+    await workspace.hide("t2");
+
+    expect((await workspace.undo()).written).toBe(true);
+    expect(shown(core)["tb-b"]).toEqual(["t2"]);
+  });
+});
+
+test("two undos at once take back two changes, as one after the other does", async () => {
+  const core = window();
+  const deps = depsFor(core);
+  const workspace = workspaceApi(deps, NO_CONFIG);
+  await workspace.renameTab("tb-a", "first");
+  await workspace.renameTab("tb-b", "second");
+
+  const undone = await Promise.all([workspace.undo(), workspace.undo()]);
+
+  expect(undone.map((each) => [each.label, each.written])).toEqual([
+    ["undo: rename tab tb-b to second", true],
+    ["undo: rename tab tb-a to first", true],
+  ]);
+  expect((await deps.journal.stacks("local")).done).toEqual([]);
+});

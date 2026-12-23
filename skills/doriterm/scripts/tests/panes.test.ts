@@ -232,3 +232,19 @@ test("a second diff shows in the window's one diff pane instead of a new one", a
     { target: "b.ts" },
   ]);
 });
+
+test("a pane named by its address opens the new one in that machine's window", async () => {
+  const core = fakeCore({
+    remoteSpaces: { box: LAYOUT.spaces },
+    terminals: [{ address: "box/t2", name: "web" }],
+    machines: [{ name: "box" }],
+  });
+  const panes = panesApi(depsFor(core), panelsApi(core.rpc, "t9").focus);
+
+  const opened = await panes.open({ kind: "devices", beside: "box/tb-web/p-web" });
+
+  expect(opened).toMatchObject({ machine: "box", written: true });
+  await expect(
+    panes.open({ kind: "devices", beside: "box/tb-web/p-web", on: "local" }),
+  ).rejects.toMatchObject({ kind: "usage" });
+});

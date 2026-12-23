@@ -8,7 +8,7 @@ import { fail } from "./errors.ts";
 import { rawOf, type Raw } from "./json.ts";
 import { LOCAL } from "./rpc.ts";
 import { editUiDoc } from "./ui-doc.ts";
-import { PLACE, type PanelPlace } from "./panel-open.ts";
+import { PLACE, windowOf, type PanelPlace } from "./panel-open.ts";
 import { CHANGES_MOD, diffModeOf, specOf, type DiffMode } from "./pane-kinds.ts";
 import { openPane } from "./panes-api.ts";
 import { relativePath, type inspectorApi } from "./inspector.ts";
@@ -48,7 +48,7 @@ export const gitShow =
     checkOptions(fail, "git.show", given, [...PLACE, "on", "folder", "mode", "dryRun"]);
     const mode = diffModeOf(given.mode);
     const at = {
-      ...(given.on === undefined ? {} : { on: given.on }),
+      on: windowOf(given),
       ...(given.space === undefined ? {} : { space: given.space }),
       ...(given.folder === undefined ? {} : { folder: given.folder }),
     };

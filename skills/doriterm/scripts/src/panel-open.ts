@@ -7,6 +7,7 @@ import type { Raw } from "./json.ts";
 import type { Op } from "./ops.ts";
 import type { Node } from "./pane-tree.ts";
 import { EDGE, findPane, mayChange, type Side } from "./panes.ts";
+import { LOCAL } from "./rpc.ts";
 import { paneOf } from "./viewer-model.ts";
 import { freshId, idOf } from "./vendor/doriterm-layout/layout/node.ts";
 import { placeBeside } from "./vendor/doriterm-layout/layout/tree.ts";
@@ -25,6 +26,18 @@ export type PanelPlace = {
 export const PLACE = ["beside", "side", "space", "asked"];
 
 const usage = (what: string, hint: string) => new DoritermError("usage", what, hint);
+
+/** Whose window a call opens in: `on`, else the machine in the address of `beside`, else this one. */
+export const windowOf = (given: { readonly on?: string; readonly beside?: string }): string => {
+  if (given.beside === undefined) return given.on ?? LOCAL;
+  const { machine } = paneOf(given.beside, given.on ?? LOCAL);
+  if (given.on !== undefined && given.on !== machine)
+    throw usage(
+      `${given.beside} is not in ${given.on}'s window`,
+      "leave `on` out: the address names the machine",
+    );
+  return machine;
+};
 
 const newTab = (snap: Snapshot, spaceName: string | undefined, tab: Raw): readonly Op[] => {
   const space =

@@ -105,6 +105,7 @@ describe("a failure after the document was written", () => {
       stacks: () => Promise.resolve({ done: [], undone: [] }),
       markUndone: () => Promise.resolve(),
       markRedone: () => Promise.resolve(),
+      inTurn: (step) => step(),
     };
 
     const change = await workspaceApi({ rpc: core.rpc, journal }, NO_CONFIG).move(

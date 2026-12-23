@@ -7,7 +7,7 @@ import { LOCAL } from "./rpc.ts";
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export const historyStep = async (
+const replayTop = async (
   deps: Deps,
   at: { readonly machine?: string; readonly dryRun?: boolean },
   backwards: boolean,
@@ -63,3 +63,7 @@ export const historyStep = async (
     }),
   );
 };
+
+/** Two at once would replay the same entry; the second one takes the next. */
+export const historyStep = (...step: Parameters<typeof replayTop>): Promise<Change> =>
+  step[1].dryRun === true ? replayTop(...step) : step[0].journal.inTurn(() => replayTop(...step));

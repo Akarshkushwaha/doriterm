@@ -5,7 +5,7 @@ import { commit, type Change, type Deps } from "./commit.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf } from "./doc.ts";
 import { fail } from "./errors.ts";
-import { PLACE, type PanelPlace } from "./panel-open.ts";
+import { PLACE, windowOf, type PanelPlace } from "./panel-open.ts";
 import { specOf, tabNameOf, type PaneSpec, type PaneTarget } from "./pane-kinds.ts";
 import { panesIn, type PaneRow } from "./pane-rows.ts";
 import { planClose, planOpen, type WhenShown } from "./pane-plan.ts";
@@ -69,7 +69,7 @@ const placeOf = ({ beside, side, space, asked }: PanelPlace): PanelPlace => ({
 export const panesApi = (deps: Deps, focus: (pane: string) => Promise<FocusRequest>) => {
   const open = async (given: PaneOpen): Promise<PaneOpened> => {
     checkOptions(fail, "panes.open", given, [...TARGET, ...PLACE, "on", "dryRun"]);
-    const machine = given.on ?? LOCAL;
+    const machine = windowOf(given);
     const spec = specOf(given, machine);
     return openPane(deps, {
       machine,

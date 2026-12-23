@@ -7,6 +7,25 @@ import { notOurs } from "./targets.ts";
 const changesPanes = (op: Op): boolean =>
   op.kind === "tab.root" || op.kind === "tab.add" || op.kind === "tab.remove";
 
+const tabOf = (op: Op): string =>
+  op.kind === "tab.root"
+    ? op.tab
+    : op.kind === "tab.add" || op.kind === "tab.remove"
+      ? idOf(op.tab)
+      : "";
+const treeBefore = (op: Op): readonly string[] =>
+  op.kind === "tab.root"
+    ? terminalsIn(op.from)
+    : op.kind === "tab.remove"
+      ? terminalsIn(op.tab["root"])
+      : [];
+const treeAfter = (op: Op): readonly string[] =>
+  op.kind === "tab.root"
+    ? terminalsIn(op.to)
+    : op.kind === "tab.add"
+      ? terminalsIn(op.tab["root"])
+      : [];
+
 /**
  * The parts of a change that are replayed whole or not at all. The ops that change pane trees are
  * one part: a pane moved or swapped between two tabs wrote both, and half of that shows it twice
@@ -57,9 +76,21 @@ export const replayable = (snap: Snapshot, ops: readonly Op[], asked = false): P
     const lifted = asked && terminals.every((each) => snap.terminals.has(each));
     return lifted ? undefined : notOurs(snap, terminals);
   };
+  /** A terminal the step brings back that has a pane in another tab by now. */
+  const shownTwice = (step: readonly Op[]): string | undefined => {
+    const panes = step.filter(changesPanes);
+    const own = new Set(panes.map(tabOf));
+    const had = new Set(panes.flatMap(treeBefore));
+    const back = panes.flatMap(treeAfter).filter((each) => !had.has(each));
+    for (const [tab, terminals] of shown) {
+      const twice = own.has(tab) ? undefined : back.find((each) => terminals.includes(each));
+      if (twice !== undefined) return `${twice} is shown in another tab now`;
+    }
+    return undefined;
+  };
   const judged = stepsOf(ops).map((step) => ({
     step,
-    why: step.map(judge).find((each) => each !== undefined),
+    why: step.map(judge).find((each) => each !== undefined) ?? shownTwice(step),
   }));
   return {
     ops: judged.flatMap(({ step, why }) => (why === undefined ? step : [])),

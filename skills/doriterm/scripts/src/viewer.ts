@@ -6,7 +6,7 @@ import { commit, type Change, type Deps } from "./commit.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf } from "./doc.ts";
 import { fail } from "./errors.ts";
-import { PLACE, type PanelPlace } from "./panel-open.ts";
+import { PLACE, windowOf, type PanelPlace } from "./panel-open.ts";
 import { specOf, type PaneTarget } from "./pane-kinds.ts";
 import { planClose } from "./pane-plan.ts";
 import { openPane } from "./panes-api.ts";
@@ -40,8 +40,6 @@ const VIEWERS = {
   what: "file viewer",
   hint: "close any pane with dt.panes.close",
 };
-
-const windowOf = (at: ViewerWindow): string => at.on ?? LOCAL;
 
 /**
  * `dt.viewer`: the app's file viewers (text, image, PDF) as panes of a machine's window. `open`

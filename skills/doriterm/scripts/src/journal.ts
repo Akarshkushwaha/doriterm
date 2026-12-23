@@ -42,6 +42,8 @@ export type Journal = {
   stacks(machine: string): Promise<Stacks>;
   markUndone(machine: string, id: string): Promise<void>;
   markRedone(machine: string, id: string): Promise<void>;
+  /** Runs an undo or redo once the one before it is done, in this session or another. */
+  inTurn<T>(step: () => Promise<T>): Promise<T>;
 };
 
 export const HISTORY_LIMIT = 50;
@@ -247,5 +249,6 @@ export const fileJournal = (
     stacks: (machine) => typed(async () => (await load()).stacks.get(machine) ?? EMPTY),
     markUndone: (machine, id) => typed(() => move(machine, id, "done")),
     markRedone: (machine, id) => typed(() => move(machine, id, "undone")),
+    inTurn: (step) => typed(() => withLock(`${path}.step`, clock, processes, step, options.files)),
   };
 };
