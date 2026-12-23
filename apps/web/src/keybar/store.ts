@@ -19,10 +19,28 @@ function readKeyBar(stored: unknown): KeyBarSettings {
   return reviveSettings(stored);
 }
 
+/** What is saved over `stored`: ids and fields of a newer build of this version stay, each id after the one before it. */
+function writeKeyBar(settings: KeyBarSettings, stored: unknown): unknown {
+  if (typeof stored !== "object" || stored === null || Reflect.get(stored, "version") !== KEYBAR_VERSION)
+    return settings;
+  const read = reviveSettings(stored);
+  const withUnknown = (list: "keys" | "packs"): readonly string[] => {
+    const held: unknown = Reflect.get(stored, list);
+    const was = Array.isArray(held) ? held.filter((id): id is string => typeof id === "string") : [];
+    const now = [...settings[list]];
+    for (const [at, id] of was.entries()) {
+      if (read[list].includes(id)) continue;
+      now.splice(now.indexOf(was.slice(0, at).findLast((each) => now.includes(each)) ?? "") + 1, 0, id);
+    }
+    return now;
+  };
+  return { ...stored, ...settings, keys: withUnknown("keys"), packs: withUnknown("packs") };
+}
+
 /** This device's keys bar. */
 export class KeyBarStore extends DeviceDocStore<KeyBarSettings> {
   constructor(storage: DocumentStore) {
-    super(storage, KEY, { initial: defaultSettings(), read: readKeyBar, write: (settings) => settings });
+    super(storage, KEY, { initial: defaultSettings(), read: readKeyBar, write: writeKeyBar });
   }
 
   get settings(): KeyBarSettings {

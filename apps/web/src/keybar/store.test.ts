@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { memoryStore } from "../storage/idb.ts";
 import { documentsOver } from "../storage/document-store.test-support.ts";
-import { addPack } from "./operations.ts";
+import { addPack, moveKey, removeKey } from "./operations.ts";
 import { defaultSettings, KEYBAR_VERSION } from "./settings.ts";
 import { KeyBarStore, NewerKeyBarError } from "./store.ts";
 
@@ -107,4 +107,32 @@ test("a newer version that saves while this page is open is not written over by 
   await storage.put("key-bar", newer);
   await expect(store.update((current) => addPack(current, "tmux"))).rejects.toBeInstanceOf(NewerKeyBarError);
   expect(await storage.get("key-bar")).toEqual(newer);
+});
+
+test("keys and packs this version does not know stay stored where they were, and are not shown here", async () => {
+  const newer = {
+    ...defaultSettings(),
+    keys: ["warp", "esc", "ctrl", "beam", "tab"],
+    packs: ["tmux", "zellij"],
+    rows: 2,
+  };
+  const storage = memoryStore();
+  await storage.put("key-bar", newer);
+  const store = new KeyBarStore(storage);
+  await store.loaded;
+  expect(store.settings.keys).toEqual(["esc", "ctrl", "tab"]);
+  await store.update((current) => moveKey(current, "tab", 0));
+  expect(await storage.get("key-bar")).toEqual({ ...newer, keys: ["warp", "tab", "esc", "ctrl", "beam"] });
+  // The key one of them followed is removed: it takes that key's place.
+  await store.update((current) => removeKey(current, "ctrl"));
+  expect(await storage.get("key-bar")).toEqual({ ...newer, keys: ["warp", "tab", "esc", "beam"] });
+  expect(store.settings.keys).toEqual(["tab", "esc"]);
+});
+
+test("a row of an older version leaves behind the keys no version has any more", async () => {
+  const storage = memoryStore();
+  await storage.put("key-bar", { version: 2, keys: ["esc", "gone", "tab"], packs: [] });
+  const store = new KeyBarStore(storage);
+  await store.update((current) => addPack(current, "tmux"));
+  expect(await storage.get("key-bar")).toMatchObject({ version: KEYBAR_VERSION, keys: ["esc", "tab"] });
 });
