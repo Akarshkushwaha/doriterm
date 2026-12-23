@@ -19,9 +19,9 @@ export function useWorkspaceLaunch(
   const { terminals, refresh } = roster;
   const { openTerminal: openInLayout } = layout;
   const opened = useCallback(
-    (address: string): Promise<unknown> => {
-      const saving = openInLayout(address);
-      showOnPhone(address);
+    (address: string, behind = false): Promise<unknown> => {
+      const saving = openInLayout(address, false, undefined, !behind);
+      if (!behind) showOnPhone(address);
       return saving;
     },
     [openInLayout, showOnPhone],
@@ -51,9 +51,9 @@ export function useWorkspaceLaunch(
   const inView = narrow ? phoneOpen : (layout.focused?.address ?? null);
   // The latest `opened`, into a named space: a tab started from a space screen goes after that space's selected tab once
   // it is the selected one (addTab's `near`), and into that space even when it has no tab to select.
-  const openInSpace = useStableCallback((address: string, key: string) => {
-    const saving = openInLayout(address, false, key);
-    showOnPhone(address);
+  const openInSpace = useStableCallback((address: string, key: string, behind: boolean) => {
+    const saving = openInLayout(address, false, key, !behind);
+    if (!behind) showOnPhone(address);
     return saving;
   });
   return { typeAhead, runs, opened, splits, inView, openInSpace };
@@ -75,9 +75,9 @@ export function terminalCommands(
         ...(template === undefined ? {} : { argv: [template], name: template }),
       },
       // The first run's agent step completes once the terminal really started, not when it was asked for (#668).
-      (address) => {
+      (address, behind) => {
         guideStore.opened(address, ids);
-        return opened(address);
+        return opened(address, behind);
       },
     );
   };
@@ -99,9 +99,9 @@ export function terminalCommands(
     const near = terminals.find((terminal) => terminal.state === "live" && addresses.has(terminal.address));
     // The terminal being started holds the keyboard (use-type-ahead): the space's tab in view must not claim it.
     withoutClaim(() => layout.selectSpace(key));
-    runs.start(runParamsFor(near, startSpace(key)), (address) => {
+    runs.start(runParamsFor(near, startSpace(key)), (address, behind) => {
       guideStore.opened(address, ids);
-      return openInSpace(address, key);
+      return openInSpace(address, key, behind);
     });
   };
   const split = (axis: Axis, target?: PaneTarget): void => {
