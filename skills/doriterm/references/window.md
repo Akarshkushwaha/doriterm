@@ -29,7 +29,7 @@ Holds for every section:
 | `dt.workspace.renameTab(tab, name)` | renames one tab |
 | `dt.workspace.renameSpace(from, to)` | renames a space showing none of the person's terminals |
 | `dt.workspace.removeSpace(name)` | removes an empty space |
-| `dt.workspace.syncNames()` | names each lane's tab after its terminal |
+| `dt.workspace.syncNames()` | names each lane's tab after its terminal, other agents' too |
 | `dt.workspace.organize({ prune })` | sorts lanes into spaces, then syncs names |
 | `dt.workspace.undo()`, `dt.workspace.redo()`, `dt.workspace.history()` | that machine's change journal |
 
