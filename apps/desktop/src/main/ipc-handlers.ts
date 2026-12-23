@@ -9,6 +9,7 @@ import {
   type DictationReach,
   type DictationStartAnswer,
   type DirectForwardAnswer,
+  type LoopbackSupport,
   type RemoteForwardAnswer,
   type HcInstallAnswer,
   isDesktopNotice,
@@ -91,6 +92,7 @@ export interface IpcDeps extends PasteInviteDeps {
   readonly cancelDirectForward: (url: string) => boolean;
   readonly forwardLoopback?: (machine: string, port: number) => Promise<RemoteForwardAnswer>;
   readonly closeLoopback?: (machine: string, localPort: number) => Promise<boolean>;
+  readonly loopbackSupport?: () => Promise<LoopbackSupport | null>;
   /** The system recognizer's sessions; absent where this build has none (Windows, Linux, a Mac without the addon). */
   readonly dictation?: DictationHost | undefined;
 }
@@ -144,6 +146,7 @@ export interface IpcHandlers {
   cancelDirectForward(event: IpcSender, candidate: unknown): Promise<boolean>;
   forwardLoopback(event: IpcSender, machine: unknown, port: unknown): Promise<RemoteForwardAnswer>;
   closeLoopback(event: IpcSender, machine: unknown, localPort: unknown): Promise<boolean>;
+  loopbackSupport(event: IpcSender): Promise<LoopbackSupport | null>;
   /** Where this Mac recognizes the language; none for anything that is not a language tag. */
   dictationAvailable(event: IpcSender, candidate: unknown): Promise<DictationReach>;
   /** One session for the page that asked, after the system's prompts, or why not (as a value); `server` is the person's yes to Apple's servers. */
@@ -350,6 +353,10 @@ export function ipcHandlers(deps: IpcDeps): IpcHandlers {
       )
         return false;
       return (await deps.closeLoopback?.(machine, localPort)) ?? false;
+    },
+    async loopbackSupport(event) {
+      assertAppFrame(event, deps.origin);
+      return (await deps.loopbackSupport?.()) ?? null;
     },
     async dictationAvailable(event, candidate) {
       assertAppFrame(event, deps.origin);

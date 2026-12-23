@@ -560,6 +560,7 @@ function ready(): void {
       }
     },
     closeLoopback: async (_machine, localPort) => remoteForward.closePort(localPort),
+    loopbackSupport: () => remoteForward.support(),
     dictation,
     takeGesture: (contentsId) => gestures.take(contentsId),
     readClipboard: () => clipboard.readText(),
