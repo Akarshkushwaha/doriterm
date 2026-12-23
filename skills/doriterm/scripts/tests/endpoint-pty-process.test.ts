@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { existsSync, linkSync, mkdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, linkSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { ptyPaths } from "../endpoint/pty/paths.ts";
 import { readFinalFrame } from "../endpoint/pty/snapshot.ts";
 import { ask, readUntil, startRecorder, stopRecorder as stop } from "./support/pty-client.ts";
@@ -55,6 +55,36 @@ test("two bytes written without a newline reach a program that counts its input"
   } finally {
     await stop(recorder);
   }
+});
+
+test.each(["SIGHUP", "SIGTERM"] as const)(
+  "%s to the recorder ends its program and keeps the output",
+  async (signal) => {
+    const recorder = await startRecorder("closed", ["/bin/sh", "-c", "echo result; read line"]);
+    await readUntil(recorder.paths.socket, "result");
+
+    recorder.proc.kill(signal);
+
+    expect(await recorder.proc.exited).toBe(137);
+    expect(readFinalFrame(recorder.roots, "closed", {})).toMatchObject({
+      output: "result\r\n",
+      state: "task-failed",
+      reason: "killed",
+    });
+    expect(existsSync(recorder.paths.socket)).toBe(false);
+  },
+);
+
+test("a snapshot that cannot be written costs neither the exit code nor the clean-up", async () => {
+  const recorder = await startRecorder("full", ["/bin/sh", "-c", "read line; exit 3"]);
+  // A file where the folder belongs stands in for a full disk.
+  mkdirSync(dirname(recorder.paths.snapshotsDir), { recursive: true });
+  writeFileSync(recorder.paths.snapshotsDir, "");
+
+  await ask(recorder.paths.socket, { kind: "write", data: "\n" });
+
+  expect(await recorder.proc.exited).toBe(3);
+  expect(existsSync(recorder.paths.socket)).toBe(false);
 });
 
 // A recorder whose program ended stops listening before its socket file is gone; a stop in that

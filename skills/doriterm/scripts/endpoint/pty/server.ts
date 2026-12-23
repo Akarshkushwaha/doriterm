@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { Socket } from "bun";
+import { reasonOf } from "../../src/lines.ts";
 import { listenAt } from "../unix-listen.ts";
 import { errorReply, parseRequest, type PtyReply, type PtyRequest } from "./protocol.ts";
 import { ptyPaths, removeOwned, type Roots } from "./paths.ts";
@@ -108,7 +109,12 @@ export const servePty = (
   );
   const closed = (async (): Promise<FinalState> => {
     const final = await session.ended;
-    writeFinalSnapshot(roots, sessionName, session.handleId, final, start);
+    try {
+      writeFinalSnapshot(roots, sessionName, session.handleId, final, start);
+    } catch (error) {
+      // A full disk loses the record, not the program's exit code or this clean-up.
+      console.error(`the output of ${sessionName} was not saved: ${reasonOf(error)}`);
+    }
     removeOwned(roots, sessionName, "socket");
     await Promise.allSettled([...inFlight]);
     listener.stop(true);
