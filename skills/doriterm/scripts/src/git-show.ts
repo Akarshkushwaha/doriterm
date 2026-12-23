@@ -3,10 +3,12 @@
 // `doriterm.changes` pane, `{ folder, path, mode, on? }` (dt.panes with kind diff). A diff pane
 // already in the window shows the new file instead of a second one opening.
 import type { Change, Deps } from "./commit.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { fail } from "./errors.ts";
 import { rawOf, type Raw } from "./json.ts";
 import { LOCAL } from "./rpc.ts";
 import { editUiDoc } from "./ui-doc.ts";
-import type { PanelPlace } from "./panel-open.ts";
+import { PLACE, type PanelPlace } from "./panel-open.ts";
 import { CHANGES_MOD, diffModeOf, specOf, type DiffMode } from "./pane-kinds.ts";
 import { openPane } from "./panes-api.ts";
 import { relativePath, type inspectorApi } from "./inspector.ts";
@@ -43,6 +45,7 @@ const withChanges = (ui: Raw, space: string, changes: JsonObject): Raw => {
 export const gitShow =
   (deps: Deps, inspector: InspectorApi) =>
   async (path: string, given: GitShow = {}): Promise<GitShown> => {
+    checkOptions(fail, "git.show", given, [...PLACE, "on", "folder", "mode", "dryRun"]);
     const mode = diffModeOf(given.mode);
     const at = {
       ...(given.on === undefined ? {} : { on: given.on }),

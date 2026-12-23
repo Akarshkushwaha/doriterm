@@ -21,6 +21,9 @@ export type PanelPlace = {
   readonly asked?: string;
 };
 
+/** PanelPlace's keys, for the option check of every call that takes one. */
+export const PLACE = ["beside", "side", "space", "asked"];
+
 const usage = (what: string, hint: string) => new DoritermError("usage", what, hint);
 
 const newTab = (snap: Snapshot, spaceName: string | undefined, tab: Raw): readonly Op[] => {
