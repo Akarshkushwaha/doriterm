@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { sessionsApi } from "../src/sessions.ts";
 import { depsFor, fakeCore, space, tab } from "./support/fake-core.ts";
 import { terminalRow } from "./support/hc-shapes.ts";
+import { stoppedRows } from "./support/stopped-rows.ts";
 
 const withTheirs = () => {
   const removed: unknown[] = [];
@@ -10,11 +11,7 @@ const withTheirs = () => {
   const core = fakeCore({
     spaces: [space("sp-home", "Home", [tab("tb-own", "own", "t4"), tab("tb-lane", "lane", "t5")])],
     answers: {
-      "terminal.list": () => ({
-        terminals: [row("t4", "opened-abc"), row("t5", "lane")],
-        hidden_finished: 0,
-        machines: [],
-      }),
+      ...stoppedRows(() => [row("t4", "opened-abc"), row("t5", "lane")]),
       "terminal.run": () => terminalRow("t9"),
       "terminal.rm": (params) => {
         removed.push(params["terminal"]);

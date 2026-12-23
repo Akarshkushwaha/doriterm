@@ -67,7 +67,7 @@ const RUN_OPTIONS = [
 /** What spawn takes: run's options but the machine, which the handle names. */
 export const SPAWN_OPTIONS = RUN_OPTIONS.filter((key) => key !== "on");
 
-const labelsOf = (raw: Raw): Labels =>
+export const labelsOf = (raw: Raw): Labels =>
   Object.fromEntries(
     Object.entries(rawOf(raw["labels"])).flatMap(([key, value]): [string, string][] =>
       typeof value === "string" ? [[key, value]] : [],

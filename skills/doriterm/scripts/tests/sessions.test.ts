@@ -7,6 +7,7 @@ import { workspaceApi } from "../src/workspace.ts";
 import { depsFor, fakeCore, space, tab } from "./support/fake-core.ts";
 import { machineRow, terminalRow } from "./support/hc-shapes.ts";
 import { scratchDir } from "./support/scratch.ts";
+import { stoppedRows } from "./support/stopped-rows.ts";
 
 const stopped = (address: string, argv: readonly string[], reason: string): Raw =>
   terminalRow(address, { argv, cwd: "/srv/api", state: "finished", reason, finished_ms: 5 });
@@ -18,16 +19,15 @@ const setup = (commands?: readonly (readonly string[])[]) => {
   const core: ReturnType<typeof fakeCore> = fakeCore({
     spaces: [space("sp-home", "Home", [tab("tb-api", "api", "t4")])],
     answers: {
-      "terminal.list": () => ({
-        terminals: commands?.map((argv, at) => stopped(`t${at}`, argv, "server_stop")) ?? [
-          stopped("t4", ["bash"], "stopped_by_restart"),
-          stopped("t6", ["env", "PORT=3000", "bun", "run", "dev"], "server_stop"),
-          stopped("t7", ["make"], "exited"),
-          ...started(),
-        ],
-        hidden_finished: 0,
-        machines: [],
-      }),
+      ...stoppedRows(
+        () =>
+          commands?.map((argv, at) => stopped(`t${at}`, argv, "server_stop")) ?? [
+            stopped("t4", ["bash"], "stopped_by_restart"),
+            stopped("t6", ["env", "PORT=3000", "bun", "run", "dev"], "server_stop"),
+            stopped("t7", ["make"], "exited"),
+            ...started(),
+          ],
+      ),
       "terminal.read": (params) => ({ text: `last lines of ${String(params["terminal"])}` }),
       "terminal.rm": (params) => {
         removed.push(params["terminal"]);
@@ -134,7 +134,7 @@ test("restore answers for every address: a refused start, a refused placement an
   const core = fakeCore({
     spaces: [space("sp-home", "Home", [tab("tb-api", "api", "t4"), tab("tb-web", "web", "t6")])],
     answers: {
-      "terminal.list": () => ({ terminals: rows, hidden_finished: 0, machines: [] }),
+      ...stoppedRows(() => rows),
       "terminal.run": (params) => {
         if (params["cwd"] === "/srv/t5") throw coreError("spawn_failed", "no such folder");
         return terminalRow(params["cwd"] === "/srv/t4" ? "t10" : "t11");
@@ -180,11 +180,7 @@ test("a pane this window borrows from the terminal's machine is listed and gets 
     ],
     remoteSpaces: { build: [] },
     answers: {
-      "terminal.list": () => ({
-        terminals: [row],
-        hidden_finished: 0,
-        machines: [machineRow("build")],
-      }),
+      ...stoppedRows(() => [row], [machineRow("build")]),
       "terminal.run": () => terminalRow("build/t9"),
     },
   });

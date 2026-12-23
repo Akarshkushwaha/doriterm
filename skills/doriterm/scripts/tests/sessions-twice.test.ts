@@ -3,41 +3,90 @@ import { coreError } from "../src/errors.ts";
 import { sessionsApi } from "../src/sessions.ts";
 import { depsFor, fakeCore, space, tab } from "./support/fake-core.ts";
 import { terminalRow } from "./support/hc-shapes.ts";
+import { stoppedRows } from "./support/stopped-rows.ts";
 
-const stopped = () => {
-  const gone = new Set<unknown>();
-  const row = {
-    argv: ["bash"],
-    cwd: "/",
-    state: "finished",
-    reason: "server_stop",
-    finished_ms: 5,
-  };
+/** t4 went with its core. `starts` is what each start of its program does, in order. */
+const stopped = (...starts: readonly (() => void)[]) => {
+  const ended = new Set<unknown>();
+  const left = [...starts];
+  const runs: string[] = [];
+  const row = (address: string, state: string, reason: string | null) =>
+    terminalRow(address, { argv: ["bash"], cwd: "/", state, reason });
   const core = fakeCore({
     spaces: [space("sp", "Home", [tab("tb", "api", "t4")])],
     answers: {
-      "terminal.list": () => ({
-        terminals: gone.has("t4") ? [] : [terminalRow("t4", row)],
-        hidden_finished: 0,
-        machines: [],
-      }),
+      ...stoppedRows(() => [
+        ...(ended.has("t4") ? [] : [row("t4", "finished", "server_stop")]),
+        ...runs.map((address) =>
+          ended.has(address) ? row(address, "finished", "exited") : row(address, "live", null),
+        ),
+      ]),
+      "terminal.run": () => {
+        left.shift()?.();
+        runs.push(`t${runs.length + 10}`);
+        return row(runs.at(-1) ?? "", "live", null);
+      },
       "terminal.rm": ({ terminal }) => {
-        if (gone.has(terminal)) throw coreError("not_found", `no terminal ${String(terminal)}`);
-        gone.add(terminal);
+        if (ended.has(terminal)) throw coreError("not_found", `no terminal ${String(terminal)}`);
+        ended.add(terminal);
         return {};
       },
     },
   });
-  return { core, sessions: sessionsApi(depsFor(core), "t9") };
+  // Each caller is a client of its own.
+  const restore = () => sessionsApi(depsFor(core), "t9").restore(["t4"]);
+  return { runs, ended, restore, sessions: sessionsApi(depsFor(core), "t9") };
 };
 
+const REFUSED = { stopped: "t4", address: null, error: { code: "already_restored" } };
+
 test("a session named twice in one restore starts once", async () => {
-  const { core, sessions } = stopped();
+  const { runs, sessions } = stopped();
 
   const rows = await sessions.restore(["t4", "t4"]);
 
   expect(rows.map((row) => row.stopped)).toEqual(["t4"]);
-  expect(core.calls().filter(({ method }) => method === "terminal.run")).toHaveLength(1);
+  expect(runs).toHaveLength(1);
+});
+
+test("callers that restore one session at once start it once; the others are told", async () => {
+  const { runs, restore } = stopped();
+
+  const rows = (await Promise.all([restore(), restore(), restore()])).flat();
+
+  expect(runs).toEqual(["t10"]);
+  expect(rows.map((row) => row.address)).toEqual(["t10", null, null]);
+  expect(rows.slice(1)).toMatchObject([REFUSED, REFUSED]);
+});
+
+test("a restored session is not started again while it runs, and is once it ended", async () => {
+  const { runs, ended, restore, sessions } = stopped();
+  await restore();
+
+  const [again] = await restore();
+  const [planned] = await sessions.restore(["t4"], { dryRun: true });
+  ended.add("t10");
+  const [later] = await restore();
+
+  expect([again, planned]).toMatchObject([REFUSED, REFUSED]);
+  expect(String(again?.error)).toContain("already runs again as t10");
+  expect([later?.address, runs]).toEqual(["t11", ["t10", "t11"]]);
+});
+
+test("a start that was refused may be tried again; one whose reply was lost may not", async () => {
+  const refused = stopped(() => {
+    throw coreError("spawn_failed", "no such folder");
+  });
+  const lost = stopped(() => {
+    throw coreError("hc_timeout", "no answer in 30 s");
+  });
+
+  await refused.restore();
+  await lost.restore();
+
+  expect(await refused.restore()).toMatchObject([{ address: "t10" }]);
+  expect(await lost.restore()).toMatchObject([REFUSED]);
+  expect(lost.runs).toEqual([]);
 });
 
 test("a session named twice, or dismissed by two callers at once, is dismissed for each", async () => {

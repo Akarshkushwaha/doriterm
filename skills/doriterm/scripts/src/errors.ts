@@ -34,6 +34,7 @@ export type SdkCode =
   | "machine_unknown"
   | "exec_slots_full" // the machine's core already runs as many execs as it allows
   | "still_starting" // the program's first output has not settled; nothing was typed
+  | "already_restored" // the program of a stopped session runs again, or another caller starts it
   | "occupant_mismatch" // the terminal no longer holds the occupant a send expected
   | "protected" // a person opened the terminal
   | "live" // the terminal still runs where only an ended one will do
@@ -94,6 +95,7 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   not_shared: "wrong_state",
   not_allowed: "wrong_state",
   shared_host: "wrong_state",
+  already_restored: "wrong_state",
   occupant_mismatch: "wrong_state",
   blocked: "wrong_state",
   status_mismatch: "wrong_state",

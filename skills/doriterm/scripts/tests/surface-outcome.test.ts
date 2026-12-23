@@ -8,6 +8,7 @@ import { runCli } from "../vendor/surface/cli.ts";
 import { mcpHandler } from "../vendor/surface/mcp.ts";
 import { fakeCore } from "./support/fake-core.ts";
 import { terminalRow } from "./support/hc-shapes.ts";
+import { stoppedRows } from "./support/stopped-rows.ts";
 
 const MACHINES = [
   { name: "box", state: "connected" },
@@ -34,7 +35,7 @@ test("sessions restore exits 1 when a session was not restored", async () => {
   const stopped = terminalRow("t4", { argv: ["omo"], state: "finished", reason: "server_stop" });
   const core = fakeCore({
     answers: {
-      "terminal.list": () => ({ terminals: [stopped], hidden_finished: 0, machines: [] }),
+      ...stoppedRows(() => [stopped]),
       "terminal.run": () => {
         throw coreError("spawn_failed", "no such folder");
       },

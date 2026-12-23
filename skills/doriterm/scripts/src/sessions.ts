@@ -10,9 +10,17 @@ import { DoritermError, fail } from "./errors.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { asNode, type Node } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
+import { claimRestore, refuseRestored } from "./session-claim.ts";
 import { programOf, rerunsSafely } from "./session-command.ts";
 import { wordsOf } from "./targets.ts";
-import { isProtected, machinesIn, parseTerminal, unlessGone } from "./terminals.ts";
+import {
+  isProtected,
+  labelsOf,
+  machinesIn,
+  parseTerminal,
+  unlessGone,
+  type Labels,
+} from "./terminals.ts";
 import {
   panesOf,
   remoteTerminalBlock,
@@ -56,6 +64,9 @@ export type Restored = {
   readonly error?: unknown;
 };
 
+const mayHaveRun = (error: unknown): boolean =>
+  !(error instanceof DoritermError) || ["outcome_unknown", "timeout"].includes(error.kind);
+
 const quote = (word: string): string =>
   /^[\w./:=@%+-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 
@@ -96,7 +107,11 @@ type Window = {
   /** The permanent id of the terminal's core, which a borrowed pane names it by. */
   readonly core?: string;
 };
-type Stopped = { readonly row: Restorable; readonly windows: readonly Window[] };
+type Stopped = {
+  readonly row: Restorable;
+  readonly labels: Labels;
+  readonly windows: readonly Window[];
+};
 
 const paneShowing = (spaces: readonly SpaceView[], terminal: string, core?: string) => {
   for (const tab of spaces.flatMap((space) => space.tabs)) {
@@ -123,14 +138,14 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     const cores = new Map(
       list(reply, "machines").map((each) => [text(rawOf(each), "name"), text(rawOf(each), "id")]),
     );
-    const rows = list(reply, "terminals").flatMap((each) => rowOf(rawOf(each)) ?? []);
-    return rows
-      .filter((row) => on === undefined || row.machine === on)
-      .map((row) => {
-        const core = cores.get(row.machine);
-        const borrowing = core === undefined ? [] : [{ machine: LOCAL, core }];
-        return { row, windows: [{ machine: row.machine }, ...borrowing] };
-      });
+    return list(reply, "terminals").flatMap((each) => {
+      const row = rowOf(rawOf(each));
+      if (row === null || (on !== undefined && row.machine !== on)) return [];
+      const core = cores.get(row.machine);
+      const borrowing = core === undefined ? [] : [{ machine: LOCAL, core }];
+      const windows = [{ machine: row.machine }, ...borrowing];
+      return { row, labels: labelsOf(rawOf(each)), windows };
+    });
   };
   const pick = async (addresses: readonly string[]): Promise<readonly Stopped[]> => {
     const all = await listed();
@@ -166,7 +181,7 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
         return { ops: to === null ? [] : [{ kind: "tab.root", tab, from, to }], notes: [] };
       },
     });
-  const start = async (row: Restorable): Promise<string> => {
+  const run = async (row: Restorable): Promise<string> => {
     const params = compact({
       argv: row.rerun ? row.command : undefined,
       cwd: row.folder,
@@ -176,14 +191,27 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     });
     return parseTerminal(await deps.rpc("terminal.run", params)).address;
   };
+  const start = async (row: Restorable, labels: Labels): Promise<string> => {
+    const claim = await claimRestore(deps.rpc, { address: row.address, labels });
+    try {
+      const address = await run(row);
+      await claim.started(address);
+      return address;
+    } catch (error) {
+      // It may have started all the same: then the claim stays, and the program runs once.
+      if (!mayHaveRun(error)) await claim.free();
+      throw error;
+    }
+  };
   /** Its failure is part of the result: thrown, it would hide what the call already started. */
-  const restoreOne = async ({ row, windows }: Stopped, given: Given): Promise<Restored> => {
+  const restoreOne = async ({ row, labels, windows }: Stopped, given: Given): Promise<Restored> => {
     const typed = row.rerun ? null : row.command.map(quote).join(" ");
     let address: string | null = null;
     let placed = false;
     try {
       mayAct(row, given.asked, "restore");
-      if (!given.dryRun) address = await start(row);
+      if (given.dryRun) await refuseRestored(deps.rpc, { address: row.address, labels });
+      else address = await start(row, labels);
       const restored = localOf(address ?? "<restored>");
       for (const window of windows) {
         const change = await placeIn(window, localOf(row.address), restored, given);
