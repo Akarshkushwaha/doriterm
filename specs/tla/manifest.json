@@ -118,6 +118,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-agent-stop",
+      "spec": "specs/tla/skill-agent-stop.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/agents.ts"],
+      "description": "Stopping an agent ends its whole tree, no parent before its children, and returns with nothing still ending"
     }
   ]
 }

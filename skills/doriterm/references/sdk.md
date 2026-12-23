@@ -148,7 +148,7 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
   - `opener`: `person` (the Doriterm app opened it) or `agent` (an agent or program started it). `protected` = `opener` is `person`.
   - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words.
 - `dt.agents.children(address, { deep })` → direct sub-agents; `deep`: whole subtree.
-- `dt.agents.stop(address)` ends it and every sub-agent, deepest first. Refused before anything ends if one is the person's own.
+- `dt.agents.stop(address)` ends it and every sub-agent, a depth at a time, deepest first. Refused before anything ends if one is the person's own.
 - `dt.agents.waiting({ on, days })` → `{ rows, failed }`: every agent waiting on a person, on the machines `on` names (default all).
   - Terminal row (live terminal whose program said `blocked`): `terminal`, `why`, `text`.
   - Session row (omo session, live or parked, with an open question in its record written in the last `days`, default 14): `thread`, `name`, `since` (when it asked), `requestId`, `questions` (`header`, `question`, `options`, `multiSelect`), `recordWrittenAt` (record's last write), `holds`, `listed`. Only omo writes such records: these rows need omo on that machine (`omo.md`).

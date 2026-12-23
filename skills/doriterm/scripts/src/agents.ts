@@ -5,6 +5,7 @@
 // urgent of itself and its live descendants, a child's `done` counting as idle. The app's fold state
 // is kept in each browser, not in the core, so it is neither read nor set here.
 import { agentKind, type AgentKind, type Running } from "./agent-kind.ts";
+import { hasCode } from "./errors.ts";
 import { missing } from "./targets.ts";
 import { list, rawOf, text, type Raw } from "./json.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
@@ -198,8 +199,9 @@ export const agentsApi = (rpc: Rpc, caller: string | undefined) => {
       return options.deep === true ? rest : rest.filter((row) => row.depth === depth);
     },
     /**
-     * Ends `address` and every live sub-agent under it, deepest first, so none is left without its
-     * parent. Refuses before ending anything when one a person opened is among them.
+     * Ends `address` and every live sub-agent under it, a depth at a time from the deepest, so none
+     * is left without its parent. Refuses before ending anything when one a person opened is among
+     * them. A failure leaves the depths above alone and is thrown once its own depth has settled.
      */
     stop: async (address: string): Promise<readonly string[]> => {
       const rows = subtree(await tree(), address);
@@ -208,7 +210,21 @@ export const agentsApi = (rpc: Rpc, caller: string | undefined) => {
         await terminalHandle(rpc, theirs.terminal.address, caller).kill();
       }
       const order = rows.toSorted((a, b) => b.depth - a.depth);
-      for (const row of order) await terminalHandle(rpc, row.terminal.address, caller).kill();
+      const end = async (row: AgentRow): Promise<void> => {
+        try {
+          await terminalHandle(rpc, row.terminal.address, caller).kill();
+        } catch (error) {
+          // It left by itself, or hc removed it as it ended (removeOnExit).
+          if (!hasCode(error, "not_found")) throw error;
+        }
+      };
+      for (const depth of new Set(order.map((row) => row.depth))) {
+        const level = order.filter((row) => row.depth === depth);
+        const failed = (await Promise.allSettled(level.map(end))).find(
+          (each) => each.status === "rejected",
+        );
+        if (failed !== undefined) throw failed.reason;
+      }
       return order.map((row) => row.terminal.address);
     },
   };
