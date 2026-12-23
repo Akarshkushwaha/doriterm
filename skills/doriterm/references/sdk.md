@@ -92,7 +92,7 @@ Fanout:
 - Act: `term.send(text, { wait, force, ifStatus, timeoutSeconds, expect, key })`, `term.keys(...names)` (`"down", "enter"` — variadic key names, never an array or ANSI escape), `term.interrupt()`, `term.label(labels)`.
   - `send` → `{ started, turn, wait, duplicate }`.
   - `expect: { name, labels, pid }` = the occupant you recorded. Any difference: `wrong_state` (code `occupant_mismatch`), nothing typed. hc keeps no agent session id: the launch `pid` tells a relaunched occupant from the recorded one.
-  - `key` = deliver once. Label `dori.sent.<key>` lands BEFORE typing; a repeat send → `duplicate: true`, nothing typed, even after a lost reply. 1 to 64 letters, digits, `.`, `_`, `:`, `-` (`<task>.<attempt>` works). Refused on the person's own terminal (never relabelled). Stops repeats, NOT concurrent writers: two senders racing with one key are not stopped.
+  - `key` = deliver once. A claim label `dori.sent.<key>/<id>` lands BEFORE typing; a repeat or racing send → `duplicate: true`, nothing typed, even after a lost reply. `duplicate` = key taken, NOT proof of delivery (its sender may have been refused or died first): `term.read()`, and if the text is missing send under a new key. hc refused the send (`blocked`, `status_mismatch`, `finished`): key free again. 1 to 64 letters, digits, `.`, `_`, `:`, `-` (`<task>.<attempt>` works). Refused on the person's own terminal (never relabelled).
 - End: `term.kill()` ends the program, keeps the row. `term.remove()` drops an ended terminal's row (kills nothing; on a running one: `wrong_state`, nothing sent). `term.close()` = kill if running, then remove.
 - Every act and end call checks first and refuses the person's own (`protected`), finished or not.
 
