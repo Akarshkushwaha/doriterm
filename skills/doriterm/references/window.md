@@ -5,7 +5,7 @@ Every call here reads or writes ONE machine's window layout. Handles and errors:
 Holds for every section:
 
 - **Journal**: each window write is one journal entry; `dt.workspace.undo()` takes it back.
-- **The person's own terminal**: a tab or pane showing it changes ONLY with `asked` (their own words, said in this session), and only in calls that take `asked`. Two things are no such change: the view of a file or browser pane you name (page, zoom, find, selection), and a stopped session that comes back in the pane it had.
+- **The person's own terminal**: a tab or pane showing it changes ONLY with `asked` (their own words, said in this session), and only in calls that take `asked`. Two things are no such change: the view of a file or browser pane you name (page, zoom, find, selection), and a stopped session that comes back in the pane it had. The same holds in a tab whose terminal the core no longer knows.
 - **CLI / MCP**: each section's calls also run as the CLI group and MCP tools it names.
 
 ## Workspaces
@@ -41,7 +41,7 @@ await dt.workspace.move(["threads tool schema", "dori bot hackathon"], "works", 
 await dt.workspace.moveSpace("works", { at: 0 });
 ```
 
-**Protected tabs**: a tab showing the person's own terminal, or one the core no longer knows, is NEVER changed. The exceptions need `asked` (the person's own words asking for that change; empty words are `usage`): `move` moves and reorders their tabs (never their terminals; hide, rename, show still refuse), and the pane calls that take it change panes there. The words are kept on the journal entry; `undo` and `redo` of an entry made with `asked` may change those tabs again. A tab whose terminal the core no longer knows still refuses.
+**Protected tabs**: a tab showing the person's own terminal, or one the core no longer knows, is NEVER changed, but for the view of a pane you name. The exceptions need `asked` (the person's own words asking for that change; empty words are `usage`): `move` moves and reorders their tabs (never their terminals; hide, rename, show still refuse), and the pane calls that take it change panes there. The words are kept on the journal entry; `undo` and `redo` of an entry made with `asked` may change those tabs again. A tab whose terminal the core no longer knows still refuses.
 
 **After a write**: terminals in the touched tabs get `space=`, `workspace=`, `where=` labels; labels no longer true are removed. The `-dori` space a lane was started with stays in `dori.space=`. Document written = `written: true`; if the journal or labels then fail, `notes` says what failed and what it means. **Read `notes`.**
 
