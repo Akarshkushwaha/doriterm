@@ -27,7 +27,7 @@ import {
 import type { DictationHost, DictationOwner } from "./dictation.ts";
 import type { PasteInviteAnswer, PasteTextAnswer } from "../shared/paste-invite.ts";
 import { assertAppFrame } from "./app-frame.ts";
-import { installHcFor } from "./install-hc.ts";
+import { hcInstaller } from "./install-hc.ts";
 import { LocalHostStartError } from "./local-host.ts";
 import { MENU_ACTIONS } from "./menu.ts";
 import { pasteInvite, type PasteInviteDeps, pasteText } from "./paste-invite.ts";
@@ -46,7 +46,7 @@ export interface IpcOwnerSender extends IpcSender {
 
 /** A sender the main process can answer on its own channel as well, as Install herdr-core's progress does. */
 export interface IpcReplySender extends IpcSender {
-  readonly sender: { readonly id: number; send(channel: string, ...args: unknown[]): void };
+  readonly sender: { readonly id: number; isDestroyed(): boolean; send(channel: string, ...args: unknown[]): void };
 }
 
 export interface IpcDeps extends PasteInviteDeps {
@@ -171,6 +171,7 @@ function menuKeys(candidate: unknown): Map<string, string> | undefined {
 
 /** Every handler refuses senders outside the app origin before doing anything. */
 export function ipcHandlers(deps: IpcDeps): IpcHandlers {
+  const installHcFor = hcInstaller(deps.installHc);
   return {
     async openExternal(event, candidate) {
       assertAppFrame(event, deps.origin);
@@ -286,7 +287,7 @@ export function ipcHandlers(deps: IpcDeps): IpcHandlers {
     },
     async installHc(event) {
       assertAppFrame(event, deps.origin);
-      return installHcFor(event.sender, deps.installHc);
+      return installHcFor(event.sender);
     },
     async noticesSupported(event) {
       assertAppFrame(event, deps.origin);

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { setCoreDoc } from "./core-doc.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -61,3 +62,37 @@ for (const { width, scheme } of cases) {
     await page.screenshot({ path: test.info().outputPath(`web-${width}-${scheme === "light" ? "day" : "night"}.png`) });
   });
 }
+
+/** The desktop app's bridge, as a pane of it needs it: which address each native view was made at, and no page of its own. */
+async function desktopApp(page: Page): Promise<() => Promise<readonly string[]>> {
+  await page.addInitScript(() => {
+    const made: string[] = [];
+    const views = new Set<string>();
+    Reflect.set(window, "__madeViews", made);
+    Reflect.set(window, "doriface", {
+      browser: {
+        show: async (id: string, url: string) => {
+          if (!views.has(id)) made.push(url);
+          views.add(id);
+        },
+        hide: async () => undefined,
+        close: async (id: string) => void views.delete(id),
+        command: async () => undefined,
+        onState: () => () => undefined,
+      },
+    });
+  });
+  return () => page.evaluate(() => Reflect.get(window, "__madeViews"));
+}
+
+test("in the desktop app, a site typed over another machine's localhost opens as typed", async ({ page }) => {
+  setCoreDoc("herdr-app", doc);
+  const made = await desktopApp(page);
+  await page.goto("/");
+  const pane = page.locator('[data-slot="browser"]');
+  const address = pane.getByRole("textbox", { name: "Address" });
+  await expect(address).toHaveValue("localhost:5173", { timeout: 15_000 });
+  await address.fill("https://docs.test");
+  await address.press("Enter");
+  await expect.poll(made).toEqual(["https://docs.test/"]);
+});
