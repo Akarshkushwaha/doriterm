@@ -271,6 +271,12 @@
       "spec": "specs/tla/skill-pty-characters.tla.ts",
       "watch": ["skills/doriterm/scripts/endpoint/pty/session.ts", "skills/doriterm/scripts/endpoint/pty/buffer.ts"],
       "description": "A reader that follows a command's output never gets half a character while the command still writes"
+    },
+    {
+      "id": "skill-mesh-leave",
+      "spec": "specs/tla/skill-mesh-leave.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/mesh.ts", "apps/host/src/mesh/commands.ts"],
+      "description": "A mesh leave the host finishes within its own window is reported to the SDK's caller, never as a timeout"
     }
   ]
 }
