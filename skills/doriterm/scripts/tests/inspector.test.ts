@@ -79,3 +79,72 @@ test("a space by name, a folder given for a space that has none, and paths outsi
   expect(() => relativePath("/srv/site", "../x")).toThrow("not under");
   await expect(api.inspector.state({ space: "nope" })).rejects.toMatchObject({ code: "usage" });
 });
+
+test("Files keeps the folder last open on each machine, as the app does", async () => {
+  const core = window();
+  const api = inspectorApi(core.rpc);
+  const places = { "": "/srv/other", box: "/srv/box" };
+  await core.rpc("doc.set", {
+    name: "doriterm.ui",
+    version: 0,
+    value: { inspector: { sp1: { files: { folder: "/srv/box", on: "box", places } } } },
+  });
+
+  await api.files.expand("src");
+
+  expect(core.ui()).toMatchObject({
+    inspector: {
+      sp1: { files: { folder: "/srv/site", places: { "": "/srv/site", box: "/srv/box" } } },
+    },
+  });
+  expect(JSON.stringify(core.ui())).not.toContain('"on"');
+});
+
+test("reveal is shown whatever folder the terminal in view has: it is saved as a visited folder", async () => {
+  const core = window();
+
+  await inspectorApi(core.rpc).files.reveal("src/main.ts");
+
+  expect(core.ui()).toMatchObject({
+    inspector: { sp1: { files: { places: { "": "/srv/site" }, selected: ["src/main.ts"] } } },
+  });
+});
+
+test("a tree open on another machine is not read as this folder's", async () => {
+  const core = window();
+  await core.rpc("doc.set", {
+    name: "doriterm.ui",
+    version: 0,
+    value: { inspector: { sp1: { files: { folder: "/srv/site", on: "box", expanded: ["x"] } } } },
+  });
+
+  expect((await inspectorApi(core.rpc).files.state()).files.expanded).toEqual([]);
+});
+
+test.each([
+  ["./src", "src"],
+  ["src//lib/", "src/lib"],
+  ["/srv/site/./src", "src"],
+])("the path %s is kept as the app names it", (given, kept) => {
+  expect(relativePath("/srv/site", given)).toBe(kept);
+});
+
+test.each(["", ".", "/srv/site", "/srv/site/"])(
+  "%p names the folder itself, no entry of it",
+  (path) => {
+    expect(() => relativePath("/srv/site", path)).toThrow("is the folder itself");
+  },
+);
+
+test("a space's id is enough, and a name two spaces have is refused", async () => {
+  const twins = docsCore({
+    spaces: [
+      { ...space("sp1", "Work"), folder: "/srv/a" },
+      { ...space("sp2", "Work"), folder: "/srv/b" },
+    ],
+  });
+  const { files } = inspectorApi(twins.rpc);
+
+  expect((await files.state({ space: "sp2" })).files.folder).toBe("/srv/b");
+  await expect(files.state({ space: "Work" })).rejects.toMatchObject({ code: "ambiguous" });
+});

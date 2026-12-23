@@ -73,3 +73,7 @@
 - In the agent SDK, a keyed `term.send` with a wrong argument can be corrected and sent again with the same key.
   (#5058)
 - In the agent SDK, two `term.remove()` calls at once on one terminal both succeed. (#5059)
+- In the agent SDK, `dt.files` calls keep the folder you last had open on each machine, and `dt.files.reveal()` always
+  shows its file. (#5060)
+- In the agent SDK, opening a pane in a space whose name two spaces share is refused. It used to pick the first one.
+  (#5061)
