@@ -153,7 +153,8 @@ async function sendOne(
 
 /**
  * Hands each file to the terminal as #3287 decides: a file a host holds is its path on the terminal's machine or a
- * reference to the machine that holds it, at any size; only a file no host holds is sent, up to 8 MB (putFile). One file that fails is told and the others still go.
+ * reference to the machine that holds it, at any size; only a file no host holds is sent, up to 8 MB (putFile). One file
+ * that fails is told and the others still go.
  */
 export async function sendFiles(
   connection: Calls,

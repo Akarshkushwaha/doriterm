@@ -5,15 +5,15 @@ import { base64Of } from "./paste-files.ts";
 
 /** The first piece: small enough to cross a slow line in a fraction of a second. A file up to this size goes whole. */
 export const FIRST_PIECE_BYTES = 64 << 10;
-/** The largest piece: as base64 in its call it still fits the relay's 512 KiB window, so its answer takes one round trip. */
+/** The largest piece: as base64 in its call it still fits the relay's 512 KiB window, so it takes one round trip. */
 export const MAX_PIECE_BYTES = 368 << 10;
 export const MIN_PIECE_BYTES = 4 << 10;
 /** How long one piece may hold the line: a key typed meanwhile waits at most about this (#5063). */
 const PIECE_MS = 350;
 
 /**
- * The next piece's size, by the rule herdr-core has between cores (`put::next_piece`): what the last one showed the line
- * carries in {@link PIECE_MS}, at most twice the last. `roundTripMs` is the quickest answer so far, so the rest of
+ * The next piece's size, by the rule herdr-core has between cores (`put::next_piece`): what the last one showed the
+ * line carries in {@link PIECE_MS}, at most twice the last. `roundTripMs` is the quickest answer so far, so the rest of
  * `tookMs` was sending.
  */
 export function nextPiece(size: number, tookMs: number, roundTripMs: number): number {
@@ -48,7 +48,7 @@ const newTransfer = (): string => {
 /**
  * Puts one file beside its terminal and resolves to where it landed. A core that takes pieces gets them one at a time,
  * so typing never waits behind a whole file, and what is on the way always fits what a session keeps for a reconnect.
- * The file appears there only with the last call, which `lastCall` announces: until then, a send that fails sent nothing.
+ * The file appears there only with the last call, which `lastCall` announces: a send that fails before it sent nothing.
  *
  * It goes whole, in one call, to a core without pieces, to a terminal on another machine (the core takes pieces only
  * for its own) and when the core has no room for one more transfer.
