@@ -4,6 +4,7 @@ import { coreError } from "../src/errors.ts";
 import { workspaceApi } from "../src/workspace.ts";
 import { depsFor, fakeCore, shape, space } from "./support/fake-core.ts";
 import { scratchDir } from "./support/scratch.ts";
+import { timerDelays } from "./support/timer-delays.ts";
 
 const inStep = async <T>(work: () => Promise<T>): Promise<T> => {
   const random = spyOn(Math, "random").mockReturnValue(0);
@@ -45,4 +46,26 @@ test("a write that loses every time ends with the core's conflict, any other err
   });
 
   expect(tries).toEqual({ conflict: WRITE_ATTEMPTS, not_found: 1 });
+});
+
+const losing = (times: number) => {
+  let left = times;
+  return untilWritten(async () => {
+    if (left-- > 0) throw coreError("conflict", "document version moved");
+    return "written";
+  });
+};
+
+test("a write that loses many times in a row still lands", async () => {
+  expect(await inStep(() => losing(WRITE_ATTEMPTS - 1))).toBe("written");
+  expect(WRITE_ATTEMPTS).toBeGreaterThan(30);
+});
+
+test("the pause before a new try grows with each one lost", async () => {
+  const random = spyOn(Math, "random").mockReturnValue(1);
+  try {
+    expect(await timerDelays(() => losing(3))).toEqual([4, 8, 12]);
+  } finally {
+    random.mockRestore();
+  }
 });
