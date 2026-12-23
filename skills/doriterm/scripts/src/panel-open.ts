@@ -1,6 +1,6 @@
 // Where a new panel block goes in a window: split beside a pane, or a tab of its own in a space.
 // Shared by every call that opens a panel (dt.viewer.open, dt.git.show).
-import type { Plan, Snapshot } from "./commit.ts";
+import { spaceNamed, type Plan, type Snapshot } from "./commit.ts";
 import { spaceFor } from "./doc.ts";
 import { DoritermError } from "./errors.ts";
 import type { Raw } from "./json.ts";
@@ -40,8 +40,7 @@ export const windowOf = (given: { readonly on?: string; readonly beside?: string
 };
 
 const newTab = (snap: Snapshot, spaceName: string | undefined, tab: Raw): readonly Op[] => {
-  const space =
-    spaceName === undefined ? snap.spaces[0] : snap.spaces.find((each) => each.name === spaceName);
+  const space = spaceName === undefined ? snap.spaces[0] : spaceNamed(snap, spaceName);
   if (space !== undefined) return [{ kind: "tab.add", space: space.id, tab }];
   if (spaceName !== undefined && snap.spaces.length > 0) {
     throw usage(`no space is named '${spaceName}'`, "dt.workspace.spaces() lists the spaces");

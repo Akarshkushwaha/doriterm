@@ -248,3 +248,13 @@ test("a pane named by its address opens the new one in that machine's window", a
     panes.open({ kind: "devices", beside: "box/tb-web/p-web", on: "local" }),
   ).rejects.toMatchObject({ kind: "usage" });
 });
+
+test("a new pane goes to no space when two have the name given", async () => {
+  const twins = LAYOUT.spaces.map((each) => ({ ...each, name: "Work" }));
+  const core = fakeCore({ spaces: [...twins, ...twins.map((each) => ({ ...each, id: "sp-2" }))] });
+  const panes = panesApi(depsFor(core), panelsApi(core.rpc, "t9").focus);
+
+  await expect(
+    panes.open({ kind: "files", folder: "/srv", space: "Work", dryRun: true }),
+  ).rejects.toMatchObject({ code: "ambiguous" });
+});

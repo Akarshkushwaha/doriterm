@@ -43,7 +43,7 @@ const WRITE_ATTEMPTS = 4;
 
 export const localPart = (address: string): string => address.slice(address.lastIndexOf("/") + 1);
 
-export const spaceNamed = (snap: Snapshot, name: string): SpaceView | undefined => {
+export const spaceNamed = (snap: Pick<Snapshot, "spaces">, name: string): SpaceView | undefined => {
   const hits = snap.spaces.filter((space) => space.name === name);
   if (hits.length > 1) {
     throw new DoritermError(
