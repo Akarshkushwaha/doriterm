@@ -1,5 +1,5 @@
 import { checkOptions } from "./dialect/refusals.ts";
-import { DoritermError, fail, REPORT_HC, unknownMachine } from "./errors.ts";
+import { DoritermError, fail, REPORT_HC, unknownMachine, hasCode } from "./errors.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { hcAddress, LOCAL, onOf, type Rpc } from "./rpc.ts";
 import { signalName } from "./signals.ts";
@@ -202,4 +202,15 @@ export const runTerminal = async (
       }),
     ),
   );
+};
+
+// hc drops a removeOnExit terminal while it kills it, and another caller may end one first: either
+// way hc answers that a terminal just read is `not_found`, and what this call was for is done.
+export const unlessGone = async (work: Promise<unknown>): Promise<unknown> => {
+  try {
+    return await work;
+  } catch (error) {
+    if (hasCode(error, "not_found")) return undefined;
+    throw error;
+  }
 };

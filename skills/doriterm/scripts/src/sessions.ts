@@ -12,7 +12,7 @@ import { asNode, type Node } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
 import { programOf, rerunsSafely } from "./session-command.ts";
 import { wordsOf } from "./targets.ts";
-import { isProtected, machinesIn, parseTerminal } from "./terminals.ts";
+import { isProtected, machinesIn, parseTerminal, unlessGone } from "./terminals.ts";
 import {
   panesOf,
   remoteTerminalBlock,
@@ -134,7 +134,7 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
   };
   const pick = async (addresses: readonly string[]): Promise<readonly Stopped[]> => {
     const all = await listed();
-    return addresses.map((address) => {
+    const picked = addresses.map((address) => {
       const stopped = all.find(
         ({ row }) => row.address === address || row.address === hcAddress(address),
       );
@@ -147,6 +147,8 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
       }
       return stopped;
     });
+    // One terminal named twice is one: restored twice, its program would run twice.
+    return [...new Set(picked)];
   };
   type Given = { readonly dryRun: boolean; readonly asked: string | undefined };
   const placeIn = (window: Window, stopped: string, restored: string, given: Given) =>
@@ -233,7 +235,8 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
       const asked = wordsOf(given.asked);
       const rows = (await pick(addresses)).map(({ row }) => row);
       for (const row of rows) mayAct(row, asked, "dismiss");
-      for (const row of rows) await deps.rpc("terminal.rm", { terminal: hcAddress(row.address) });
+      for (const row of rows)
+        await unlessGone(deps.rpc("terminal.rm", { terminal: hcAddress(row.address) }));
       return { dismissed: rows.map((row) => row.address) };
     },
     /** The last lines a terminal printed (default 40), read once; nothing is restored or sent. */

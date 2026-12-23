@@ -1,7 +1,7 @@
 // A terminal handle: read it, talk to it, wait on it, and end it. Every call that changes a
 // terminal refuses one a person opened (terminals.ts, openerOf).
 import { checkOptions } from "./dialect/refusals.ts";
-import { DoritermError, fail, hasCode, NEXT_STEP } from "./errors.ts";
+import { DoritermError, fail, NEXT_STEP } from "./errors.ts";
 import { compact, count, flag, rawOf, text } from "./json.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
 import { signalName } from "./signals.ts";
@@ -20,6 +20,7 @@ import {
   parseTerminal,
   type Labels,
   type Terminal,
+  unlessGone,
 } from "./terminals.ts";
 
 export type SendOptions = {
@@ -90,17 +91,6 @@ const ownedOrRefuse = async (rpc: Rpc, address: string, action: string): Promise
     );
   }
   return terminal;
-};
-
-// hc drops a removeOnExit terminal while it kills it, and another caller may end one first: either
-// way hc answers that a terminal just read is `not_found`, and what this call was for is done.
-const unlessGone = async (work: Promise<unknown>): Promise<unknown> => {
-  try {
-    return await work;
-  } catch (error) {
-    if (hasCode(error, "not_found")) return undefined;
-    throw error;
-  }
 };
 
 export const terminalHandle = (rpc: Rpc, address: string, caller?: string): TerminalHandle => {
