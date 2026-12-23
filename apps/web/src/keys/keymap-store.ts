@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { DeviceDocStore } from "../storage/device-doc.ts";
-import { deviceStore, memoryStore, type KeyValueStore } from "../storage/idb.ts";
+import { deviceStore, memoryStore, type DocumentStore } from "../storage/idb.ts";
 import { checkBinding, NO_OVERRIDES, type Overrides } from "./keymap.ts";
 
 const KEY = "keymap";
@@ -57,6 +57,13 @@ function migrate(layout: Stored): Read {
   return { overrides, foreign };
 }
 
+/** A stored keymap as this build reads it. A newer build's is refused, so going back a version never rewrites it. */
+function read(raw: unknown): Read {
+  if (!isStored(raw)) return { overrides: NO_OVERRIDES, foreign: new Map() };
+  if (raw.version > KEYMAP_VERSION) throw new NewerKeymapError();
+  return migrate(raw);
+}
+
 /** What is saved: this build's bindings, then the unknown ones on keys it does not bind itself. */
 function stored(overrides: Overrides, foreign: Foreign): Stored {
   const kept = [...foreign].filter(([trigger]) => !overrides.has(trigger));
@@ -64,25 +71,23 @@ function stored(overrides: Overrides, foreign: Foreign): Stored {
 }
 
 export class KeymapStore extends DeviceDocStore<Overrides> {
-  constructor(storage: KeyValueStore) {
-    let foreign: Foreign = new Map();
-    super(
-      NO_OVERRIDES,
-      async () => {
-        const raw = await storage.get(KEY);
-        if (!isStored(raw)) return NO_OVERRIDES;
-        // A newer build's keymap is left as it is, so going back a version never rewrites it: this build takes no writes.
-        if (raw.version > KEYMAP_VERSION) throw new NewerKeymapError();
-        const read = migrate(raw);
-        if (raw.version < KEYMAP_VERSION) {
-          await storage.put(`${KEY}.backup.v${raw.version}`, raw);
-          await storage.put(KEY, stored(read.overrides, read.foreign));
-        }
-        foreign = read.foreign;
-        return read.overrides;
+  constructor(storage: DocumentStore) {
+    super(storage, KEY, {
+      initial: NO_OVERRIDES,
+      read: (raw) => read(raw).overrides,
+      write: (overrides, raw) => stored(overrides, read(raw).foreign),
+      migrate: async (raw) => {
+        if (!isStored(raw) || raw.version >= KEYMAP_VERSION) return raw;
+        await storage.put(`${KEY}.backup.v${raw.version}`, raw);
+        let now: unknown = raw;
+        await storage.change(KEY, (held) => {
+          const { overrides, foreign } = read(held);
+          now = isStored(held) && held.version < KEYMAP_VERSION ? stored(overrides, foreign) : held;
+          return now;
+        });
+        return now;
       },
-      (overrides) => storage.put(KEY, stored(overrides, foreign)),
-    );
+    });
   }
 
   get overrides(): Overrides {

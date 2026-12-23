@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { memoryStore } from "../storage/idb.ts";
+import { documentsOver } from "../storage/document-store.test-support.ts";
 import { addPack } from "./operations.ts";
 import { defaultSettings } from "./settings.ts";
 import { KeyBarStore } from "./store.ts";
@@ -33,13 +34,15 @@ test("a change made before the load finishes keeps what was stored", async () =>
 test("an unchanged document is not written again", async () => {
   const writes: string[] = [];
   const storage = memoryStore();
-  const store = new KeyBarStore({
-    get: (key) => storage.get(key),
-    put: async (key, value) => {
-      writes.push(key);
-      await storage.put(key, value);
-    },
-  });
+  const store = new KeyBarStore(
+    documentsOver({
+      get: (key) => storage.get(key),
+      put: async (key, value) => {
+        writes.push(key);
+        await storage.put(key, value);
+      },
+    }),
+  );
   await store.loaded;
   await store.update((current) => current);
   expect(writes).toEqual([]);
@@ -48,14 +51,16 @@ test("an unchanged document is not written again", async () => {
 });
 
 test("a store whose read failed refuses writes, so a stored bar is never overwritten", async () => {
-  const store = new KeyBarStore({
-    get: async () => {
-      throw new Error("IndexedDB is not available");
-    },
-    put: async () => {
-      throw new Error("must not be called");
-    },
-  });
+  const store = new KeyBarStore(
+    documentsOver({
+      get: async () => {
+        throw new Error("IndexedDB is not available");
+      },
+      put: async () => {
+        throw new Error("must not be called");
+      },
+    }),
+  );
   await store.loaded;
   expect(store.error?.message).toBe("IndexedDB is not available");
   await store.update((current) => addPack(current, "tmux"));
@@ -65,13 +70,15 @@ test("a store whose read failed refuses writes, so a stored bar is never overwri
 test("a change whose save failed is saved when it is made again", async () => {
   const storage = memoryStore();
   let full = true;
-  const store = new KeyBarStore({
-    get: (key) => storage.get(key),
-    put: async (key, value) => {
-      if (full) throw new Error("the disk is full");
-      await storage.put(key, value);
-    },
-  });
+  const store = new KeyBarStore(
+    documentsOver({
+      get: (key) => storage.get(key),
+      put: async (key, value) => {
+        if (full) throw new Error("the disk is full");
+        await storage.put(key, value);
+      },
+    }),
+  );
   await expect(store.update((current) => addPack(current, "tmux"))).rejects.toThrow("the disk is full");
   full = false;
   await store.update((current) => addPack(current, "tmux"));

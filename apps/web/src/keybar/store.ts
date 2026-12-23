@@ -1,18 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { DeviceDocStore } from "../storage/device-doc.ts";
-import { deviceStore, memoryStore, type KeyValueStore } from "../storage/idb.ts";
+import { deviceStore, memoryStore, type DocumentStore } from "../storage/idb.ts";
 import { defaultSettings, type KeyBarSettings, reviveSettings } from "./settings.ts";
 
 const KEY = "key-bar";
 
 /** This device's keys bar. */
 export class KeyBarStore extends DeviceDocStore<KeyBarSettings> {
-  constructor(storage: KeyValueStore) {
-    super(
-      defaultSettings(),
-      async () => reviveSettings(await storage.get(KEY)),
-      (settings) => storage.put(KEY, settings),
-    );
+  constructor(storage: DocumentStore) {
+    super(storage, KEY, { initial: defaultSettings(), read: reviveSettings, write: (settings) => settings });
   }
 
   get settings(): KeyBarSettings {
