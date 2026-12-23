@@ -73,12 +73,12 @@ describe("askUserWidgetKeys", () => {
     choices: values.map((value) => ({ value, label: value })),
   });
 
-  test("presses each question's choice number then Enter, and Enter once more to submit", () => {
-    const items = [pick("q0", ["A", "B"]), pick("q1", ["C", "D"])];
-    expect(askUserWidgetKeys(items, { q0: "B", q1: "C" })).toEqual(["2", "\r", "1", "\r", "\r"]);
+  test("a lone single-select question is answered by its choice number alone", () => {
+    expect(askUserWidgetKeys([pick("q0", ["A", "B"])], { q0: "B" })).toEqual(["2"]);
   });
 
-  test("has no keys for a multi-select, a typed or unanswered question, or a tenth choice", () => {
+  test("has no keys for several questions, a multi-select, a typed or unanswered question, or a tenth choice", () => {
+    expect(askUserWidgetKeys([pick("q0", ["A", "B"]), pick("q1", ["C", "D"])], { q0: "B", q1: "D" })).toBeUndefined();
     expect(askUserWidgetKeys([pick("q0", ["A", "B"], true)], { q0: ["A"] })).toBeUndefined();
     expect(askUserWidgetKeys([pick("q0", ["A", "B"])], { q0: "my own" })).toBeUndefined();
     expect(askUserWidgetKeys([pick("q0", ["A", "B"])], {})).toBeUndefined();

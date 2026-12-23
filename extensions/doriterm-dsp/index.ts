@@ -2,10 +2,10 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { askUserAnswerText, askUserQuestionNode, askUserRequestId, askUserWidgetKeys } from "./ask-user.ts";
+import { answerQuestionWidget, askUserAnswerText, askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
 import {
+  focusedComponent,
   resolveEditorCursor,
-  sendKeysToFocused,
   type EditorUiSurface,
   type FocusedTuiSurface,
 } from "./editor-cursor.ts";
@@ -1189,11 +1189,14 @@ export default function (pi: ExtensionAPI) {
     ) {
       // While a blocking question waits, omo's own question widget has the focus, and nothing an extension can send
       // resolves it: pi.sendUserMessage is refused mid-turn without a delivery mode and, with one, only queues behind
-      // the question. So the answer is typed into that widget with the keys a person would press, and the picks the
-      // composer was holding are dropped. An answer those keys cannot express stays in the composer for the user.
-      const keys = askUserWidgetKeys(find(json["id"])?.p["items"], json["value"]);
-      if (keys !== undefined && sendKeysToFocused(hostTui, keys)) uiContext?.ui.setEditorText?.("");
-      else {
+      // the question. So a lone single-select answer is typed into that widget as its choice number, once the widget
+      // is confirmed to be showing this very question, and the picks the composer was holding are dropped. Any other
+      // answer stays in the composer for the user to send.
+      const cardId = json["id"];
+      const requestId = [...pendingQuestions].find(([, id]) => id === cardId)?.[0] ?? "";
+      if (answerQuestionWidget(focusedComponent(hostTui), requestId, find(cardId)?.p["items"], json["value"])) {
+        uiContext?.ui.setEditorText?.("");
+      } else {
         const text = askUserAnswerText(json["value"]);
         if (text !== "") uiContext?.ui.setEditorText?.(text);
       }
