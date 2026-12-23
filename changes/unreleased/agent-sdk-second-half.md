@@ -1,0 +1,70 @@
+### Reliability
+
+- In the agent SDK, `files.glob` no longer misses files beside a large subfolder or in a linked one, and `files.grep`
+  returns its matches with a `skipped` list instead of failing over one unreadable folder. (#4980)
+- In the agent SDK, `files.readBytes` reports a file that was replaced while it was read, instead of returning a mix
+  of the old and the new one. (#4981)
+- In the agent SDK, following a command's output no longer garbles Korean and other multibyte text, and very long
+  typed text arrives undamaged. (#4982)
+- In the agent skill, a message to a waiting agent no longer makes the documented loop interrupt its worker, and the
+  job examples close only the jobs the run started. (#4992)
+- In the agent SDK, a mesh revoke preview shows the host's warnings, leaving a mesh while the others are offline
+  reports the result instead of a timeout, and a misspelled `dryRun` no longer enrolls a machine. (#4994)
+- In the agent SDK, a command that finished while the machine's disk was full is reported with its result instead of
+  hanging, and a failed large write no longer leaves a hidden partial file. (#4996)
+- In the agent SDK, a command whose terminal was closed from outside keeps the output it had printed. (#4997)
+- In the agent SDK, `dt.events()` always yields a `snapshot` after `missed`, and a script that ran one long
+  synchronous command keeps its event stream. (#5006)
+- In the agent SDK, `dt.browser.stream()` no longer keeps a script alive for minutes, and a failed
+  `dt.browser.connect()` gives the pane back. (#5007)
+- In the agent skill's MCP server, `mesh_invite` works with a scope, `mesh_member` exists, and `viewer_select` with
+  only one line no longer clears the selection. (#5010)
+- In the agent SDK, bunshin commands may run longer than an hour, an argv runs its own program instead of a shell
+  builtin, and one interrupted message no longer blocks its topic. (#5012)
+- In the agent SDK, `box.stats()` still reports load and memory when `docker` or `omo` hangs for good, and a stream
+  that times out no longer keeps the script alive. (#5024)
+- In the agent SDK, writing the same large content to several files on one `dt.bunshin` machine at once works. All but
+  one of the writes used to fail. (#4989)
+- In the agent SDK, updating the skill while a script runs no longer breaks `dt.bunshin` on the next new machine, and
+  an update that does not touch the remote program no longer reinstalls it. (#4987)
+- In the agent SDK, a long-running `dt.bunshin` client keeps working after a newer SDK version cleaned up the code it
+  had installed on a machine. Every command there used to fail until the client restarted. (#4986)
+- In the agent SDK, 16 `dt.bunshin` commands at once on one machine all run. More than 8 used to fail. (#4988)
+- In the agent SDK, `dt.host.status()` reads the relay state from the log of the service that is installed on Linux,
+  and says when the host is running but does not answer. (#5002, #5003)
+- In the agent SDK, enrolling a machine no longer leaves a temporary entry in the machine list without saying so when
+  the connection to hc drops. (#5000)
+- In the agent SDK, a machine whose Doriterm host is stuck or has a damaged mesh file is refused with that reason,
+  before an invite is opened. (#4999, #5001)
+- In the agent SDK, enrolling two machines at once works: each waits for the other's invite to be used. (#4998)
+- In the agent SDK, `wait({ until })` and `status()` of a `dt.bunshin` command return all of its output. Output from
+  more than 10 seconds before the end used to be missing. (#5014)
+- In the agent SDK, a script that listens to `dt.bunshin.events()` keeps running when one machine stops or has no Bun.
+  The failure is shown as a warning; it used to end the script. (#5016)
+- The agent SDK starts about a quarter faster: `dt.bunshin` loads when a script first uses it. (#5017)
+- In the agent SDK, a script that listened to `dt.bunshin.events()` ends as soon as it closes, and any number of
+  listeners use one exec slot per machine. It used to stay up to 25 seconds, and 16 listeners blocked every command
+  there. (#5015)
+- In the agent skill, cancelling an MCP call ends its command, flags take the plain values their help shows, and
+  `machines exec` exits 1 when it failed or did not run on every machine. (#5020, #5021, #5022)
+- The agent skill gives a new agent its first task at launch, so it is no longer lost while the agent boots, and
+  fifteen more SDK calls refuse a misspelled option. (#5013)
+- In the agent SDK, two undos at once take back two changes, undoing a hide never shows a terminal twice, and `beside`
+  works with a pane on another machine. (#5018)
+- In the agent SDK, a `dt.bunshin` command with a limit above 600 seconds that has run is never reported as safe to
+  retry. On a busy machine it was, so it could run twice. (#5032)
+- In the agent SDK, a `dt.bunshin` step refused by a busy machine can be driven again at once, and a full disk no
+  longer turns finished work into a failure. (#5033)
+- In the agent SDK, a `dt.bunshin` command without a time limit is waited for until the machine ends it. The caller
+  used to give up after an hour. (#5034)
+- In the agent SDK, `dt.bunshin.events()` names the right machine after two machines swapped names. (#5035)
+- In the agent SDK, one call from an older version no longer moves a machine's `dt.bunshin` worker back to old code.
+  (#5036)
+- In the agent SDK, `status()` after `kill()` of a `dt.bunshin` command keeps the last output on a machine without
+  Bun. (#5037)
+- In the agent SDK, `dt.host.status()` still answers when the machine is busy or has no `journalctl`. (#5038)
+- In the agent SDK, enrolling two machines at once never returns the other one, and a Mac whose `python3` cannot run
+  can be enrolled. (#5039)
+- In the agent SDK, `mesh.previewRevoke()` takes a hostId that another member has as its name. (#5040)
+- In the agent skill's command line, `sessions restore` exits 1 when a session was not restored, and `--pick` says
+  when a field does not exist. (#5041)
