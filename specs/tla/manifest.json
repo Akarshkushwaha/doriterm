@@ -227,6 +227,17 @@
       "spec": "specs/tla/skill-file-fetch.tla.ts",
       "watch": ["skills/doriterm/scripts/src/file-ref.ts"],
       "description": "Fetches of one file into one path at once all succeed, and the path never holds half of it"
+    },
+    {
+      "id": "skill-bunshin-outcome",
+      "spec": "specs/tla/skill-bunshin-outcome.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/endpoint-transport.ts",
+        "skills/doriterm/scripts/src/bunshin/executor-invoke.ts",
+        "skills/doriterm/scripts/src/bunshin/errors.ts",
+        "skills/doriterm/scripts/endpoint/call.ts"
+      ],
+      "description": "An executor call that may have run is never reported as retryable, so a caller that follows retryable runs its command once"
     }
   ]
 }

@@ -2,7 +2,7 @@ import { DoritermError } from "../errors.ts";
 import { rawOf, text } from "../json.ts";
 import { effectOf } from "./catalog.ts";
 import { resolveEnvelope, wireFailure } from "./durable-result.ts";
-import type { EndpointTransport } from "./endpoint-transport.ts";
+import { lostAfterSending, type EndpointTransport } from "./endpoint-transport.ts";
 import { HubTransportError, InvokeDeadlineError } from "./errors.ts";
 import { invokeBudgetMs } from "./invoke-deadline.ts";
 import { untilAborted } from "./remote.ts";
@@ -10,8 +10,6 @@ import {
   CALL_WAIT_MAX_MS,
   requestIdFor,
   WIRE_VERSION,
-  type EndpointReply,
-  type EndpointRequest,
   type Settled,
   type WireError,
 } from "./wire.ts";
@@ -51,22 +49,14 @@ const notify = (deps: ExecutorDeps, sent: SentRequest): void => {
   }
 };
 
-// Once a request is sent its result may live on: a lost line to the machine says so with the
-// request id, so the caller can ask resultOf when the line is back.
-const exchange = async (
-  deps: ExecutorDeps,
-  request: EndpointRequest,
-  requestId: string,
-): Promise<EndpointReply> => {
-  try {
-    return await deps.transport(request);
-  } catch (error) {
-    if (!(error instanceof DoritermError)) throw error;
-    const wrapped = new HubTransportError("machine_unavailable", error.message, requestId);
-    wrapped.cause = error;
-    throw wrapped;
-  }
-};
+// The machine has the call: whatever stops a later question about a mutation, it may have run.
+const onceSent =
+  (transport: EndpointTransport, requestId: string): EndpointTransport =>
+  (request, signal) =>
+    transport(request, signal).catch((error: unknown) => {
+      if (!(error instanceof DoritermError)) throw error;
+      throw lostAfterSending(error, requestId);
+    });
 
 const own = (error: Error, key: string, value: unknown): void => {
   Object.defineProperty(error, key, { value, enumerable: true, writable: false });
@@ -84,11 +74,11 @@ const opFailure = (failure: WireError): Error => {
 };
 
 const settle = async (
-  deps: ExecutorDeps,
+  transport: EndpointTransport,
   settled: Settled,
   requestId: string,
 ): Promise<unknown> => {
-  if (settled.ok) return resolveEnvelope(deps.transport, settled.result, requestId);
+  if (settled.ok) return resolveEnvelope(transport, settled.result, requestId);
   const { error } = settled;
   if (error.code === "invocation_failed") throw opFailure(error);
   throw wireFailure(error, requestId);
@@ -98,24 +88,22 @@ const run = async (deps: ExecutorDeps, call: ExecutorCall, requestId: string) =>
   const deadlineAt = deps.now() + invokeBudgetMs(call.op, call.args);
   const waitFor = (): number => Math.min(CALL_WAIT_MAX_MS, Math.max(0, deadlineAt - deps.now()));
   notify(deps, { requestId, machineId: deps.machineId, op: call.op, opId: call.opId });
-  let reply = await exchange(
-    deps,
-    {
-      kind: "invoke",
-      wire: WIRE_VERSION,
-      requestId,
-      op: call.op,
-      ...(call.args === undefined ? {} : { args: call.args }),
-      taskId: call.taskId,
-      opSeq: call.opSeq,
-      opId: call.opId,
-      effect: effectOf(call.op),
-      taskScoped: call.taskScoped,
-      ...(deps.capabilityToken === undefined ? {} : { capabilityToken: deps.capabilityToken }),
-      waitMs: waitFor(),
-    },
+  const effect = effectOf(call.op);
+  const later = effect === "read" ? deps.transport : onceSent(deps.transport, requestId);
+  let reply = await deps.transport({
+    kind: "invoke",
+    wire: WIRE_VERSION,
     requestId,
-  );
+    op: call.op,
+    ...(call.args === undefined ? {} : { args: call.args }),
+    taskId: call.taskId,
+    opSeq: call.opSeq,
+    opId: call.opId,
+    effect,
+    taskScoped: call.taskScoped,
+    ...(deps.capabilityToken === undefined ? {} : { capabilityToken: deps.capabilityToken }),
+    waitMs: waitFor(),
+  });
   for (;;) {
     if (!reply.ok) throw wireFailure(reply.error, requestId);
     if (reply.kind !== "invoke" && reply.kind !== "result") {
@@ -125,16 +113,12 @@ const run = async (deps: ExecutorDeps, call: ExecutorCall, requestId: string) =>
         requestId,
       );
     }
-    if (reply.outcome.state === "terminal") return settle(deps, reply.outcome.settled, requestId);
+    if (reply.outcome.state === "terminal") return settle(later, reply.outcome.settled, requestId);
     if (deps.signal?.aborted === true) return undefined;
     if (waitFor() <= 0) {
       throw new InvokeDeadlineError(`${call.op} did not settle before its deadline`, requestId);
     }
-    reply = await exchange(
-      deps,
-      { kind: "result", wire: WIRE_VERSION, requestId, waitMs: waitFor() },
-      requestId,
-    );
+    reply = await later({ kind: "result", wire: WIRE_VERSION, requestId, waitMs: waitFor() });
   }
 };
 
