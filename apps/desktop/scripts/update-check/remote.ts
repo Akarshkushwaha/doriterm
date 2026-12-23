@@ -23,7 +23,7 @@ try {
   await page.getByRole("link", { name: "Open terminals" }).click({ timeout: 90_000 });
   say("PAIRED with the other computer");
   const pane = page.locator("[data-focused='true'] [data-terminal]").first();
-  const newTerminal = page.getByRole("button", { name: /^New (terminal|tab)$/ }).first();
+  const newTerminal = page.getByRole("button", { name: "New terminal" }).first();
   await pane.or(newTerminal).first().waitFor({ timeout: 90_000 });
   if (!(await pane.isVisible())) await newTerminal.click();
   await runCommand(page, /[$#]\s*$/, ' clear; echo "$(uname -s)-$((40+2))"', "Linux-42");
