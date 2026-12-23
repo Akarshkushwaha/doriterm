@@ -98,13 +98,26 @@ export const meshApi = (control: Control, stateDir: () => string, relay = DEFAUL
         "use a short capability label",
       );
   };
-  const offer = async (options: InviteOptions = {}): Promise<Offer> => {
+  // The host holds one offer at a time and a new one voids it, so the next opens only after `use`
+  // is done with the last.
+  let turn: Promise<unknown> = Promise.resolve();
+  const offered = async <T>(
+    use: (offer: Offer) => T | Promise<T>,
+    options: InviteOptions = {},
+  ): Promise<T> => {
     checkInvite(options);
-    return openOffer(control, stateDir(), relay, {
-      ...(options.ttl === undefined ? {} : { ttlMs: options.ttl }),
-      ...(options.scope === undefined ? {} : { scope: options.scope }),
-    });
+    const next = turn.then(async () =>
+      use(
+        await openOffer(control, stateDir(), relay, {
+          ...(options.ttl === undefined ? {} : { ttlMs: options.ttl }),
+          ...(options.scope === undefined ? {} : { scope: options.scope }),
+        }),
+      ),
+    );
+    turn = next.catch(() => undefined);
+    return next;
   };
+  const offer = (options?: InviteOptions): Promise<Offer> => offered((opened) => opened, options);
   const revokeRequest = (member: string, options: { readonly compromised?: boolean }): Raw => ({
     op: "mesh-revoke",
     member,
@@ -154,7 +167,7 @@ export const meshApi = (control: Control, stateDir: () => string, relay = DEFAUL
   }
   return {
     status,
-    offer,
+    offered,
     member: memberNamed,
     invite,
     join: (fileOrToken: string): Promise<Joined> =>

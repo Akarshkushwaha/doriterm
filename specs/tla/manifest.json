@@ -124,6 +124,12 @@
       "spec": "specs/tla/skill-mesh-leave.tla.ts",
       "watch": ["skills/doriterm/scripts/src/mesh.ts", "apps/host/src/mesh/commands.ts"],
       "description": "A mesh leave the host finishes within its own window is reported to the SDK's caller, never as a timeout"
+    },
+    {
+      "id": "skill-mesh-offer",
+      "spec": "specs/tla/skill-mesh-offer.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/mesh.ts", "skills/doriterm/scripts/src/enroll.ts"],
+      "description": "One client's enrollments and invites open the host's single offer in turn, so no enrollment joins with a link the next one voided"
     }
   ]
 }
