@@ -91,6 +91,14 @@ test("a selection given by a row's children, as the browser gives Select all, is
   expect(painted(select(span, 0, span, 1))).toEqual([[0, 0, 3]]);
 });
 
+test("a selection given by a link's children, as a double or triple click may give it, is read by its cells", () => {
+  const link = document.querySelector("a.term-link");
+  if (link === null) throw new Error("no link");
+  expect(painted(select(link, 0, link, 1))).toEqual([[2, 0, 5]]);
+  expect(painted(select(link, 1, link, 2))).toEqual([[2, 5, 7]]);
+  expect(painted(select(textOf("https"), 2, link, 1))).toEqual([[2, 2, 5]]);
+});
+
 test("nothing is painted for a caret, a selection elsewhere, or before the cells are measured", () => {
   const whole = select(textOf("git"), 0, textOf("abcd"), 4);
   expect(painted(select(textOf("git"), 1, textOf("git"), 1))).toEqual([]);

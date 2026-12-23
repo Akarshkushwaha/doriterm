@@ -43,6 +43,13 @@ function textBefore(cell: HTMLElement, node: Node, offset: number): number {
  * ASCII text has one character per cell, as wterm builds it.
  */
 export function columnAt(row: HTMLElement, node: Node, offset: number, cell: number, cols: number): number {
+  // A point between a link's own spans is the edge of the one after it, or of the last one's end.
+  if (node instanceof HTMLElement && node.classList.contains("term-link")) {
+    const after = node.children[offset];
+    if (after !== undefined) return columnAt(row, after, 0, cell, cols);
+    const last = node.lastElementChild;
+    if (last !== null) return columnAt(row, last, last.childNodes.length, cell, cols);
+  }
   const target = cellOf(row, node);
   if (target === null) {
     const after = row.childNodes[offset];
