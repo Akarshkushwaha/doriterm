@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, laidOutBox, openNewTerminal, pressNewTab, test } from "./fixtures.ts";
 import { type HcSocket, routeHcSocket } from "./hc-socket.ts";
-import { PHONE } from "./phone-key-bar.ts";
+import { openPhoneTerminal, PHONE } from "./phone-key-bar.ts";
 
 // #5085: while this page's line is down nothing that starts a terminal starts one, now or later, whatever the layout was
 // doing as the line was cut; each says why, looks off once the drop has lasted, and comes back by itself.
@@ -215,3 +215,55 @@ for (const round of [1, 2, 3, 4])
     expect(marks.map(([mark]) => mark)).toEqual(["held", "up", "held", "up", "held", "up"]);
     for (const drop of [0, 2, 4]) expect((marks[drop + 1]?.[1] ?? 0) - (marks[drop]?.[1] ?? 0)).toBeLessThan(1_500);
   });
+
+/** A person's press on a control that waits; Playwright's own would wait for an enabled one. */
+async function refusedPress(control: Locator): Promise<void> {
+  await expect(control).toHaveAttribute("aria-disabled", "true");
+  await control.click({ force: true });
+}
+
+test("typing goes on in the terminal after a press that a waiting control refused; one reached by Tab keeps the keyboard", async ({
+  page,
+}) => {
+  const socket = await routeHcSocket(page);
+  await page.goto("/");
+  const terminal = await openNewTerminal(page);
+  await atRest(socket);
+  await terminal.getByRole("textbox").focus();
+  await page.keyboard.type("echo whole-$((40");
+  await expect(terminal).toContainText("echo whole-$((40");
+  await socket.drop(true);
+  await refusedPress(button(page, "New tab"));
+  await refusedPress(button(page, "Split right"));
+  await expect(said(page)).toBeVisible();
+  await expect(terminal.getByRole("textbox")).toBeFocused();
+  await page.keyboard.type("+2))");
+  await page.keyboard.press("Enter");
+  socket.restore();
+  await expect(terminal).toContainText("whole-42", { timeout: 20_000 });
+  await socket.drop(true);
+  const newTab = button(page, "New tab");
+  await expect(newTab).toHaveAttribute("aria-disabled", "true");
+  await newTab.focus();
+  await page.keyboard.press("Enter");
+  await expect(said(page)).toBeVisible();
+  await expect(newTab).toBeFocused();
+  socket.restore();
+});
+
+test.describe("on a phone with its keyboard up", () => {
+  test.use(PHONE);
+  test("a press that Split pane refuses leaves the keyboard up and the typing whole", async ({ page }) => {
+    const socket = await routeHcSocket(page);
+    const terminal = await openPhoneTerminal(page);
+    await expect(terminal.getByRole("textbox")).toBeFocused();
+    await page.keyboard.type("echo one-");
+    await expect(terminal).toContainText("echo one-");
+    await socket.drop(true);
+    const split = button(page, "Split pane");
+    await refusedPress(split);
+    await expect(said(page)).toBeVisible();
+    await expect(terminal.getByRole("textbox")).toBeFocused();
+    socket.restore();
+  });
+});
