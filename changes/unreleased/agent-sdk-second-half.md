@@ -79,3 +79,7 @@
   (#5061)
 - In the agent SDK, `dt.sessions.restore` and `dismiss` leave the terminals you opened yourself alone unless the agent
   passes your own words asking for it. (#5064)
+- In the agent SDK, `dt.browser.stream()` from a script outside a terminal also waits until the person leaves the
+  pane. (#5066)
+- In the agent SDK, `dt.sessions.restore` starts a stopped xonsh, elvish, ion, PowerShell or cmd again, as the app
+  does. (#5067)
