@@ -68,6 +68,18 @@ describe("dt.files.parseRef", () => {
 });
 
 describe("dt.files.fetch", () => {
+  test("a name as long as a file system allows is fetched", async () => {
+    const { dt, home } = rig();
+    const bytes = new Uint8Array([1, 2, 3]);
+    const name = `${"n".repeat(251)}.mov`;
+    writeFileSync(join(home, name), bytes);
+    const to = join(home, "here", name);
+
+    await dt.files.fetch(tokenFor("box", join(home, name), BOX, bytes), { to });
+
+    expect(readdirSync(join(home, "here"))).toEqual([name]);
+  });
+
   test("pulls a file many replies long from the holding machine and checks it", async () => {
     const { core, dt, home } = rig(64);
     const bytes = Uint8Array.from({ length: 64 * 5 + 7 }, (_, at) => (at * 31) % 256);
