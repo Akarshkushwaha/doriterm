@@ -15,7 +15,6 @@ on:
       - apps/desktop/scripts/update-check/**
       - apps/desktop/src/main/appimage-keeper.ts
       - apps/desktop/src/main/auto-install.ts
-      - apps/desktop/src/main/main.ts
       - apps/desktop/src/main/update*.ts
       - apps/web/src/update/**
   schedule:
