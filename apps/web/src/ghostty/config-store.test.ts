@@ -133,4 +133,21 @@ describe("TerminalConfigStore", () => {
     legacy.clear();
     expect(JSON.parse(items.get("doriface.appearance") ?? "{}")).toEqual({ theme: "day" });
   });
+
+  test("settings of a newer build stay stored through a change, a reset and an import here, and never apply here", async () => {
+    const newer = ["cursor-trail", ["true", { length: 3 }]];
+    const storage = memoryStore();
+    await storage.put("terminal-config", [["font-size", ["20"]], newer]);
+    const store = new TerminalConfigStore(storage);
+    await store.update((current) => new Map([...current, ["font-size", ["21"]]]));
+    expect(await storage.get("terminal-config")).toEqual([["font-size", ["21"]], newer]);
+    await store.update(() => new Map());
+    expect(await storage.get("terminal-config")).toEqual([newer]);
+    expect([...store.config]).toEqual([]);
+    // One a newer window saved after this one loaded stays too.
+    const later = ["window-blur", ["12"]];
+    await storage.put("terminal-config", [newer, later]);
+    await store.update(() => new Map([["cursor-style", ["bar"]]]));
+    expect(await storage.get("terminal-config")).toEqual([["cursor-style", ["bar"]], newer, later]);
+  });
 });

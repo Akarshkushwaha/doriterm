@@ -10,6 +10,12 @@ const LEGACY_APPEARANCE = "doriface.appearance";
 /** The old appearance font size defaulted to 14 px; only a changed value is worth carrying over. */
 const LEGACY_DEFAULT_PX = 14;
 
+/** Entries for settings this build does not know (a newer build's), kept as they are by the next save. */
+const foreign = (stored: unknown): readonly unknown[] =>
+  Array.isArray(stored)
+    ? stored.filter((entry) => Array.isArray(entry) && typeof entry[0] === "string" && !KEY_BY_NAME.has(entry[0]))
+    : [];
+
 function revive(stored: unknown): TerminalConfig {
   if (!Array.isArray(stored)) return EMPTY_CONFIG;
   const config = new Map<string, readonly string[]>();
@@ -69,7 +75,7 @@ export class TerminalConfigStore extends DeviceDocStore<TerminalConfig> {
     super(storage, KEY, {
       initial: EMPTY_CONFIG,
       read: revive,
-      write: (config) => [...config],
+      write: (config, stored) => [...config, ...foreign(stored)],
       migrate: async (raw) => {
         if (raw !== undefined) return raw;
         const px = legacy.read();
