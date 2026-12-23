@@ -8,6 +8,7 @@ import { panelsApi } from "../src/panels.ts";
 import { panesApi } from "../src/panes-api.ts";
 import { workspaceApi } from "../src/workspace.ts";
 import { docsCore } from "./support/docs-core.ts";
+import { depsFor, fakeCore, shape } from "./support/fake-core.ts";
 import { scratchDir } from "./support/scratch.ts";
 
 const LAYOUT = {
@@ -30,6 +31,21 @@ const LAYOUT = {
     },
   ],
 };
+
+test("a terminal that has ended is refused and nothing is written", async () => {
+  const core = fakeCore({
+    spaces: LAYOUT.spaces,
+    terminals: [{ address: "t1", name: "done", state: "finished" }],
+  });
+  const panes = panesApi(depsFor(core), panelsApi(core.rpc, "t9").focus);
+
+  await expect(panes.open({ kind: "terminal", terminal: "t1" })).rejects.toMatchObject({
+    kind: "wrong_state",
+    code: "finished",
+  });
+
+  expect(shape(core.value())).toEqual({ Home: ["web"] });
+});
 
 type Case = {
   readonly kind: PaneKind;

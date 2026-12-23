@@ -28,6 +28,14 @@ export type WhenShown = "keep" | "refuse";
 const checkTerminal = (snap: Snapshot, terminal: string, asked: string | undefined) => {
   const live = snap.terminals.get(terminal);
   if (live === undefined) throw missing(`no terminal ${terminal}`, LIST_TERMINALS);
+  if (live.state !== "live") {
+    throw new DoritermError(
+      "finished",
+      `${terminal} has ended; a pane shows a live terminal`,
+      "dt.terminals.list() lists the live ones",
+      "wrong_state",
+    );
+  }
   if (isProtected(live) && asked === undefined) {
     throw new DoritermError(
       "protected",
