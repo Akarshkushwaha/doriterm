@@ -10,6 +10,7 @@ import { problems } from "../vendor/surface/schema.ts";
 import { rawOf } from "../src/json.ts";
 import type { OneLineInvite } from "../src/mesh-pairing.ts";
 import { fakeCore, space, tab } from "./support/fake-core.ts";
+import { scratchDir } from "./support/scratch.ts";
 
 const TERMINALS = [
   { address: "t1", name: "opened-1" },
@@ -119,7 +120,7 @@ describe("the SDK as MCP tools", () => {
 
   test("half a line range is refused, and the person's selection stays", async () => {
     const { core, surface } = setup();
-    const dt = connect({ rpc: core.rpc });
+    const dt = connect({ rpc: core.rpc, skillStateDir: scratchDir() });
     const { pane } = await dt.viewer.open("/srv/a.txt", {});
     await dt.viewer.select(pane, { startLine: 2, endLine: 3 });
 
