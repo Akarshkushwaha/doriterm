@@ -1,8 +1,11 @@
 import type { PushClientLine, PushHostLine } from "@doriface/protocol";
+import { deadlineAfter, exchangeWithin } from "./over-push.ts";
 import { loadPushRoute, openPushLink, type PushRoute } from "./push-route.ts";
 import { PushStreamClient } from "./push-stream-client.ts";
 
 const REOPEN_MS = 5_000;
+/** Room for the slowest exchange that still succeeds: 10 s to connect, 10 s to shake hands, 10 s to deliver a test notice. */
+const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
  * The app's push stream to its host. It stays open only while this device shows a pane focused and visible, so the
@@ -10,6 +13,7 @@ const REOPEN_MS = 5_000;
  */
 export class PushChannel {
   readonly #open: (route: PushRoute) => Promise<PushStreamClient>;
+  readonly #requestTimeoutMs: number;
   #client: PushStreamClient | undefined;
   /** The route `#client` was opened on: a request for another host never reuses it. */
   #clientRoute = "";
@@ -21,23 +25,27 @@ export class PushChannel {
   #focus: string | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(open = async (route: PushRoute) => new PushStreamClient(await openPushLink(route))) {
+  constructor(
+    open = async (route: PushRoute) => new PushStreamClient(await openPushLink(route)),
+    requestTimeoutMs = REQUEST_TIMEOUT_MS,
+  ) {
     this.#open = open;
+    this.#requestTimeoutMs = requestTimeoutMs;
   }
 
   /**
    * One request on a stream of its own, used and closed: a connection change resets the stream that follows its path
    * (#446 §3), and that reset must never drop a request the page is waiting on, such as the unsubscribe a host this
-   * device is leaving needs (#446 §2).
+   * device is leaving needs (#446 §2). It fails once the host has not answered in time, so what waits behind it goes on.
    */
   async requestOnce(line: PushClientLine, route?: PushRoute): Promise<PushHostLine> {
     const reached = route ?? (await loadPushRoute());
     if (reached === undefined) throw new Error("notifications are off on this device");
-    const client = await this.#open(reached);
+    const deadline = deadlineAfter(this.#requestTimeoutMs);
     try {
-      return await client.request(line);
+      return await exchangeWithin(() => this.#open(reached), line, deadline.expired);
     } finally {
-      client.close();
+      deadline.cancel();
     }
   }
 
