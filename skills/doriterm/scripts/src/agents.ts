@@ -15,11 +15,12 @@ import { openerOf, parseTerminal, type Opener, type Terminal } from "./terminals
 
 export type AgentStatus = "blocked" | "working" | "idle" | "done" | "unknown";
 
+/** The app's STATUS_ORDER, most urgent first (packages/ui/src/components/agent-status.ts). */
 const RANK: Readonly<Record<AgentStatus, number>> = {
   blocked: 0,
-  working: 1,
-  idle: 2,
-  done: 3,
+  done: 1,
+  working: 2,
+  idle: 3,
   unknown: 4,
 };
 

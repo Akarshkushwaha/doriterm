@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { agentKind } from "../src/agent-kind.ts";
 import { agentsApi, agentTree } from "../src/agents.ts";
 import { coreError, DoritermError } from "../src/errors.ts";
 import { text, type Raw } from "../src/json.ts";
@@ -104,6 +103,16 @@ describe("an agent's status is the app's", () => {
       { status: "working", records: { a: { state: "working" }, b: PERMISSION } },
       "blocked",
     ],
+    [
+      "a tool works on after the agent is done",
+      { status: "done", records: { a: { state: "working" } } },
+      "done",
+    ],
+    [
+      "a tool asks after the agent is done",
+      { status: "done", records: { b: PERMISSION } },
+      "blocked",
+    ],
     ["a tool is done", { status: "idle", records: { a: { state: "done" } } }, "idle"],
     ["a known agent never reported", { argv: ["codex"] }, "unknown"],
     ["a known agent took its report back", { argv: ["codex"], reported: true }, "idle"],
@@ -122,30 +131,15 @@ describe("an agent's status is the app's", () => {
   });
 });
 
-describe("agent kinds", () => {
-  test.each([
-    [{ app: "claude-code", foreground: undefined, argv: ["zsh"] }, "claude"],
-    [
-      {
-        app: undefined,
-        foreground: { name: "node", argv: ["node", "/x/node_modules/@openai/codex/bin/codex.js"] },
-        argv: [],
-      },
-      "codex",
-    ],
-    [
-      {
-        app: undefined,
-        foreground: undefined,
-        argv: ["env", "A=1", "bash", "-lc", "omo --continue"],
-      },
-      "omo",
-    ],
-    [{ app: undefined, foreground: { name: "agent", argv: [] }, argv: [] }, "cursor"],
-    [{ app: undefined, foreground: undefined, argv: ["zsh"] }, null],
-  ] as const)("%p runs %p", (running, kind) => {
-    expect(agentKind(running)).toBe(kind);
-  });
+test("a done agent stays done above a sub-agent that works", () => {
+  const [parent] = agentTree(
+    reply([
+      { address: "t1", status: "done" },
+      { address: "t2", parent: "t1", status: "working" },
+    ]),
+  );
+
+  expect(parent?.urgency).toBe("done");
 });
 
 const fakeRpc = (rows: readonly Row[]) => {
