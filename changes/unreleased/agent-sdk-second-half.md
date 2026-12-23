@@ -68,3 +68,8 @@
 - In the agent SDK, `mesh.previewRevoke()` takes a hostId that another member has as its name. (#5040)
 - In the agent skill's command line, `sessions restore` exits 1 when a session was not restored, and `--pick` says
   when a field does not exist. (#5041)
+- In the agent SDK, writing to a browser pane that the person closed fails at once. It used to hang, or to report a
+  half-sent message as sent. (#5057)
+- In the agent SDK, a keyed `term.send` with a wrong argument can be corrected and sent again with the same key.
+  (#5058)
+- In the agent SDK, two `term.remove()` calls at once on one terminal both succeed. (#5059)
