@@ -236,6 +236,31 @@ describe("IPC sender gate", () => {
     expect(refused.hcInstalls()).toBe(0);
   });
 
+  test("a page that asks again while an install runs joins it, and the next one starts afresh (#4768)", async () => {
+    const steps: ((phase: string) => void)[] = [];
+    const ends: ((installed: HcInstalled) => void)[] = [];
+    const { handlers, hcInstalls } = setup(undefined, undefined, null, (onPhase) => {
+      steps.push(onPhase);
+      return new Promise((resolve) => ends.push(resolve));
+    });
+    const page = replying();
+    const first = handlers.installHc(page.event);
+    steps[0]?.("download");
+    const second = handlers.installHc(page.event);
+    steps[0]?.("install");
+    ends[0]?.({ version: "0.1.18", path: "/h/.local/bin/herdr-core", action: "installed" });
+    const answer = { installed: { version: "0.1.18", path: "/h/.local/bin/herdr-core" } };
+    expect(await Promise.all([first, second])).toEqual([answer, answer]);
+    // The page that joined is told where the install is; one null closes it, with every step before it.
+    expect(page.sent.map(([, phase]) => phase)).toEqual(["download", "download", "install", null]);
+    expect(hcInstalls()).toBe(1);
+
+    const later = handlers.installHc(page.event);
+    ends[1]?.({ version: "0.1.19", path: "/h/.local/bin/herdr-core", action: "updated" });
+    expect(await later).toEqual({ installed: { version: "0.1.19", path: "/h/.local/bin/herdr-core" } });
+    expect(hcInstalls()).toBe(2);
+  });
+
   test("the menus take only their own actions and short trigger text from the page, entry by entry", async () => {
     const { handlers, menus } = setup();
     expect(
