@@ -73,6 +73,8 @@ const browser = {
     document.addEventListener("visibilitychange", follow);
     window.addEventListener("pageshow", follow);
     window.addEventListener("pagehide", leave);
+    // A page restored in the background starts hidden, and one shown again while nobody listened is no longer away.
+    follow();
     return () => {
       document.removeEventListener("visibilitychange", follow);
       window.removeEventListener("pageshow", follow);

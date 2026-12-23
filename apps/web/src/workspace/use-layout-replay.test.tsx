@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { JsonObject, JsonValue } from "@doriface/protocol";
 import { type DocCalls, LayoutDoc, panesOf, renameTab, tabsOf } from "@doriface/protocol/layout";
+import { terminal as live } from "../roster/fake-core.test-support.ts";
 import { act, createElement, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { adoptLoose } from "./layout-model.ts";
 import { type Layout, useLayout } from "./use-layout.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
 
@@ -60,7 +62,7 @@ class HeldCore implements DocCalls {
   refusals = 0;
   #answer: Promise<void> = this.first.promise;
   #lost = false;
-  readonly get = () => {
+  get: DocCalls["get"] = () => {
     if (!this.#lost) return Promise.resolve({ value: this.stored, version: this.version });
     this.#lost = false;
     return Promise.reject(new Error("link closed"));
@@ -108,6 +110,7 @@ interface Page {
   readonly link: (up: boolean) => Promise<void>;
   /** The document is read again, whatever it holds. */
   readonly read: () => Promise<void>;
+  readonly doc: LayoutDoc;
 }
 
 /** React draws a published state in a microtask of its own; `act` would hold it until everything else has settled. */
@@ -156,7 +159,7 @@ async function openPage(drawn: "with act" | "as published" = "with act"): Promis
     if (got === undefined) throw new Error("the hook did not render");
     return got;
   };
-  return { core, failures, told, layout, link, read };
+  return { core, failures, told, layout, link, read, doc };
 }
 
 test("a swap under way while the session is carried on over a new socket is made once", async () => {
@@ -270,4 +273,19 @@ test("a swap the host keeps refusing after the link came back is told, once", as
 
   expect(core.order()).toEqual(["left", "right"]);
   expect(failures).toEqual(["not ready"]);
+});
+
+test("a terminal opened as the page is put away stays on screen when the link dies under it", async () => {
+  const { core, layout, link, doc } = await openPage();
+  // One write is out; an adoption that places the terminal, and the person's own new tab for it, wait behind it.
+  void doc.edit((now) => renameTab(now ?? {}, "tb", "first")).catch(quiet);
+  void doc.edit((now) => adoptLoose(now, [live("t9")]), "once saved").catch(quiet);
+  await act(async () => void layout().openTerminal("t9"));
+  // Hidden, the page writes down what waits: every waiting edit runs once more, and neither has run for real.
+  doc.unsaved();
+
+  core.get = () => Promise.reject(new Error("link closed"));
+  await link(false);
+  await act(async () => core.first.reject(new Error("link closed")));
+  expect(layout().active?.panes.map(({ address }) => address)).toEqual(["t9"]);
 });

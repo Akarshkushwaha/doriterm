@@ -467,9 +467,9 @@ export function useLayout(
         const source = localOf(tab.panes[0]?.address ?? "");
         const asked = tabKey(layout.machineId, copy.id);
         void layout
-          .edit((doc) => {
+          .edit((doc, trial) => {
             const write = transientSplitWrite(doc, source, localOf(address), copy, { axis, block, container }, space);
-            adopted = write.instead;
+            if (trial !== true) adopted = write.instead;
             return write.doc;
           })
           .then((placed) => {
@@ -485,10 +485,9 @@ export function useLayout(
       // Whether the edit last found the pane gone; a write that failed instead was already reported by `edit`.
       let gone = false;
       void layout
-        .edit((doc) => {
+        .edit((doc, trial) => {
           const write = splitWrite(doc, tab.id, from.id, localOf(address), { axis, block, container }, away);
-          gone = write.gone;
-          adopted = write.instead;
+          if (trial !== true) ({ gone, instead: adopted } = write);
           return write.doc;
         })
         .then((placed) => {

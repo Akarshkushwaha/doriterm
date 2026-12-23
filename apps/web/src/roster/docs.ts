@@ -16,6 +16,16 @@ export interface LayoutDocsOptions {
   readonly schedule?: Schedule;
 }
 
+/** A note as this version writes it, or null: one cut short, or left by a version that wrote another shape, is no note. */
+function readUnsaved(note: string | null): UnsavedEdits | null {
+  try {
+    const { version, docs } = JSON.parse(note ?? "{}") as Partial<UnsavedEdits>;
+    return typeof version === "number" && Array.isArray(docs) ? { version, docs } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The herdr-app layout document of this core (`null`) and of every connected added machine, by permanent machine id.
  * A document is read when its machine is first wanted, again on each `doc` event naming it, and all of them again on a
@@ -126,7 +136,7 @@ export class LayoutDocs {
   #resume(id: string | null): void {
     this.#resumed.add(id);
     if (this.#name === undefined) return;
-    const unsaved = JSON.parse(guardedSessionStorage().getItem(this.#place(id)) ?? "null") as UnsavedEdits | null;
+    const unsaved = readUnsaved(guardedSessionStorage().getItem(this.#place(id)));
     guardedSessionStorage().removeItem(this.#place(id));
     // Refused, they are lost as they were before: nobody on this page is waiting for them.
     if (unsaved !== null)

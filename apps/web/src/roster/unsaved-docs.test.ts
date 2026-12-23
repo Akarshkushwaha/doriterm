@@ -74,6 +74,19 @@ test("an edit made while the page is hidden is kept too, should the browser disc
   expect(doc.value).toEqual({ spaces: [], split: true, file: true });
 });
 
+test.each(["{", "[]", '{"docs":3}'])(
+  "a note this version cannot read (%s) is no note, and the layout still shows",
+  async (note) => {
+    const { doc, page } = core();
+    items.set("doriface.unsaved.layout.", note);
+    const { live } = await page();
+    expect(live.state).toEqual({ phase: "ready", doc: { spaces: [] }, version: 1 });
+    await live.edit(() => null);
+    expect(doc.version).toBe(1);
+    expect(items.size).toBe(0);
+  },
+);
+
 test("a page that comes back into view keeps nothing written down, and one that saves while hidden drops it", async () => {
   const { state, page } = core();
   const { docs, live } = await page();

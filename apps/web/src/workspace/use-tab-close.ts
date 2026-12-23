@@ -80,9 +80,10 @@ export function useTabClose(
       // Whether the edit last found the tab already out of the document: nothing is written, and it stays gone.
       let gone = false;
       void layoutOf(tab.machine)
-        ?.edit((doc) => {
-          gone = doc === null || !tabsOf(doc).some((each) => each.id === tab.id);
-          return doc === null || gone ? null : removeTab(doc, tab.id);
+        ?.edit((doc, trial) => {
+          const out = doc === null || !tabsOf(doc).some((each) => each.id === tab.id);
+          if (trial !== true) gone = out;
+          return doc === null || out ? null : removeTab(doc, tab.id);
         })
         .then((written) => {
           if (!written && !gone) undo();
