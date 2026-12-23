@@ -14,7 +14,8 @@ describe("batched messages", () => {
     const [fromClient, fromHost] = [clientEnd.sent.length, hostEnd.sent.length];
     client.send(new Uint8Array(written));
     server.send(new Uint8Array(written));
-    expect(largest(clientEnd.sent, fromClient)).toBeLessThanOrEqual(256 * 1024);
+    // Exactly half the relay's 512 KiB window, so two messages in flight fill it.
+    expect(largest(clientEnd.sent, fromClient)).toBe(256 * 1024);
     expect(largest(hostEnd.sent, fromHost)).toBeGreaterThan(256 * 1024);
   });
 });

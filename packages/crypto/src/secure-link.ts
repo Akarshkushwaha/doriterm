@@ -14,7 +14,7 @@ import { MAX_DIALER_BATCH_BYTES, type RecordBatchingOptions, resolveBatchingOpti
 import { MAX_HELD_BYTES, type SecureLink, SecuredLink, type SecureSession } from "./secured-link.ts";
 import type { SessionInfo } from "./session-info.ts";
 import type { StaticKey } from "./static-key.ts";
-import { REKEY_INTERVAL, Transport } from "./transport.ts";
+import { DIALER_PLAINTEXT, MAX_PLAINTEXT, REKEY_INTERVAL, Transport } from "./transport.ts";
 
 export const HANDSHAKE_TIMEOUT_MS = 10_000;
 const EMPTY = new Uint8Array(0);
@@ -136,7 +136,7 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
     const { send, receive, handshakeHash, sessionSecret, remoteStatic } = handshake.finish(rekeyInterval);
     return new SecuredLink(
       link,
-      new Transport(send, receive),
+      new Transport(send, receive, options.role === "initiator" ? DIALER_PLAINTEXT : MAX_PLAINTEXT),
       {
         kind,
         remoteStatic,
