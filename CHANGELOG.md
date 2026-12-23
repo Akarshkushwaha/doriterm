@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## v0.1.142 - 2026-12-23
+
+### Terminal
+
+- The native omo composer's caret now shows, and blinks, only in the focused pane. It used to appear in every pane that
+  had a composer open, so with several panes side by side each one looked like it was taking input. (#4788)
+
+### Website
+
+- The README, the getting-started guide and get.doriterm.com offer the ARM64 app for Windows on ARM. (#4744)
+
+### Reliability
+
+- In the agent SDK, `box.stats()` still reports load, memory and disk when a machine's docker daemon
+  hangs, and answers about 45 ms sooner. (#4799)
+- In the agent SDK, large command output and large files arrive faster: 8 MB of output in 155 ms instead
+  of 242 ms. (#4800)
+- In the agent SDK, a call whose connection drops before the answer is now `outcome_unknown` and says to read
+  the state first. It used to say "retry", which could start the same program twice. (#4804)
+
 ## v0.1.141 - 2026-12-23
 
 ### Terminal
