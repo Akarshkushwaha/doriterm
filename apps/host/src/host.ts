@@ -297,7 +297,11 @@ async function serve(
     meshOffersReady: writers.meshOffersReady,
     events: hostTelemetry?.events,
     stop() {
-      // First: a state change from now on must start nothing (a writer's hc connect would bring the core back).
+      // First: no client gets in from now on. One that reconnects as its socket closes would start an hc connect, which
+      // can bring the core back. Sockets already open stay until the gateway closes them.
+      void server.stop();
+      void lanServer?.stop();
+      // A state change from now on must start nothing either.
       stopWatch?.();
       stopRevocations?.();
       stopTelemetry?.();
