@@ -53,11 +53,28 @@ const literalBase = (pattern: string): string => {
   return base === "" ? (pattern.startsWith("/") ? "/" : ".") : base;
 };
 
-/** How many folders below its base a pattern can match in, as find's option; none for `**` or a slash in braces. */
+/**
+ * How many folders below its base a pattern can match in, as find's option; none for `**`. No
+ * reading of its braces has more slashes than the pattern.
+ */
 const depthOf = (pattern: string, base: string): string => {
-  if (/\*\*|\{.*\//.test(pattern)) return "";
+  if (pattern.includes("**")) return "";
   const parts = (path: string) => path.split("/").filter((part) => part !== "").length;
-  return ` -maxdepth ${parts(pattern) - (pattern.startsWith(base) ? parts(base) : 0)}`;
+  // The base is spelled out in the pattern, but for the working folder's ".".
+  const spelled = base !== "." || pattern.startsWith("./");
+  return ` -maxdepth ${parts(pattern) - (spelled ? parts(base) : 0)}`;
+};
+
+const limitOf = (fail: Fail, call: string, options: SearchOptions): number => {
+  checkOptions(fail, call, options, ["limit"]);
+  const limit = options.limit ?? SEARCH_LIMIT;
+  if (Number.isInteger(limit) && limit >= 1 && limit <= SEARCH_LIMIT) return limit;
+  throw fail(
+    "usage",
+    "bad_options",
+    `${call}: limit ${String(limit)} is out of range`,
+    `pass a whole number from 1 to ${SEARCH_LIMIT}, or leave it out for the most`,
+  );
 };
 
 /** The complete lines of a reply hc may have cut: a cut leaves its last line partial. */
@@ -73,8 +90,7 @@ export const glob = async (
   pattern: string,
   options: SearchOptions = {},
 ): Promise<Globbed> => {
-  checkOptions(fail, "files.glob", options, ["limit"]);
-  const limit = options.limit ?? SEARCH_LIMIT;
+  const limit = limitOf(fail, "files.glob", options);
   // A trailing slash asks for folders, as in a shell; the folder part is what names the base.
   const foldersOnly = pattern.length > 1 && pattern.endsWith("/");
   const named = foldersOnly ? pattern.replace(/\/+$/, "") : pattern;
@@ -142,8 +158,7 @@ export const grep = async (
   pattern: string,
   options: SearchOptions = {},
 ): Promise<Grepped> => {
-  checkOptions(fail, "files.grep", options, ["limit"]);
-  const limit = options.limit ?? SEARCH_LIMIT;
+  const limit = limitOf(fail, "files.grep", options);
   const [regex, target] = [quote(pattern), pathArg(path)];
   // The pattern and the path are judged first: after that a status of 2 is a file grep could not
   // read, whose message is in stderr. head ends grep once it has enough (141 or 2).
