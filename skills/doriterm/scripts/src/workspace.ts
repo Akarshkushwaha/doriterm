@@ -138,10 +138,19 @@ export const workspaceApi = (deps: Deps, configPath: string) => {
           );
         }
         const into = destination(snap, space);
-        const shown = snap.spaces
-          .find((candidate) => candidate.id === into.id)
-          ?.tabs.some((tab) => tab.terminals.includes(local));
-        if (shown === true) return { ops: [], notes: [`${terminal} is already shown in ${space}`] };
+        const showing = snap.spaces.filter((each) =>
+          each.tabs.some((tab) => tab.terminals.includes(local)),
+        );
+        if (showing.some((each) => each.id === into.id))
+          return { ops: [], notes: [`${terminal} is already shown in ${space}`] };
+        const [elsewhere] = showing;
+        if (elsewhere !== undefined) {
+          throw new DoritermError(
+            "usage",
+            `${terminal} is already shown in ${elsewhere.name || "an unnamed space"}`,
+            `move it with dt.workspace.move(["${terminal}"], "${space}", { create: true })`,
+          );
+        }
         const tab = tabFor(given.name ?? tabNameOf(live) ?? local, local);
         const slot = placed(given)
           ? { at: tabSlot(snap, into.id, given, tabIn(snap, into.id)) }

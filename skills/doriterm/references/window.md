@@ -23,7 +23,7 @@ Holds for every section:
 | `dt.workspace.ensureSpace(name, { folder, before, after, at })` | creates the space when absent, at that place; with a place, an existing space moves there |
 | `dt.workspace.open(folder, { on, name, dryRun })` | opens an absolute folder (a git worktree, say) as a space, like the Worktrees tab. A space already showing it (its first terminal is in that folder, else its own folder is): nothing changes, the note names that space. Else a shell starts there and a new space holds its tab, one journaled change |
 | `dt.workspace.moveSpace(name, { before, after, at })` | moves a space; a place is required |
-| `dt.workspace.show(terminal, space, { name, before, after, at })` | shows a terminal as a tab, once, at that place; the person's own is refused |
+| `dt.workspace.show(terminal, space, { name, before, after, at })` | shows a terminal as a tab, once, at that place; one shown in another space (use `move`) and the person's own are refused |
 | `dt.workspace.hide(tab)` | removes the tab; the terminal keeps running |
 | `dt.workspace.move(tabs, space, { create, before, after, at, asked })` | moves tabs as one block in the given order; missing space refused without `create`; `asked` lets the person's own tabs move |
 | `dt.workspace.renameTab(tab, name)` | renames one tab |

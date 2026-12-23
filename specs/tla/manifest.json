@@ -118,6 +118,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-show-once",
+      "spec": "specs/tla/skill-show-once.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/workspace.ts"],
+      "description": "Sessions showing one terminal in different spaces, and the app adopting it, leave it in one tab"
     }
   ]
 }
