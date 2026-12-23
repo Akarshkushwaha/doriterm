@@ -17,7 +17,7 @@ import {
 } from "./pane-kinds.ts";
 import { asNode, blocksOf, type Node } from "./pane-tree.ts";
 import { findPane, mayChange, without } from "./panes.ts";
-import { LIST_TERMINALS, missing } from "./targets.ts";
+import { liveTerminal } from "./targets.ts";
 import { isProtected } from "./terminals.ts";
 import { freshId, idOf } from "./vendor/doriterm-layout/layout/node.ts";
 import { pathTo, replaceAt } from "./vendor/doriterm-layout/layout/tree.ts";
@@ -25,17 +25,13 @@ import { pathTo, replaceAt } from "./vendor/doriterm-layout/layout/tree.ts";
 /** What to do when the target is already shown: keep that pane (the app's way), or refuse. */
 export type WhenShown = "keep" | "refuse";
 
-const checkTerminal = (snap: Snapshot, terminal: string, asked: string | undefined) => {
-  const live = snap.terminals.get(terminal);
-  if (live === undefined) throw missing(`no terminal ${terminal}`, LIST_TERMINALS);
-  if (live.state !== "live") {
-    throw new DoritermError(
-      "finished",
-      `${terminal} has ended; a pane shows a live terminal`,
-      "dt.terminals.list() lists the live ones",
-      "wrong_state",
-    );
-  }
+const checkTerminal = (
+  snap: Snapshot,
+  terminal: string,
+  machine: string,
+  asked: string | undefined,
+) => {
+  const live = liveTerminal(snap, terminal, machine);
   if (isProtected(live) && asked === undefined) {
     throw new DoritermError(
       "protected",
@@ -57,7 +53,9 @@ export const planOpen =
   ) =>
   (snap: Snapshot): Plan => {
     const live =
-      spec.kind === "terminal" ? checkTerminal(snap, spec.terminal, place.asked) : undefined;
+      spec.kind === "terminal"
+        ? checkTerminal(snap, spec.terminal, machine, place.asked)
+        : undefined;
     for (const space of snap.spaces) {
       for (const tab of space.tabs) {
         const root = asNode(tab.raw["root"]);

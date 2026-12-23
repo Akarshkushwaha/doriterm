@@ -44,7 +44,7 @@ export const viewerText = (deps: Deps) => {
         given,
       );
     }
-    if (!(to.x >= 0 && to.y >= 0))
+    if (![to.x, to.y].every((each) => Number.isFinite(each) && each >= 0))
       throw usage(`scroll ${to.x}, ${to.y}`, "x and y are pixels from 0");
     return patchViewer(
       deps,

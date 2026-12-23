@@ -40,3 +40,18 @@ test("a show that loses the race to a tab in another space adds no second one", 
 
   expect(shape(core.value())).toEqual({ "one-dori": ["app"], "two-dori": [] });
 });
+
+test("a terminal that has ended is not shown: the app would close its tab", async () => {
+  const core = fakeCore({
+    spaces: [space("sp-one", "one-dori")],
+    terminals: [{ address: "t9", name: "old-lane", state: "finished" }],
+  });
+  const workspace = workspaceApi(depsFor(core), join(scratchDir(), "absent.json"));
+
+  await expect(workspace.show("t9", "one-dori")).rejects.toMatchObject({
+    kind: "wrong_state",
+    code: "finished",
+  });
+
+  expect(shape(core.value())).toEqual({ "one-dori": [] });
+});

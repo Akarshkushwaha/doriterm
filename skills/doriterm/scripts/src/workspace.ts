@@ -26,9 +26,8 @@ import { AT, checked, PLACED } from "./workspace-options.ts";
 import { openFolder, type OpenAt } from "./workspace-open.ts";
 import { paneCalls } from "./workspace-panes.ts";
 import {
-  LIST_TERMINALS,
+  liveTerminal,
   localOf,
-  missing,
   movableTab,
   notOurs,
   ownedTab,
@@ -125,10 +124,7 @@ export const workspaceApi = (deps: Deps, configPath: string) => {
       );
       return pending.run((snap, [target]) => {
         const local = target === undefined ? terminal : localOf(snap, target);
-        const live = snap.terminals.get(local);
-        if (live === undefined) {
-          throw missing(`no terminal ${local} on ${pending.at.machine}`, LIST_TERMINALS);
-        }
+        const live = liveTerminal(snap, local, pending.at.machine);
         const why = notOurs(snap, [local]);
         if (why !== undefined) {
           throw new DoritermError(

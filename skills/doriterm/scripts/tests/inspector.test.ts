@@ -125,6 +125,7 @@ test.each([
   ["./src", "src"],
   ["src//lib/", "src/lib"],
   ["/srv/site/./src", "src"],
+  ["/srv/site//src", "src"],
 ])("the path %s is kept as the app names it", (given, kept) => {
   expect(relativePath("/srv/site", given)).toBe(kept);
 });

@@ -89,7 +89,9 @@ const withPlace = (saved: Raw, folder: string): Raw => ({
 /** A path under `folder` as Files keeps it: relative, its parts joined by single slashes. */
 export const relativePath = (folder: string, path: string): string => {
   const base = folder.replace(/\/+$/, "");
-  const inside = `${path}/`.startsWith(`${base}/`) ? path.slice(base.length + 1) : path;
+  const inside = `${path}/`.startsWith(`${base}/`)
+    ? path.slice(base.length).replace(/^\/+/, "")
+    : path;
   if (inside.startsWith("/") || inside.startsWith("~/") || inside.split("/").includes("..")) {
     throw usage(
       `${path} is not under ${folder}`,
