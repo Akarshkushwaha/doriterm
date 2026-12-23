@@ -172,7 +172,7 @@ export const enroll = async (
           seconds: INSTALL_SECONDS,
           env,
         });
-        if (ran.code === 0) return { before, hostId: joinedHostId(ran.stdout) };
+        if (ran.code === 0) return { before, hostId: await joinedHostId(deps, before, ran.stdout) };
         if (ran.timedOut)
           throw new DoritermError(
             "enroll_failed",

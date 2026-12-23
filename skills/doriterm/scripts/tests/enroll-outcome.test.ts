@@ -84,6 +84,34 @@ describe("what enroll reports as the enrolled machine", () => {
     );
   });
 
+  test("a machine that connects late is still told from the one the next enrollment joined", async () => {
+    const remote = box({ hostInstalled: false });
+    const members = [founder];
+    const { offered } = remote.deps;
+    // The mesh lists the machine as its join ends; the next enrollment then joins another one.
+    const joining: typeof offered = async (use) => {
+      const done = await offered(use);
+      members.splice(
+        1,
+        members.length,
+        member("newbox", "connected"),
+        member("later", "connected"),
+      );
+      return done;
+    };
+    let reads = 0;
+    const status = async () => {
+      reads += 1;
+      // 1: before the probe's verdict, 2: as the turn begins, 3: as it ends.
+      if (reads === 3 && members.length === 1) members.push(member("newbox", "connecting"));
+      return mesh(...members);
+    };
+
+    const enrolled = await enroll({ ...remote.deps, offered: joining, status }, "fresh.invalid");
+
+    expect(enrolled.member?.hostId).toBe("newbox");
+  });
+
   test("an installer that runs out of its time is said to have", async () => {
     const { deps } = box({ hostInstalled: false });
     const { machine } = deps.hc;

@@ -320,10 +320,20 @@
       "description": "The machine an enrollment adds to the core for itself is gone when it settles, or the caller is told it may remain"
     },
     {
+      "id": "skill-bunshin-long-shell",
+      "spec": "specs/tla/skill-bunshin-long-shell.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/bunshin/shell.ts"],
+      "description": "A bunshin command that ran longer than hc's exec limit allows is never answered as one to repeat"
+    },
+    {
       "id": "skill-mesh-offer",
       "spec": "specs/tla/skill-mesh-offer.tla.ts",
-      "watch": ["skills/doriterm/scripts/src/mesh.ts", "skills/doriterm/scripts/src/enroll.ts"],
-      "description": "One client's enrollments and invites open the host's single offer in turn, so no enrollment joins with a link the next one voided"
+      "watch": [
+        "skills/doriterm/scripts/src/mesh.ts",
+        "skills/doriterm/scripts/src/enroll.ts",
+        "skills/doriterm/scripts/src/enroll-member.ts"
+      ],
+      "description": "One client's enrollments and invites open the host's single offer in turn, so none joins with a link the next one voided or returns the other's machine"
     },
     {
       "id": "skill-bunshin-unsaved",

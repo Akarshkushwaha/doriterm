@@ -35,7 +35,7 @@ const meshOrNotYet = async (
   }
 };
 
-export const joinedHostId = (stdout: string): string =>
+const reportedHostId = (stdout: string): string =>
   stdout
     .split("\n")
     .filter((line) => line.startsWith("joined="))
@@ -62,7 +62,18 @@ const newcomer = (
 };
 
 /**
- * Waits for the machine the remote step joined: the member with the reported hostId, else the one
+ * The hostId of the machine the remote step just joined: the one it reported, else the one new
+ * member; empty when neither tells. Asked before the next enrollment may join its machine.
+ */
+export const joinedHostId = async (
+  deps: MemberWait,
+  before: ReadonlySet<string>,
+  stdout: string,
+): Promise<string> =>
+  reportedHostId(stdout) || (newcomer((await meshOrNotYet(deps)).status, before, "")?.hostId ?? "");
+
+/**
+ * Waits for the machine the remote step joined: the member with the known hostId, else the one
  * member that is new and is not this host. A member still not connected at the deadline is
  * returned as it is; one that never appeared is an error.
  */
