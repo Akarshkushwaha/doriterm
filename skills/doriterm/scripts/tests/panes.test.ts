@@ -237,7 +237,7 @@ test("a pane named by its address opens the new one in that machine's window", a
   const core = fakeCore({
     remoteSpaces: { box: LAYOUT.spaces },
     terminals: [{ address: "box/t2", name: "web" }],
-    machines: [{ name: "box" }],
+    machines: [{ name: "box", state: "connected" }],
   });
   const panes = panesApi(depsFor(core), panelsApi(core.rpc, "t9").focus);
 
