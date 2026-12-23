@@ -85,14 +85,20 @@ test("only an agent or a shell given nothing to run re-runs; a script or a comma
     ["fish", "--command=./deploy.sh"],
     ["sh", "-c", "bash deploy.sh"],
     ["sh", "-c", "omo && ./deploy.sh"],
+    ["xonsh"],
+    ["elvish"],
+    ["ion"],
   ]);
   const rows = await sessions.list();
   expect(rows.filter((row) => row.rerun).map((row) => row.command.join(" "))).toEqual([
     "bash -l",
     "env PS1=$  zsh --login",
     "sh -c omo --continue",
+    "xonsh",
+    "elvish",
+    "ion",
   ]);
-  expect(rows).toHaveLength(11);
+  expect(rows).toHaveLength(14);
 });
 
 test("restore re-runs a shell in its old pane and only types any other command; undo puts the pane back", async () => {

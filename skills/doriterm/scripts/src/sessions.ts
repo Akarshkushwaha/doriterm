@@ -27,7 +27,10 @@ const WENT_WITH_ITS_MACHINE = new Set([
   "host_shutdown",
   "holder_lost",
 ]);
-const SHELLS = new Set(["zsh", "bash", "fish", "sh", "dash", "nu", "pwsh", "tcsh", "csh", "ksh"]);
+/** The app's `SHELLS` (apps/web/src/workspace/model.ts). */
+const SHELLS = new Set([
+  ..."zsh bash fish sh dash nu pwsh powershell cmd elvish xonsh tcsh csh ksh ion".split(" "),
+]);
 const AGENTS = new Set(["omo", "claude", "codex", "opencode"]);
 const WRAPPERS = new Set(["env", "nice", "nohup", "exec", "sudo"]);
 const PEEK_LINES = 40;
