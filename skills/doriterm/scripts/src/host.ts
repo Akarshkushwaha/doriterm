@@ -70,7 +70,7 @@ export const hostControl =
         new DoritermError(
           "host_timeout",
           `the host gave no answer to ${op} in ${ms} ms`,
-          "check the host is not stuck (dt.host.status()); the request may still finish",
+          "the host runs but does not answer: read its log, then restart it; the request may still finish",
         ),
     });
   };
@@ -161,20 +161,23 @@ export const hostApi = (
 ) => ({
   status: async (options?: Readonly<Record<string, never>>) => {
     checkOptions(fail, "host.status", options, []);
-    const [log, answering] = await Promise.all([
+    const [log, host] = await Promise.all([
       hostLog(where).then((file) => file ?? journal()),
       control({ op: "mesh-status" }).then(
-        () => true,
+        () => ({ running: true, answering: true }),
         (error: unknown) => {
-          if (hasCode(error, "host_unreachable")) return false;
-          if (hasCode(error, "host_refused")) return true;
+          if (hasCode(error, "host_unreachable")) return { running: false, answering: false };
+          if (hasCode(error, "host_refused")) return { running: true, answering: true };
+          // Something holds host.sock open but gives no answer: a stuck host is a state, not a failed read.
+          if (hasCode(error, "host_timeout") || hasCode(error, "host_failed"))
+            return { running: true, answering: false };
           throw error;
         },
       ),
     ]);
     return {
       stateDir: stateDir(),
-      running: answering,
+      ...host,
       relay: log === undefined ? undefined : relayStateIn(log),
     };
   },

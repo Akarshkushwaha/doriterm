@@ -108,8 +108,55 @@ describe("asking the host", () => {
 
     const status = await hostApi(hostControl(stateDir), where, stateDir).status();
 
-    expect(status.running).toBe(true);
+    expect(status).toMatchObject({ running: true, answering: true });
     peer.stop();
+  });
+
+  test("a host that takes the request and never answers is running, not answering (#5003)", async () => {
+    const peer = fakePeer(() => undefined, "host.sock");
+    const stateDir = (): string => dirname(peer.path);
+    const where = { home: scratchDir(), env: {}, exists: () => false };
+    const control = hostControl(stateDir);
+    const journal = async (): Promise<string> => "relay: connected to https://relay.example";
+
+    const status = await hostApi(
+      (request) => control(request, 20),
+      where,
+      stateDir,
+      journal,
+    ).status();
+
+    expect(status).toEqual({
+      stateDir: stateDir(),
+      running: true,
+      answering: false,
+      relay: "connected",
+    });
+    peer.stop();
+  });
+
+  test("a host that closes the connection without an answer reads the same", async () => {
+    const peer = fakePeer((socket) => socket.end(), "host.sock");
+    const stateDir = (): string => dirname(peer.path);
+    const where = { home: scratchDir(), env: {}, exists: () => false };
+
+    const status = await hostApi(hostControl(stateDir), where, stateDir).status();
+
+    expect(status).toMatchObject({ running: true, answering: false });
+    peer.stop();
+  });
+
+  test("no host at all is neither running nor answering", async () => {
+    const dir = scratchDir();
+    const where = { home: dir, env: {}, exists: () => false };
+
+    const status = await hostApi(
+      hostControl(() => dir),
+      where,
+      () => dir,
+    ).status();
+
+    expect(status).toMatchObject({ running: false, answering: false });
   });
 
   test("with no log file, the relay state comes from the host's journal", async () => {
