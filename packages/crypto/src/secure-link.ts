@@ -29,7 +29,8 @@ interface CommonOptions {
   readonly rekeyInterval?: number | undefined;
   /**
    * Negotiated Noise-record batching across binary WebSocket messages (`"batch":1` in handshake payloads).
-   * Off unless enabled; when enabled on both peers, multiple Noise records pack into single messages up to 512 KiB.
+   * Off unless enabled; when enabled on both peers, multiple Noise records pack into single messages: up to
+   * 256 KiB from the initiator, 512 KiB from the responder.
    */
   readonly recordBatching?: boolean | RecordBatchingOptions | undefined;
 }
