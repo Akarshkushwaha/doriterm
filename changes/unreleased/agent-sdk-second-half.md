@@ -132,3 +132,6 @@
   words, and a page shown through another machine is not taken for the local page. (#5155)
 - In the agent SDK, a host file in a folder that cannot be entered is the error `file_unreadable`, not an empty
   answer. (#5156)
+- `dt.sessions.list()` names a stopped session without terminal control sequences, as the app does (#5170)
+- The skill no longer says that the app marks the lines `dt.viewer.select` keeps; `gotoLine` and `find` show a person
+  where to look (#5171)
