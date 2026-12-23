@@ -144,6 +144,47 @@ test("connect asks for the pane with the SHA-256 of a fresh secret, dials the ap
   }
 });
 
+test("a write fails once the app closed the pane, one in flight and any later one", async () => {
+  let key: string | undefined;
+  const ended = Promise.withResolvers<void>();
+  // It reads the secret and no more, so a large write stays in flight until it closes.
+  const app = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      data: (socket) => {
+        socket.pause();
+        void ended.promise.then(() => socket.terminate());
+      },
+    },
+  });
+  const core = fakeCore((holds) => {
+    const hold = holds["local/tb1/p1"];
+    if (!isRaw(hold) || hold["endpoint"] !== undefined) return null;
+    key = String(hold["key"]);
+    return { "local/tb1/p1": { ...hold, endpoint: { port: app.port } } };
+  });
+  const api = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });
+  const writes: Omowright = {
+    connectDoriterm: async ({ pane, browser }) => {
+      const stream = await browser.stream(pane, { onData: () => undefined });
+      if (!isPaneStream(stream)) throw new Error("not a pane stream");
+      const inFlight = codeOf(stream.write(new Uint8Array(64 * 1024 * 1024)));
+      ended.resolve();
+      return [await inFlight, await codeOf(stream.write(new Uint8Array(1)))];
+    },
+  };
+  try {
+    expect(await api.connect("local/tb1/p1", { omowright: writes })).toEqual([
+      "not_reachable",
+      "not_reachable",
+    ]);
+    expect(key).toBeDefined();
+  } finally {
+    app.stop(true);
+  }
+});
+
 test("a pane that is no browser pane, or one another agent drives, is refused before anything is written", async () => {
   const core = fakeCore(() => null);
   const api = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });

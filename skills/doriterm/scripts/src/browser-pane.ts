@@ -125,13 +125,25 @@ const answerOf = async (deps: Deps, parts: PaneParts, key: string, ms: number): 
 
 const openPane = async (port: number, secret: string, onData: (bytes: Uint8Array) => void) => {
   let unsent = new Uint8Array(0);
-  let drained: (() => void)[] = [];
-  let ended: (value: unknown) => void = () => {};
-  const closed = new Promise<unknown>((resolve) => (ended = resolve));
+  let open = true;
+  const waiting: PromiseWithResolvers<void>[] = [];
+  const { promise: closed, resolve: ended } = Promise.withResolvers<void>();
   const flush = (socket: { write(bytes: Uint8Array): number }): void => {
     const sent = unsent.length === 0 ? 0 : socket.write(unsent);
     unsent = unsent.subarray(Math.max(sent, 0));
-    if (unsent.length === 0) for (const wake of drained.splice(0)) wake();
+    if (unsent.length === 0) for (const each of waiting.splice(0)) each.resolve();
+  };
+  const lost = (): DoritermError =>
+    new DoritermError(
+      "not_reachable",
+      "the desktop app closed the pane's connection before everything was written",
+      "the person took the pane back or closed it: connect again only if they agree",
+      "unreachable",
+    );
+  const onEnd = (): void => {
+    open = false;
+    for (const each of waiting.splice(0)) each.reject(lost());
+    ended();
   };
   const socket = await Bun.connect({
     hostname: "127.0.0.1",
@@ -139,8 +151,8 @@ const openPane = async (port: number, secret: string, onData: (bytes: Uint8Array
     socket: {
       data: (_socket, chunk) => onData(chunk),
       drain: (s) => flush(s),
-      close: () => ended(undefined),
-      error: () => ended(undefined),
+      close: onEnd,
+      error: onEnd,
     },
   }).catch((error: unknown) => {
     throw new DoritermError(
@@ -150,19 +162,17 @@ const openPane = async (port: number, secret: string, onData: (bytes: Uint8Array
       "unreachable",
     );
   });
-  void closed.then(() => {
-    for (const wake of drained.splice(0)) wake();
-    drained = [];
-  });
-  const write = (bytes: Uint8Array): Promise<void> => {
+  const write = async (bytes: Uint8Array): Promise<void> => {
+    if (!open) throw lost();
     const joined = new Uint8Array(unsent.length + bytes.length);
     joined.set(unsent);
     joined.set(bytes, unsent.length);
     unsent = joined;
     flush(socket);
-    return unsent.length === 0
-      ? Promise.resolve()
-      : new Promise<void>((wake) => drained.push(wake));
+    if (unsent.length === 0) return;
+    const sent = Promise.withResolvers<void>();
+    waiting.push(sent);
+    await sent.promise;
   };
   await write(new TextEncoder().encode(`${JSON.stringify({ secret })}\0`));
   return { write, closed, close: () => void socket.end() };
