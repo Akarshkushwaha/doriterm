@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v0.1.139 - 2026-12-23
+
+### Workspace
+
+- Installing herdr-core on a new computer no longer stays on an early step when the last ones arrive with its answer.
+  (#4765)
+
+### Desktop window
+
+- Windows: dictation also loads on a PC without the Visual C++ runtime. (#749)
+
 ## v0.1.138 - 2026-12-23
 
 ### Terminal
