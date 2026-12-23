@@ -58,6 +58,7 @@ import { LocalHost } from "./local-host.ts";
 import { MacAppKeeper, updateWaits } from "./mac-app-keeper.ts";
 import { bundleOf, bundleValue, originalOf } from "./mac-bundles.ts";
 import { installerRuns, openOriginal, openWithMacOS } from "./mac-previous-app.ts";
+import { showSign } from "./previous-app-sign.ts";
 import { createHostOwner } from "./host-owner.ts";
 import { menuTemplate } from "./menu.ts";
 import { showNotice } from "./notice.ts";
@@ -644,6 +645,7 @@ function ready(): void {
 async function giveWay(copy: string, original: string): Promise<void> {
   app.on("open-url", (event) => event.preventDefault());
   await app.whenReady();
+  await showSign();
   const opened = await openOriginal({
     copy,
     original,
