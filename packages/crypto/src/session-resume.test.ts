@@ -74,6 +74,48 @@ describe("a session whose link drops", () => {
     expect(server.closed).toBe(false);
   });
 
+  test("keeps what is sent after the link stopped taking writes and before it reports its close", async () => {
+    const { client, server, clientEnd, hostEnd } = await resumable();
+    const received = collect(server);
+    const refused: Uint8Array[] = [];
+    const send = clientEnd.send.bind(clientEnd);
+    clientEnd.send = (message) => {
+      refused.push(message.slice());
+      send(message);
+    };
+    drop(clientEnd, hostEnd);
+    client.send(bytes("one"));
+    client.send(bytes("two"));
+    expect(client.closed).toBe(false);
+    await flush();
+    expect(client.detached).toBe(true);
+    client.send(bytes("three"));
+    const [nextClient, nextHost] = memoryLinkPair();
+    const served = serve(server, nextHost);
+    await client.resume(nextClient);
+    expect(await served).toBe(true);
+    await flush();
+    expect(texts(received)).toEqual(["one", "two", "three"]);
+    // The same sealed records go out again, after the request: none is sealed twice, and no number is used twice.
+    expect(refused).toHaveLength(2);
+    expect(nextClient.sent.slice(1, 3)).toEqual(refused);
+    // The key confirmation and the three texts.
+    expect(client.counters.sent).toBe(4);
+    expect(server.counters.received).toBe(4);
+
+    const plain = await established();
+    drop(plain.clientEnd, plain.hostEnd);
+    expect(() => plain.client.send(bytes("one"))).toThrow();
+  });
+
+  test("a message its open link can never take still throws", async () => {
+    const { client, clientEnd } = await resumable();
+    clientEnd.send = () => {
+      throw new RangeError("over the relay's message cap");
+    };
+    expect(() => client.send(bytes("one"))).toThrow(RangeError);
+  });
+
   test("lost() detaches an open session and closes its link once; the link's own close report is then a former one's", async () => {
     const { client, clientEnd } = await resumable();
     expect(client.lost(new Error("silent"))).toBe(true);
