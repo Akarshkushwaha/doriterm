@@ -117,3 +117,8 @@
   cannot be read, and an unknown `side` of a split is refused. (#5113)
 - In the agent SDK, `sessions.restore` with the same session named twice starts its program once, and
   `sessions.dismiss` of a record that is already gone counts as done. (#5117)
+- In the agent SDK, `sessions.restore` starts a stopped session once: while it runs again, or another caller is
+  starting it, the row says so (`already_restored`) and names the terminal. (#5132)
+- In the agent SDK, `agents.waiting({ on })` with a machine named twice lists each waiting agent once. (#5133)
+- In the agent SDK, `files.glob` and `files.grep` on a `dt.bunshin` machine take a `limit` above 10,000, as
+  `dt.machines` does, and a limit that is no count is `usage`. (#5134)
