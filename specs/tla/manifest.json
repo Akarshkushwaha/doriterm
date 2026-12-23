@@ -124,6 +124,12 @@
       "description": "An automatic install keeps one timer, restarts only while on and unused, and never for a release that failed before"
     },
     {
+      "id": "push-presence",
+      "spec": "specs/tla/push-presence.tla.ts",
+      "watch": ["apps/web/src/push/push-channel.ts", "apps/web/src/push/push-settings.ts"],
+      "description": "The host is told the pane in view again after a reconnect or a closed stream, and no stream stands without a pane"
+    },
+    {
       "id": "git-facts-rounds",
       "spec": "specs/tla/git-facts-rounds.tla.ts",
       "watch": ["apps/web/src/workspace/git-facts.ts"],
