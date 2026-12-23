@@ -119,6 +119,23 @@ describe("the iOS and Android apps keep the identity keys outside the page's sto
     expect(await Promise.all(NAMES.map((name) => page.get(name)))).toEqual([null, null]);
   });
 
+  test.each([31, 33])(
+    "a stored key of %i bytes is refused: the app stays locked, says why, and uses no key",
+    async (length) => {
+      const { sealed, page, vault } = phone(true);
+      sealed.set("device-key", base64urlEncode(new Uint8Array(length).fill(7)));
+      sealed.set("mesh-sign-key", base64urlEncode(new Uint8Array(32).fill(7)));
+      const kept = new Map(sealed);
+      await vault.unlock();
+      expect(vault.phase).toBe("locked");
+      expect(vault.failure).toContain("damaged key (device-key)");
+      const keys = slotKeys(page, DEFAULT_SLOT);
+      await expect(loadBrowserIdentity(keys)).rejects.toBeInstanceOf(KeysLockedError);
+      await expect(keys.get("mesh-sign-key")).rejects.toBeInstanceOf(KeysLockedError);
+      expect(sealed).toEqual(kept);
+    },
+  );
+
   test("a prompt that fails says why and can be tried again", async () => {
     const vault = new KeyVault({
       unlock: () => Promise.reject(new Error("The prompt could not be shown.")),
