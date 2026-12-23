@@ -37,16 +37,19 @@ test("a diff the person reads beside their own terminal stays; another file gets
   expect((await shown()).map((row) => row.target)).toEqual(["d.ts", "c.ts"]);
 });
 
-test("a page shown through another machine is not the page of that address here", async () => {
-  const url = "http://localhost:5173/";
-  const through = { mod: "doriterm.browser", props: { url, via: "build-box" } };
-  const root = { id: "s", type: "row", children: [{ id: "p", type: "block", content: through }] };
-  const tab = { id: "tb", name: "page", root };
-  const core = fakeCore({ spaces: [{ id: "sp", name: "Home", folder: "", tabs: [tab] }] });
-  const panes = panesApi(depsFor(core), panelsApi(core.rpc, "t9").focus);
+test.each(["via", "core"])(
+  "a page whose pane names another machine in %s is not the page here",
+  async (key) => {
+    const url = "http://localhost:5173/";
+    const through = { mod: "doriterm.browser", props: { url, [key]: "build-box" } };
+    const root = { id: "s", type: "row", children: [{ id: "p", type: "block", content: through }] };
+    const tab = { id: "tb", name: "page", root };
+    const core = fakeCore({ spaces: [{ id: "sp", name: "Home", folder: "", tabs: [tab] }] });
+    const panes = panesApi(depsFor(core), panelsApi(core.rpc, "t9").focus);
 
-  const opened = await panes.open({ kind: "browser", url });
+    const opened = await panes.open({ kind: "browser", url });
 
-  expect(opened).toMatchObject({ written: true });
-  expect(await panes.list()).toHaveLength(2);
-});
+    expect(opened).toMatchObject({ written: true });
+    expect(await panes.list()).toHaveLength(2);
+  },
+);

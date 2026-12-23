@@ -185,7 +185,7 @@ The app reads `expanded` when a tree first draws; a tree already on screen follo
 
 ## Changes: a file's diff
 
-`dt.git.show(path, { on, space, folder, mode, beside, side, asked, dryRun })` does what picking a file in the Changes inspector does: the space's inspector opens on Changes with that file selected (`doriterm.ui`), and its diff shows in one `doriterm.changes` pane (never one beside the person's own terminal without `asked`: the file then gets a pane elsewhere) `{ folder, path, mode }`; `mode`: `inline` (default) or `split`.
+`dt.git.show(path, { on, space, folder, mode, beside, side, asked, dryRun })` does what picking a file in the Changes inspector does: the space's inspector opens on Changes with that file selected (`doriterm.ui`), and its diff shows in one `doriterm.changes` pane (never one beside the person's own terminal without `asked`: the file then gets a pane elsewhere; one in a tab of its own is taken, whoever opened it) `{ folder, path, mode }`; `mode`: `inline` (default) or `split`.
 
 - A diff pane already in the window shows the new file (no second pane). Otherwise it splits `beside` or gets its own tab.
 - `path`: relative to the work tree (default: the space's folder) or absolute inside it. Returns the change plus `pane` and the relative `path`. The pane write is journaled.
