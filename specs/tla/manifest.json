@@ -121,12 +121,6 @@
       "description": "Single-use, expiring agent-native mesh invitation"
     },
     {
-      "id": "mesh-forward",
-      "spec": "specs/tla/mesh-forward.tla.ts",
-      "watch": ["apps/host/src/forward-manager.ts", "apps/web/src/browser/browser-route.ts"],
-      "description": "Consent-gated bounded loopback forwarding lifecycle"
-    },
-    {
       "id": "web-deploy-files",
       "spec": "specs/tla/web-deploy-files.tla.ts",
       "watch": [
