@@ -57,8 +57,11 @@ const CLOSED = "Terminal gone: what you type goes nowhere until you pause";
 
 /** How long a started terminal's view may take to mount before its held input is given up. */
 export const MOUNT_BUDGET_MS = 15_000;
-/** Longer than the gaps between one word's keys, even a slow typist's, and short enough that nobody waits for it. */
-export const PAUSE_MS = 1_000;
+/**
+ * Long enough to stop at a thought in the middle of a command, or to see the notice: the rest of a command must not run in
+ * the terminal that came into view (#5151).
+ */
+export const PAUSE_MS = 2_000;
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
 
 /** Whether the keyboard sits where a hold left it for the terminal at `address`. */
