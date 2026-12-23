@@ -330,6 +330,12 @@
       "spec": "specs/tla/skill-bunshin-unsaved.tla.ts",
       "watch": ["skills/doriterm/scripts/endpoint/ledger.ts"],
       "description": "An op that ended is answered with its outcome while the store cannot take it, and announced once when it can"
+    },
+    {
+      "id": "skill-browser-focus",
+      "spec": "specs/tla/skill-browser-focus.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/browser-host.ts"],
+      "description": "An agent gets a browser pane once the person left it, and not when they left and came back"
     }
   ]
 }

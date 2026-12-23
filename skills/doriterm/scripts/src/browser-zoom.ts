@@ -22,7 +22,7 @@ const acceptBrowser = (mod: string | undefined): string => {
 
 export const browserZoom =
   (deps: Deps) =>
-  (pane: string, factor: number, given: DryRun = {}): Promise<Change> => {
+  async (pane: string, factor: number, given: DryRun = {}): Promise<Change> => {
     if (!Number.isFinite(factor) || factor < BROWSER_ZOOM.min || factor > BROWSER_ZOOM.max) {
       throw new DoritermError(
         "usage",

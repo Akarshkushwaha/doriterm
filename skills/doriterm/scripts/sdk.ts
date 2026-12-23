@@ -177,8 +177,8 @@ export const connect = (options: ConnectOptions = {}) => {
     panels,
     net: netApi(socket, caller),
     browser: {
-      ...browserHostApi({ rpc, socket, caller, events: eventSource }),
-      ...browserPaneApi({ rpc, caller, events: eventSource }),
+      ...browserHostApi({ rpc, socket, caller, events: subscriptions.events }),
+      ...browserPaneApi({ rpc, caller, events: subscriptions.events }),
       open: browserOpen(windowDeps),
       zoom: browserZoom(windowDeps),
     },
