@@ -3,6 +3,7 @@ import type { Socket } from "node:net";
 import { browserHostApi } from "../src/browser-host.ts";
 import { DoritermError } from "../src/errors.ts";
 import type { HcEvent } from "../src/events.ts";
+import type { Raw } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
 import { frame, framedPeer } from "./support/framed-peer.ts";
 import { scriptedEvents } from "./support/scripted-events.ts";
@@ -19,14 +20,17 @@ const answer = (socket: Socket, focused: boolean): void =>
     frame(0, 0, Buffer.from(JSON.stringify({ id: 1, result: { channel: 3, focused } }))),
   );
 
-const rig = async (onCall: (socket: Socket) => void, onSubscribed?: () => void) => {
+const HELD = { "local/tb1/p2": { kind: "agent", terminal: "t4" } };
+
+const rig = async (
+  onCall: (socket: Socket) => void,
+  onSubscribed?: () => void,
+  holds: Raw = HELD,
+) => {
   const unix = await framedPeer({ onCall });
   const events = scriptedEvents(onSubscribed);
-  const rpc: Rpc = async (method) =>
-    method === "doc.get"
-      ? { version: 1, value: { holds: { "local/tb1/p2": { kind: "agent", terminal: "t4" } } } }
-      : {};
-  const open = (caller: string) =>
+  const rpc: Rpc = async (method) => (method === "doc.get" ? { version: 1, value: { holds } } : {});
+  const open = (caller: string | undefined) =>
     browserHostApi({ rpc, socket: () => unix, caller, events: events.events });
   return { events, open, browser: open("t4") };
 };
@@ -55,6 +59,14 @@ test("a pane a person keeps focused is held, and nothing stays subscribed", asyn
 
   expect(refused).toEqual(["wrong_state", "held"]);
   expect(events.live()).toBe(0);
+});
+
+test("a script outside a terminal waits for the person too", async () => {
+  const { open } = await rig((socket) => answer(socket, true), undefined, {});
+
+  const refused = await codeOf(open(undefined).stream(PANE, { onData: () => {}, focusWaitMs: 50 }));
+
+  expect(refused).toEqual(["wrong_state", "held"]);
 });
 
 test("the core hears the subscription before the connect, and the stream ends it", async () => {

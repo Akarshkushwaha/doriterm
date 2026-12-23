@@ -147,7 +147,6 @@ export const browserHostApi = (deps: Deps) => ({
       openStream(deps.socket(), "browser.connect", params, options.onData).catch(
         needsHc("browser.connect", on),
       );
-    if (deps.caller === undefined) return connect();
     // Subscribe before connecting, so a focus change in between is not missed.
     const focus = await watchFocus(deps, pane);
     try {
