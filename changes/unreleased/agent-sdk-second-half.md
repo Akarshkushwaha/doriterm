@@ -118,3 +118,5 @@
   `unreachable`. (#5104)
 - In the agent SDK, `palette.run` opens in the `space` it is given, `host.status()` answers also when the host's log
   cannot be read, and an unknown `side` of a split is refused. (#5113)
+- In the agent SDK, `sessions.restore` with the same session named twice starts its program once, and
+  `sessions.dismiss` of a record that is already gone counts as done. (#5117)
