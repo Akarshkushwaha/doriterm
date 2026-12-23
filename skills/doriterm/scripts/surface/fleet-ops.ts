@@ -50,8 +50,9 @@ export const fleetOps = (dt: Doriterm) => ({
         ),
       }),
       annotations: { destructive: true, openWorld: true },
-      run: async ({ command, on, cwd, stdin, timeoutSeconds }) => {
+      run: async ({ command, on, cwd, stdin, timeoutSeconds }, { signal }) => {
         const options = {
+          signal,
           ...(cwd === undefined ? {} : { cwd }),
           ...(stdin === undefined ? {} : { stdin }),
           ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }),
@@ -60,6 +61,13 @@ export const fleetOps = (dt: Doriterm) => ({
           await dt.machines.fanout(selectorOf(on), (box) => box.exec(command, options)),
         );
       },
+      // So that `machines exec ... && next` goes on only when it ran on every machine and succeeded.
+      exitStatus: ({ fulfilled, rejected, skipped }) =>
+        rejected.length === 0 &&
+        skipped.length === 0 &&
+        fulfilled.every(({ value }) => value.exitCode === 0)
+          ? 0
+          : 1,
     }),
     stats: op({
       description:

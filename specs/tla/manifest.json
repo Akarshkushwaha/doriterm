@@ -134,6 +134,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-surface-cancel",
+      "spec": "specs/tla/skill-surface-cancel.tla.ts",
+      "watch": ["skills/doriterm/scripts/vendor/surface/mcp.ts", "skills/doriterm/scripts/vendor/surface/stdio.ts"],
+      "description": "A cancelled MCP call gets no reply, every other call gets one, and closing stdin drops none"
     }
   ]
 }
