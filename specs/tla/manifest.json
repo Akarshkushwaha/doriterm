@@ -134,6 +134,15 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-bunshin-upload",
+      "spec": "specs/tla/skill-bunshin-upload.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/endpoint/artifact-put.ts",
+        "skills/doriterm/scripts/src/bunshin/artifact-upload.ts"
+      ],
+      "description": "Uploads of the same bytes at once, or a chunk sent twice, refuse no caller and store only the whole artifact"
     }
   ]
 }
