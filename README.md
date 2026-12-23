@@ -102,7 +102,7 @@ app; and the **relay** between them, which is already deployed. The shortest pat
 ### The desktop app
 
 [get.doriterm.com](https://get.doriterm.com) carries the app for every supported platform, one link each that always
-answers with the current release (every release is also on [GitHub Releases](https://github.com/sisyphuslabs/doriterm/releases/latest)):
+answers with the current release:
 
 | Platform                          | Download                                                                                                                                                                                                                                           |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -118,6 +118,8 @@ On a Mac with [Homebrew](https://brew.sh), one command installs the same app, on
 ```sh
 brew install --cask code-yeongyu/tap/doriterm
 ```
+
+If a download stops in Safari, press the resume button beside it in the downloads list.
 
 The macOS app is signed with a Developer ID certificate and notarized, and its disk image is stapled. The Windows installers
 are not code signed yet, so SmartScreen warns about an unknown publisher: choose **More info**, then **Run anyway**.
