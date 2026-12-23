@@ -41,6 +41,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channel.remoteForwardClose, (event, machine: unknown, localPort: unknown) =>
     handlers.closeLoopback(event, machine, localPort),
   );
+  ipcMain.handle(Channel.loopbackSupport, (event) => handlers.loopbackSupport(event));
   ipcMain.handle(Channel.dictationAvailable, (event, candidate: unknown) =>
     handlers.dictationAvailable(event, candidate),
   );
