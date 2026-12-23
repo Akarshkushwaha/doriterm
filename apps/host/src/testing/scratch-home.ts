@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import { join } from "node:path";
@@ -27,19 +27,20 @@ export const COMPILE_CACHE = {
  * Moves this test process, and every process it starts, into the home folder `home`. A host a test starts updates the
  * agent skill and the omo extension it finds in its home, which was the home of whoever ran the tests. Setting HOME
  * alone does not hold: `homedir()` and a `Bun.spawn` that names no `env` keep the environment bun started with, and a
- * child whose `env` leaves HOME out asks the system for the account's own. A test that wants a child with no HOME says
- * `HOME: undefined`.
+ * child whose HOME is missing or empty asks the system for the account's own. So no `env` of a test can take the scratch
+ * home away; one that needs a program without a home starts it through `env -u HOME`.
  */
 export function moveHome(home: string): void {
   mkdirSync(home, { recursive: true });
   for (const name of PERSONAL) delete process.env[name];
   Object.assign(process.env, COMPILE_CACHE, { HOME: home, USERPROFILE: home });
-  os.homedir = () => process.env["HOME"] ?? home;
+  os.homedir = () => process.env["HOME"] || home;
   syncBuiltinESMExports();
   const moved = (spawn: unknown) => (first: unknown, second?: object) => {
     const options = Array.isArray(first) ? { ...second, cmd: first } : Object(first);
-    const env = options.env === undefined ? process.env : { HOME: home, USERPROFILE: home, ...options.env };
-    return (spawn as Spawn)({ ...options, env });
+    const env: Env = options.env ?? process.env;
+    const homes = { HOME: env["HOME"] || home, USERPROFILE: env["USERPROFILE"] || home };
+    return (spawn as Spawn)({ ...options, env: { ...env, ...homes } });
   };
   Object.assign(Bun, { spawn: moved(Bun.spawn), spawnSync: moved(Bun.spawnSync) });
 }
@@ -57,13 +58,24 @@ export function decoyHome(home: string): string {
   return home;
 }
 
-/** Every file under `home` with its size and time, to compare a decoy before and after a run. */
-export const filesIn = (home: string): string[] =>
-  readdirSync(home, { recursive: true, withFileTypes: true })
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => {
-      const path = join(entry.parentPath, entry.name);
-      const { size, mtimeMs } = statSync(path);
-      return `${path} (${size} bytes, ${mtimeMs})`;
-    })
-    .toSorted();
+/** Every file under `home`, by path, with what changes when it is written; a link is not followed. */
+export const filesIn = (home: string): ReadonlyMap<string, string> =>
+  new Map(
+    readdirSync(home, { recursive: true, withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        const { size, mtimeMs } = lstatSync(path);
+        return [path, `${size} bytes at ${mtimeMs}`];
+      }),
+  );
+
+/** What happened under `home` since `before` (its {@link filesIn}): one line for each file created, changed or deleted. */
+export function changesIn(home: string, before: ReadonlyMap<string, string>): string[] {
+  const after = filesIn(home);
+  const written = [...after].flatMap(([path, stamp]) =>
+    before.get(path) === stamp ? [] : [`${before.has(path) ? "changed" : "created"} ${path}`],
+  );
+  const deleted = [...before.keys()].filter((path) => !after.has(path)).map((path) => `deleted ${path}`);
+  return [...written, ...deleted].toSorted();
+}
