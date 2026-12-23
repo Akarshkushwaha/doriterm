@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v0.1.149 - 2026-12-24
+
+### Web app
+
+- Sending a file to a terminal on another machine no longer says the file was not sent when the line to that machine drops. It says the file may not have been sent, and that it is worth checking before sending it again. (#5071)
+- Select all and a block selected with Alt+drag now show in the terminal like any other selection, with the text readable. On a graphics card nothing was marked, and without one the text was covered. (#5127)
+
+### Desktop updates
+
+- Windows: when the downloaded installer cannot be opened, for example because another program has locked it, Restart to update says so and works again when you retry. Before, Doriterm quit without a word and stayed on the old version.
+
 ## v0.1.148 - 2026-12-24
 
 ### Web app
