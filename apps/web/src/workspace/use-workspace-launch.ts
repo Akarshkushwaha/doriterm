@@ -6,14 +6,21 @@ import { useMachineRuns } from "./use-machine-runs.ts";
 import { runParamsFor, type StartSpace } from "./new-terminal.ts";
 import { withoutClaim, type PaneTarget } from "./use-layout.ts";
 import { chainedSplit, SplitChain } from "./split-chain.ts";
+import { useClosedElsewhere } from "./use-closed-elsewhere.ts";
 import { useStableCallback } from "./use-stable-callback.ts";
 import { type DropReason, useTypeAhead } from "./use-type-ahead.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { ListedSpace } from "./model.ts";
 
+const NOT_SENT: Readonly<Record<DropReason, string>> = {
+  failed: "The new terminal did not start, so the keys typed for it went nowhere.",
+  slow: "The new terminal took too long to open, so the keys typed for it were dropped.",
+  closed: "The terminal you were typing in was closed elsewhere.",
+};
+
 /** New terminals and splits share one placement queue and the keyboard catcher. */
 export function useWorkspaceLaunch(
-  { connection, roster, layout, toasts, narrow }: WorkspaceState,
+  { connection, roster, layout, linkUp, toasts, narrow }: WorkspaceState,
   { showOnPhone, phoneOpen }: WorkspaceRoute,
 ) {
   const { terminals, refresh } = roster;
@@ -31,10 +38,7 @@ export function useWorkspaceLaunch(
       toasts.add({
         type: "error",
         title: "What you typed was not sent",
-        description:
-          reason === "failed"
-            ? "The new terminal did not start, so the keys typed for it went nowhere."
-            : "The new terminal took too long to open, so the keys typed for it were dropped.",
+        description: NOT_SENT[reason],
       }),
     [toasts],
   );
@@ -49,6 +53,7 @@ export function useWorkspaceLaunch(
     if (shownTab !== undefined && shownPane !== undefined) splits.shown(shownTab, shownPane);
   }, [splits, shownTab, shownPane]);
   const inView = narrow ? phoneOpen : (layout.focused?.address ?? null);
+  useClosedElsewhere(layout, linkUp && !narrow, terminals, typeAhead);
   // The latest `opened`, into a named space: a tab started from a space screen goes after that space's selected tab once
   // it is the selected one (addTab's `near`), and into that space even when it has no tab to select.
   const openInSpace = useStableCallback((address: string, key: string, behind: boolean) => {
