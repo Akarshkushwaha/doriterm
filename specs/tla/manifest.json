@@ -38,8 +38,12 @@
     {
       "id": "render-sampler",
       "spec": "specs/tla/render-sampler.tla.ts",
-      "watch": ["apps/web/bench/render-probe.ts", "apps/web/bench/render.bench.ts"],
-      "description": "The render benchmark requests one frame while recording and none outside the sample window"
+      "watch": [
+        "apps/web/bench/render-probe.ts",
+        "apps/web/bench/render.bench.ts",
+        "apps/desktop/scripts/perf/page-probes.ts"
+      ],
+      "description": "The render benchmarks request one frame while recording and none outside the sample window"
     },
     {
       "id": "render-cell",
