@@ -39,7 +39,7 @@ await dt.mesh.enroll("user@box");
 
 Options: `dryRun`, `allowRoot`, `timeoutSeconds` (120), `stateDir` (remote state dir to use instead of the two usual ones), `remoteEnv` (variables for the remote steps). Result: `{ target, probe, action, dryRun, member, notes }`.
 
-1. **Reach.** Through hc, so key login must work without a prompt. A machine hc already knows (by name or ssh target) is used as is; otherwise a temporary entry is added and removed afterwards (a failed removal is in `notes`). On the remote it uses the state dir whose host answers on `host.sock`.
+1. **Reach.** Through hc, so key login must work without a prompt. A machine hc already knows (by name or ssh target) is used as is; otherwise a temporary entry is added and removed afterwards (a failed removal is in `notes`, or in the error's hint). On the remote it uses the state dir whose host answers on `host.sock`.
 2. **Refusals.** A dry run refuses the same; every refusal comes before an invite is opened.
    - Already in this mesh: reported, left alone.
    - In another mesh: refused. Run `doriface-host mesh leave` there first if it should move.

@@ -134,6 +134,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-enroll-borrow",
+      "spec": "specs/tla/skill-enroll-borrow.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/enroll-machine.ts"],
+      "description": "The machine an enrollment adds to the core for itself is gone when it settles, or the caller is told it may remain"
     }
   ]
 }
