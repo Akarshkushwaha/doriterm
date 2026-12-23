@@ -1,7 +1,7 @@
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail } from "./errors.ts";
 import type { Control } from "./host.ts";
-import { count, list, rawOf, text, type Raw } from "./json.ts";
+import { list, rawOf, text, type Raw } from "./json.ts";
 import {
   joinFromFile,
   openOffer,
@@ -15,35 +15,15 @@ import {
   oneLineInvite,
 } from "./mesh-pairing.ts";
 
+import { parseMeshStatus, type Member, type MeshStatus } from "./mesh-status.ts";
+
 export { fingerprintOf, hostIdOf } from "./pairing.ts";
+export { parseMeshStatus } from "./mesh-status.ts";
 export type { Invite, Joined, OneLineInvite, Offer } from "./mesh-pairing.ts";
 export type InviteOptions = { readonly ttl?: number; readonly scope?: string };
 
-export type Member = {
-  readonly hostId: string;
-  readonly name: string;
-  readonly fingerprint: string;
-  readonly admittedBy: string | undefined;
-  readonly line: string;
-  readonly lineReason: string | undefined;
-  readonly lastSync: string | undefined;
-  readonly owed: number;
-  readonly self: boolean;
-};
-export type Revoked = {
-  readonly hostId: string;
-  readonly name: string;
-  readonly reason: string;
-  readonly at: string;
-};
-export type MeshStatus = {
-  readonly meshId: string;
-  readonly self: string;
-  readonly sync: string;
-  readonly members: readonly Member[];
-  readonly revoked: readonly Revoked[];
-  readonly pending: number;
-};
+export type { Member, MeshStatus, Revoked } from "./mesh-status.ts";
+
 export type MemberRef = { readonly hostId: string; readonly name: string };
 export type RevokePreview = RevokePlan & {
   readonly member: string;
@@ -77,56 +57,8 @@ export type Left = {
 
 export const DEFAULT_RELAY = "https://relay-doriface.omo.dev";
 
-export const parseMeshStatus = (reply: unknown): MeshStatus => {
-  const raw = rawOf(reply);
-  const [meshId, self] = [text(raw, "meshId"), text(raw, "self")];
-  if (meshId === undefined || self === undefined)
-    throw new DoritermError("bad_reply", "mesh-status had no meshId or self", HOST_SKEW);
-  const members = list(raw, "members").map(rawOf);
-  const names = new Map(
-    members.map((member) => [text(member, "hostId") ?? "", text(member, "name") ?? ""]),
-  );
-  return {
-    meshId,
-    self,
-    sync: text(raw, "sync") ?? "unknown",
-    members: members.map((member) => {
-      const hostId = text(member, "hostId") ?? "";
-      const admitter = text(member, "admittedBy");
-      return {
-        hostId,
-        name: text(member, "name") ?? "",
-        fingerprint: text(member, "fingerprint") ?? "",
-        admittedBy: admitter === undefined ? undefined : nameOr(names, admitter),
-        line: text(member, "line") ?? "unknown",
-        lineReason: text(member, "lineReason"),
-        lastSync: text(member, "lastSync"),
-        owed: count(member, "owed") ?? 0,
-        self: hostId === self,
-      };
-    }),
-    revoked: list(raw, "revoked").map((entry) => {
-      const gone = rawOf(entry);
-      return {
-        hostId: text(gone, "hostId") ?? "",
-        name: text(gone, "name") ?? "",
-        reason: text(gone, "reason") ?? "",
-        at: text(gone, "at") ?? "",
-      };
-    }),
-    pending: list(raw, "pending").length,
-  };
-};
-
-const nameOr = (names: ReadonlyMap<string, string>, hostId: string): string => {
-  const name = names.get(hostId);
-  return name === undefined || name === "" ? hostId : name;
-};
-
 // The host collects confirmations for 30 s before it answers a leave (its PUSH_WITHIN_MS).
 const LEAVE_TIMEOUT_MS = 60_000;
-
-const HOST_SKEW = "check that the Doriterm host and this skill are both current, then report it";
 
 // The host answers null to every mesh request while it is in no mesh.
 const inMesh = (reply: unknown): Raw => {
