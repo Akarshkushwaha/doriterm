@@ -33,7 +33,10 @@ export type OpEffect = "read" | "mutate";
 
 /** The codes an endpoint reply can carry. A code the list lacks is a bug in the endpoint. */
 export const WIRE_ERRORS = [
+  /** No worker took the request. */
   "worker_down",
+  /** A worker took the request and went away before it answered. */
+  "worker_lost",
   "wire_version",
   "malformed_request",
   "unsupported_capability",

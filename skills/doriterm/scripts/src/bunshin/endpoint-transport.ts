@@ -1,4 +1,4 @@
-import { hasCode } from "../errors.ts";
+import { DoritermError, hasCode } from "../errors.ts";
 import { parseJson } from "../json.ts";
 import { install, SDK_ROOT, type Placement } from "./endpoint-install.ts";
 import { parseEndpointReply } from "./endpoint-reply.ts";
@@ -48,6 +48,25 @@ const execSeconds = (request: EndpointRequest): number =>
     ? Math.min(Math.ceil(request.waitMs / 1000) + EXEC_MARGIN_SECONDS, HC_EXEC_CAP_SECONDS)
     : PLAIN_EXEC_SECONDS;
 
+// hc's errors for an exec the machine never started. `unavailable` also names a line lost during the
+// call, when the command may have run; only the message tells the two apart.
+const NEVER_STARTED = ["exec_slots_full", "hc_unreachable", "machine_unknown"];
+const NOT_CONNECTED = /: \S+ is unreachable: /;
+
+const neverStarted = (error: DoritermError): boolean =>
+  NEVER_STARTED.includes(error.code) ||
+  (error.code === "unavailable" && NOT_CONNECTED.test(error.message));
+
+const mutates = (request: EndpointRequest): boolean =>
+  request.kind === "invoke" && request.effect === "mutate";
+
+/** The machine was lost after it may have taken the request, whose result may live on there. */
+export const lostAfterSending = (cause: DoritermError, requestId: string): HubTransportError => {
+  const error = new HubTransportError("machine_unavailable", cause.message, requestId);
+  error.cause = cause;
+  return error;
+};
+
 const inDoubleQuotes = (value: string): string => value.replace(/["$`\\]/g, "\\$&");
 
 /** The supervisor loop: the worker leaving with RESTART_EXIT_CODE is started again from `current`. */
@@ -87,12 +106,18 @@ export const endpointTransport =
       signal?.throwIfAborted();
       const { bun, tree } = await placement();
       signal?.throwIfAborted();
-      const reply = await remote.hc.machine.exec({
-        argv: [bun, `${tree}/endpoint/main.ts`, "call"],
-        ...onOf(remote),
-        input: Buffer.from(`${JSON.stringify(request)}\n`).toString("base64"),
-        timeout: execSeconds(request),
-      });
+      const reply = await remote.hc.machine
+        .exec({
+          argv: [bun, `${tree}/endpoint/main.ts`, "call"],
+          ...onOf(remote),
+          input: Buffer.from(`${JSON.stringify(request)}\n`).toString("base64"),
+          timeout: execSeconds(request),
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof DoritermError) || !mutates(request) || neverStarted(error))
+            throw error;
+          throw lostAfterSending(error, requestIdOf(request));
+        });
       const stdout = Buffer.from(reply.stdout, "base64").toString("utf8");
       const parsed = parseEndpointReply(parseJson(lastLine(stdout)));
       if (parsed !== undefined) return parsed;
@@ -106,7 +131,7 @@ export const endpointTransport =
           : said !== ""
             ? said
             : `the endpoint printed no reply (exit ${reply.code ?? "by signal"})`;
-      throw new HubTransportError("invocation_failed", why, requestIdOf(request));
+      throw new HubTransportError("no_reply", why, requestIdOf(request));
     };
 
     const startWorker = async (signal?: AbortSignal): Promise<void> => {
@@ -128,17 +153,27 @@ export const endpointTransport =
       }
     };
 
+    // Asking again is safe: the ledger runs one request id once.
     return async (request, signal) => {
-      let reply = await send(request, signal);
+      let lost: EndpointReply | undefined;
       let delay = FIRST_RETRY_MS;
-      for (let attempt = 0; attempt < RETRIES; attempt += 1) {
-        signal?.throwIfAborted();
-        if (reply.ok || reply.error.code !== "worker_down") return reply;
-        await startWorker(signal);
-        await wait(delay, signal);
-        delay = Math.min(delay * 2, LAST_RETRY_MS);
-        reply = await send(request, signal);
+      try {
+        for (let attempt = 0; ; attempt += 1) {
+          const reply = await send(request, signal);
+          signal?.throwIfAborted();
+          if (reply.ok) return reply;
+          const { code } = reply.error;
+          if (code !== "worker_down" && code !== "worker_lost") return reply;
+          if (code === "worker_lost") lost = reply;
+          if (attempt === RETRIES) return lost ?? reply;
+          await startWorker(signal);
+          await wait(delay, signal);
+          delay = Math.min(delay * 2, LAST_RETRY_MS);
+        }
+      } catch (error) {
+        if (lost === undefined || !mutates(request) || !(error instanceof DoritermError))
+          throw error;
+        throw lostAfterSending(error, requestIdOf(request));
       }
-      return reply;
     };
   };

@@ -128,6 +128,17 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-bunshin-outcome",
+      "spec": "specs/tla/skill-bunshin-outcome.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/endpoint-transport.ts",
+        "skills/doriterm/scripts/src/bunshin/executor-invoke.ts",
+        "skills/doriterm/scripts/src/bunshin/errors.ts",
+        "skills/doriterm/scripts/endpoint/call.ts"
+      ],
+      "description": "An executor call that may have run is never reported as retryable, so a caller that follows retryable runs its command once"
     }
   ]
 }

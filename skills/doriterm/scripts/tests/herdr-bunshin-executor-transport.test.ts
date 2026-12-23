@@ -210,7 +210,7 @@ describe("the endpoint transport", () => {
     expect(pushes()).toBe(0);
   });
 
-  test("a call that prints no reply is invocation_failed with its last stderr line", async () => {
+  test("a call that prints no reply is no_reply with its last stderr line", async () => {
     const { remote, factory } = rig();
     const send = factory(remote, "core-box");
     await send(ping);
@@ -220,8 +220,8 @@ describe("the endpoint transport", () => {
     );
 
     expect(thrown instanceof HubTransportError ? [thrown.code, thrown.message] : []).toEqual([
-      "invocation_failed",
-      "hub transport error [invocation_failed]: the endpoint broke",
+      "no_reply",
+      "hub transport error [no_reply]: the endpoint broke",
     ]);
   });
 });
