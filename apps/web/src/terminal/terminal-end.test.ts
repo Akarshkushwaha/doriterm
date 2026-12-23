@@ -7,7 +7,9 @@ const NO_EXIT = { exit_code: null, signal: null, finished_ms: null } as const;
 // The CLOSE payloads hc 0.1.17 sends, as measured against a real core.
 const CLOSES: readonly [string, StreamClose, TerminalEnd, boolean][] = [
   ["exit 3", { by: "core", reason: "exited", exit_code: 3, signal: null, finished_ms: 1 }, "exited", true],
-  ["kill -9, not kept", { by: "core", reason: "exited", exit_code: null, signal: 9, finished_ms: 1 }, "exited", true],
+  ["Ctrl+C", { by: "core", reason: "exited", exit_code: null, signal: 2, finished_ms: 1 }, "exited", true],
+  ["kill -9, not kept", { by: "core", reason: "exited", exit_code: null, signal: 9, finished_ms: 1 }, "finished", true],
+  ["a crash", { by: "core", reason: "exited", exit_code: null, signal: 11, finished_ms: 1 }, "finished", true],
   [
     "ended through the core",
     { by: "core", reason: "killed", exit_code: null, signal: 1, finished_ms: 1 },

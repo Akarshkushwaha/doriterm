@@ -1,5 +1,5 @@
-// Another device can close the terminal somebody is typing in. The next one comes into view, but the keys that were meant
-// for the closed one must not run there (#5151): it gets the keyboard once the person clicks it or stops for a moment.
+// Another device can close the terminal somebody is typing in, or its program can crash. The next one comes into view, but the keys that were meant
+// for the one that is gone must not run there (#5151): it gets the keyboard once the person clicks it or stops for a moment.
 import type { Page } from "@playwright/test";
 import { startShell } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
@@ -43,14 +43,22 @@ const endIt = ({ here }: Typing): void => {
   hcOn("host", ["kill", here]);
   hcOn("host", ["rm", here]);
 };
-const ways: readonly (readonly [string, boolean, (at: Typing) => void])[] = [
-  ["another device closes the terminal", false, endIt],
-  ["another device closes the pane", true, endIt],
-  ["the tab is taken out of the layout", false, ({ nextTab }) => seed([nextTab])],
-  ["the pane is taken out of the layout", true, ({ nextTab }) => seed([{ ...nextTab, id: "tb-here" }])],
+/** Ends its program as an out-of-memory kill does. */
+const killIt = ({ here }: Typing): void => {
+  const { pid } = JSON.parse(hcOn("host", ["get", here])) as { readonly pid: number };
+  process.kill(pid, "SIGKILL");
+};
+const ENDED = "The terminal in view ended";
+const CLOSED = "The terminal in view was closed elsewhere";
+const ways: readonly (readonly [string, boolean, (at: Typing) => void, string])[] = [
+  ["another device closes the terminal", false, endIt, ENDED],
+  ["another device closes the pane", true, endIt, ENDED],
+  ["its program is killed", false, killIt, ENDED],
+  ["the tab is taken out of the layout", false, ({ nextTab }) => seed([nextTab]), CLOSED],
+  ["the pane is taken out of the layout", true, ({ nextTab }) => seed([{ ...nextTab, id: "tb-here" }]), CLOSED],
 ];
 
-for (const [way, split, close] of ways) {
+for (const [way, split, close, said] of ways) {
   test(`keys typed as ${way} are not sent to the next terminal, and the person is told`, async ({ page }) => {
     const at = await typing(page, split);
     close(at);
@@ -59,11 +67,10 @@ for (const [way, split, close] of ways) {
       await page.keyboard.press("c");
       return (await notice(page).textContent()) ?? "";
     };
-    await expect.poll(typeOn, { intervals: [50], timeout: 15_000 }).toContain("closed elsewhere");
+    await expect.poll(typeOn, { intervals: [50], timeout: 15_000 }).toContain(said);
     await page.keyboard.press("d");
     await expect(paneOf(page, at.here)).toBeHidden();
     await expect(notice(page)).toContainText("What you typed was not sent");
-    await expect(notice(page)).toContainText("closed elsewhere");
     // The person has stopped: the terminal in view has the keyboard now, and what they typed before is not in it.
     await expect(input(page, at.next)).toBeFocused();
     await page.keyboard.type("ef");
@@ -74,7 +81,7 @@ for (const [way, split, close] of ways) {
 test("a click gives the next terminal the keyboard at once", async ({ page }) => {
   const at = await typing(page);
   endIt(at);
-  await expect(notice(page)).toContainText("closed elsewhere");
+  await expect(notice(page)).toContainText(ENDED);
   await paneOf(page, at.next).click();
   await page.keyboard.type("ef");
   await expect(paneOf(page, at.next)).toContainText("$ ef");
@@ -89,5 +96,5 @@ test("a program that ends by itself hands the keyboard on at once, and nothing i
   await expect(input(page, at.next)).toBeFocused({ timeout: 15_000 });
   await page.keyboard.type("ef");
   await expect(paneOf(page, at.next)).toContainText("$ ef");
-  await expect(notice(page)).not.toContainText("closed elsewhere");
+  await expect(notice(page)).not.toContainText("The terminal in view");
 });

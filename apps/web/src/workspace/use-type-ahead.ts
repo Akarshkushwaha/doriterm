@@ -6,7 +6,7 @@ import { useWidthTier } from "../layout/width-tier.ts";
 import { focusedInput, focusInPlace } from "./focus-targets.ts";
 import { type HeldInput, keyInit, replay, terminalInput } from "./type-ahead.ts";
 
-/** Why input was not sent: the terminal did not start, its view did not mount in time, or it was closed elsewhere. */
+/** Why input was not sent: the terminal did not start, its view did not mount in time, or it is gone. */
 export type DropReason = "failed" | "slow" | "closed";
 
 export interface TypeAhead {
@@ -31,7 +31,7 @@ export interface TypeAhead {
    */
   readonly left: (hold: number, address: string) => boolean;
   /**
-   * The terminal in view was closed elsewhere: keeps the keyboard from the one that comes into view, until the person
+   * The terminal in view is gone, and not by the person's doing: keeps the keyboard from the one that comes into view, until the person
    * clicks it or has not typed for {@link PAUSE_MS}. What they type meanwhile was meant for the closed one, so it goes
    * nowhere and is reported.
    */
@@ -53,7 +53,7 @@ export const CATCHER_ATTRIBUTES = {
 
 /** What the holding input is called while it holds the keyboard, for a screen reader. */
 const STARTING = CATCHER_ATTRIBUTES["aria-label"];
-const CLOSED = "Terminal closed: what you type goes nowhere until you pause";
+const CLOSED = "Terminal gone: what you type goes nowhere until you pause";
 
 /** How long a started terminal's view may take to mount before its held input is given up. */
 export const MOUNT_BUDGET_MS = 15_000;

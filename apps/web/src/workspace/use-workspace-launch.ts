@@ -15,7 +15,7 @@ import type { ListedSpace } from "./model.ts";
 const NOT_SENT: Readonly<Record<DropReason, string>> = {
   failed: "The new terminal did not start, so the keys typed for it went nowhere.",
   slow: "The new terminal took too long to open, so the keys typed for it were dropped.",
-  closed: "The terminal you were typing in was closed elsewhere.",
+  closed: "The terminal you were typing in is gone.",
 };
 
 /** New terminals and splits share one placement queue and the keyboard catcher. */

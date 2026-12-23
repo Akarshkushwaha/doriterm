@@ -14,10 +14,10 @@ function typingWas(address: string): boolean {
 }
 
 /**
- * Another device, or a program, can close the terminal in view. The next one comes into view, but it does not get the
+ * Another device or a program can close the terminal in view, or its program can crash. The next one comes into view, but it does not get the
  * keyboard while the person still types what was meant for the closed one (TypeAhead.pause), and they are told.
  *
- * It was closed elsewhere when its pane goes and this screen knows no reason (`whyGoing`): the person did not close it
+ * That is so when its pane goes and this screen knows no reason (`whyGoing`): the person did not close it
  * here, and its program did not end by itself. When the terminal is over, this screen moves on before the pane has left
  * the layout; when only its pane was taken out, the terminal runs on. Runs as a layout effect, before the next view's own
  * effect takes the keyboard. Until a layout has been read again after a reconnect, a missing pane says nothing. A phone
@@ -52,6 +52,8 @@ export function useClosedElsewhere(
     if (layoutOf(machineOf(was.address) ?? null) === undefined) return;
     if (why === "here" || !typingWas(was.address)) return;
     typeAhead.pause();
-    toasts.add({ type: "warning", title: "The terminal in view was closed elsewhere" });
+    // A terminal that is over may have been closed on another device, or have crashed: "ended" holds for both.
+    const title = why === "ended" ? "The terminal in view ended" : "The terminal in view was closed elsewhere";
+    toasts.add({ type: "warning", title });
   }, [address, layoutOf, linkUp, pane, restored, tabs, terminals, toasts, typeAhead]);
 }
