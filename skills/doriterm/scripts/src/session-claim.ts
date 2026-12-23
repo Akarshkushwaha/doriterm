@@ -68,19 +68,24 @@ export const startOnce = async (
     rpc("terminal.label", { terminal: hcAddress(stopped.address), labels });
   // A mark beside the work: what became of the program says more than its failure. Written twice it
   // is the same mark, so one that failed is made once more.
-  const tell = (value: string): Promise<unknown> =>
-    mark({ [own]: value })
-      .catch(() => mark({ [own]: value }))
+  const tell = (value: string, gone: readonly string[] = []): Promise<unknown> => {
+    const told = { ...Object.fromEntries(gone.map((label) => [label, ""])), [own]: value };
+    return mark(told)
+      .catch(() => mark(told))
       .catch(() => undefined);
-  const gone = Object.fromEntries(untold.map((label) => [label, ""]));
-  const { labels } = parseTerminal(await mark({ ...gone, [own]: STARTING }));
-  await refuseRestored(rpc, { ...stopped, labels }, [own]).catch(async (error: unknown) => {
-    await tell("");
-    throw error;
-  });
+  };
+  const { labels } = parseTerminal(await mark({ [own]: STARTING }));
+  // One that has come to name its terminal since the list was read counts again.
+  const left = untold.filter((label) => labels[label] === STARTING);
+  await refuseRestored(rpc, { ...stopped, labels }, [own, ...left]).catch(
+    async (error: unknown) => {
+      await tell("");
+      throw error;
+    },
+  );
   try {
     const address = await start();
-    await tell(address.slice(address.lastIndexOf("/") + 1));
+    await tell(address.slice(address.lastIndexOf("/") + 1), left);
     return address;
   } catch (error) {
     // It may have started all the same: then the claim stays, and the program runs once.

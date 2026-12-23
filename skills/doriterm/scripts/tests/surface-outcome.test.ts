@@ -52,6 +52,20 @@ test("sessions restore exits 1 when a session was not restored", async () => {
   expect([exit, out.join("")]).toEqual([1, expect.stringContaining("no such folder")]);
 });
 
+test("sessions restore --again starts one whose earlier restore never told how it went", async () => {
+  const labels = { "dori.restore/x": "starting" };
+  const row = { argv: ["omo"], state: "finished", reason: "server_stop", labels };
+  const core = fakeCore({ answers: stoppedRows(() => [terminalRow("t4", row)]) });
+  const surface = doritermSurface(connect({ rpc: core.rpc }));
+  const restore = (...more: readonly string[]) =>
+    runCli(surface, ["sessions", "restore", "--addresses", "t4", ...more], {
+      out: () => undefined,
+      err: () => undefined,
+    });
+
+  expect([await restore(), await restore("--again")]).toEqual([1, 0]);
+});
+
 describe("the exit code of machines exec", () => {
   const exec = ["machines", "exec", "--command", "true", "--on"];
 

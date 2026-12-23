@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { coreError } from "../src/errors.ts";
+import type { Rpc } from "../src/rpc.ts";
+import { startOnce } from "../src/session-claim.ts";
 import { sessionsApi } from "../src/sessions.ts";
 import { depsFor, fakeCore, space, tab } from "./support/fake-core.ts";
 import { terminalRow } from "./support/hc-shapes.ts";
@@ -107,6 +109,41 @@ test("a start nobody heard of is made again on request, the person's own with th
   expect(await sessions.restore(["t4"], { asked, again: true })).toMatchObject([REFUSED]);
   expect((await restore())[0]?.error).toMatchObject({ code: "protected" });
   expect(runs).toEqual(["t10"]);
+});
+
+const labelled = (labels: Readonly<Record<string, string>>) => {
+  const core = fakeCore({
+    terminals: [
+      { address: "t4", state: "finished", labels },
+      { address: "t10", state: "live" },
+    ],
+  });
+  return { core, listed: { address: "t4", labels: { ...labels } } };
+};
+const AGAIN = { dryRun: false, again: true };
+
+test("a claim that names its terminal by the time the new one lands is not given up", async () => {
+  const { core, listed } = labelled({ "dori.restore/x": "starting" });
+  // The other caller's start came through after this one read the list.
+  await core.rpc("terminal.label", { terminal: "t4", labels: { "dori.restore/x": "t10" } });
+
+  const work = startOnce(core.rpc, listed, AGAIN, () => Promise.reject(new Error("started")));
+
+  await expect(work).rejects.toMatchObject({ code: "already_restored" });
+  expect(core.labelsOf("t4")).toEqual({ "dori.restore/x": "t10" });
+});
+
+test("the claim names the new terminal though its first write failed, and old claims go", async () => {
+  const { core, listed } = labelled({ "dori.restore/x": "starting" });
+  let writes = 0;
+  const rpc: Rpc = async (method, params) => {
+    if (method === "terminal.label" && ++writes === 2) throw coreError("unavailable", "gone");
+    return core.rpc(method, params);
+  };
+
+  expect(await startOnce(rpc, listed, AGAIN, async () => "t10")).toBe("t10");
+
+  expect(Object.values(core.labelsOf("t4"))).toEqual(["t10"]);
 });
 
 test("a session named twice, or dismissed by two callers at once, is dismissed for each", async () => {
