@@ -39,6 +39,7 @@ import { useReopenWhenMoved } from "./use-reopen-when-moved.ts";
 import type { HostSize } from "./host-size.ts";
 
 const encoder = new TextEncoder();
+const cursorShape = (): Uint8Array => encoder.encode(rendererOptions(terminalConfigStore.config).cursorSequence);
 
 /** What holds a terminal's paint: an attach replay settling (D5), or a synchronized update still coming in (#2040). */
 export type PaintHold = "replay" | "update";
@@ -414,8 +415,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         const deliver = (bytes: Uint8Array, credited = false): void => {
           // A cursor reset (the attach replay starts with one) means the default shape: the configured cursor-style,
           // put in right after the reset, never where the chunk ends, which may be inside an image still arriving.
-          const shape = encoder.encode(rendererOptions(terminalConfigStore.config).cursorSequence);
-          const shaped = resets.insert(bytes, shape);
+          const shaped = resets.insert(bytes, cursorShape);
           // The stream is owed credit for what it sent, not for the shape put in: each chunk hands back its own length.
           let owed = credited ? 0 : bytes.byteLength;
           pacer.push(shaped, (count) => {
