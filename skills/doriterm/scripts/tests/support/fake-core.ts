@@ -4,8 +4,14 @@ import { coreError } from "../../src/errors.ts";
 import { fileJournal } from "../../src/journal.ts";
 import { isRaw, rawOf, text, type Raw } from "../../src/json.ts";
 import { addressOn, LOCAL, type Rpc } from "../../src/rpc.ts";
-import { asHcAnswers, execReply, machineRow, statusReply, terminalRow, asStored } from "./hc-shapes.ts";
-import type { Rpc } from "../../src/rpc.ts";
+import {
+  asHcAnswers,
+  execReply,
+  machineRow,
+  statusReply,
+  terminalRow,
+  asStored,
+} from "./hc-shapes.ts";
 import { scratchDir } from "./scratch.ts";
 
 export type FakeTerminal = {
