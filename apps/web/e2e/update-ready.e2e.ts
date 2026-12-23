@@ -10,18 +10,23 @@ test.use({ viewport: { width: 1440, height: 900 } });
  * /sw.js carries one more line: to the browser, the next build's worker. Neither Playwright's routes nor CDP's Fetch
  * see a worker's own update check, so the change has to come from the server.
  */
-async function deployableSite(upstream: string): Promise<{ url: string; deploy(): void; close(): Promise<void> }> {
+async function deployableSite(
+  upstream: string,
+): Promise<{ url: string; deploy(): void; pageOfAnotherBuild(served: boolean): void; close(): Promise<void> }> {
   let deployed = false;
+  let otherPage = false;
   const server: Server = createServer((request, response) => {
     void (async () => {
       const answer = await fetch(new URL(request.url ?? "/", upstream));
       const body = Buffer.from(await answer.arrayBuffer());
       const next = deployed && (request.url ?? "").startsWith("/sw.js");
+      const other = otherPage && (request.url ?? "").startsWith("/index.html");
       response.writeHead(answer.status, {
         "content-type": answer.headers.get("content-type") ?? "application/octet-stream",
         "cache-control": "no-cache",
       });
-      response.end(next ? Buffer.concat([body, Buffer.from("\n// the next build\n")]) : body);
+      const extra = next ? "\n// the next build\n" : other ? "<!-- another build -->" : "";
+      response.end(Buffer.concat([body, Buffer.from(extra)]));
     })().catch((error: unknown) => {
       response.writeHead(502);
       response.end(String(error));
@@ -33,6 +38,9 @@ async function deployableSite(upstream: string): Promise<{ url: string; deploy()
     url: `http://127.0.0.1:${port}/`,
     deploy: () => {
       deployed = true;
+    },
+    pageOfAnotherBuild: (served) => {
+      otherPage = served;
     },
     close: () =>
       new Promise<void>((resolve, reject) => {
@@ -138,6 +146,38 @@ test.describe("on the phone", () => {
       await site.close();
     }
   });
+});
+
+test("a worker whose page comes from another build is not installed, and is once both agree (#4995)", async ({
+  page,
+  baseURL,
+}) => {
+  const site = await deployableSite(baseURL ?? "");
+  try {
+    site.pageOfAnotherBuild(true);
+    await page.goto(site.url);
+    // Registers what the app registers and answers the state its install ends in.
+    const install = (): Promise<string> =>
+      page.evaluate(async () => {
+        const worker = (await navigator.serviceWorker.register("/sw.js")).installing;
+        if (worker === null) return "none installing";
+        return new Promise<string>((resolve) => {
+          const settle = (): void => {
+            if (worker.state === "activated" || worker.state === "redundant") resolve(worker.state);
+          };
+          worker.addEventListener("statechange", settle);
+          settle();
+        });
+      });
+    await expect.poll(install, { timeout: 20_000 }).toBe("redundant");
+    expect(await registration(page)).toEqual({ controlled: false, waiting: false });
+
+    site.pageOfAnotherBuild(false);
+    await page.reload();
+    await expect.poll(() => registration(page), { timeout: 20_000 }).toEqual({ controlled: true, waiting: false });
+  } finally {
+    await site.close();
+  }
 });
 
 test("a stale chunk in a controlled app finds the new worker and reloads without a browser button (#4345)", async ({
