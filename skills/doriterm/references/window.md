@@ -43,11 +43,11 @@ await dt.workspace.moveSpace("works", { at: 0 });
 
 **Protected tabs**: a tab showing the person's own terminal, or one the core no longer knows, is NEVER changed. One exception: `move` with `asked` (the person's own words asking for that move) moves and reorders their tabs (never their terminals; hide, rename, show still refuse). The words are kept on the journal entry; `undo` and `redo` of that entry may move those tabs again. A tab whose terminal the core no longer knows still refuses.
 
-**After a write**: terminals in the touched tabs get `space=`, `workspace=`, `where=` labels; labels no longer true are removed. Document written = `written: true`; if the journal or labels then fail, `notes` says what failed and what it means. **Read `notes`.**
+**After a write**: terminals in the touched tabs get `space=`, `workspace=`, `where=` labels; labels no longer true are removed. The `-dori` space a lane was started with stays in `dori.space=`. Document written = `written: true`; if the journal or labels then fail, `notes` says what failed and what it means. **Read `notes`.**
 
 **`syncNames`, `organize`** act on lanes in the unnamed space and in `Home`, `dori`, `*-dori` spaces; a space the person named is left alone.
 
-- `organize` picks a lane's space from the first of: a name rule, the lane's own `workspace=` or `space=` label ending in `-dori`, the fallback. None: the lane stays, the report says so.
+- `organize` picks a lane's space from the first of: a name rule, the lane's own `workspace=`, `space=` or `dori.space=` label ending in `-dori`, the fallback. None: the lane stays, the report says so.
 - Rules: `~/.config/doriterm/organize.json` (example `scripts/examples/organize.json`). Every rule's `space` and the `fallback` must be a `*-dori` name. A file breaking that, or not parsing: `usage` (code `config`), not "no rules".
 - A pattern is a case-insensitive regex on the terminal's name. `prune` also removes the `Home`, `dori` or `*-dori` spaces this run emptied.
 - Run `organize({ dryRun: true })` FIRST and read the plan.
