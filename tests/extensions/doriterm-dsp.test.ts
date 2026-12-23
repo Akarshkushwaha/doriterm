@@ -38,6 +38,11 @@ class FakeTuiEditor {
   #lines: string[] = [""];
   #line = 0;
   #col = 0;
+  readonly keys: string[] = [];
+
+  handleInput(data: string): void {
+    this.keys.push(data);
+  }
 
   getText(): string {
     return this.#lines.join("\n");
@@ -115,14 +120,6 @@ interface Harness {
   readonly root: () => DspNode | undefined;
   readonly waitFor: (predicate: (root: DspNode) => boolean, label: string) => Promise<DspNode>;
   readonly setEditorTextCalls: () => readonly string[];
-  readonly sentUserMessages: () => readonly SentUserMessage[];
-}
-
-interface SentUserMessage {
-  readonly text: string;
-  readonly options: { readonly deliverAs?: string; readonly ahead?: boolean };
-  /** How many composer writes had happened when it was sent: the composer must still hold the picks. */
-  readonly composerWritesBefore: number;
 }
 
 function findNode(node: DspNode, id: string): Record<string, unknown> | undefined {
@@ -171,7 +168,6 @@ async function createHarness(options: {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
   const busHandlers = new Map<string, (event: unknown) => void>();
   const setEditorTextCalls: string[] = [];
-  const sentUserMessages: SentUserMessage[] = [];
   let inputListener: ((data: string) => unknown) | null = null;
 
   const session = new DspSession(
@@ -195,11 +191,6 @@ async function createHarness(options: {
     exec: async () => ({ code: 1, stdout: "", stderr: "" }),
     setModel: async () => true,
     setThinkingLevel: () => undefined,
-    // omo's agent is mid-turn while a question waits, and it throws for a send with no delivery mode then.
-    sendUserMessage: (text: string, delivery: SentUserMessage["options"] = {}) => {
-      if (delivery.deliverAs === undefined) throw new Error("sendUserMessage while streaming needs deliverAs");
-      sentUserMessages.push({ text, options: delivery, composerWritesBefore: setEditorTextCalls.length });
-    },
     getCommands: () => options.commands ?? [],
   });
 
@@ -300,7 +291,6 @@ async function createHarness(options: {
     root,
     waitFor,
     setEditorTextCalls: () => [...setEditorTextCalls],
-    sentUserMessages: () => [...sentUserMessages],
   };
 }
 
@@ -683,7 +673,7 @@ describe("doriterm-dsp tok/s meter", () => {
 });
 
 describe("doriterm-dsp pending questions", () => {
-  test("a multi-question prompt accumulates every pick into the composer, submit sends it as the answer, and the card clears on close", async () => {
+  test("a multi-question prompt accumulates every pick into the composer, submit answers omo's own widget with keys, and the card clears on close", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true });
 
     harness.fireBusEvent("ask-user:asked", {
@@ -708,18 +698,38 @@ describe("doriterm-dsp pending questions", () => {
     harness.sendEvent({ ev: "action", id: questionsId, act: "submit", value: { q0: "A", q1: "C" } });
 
     // The second pick must extend the first question's answer, not overwrite the whole composer with just its own
-    // value; submit (already given the full answers map) sends both as the answer, queued ahead, and only then
-    // empties the composer.
+    // value. Submit then presses each choice's number and Enter in the focused question widget, Enter once more on
+    // its Submit tab, and empties the composer of the picks.
+    expect(harness.editor.keys).toEqual(["1", "\r", "1", "\r", "\r"]);
     expect(harness.setEditorTextCalls()).toEqual(["A", "A, C", ""]);
-    expect(harness.sentUserMessages()).toEqual([
-      { text: "A, C", options: { deliverAs: "steer", ahead: true }, composerWritesBefore: 2 },
-    ]);
 
     harness.fireBusEvent("ask-user:closed", { requestId: "r1" });
     await harness.waitFor(
       (node) => findOneByKind(node, "questions") === undefined,
       "the question card is removed once the request closes",
     );
+  });
+
+  test("an answer the widget's keys cannot express stays in the composer instead of being pressed in", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+
+    harness.fireBusEvent("ask-user:asked", {
+      request: {
+        requestId: "r2",
+        questions: [{ id: "q0", question: "Pick any", multiSelect: true, options: [{ label: "A" }, { label: "B" }] }],
+      },
+    });
+    const withQuestions = await harness.waitFor(
+      (node) => findOneByKind(node, "questions") !== undefined,
+      "the pending question card is mounted",
+    );
+    const questionsId = findOneByKind(withQuestions, "questions")?.id;
+    if (questionsId === undefined) throw new Error("questions node was not found");
+
+    harness.sendEvent({ ev: "action", id: questionsId, act: "submit", value: { q0: ["A", "B"] } });
+
+    expect(harness.editor.keys).toEqual([]);
+    expect(harness.setEditorTextCalls()).toEqual(["A, B"]);
   });
 });
 

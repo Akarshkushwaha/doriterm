@@ -69,6 +69,16 @@ function readFocusedEditorCursor(text: string, tui: FocusedTuiSurface | null): n
   return null;
 }
 
+/** Types keys into whatever component has focus, as if the user had; false when nothing focused takes input. */
+export function sendKeysToFocused(tui: FocusedTuiSurface | null, keys: readonly string[]): boolean {
+  const focused = tui?.getFocusedComponent?.();
+  if (typeof focused !== "object" || focused === null) return false;
+  const handleInput: unknown = Reflect.get(focused, "handleInput");
+  if (typeof handleInput !== "function") return false;
+  for (const key of keys) handleInput.call(focused, key);
+  return true;
+}
+
 export function readEditorCursor(text: string, ui: EditorUiSurface, tui: FocusedTuiSurface | null): number | null {
   const direct = ui.getEditorCursor?.();
   if (typeof direct === "number" && Number.isFinite(direct)) return clamp(Math.trunc(direct), 0, text.length);

@@ -2,8 +2,13 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { askUserAnswerText, askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
-import { resolveEditorCursor, type EditorUiSurface, type FocusedTuiSurface } from "./editor-cursor.ts";
+import { askUserAnswerText, askUserQuestionNode, askUserRequestId, askUserWidgetKeys } from "./ask-user.ts";
+import {
+  resolveEditorCursor,
+  sendKeysToFocused,
+  type EditorUiSurface,
+  type FocusedTuiSurface,
+} from "./editor-cursor.ts";
 
 const ESC = "\u001b";
 const ST = `${ESC}\\`;
@@ -1182,14 +1187,15 @@ export default function (pi: ExtensionAPI) {
       typeof json["id"] === "string" &&
       isQuestionNode(json["id"])
     ) {
-      // A message sent while a blocking question waits becomes its answer (resolvedBy "typed_message"). The agent is
-      // still in its turn then, so sendUserMessage needs a delivery mode and queues the answer ahead of the input
-      // already waiting. The picks already filled the composer: it is cleared only after the send, so a send that
-      // throws leaves them for the user to press Enter on.
-      const text = askUserAnswerText(json["value"]);
-      if (text !== "") {
-        pi.sendUserMessage(text, { deliverAs: "steer", ahead: true });
-        uiContext?.ui.setEditorText?.("");
+      // While a blocking question waits, omo's own question widget has the focus, and nothing an extension can send
+      // resolves it: pi.sendUserMessage is refused mid-turn without a delivery mode and, with one, only queues behind
+      // the question. So the answer is typed into that widget with the keys a person would press, and the picks the
+      // composer was holding are dropped. An answer those keys cannot express stays in the composer for the user.
+      const keys = askUserWidgetKeys(find(json["id"])?.p["items"], json["value"]);
+      if (keys !== undefined && sendKeysToFocused(hostTui, keys)) uiContext?.ui.setEditorText?.("");
+      else {
+        const text = askUserAnswerText(json["value"]);
+        if (text !== "") uiContext?.ui.setEditorText?.(text);
       }
     }
     return { consume: true };

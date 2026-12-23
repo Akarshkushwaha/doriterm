@@ -57,6 +57,30 @@ export function askUserQuestionNode(id: string, request: Record<string, unknown>
   };
 }
 
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
+
+/**
+ * The keys that answer omo's own question widget the way a person does: a question's choice number, Enter to move
+ * on, and Enter once more on its Submit tab. Undefined unless every question is single-select and answered with one
+ * of its first nine offered choices; a multi-select or typed answer has no such keys.
+ */
+export function askUserWidgetKeys(items: unknown, answers: unknown): string[] | undefined {
+  const given = asRecord(answers);
+  if (!Array.isArray(items) || items.length === 0 || given === undefined) return undefined;
+  const keys: string[] = [];
+  for (const entry of items) {
+    const item = asRecord(entry);
+    if (item === undefined || item["multi"] === true) return undefined;
+    const choices: unknown[] = Array.isArray(item["choices"]) ? item["choices"] : [];
+    const index = choices.findIndex((choice) => asRecord(choice)?.["value"] === given[String(item["id"])]);
+    if (index < 0 || index > 8) return undefined;
+    keys.push(String(index + 1), "\r");
+  }
+  keys.push("\r");
+  return keys;
+}
+
 /** The text a picked answer becomes in the composer: the user reviews it, then Enter sends it as the answer. */
 export function askUserAnswerText(value: unknown): string {
   if (typeof value === "string") return value;
