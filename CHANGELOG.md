@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+## v0.1.140 - 2026-12-23
+
+### Terminal
+
+- An unrecognized APC command (private message, status report, or application APC) carrying UTF-8 text no longer
+  leaks fragments of its payload onto the grid as literal characters. A continuation byte in the C1 range (0x80-0x9F,
+  common in multibyte text such as Korean) ended the APC string early, and everything after it until the real
+  terminator printed as plain text; the native omo surface's own DSP protocol hit this whenever a reply carried
+  non-ASCII content. A raw 0x9C (8-bit ST) no longer ends an APC, PM or SOS string, which already matches how OSC and
+  DCS behave here; the 7-bit `ESC` followed by a backslash still does. Thanks to @rhdtl78. (#4772)
+- Quitting omo in a pane that draws omo natively, on a remote machine's tab too, no longer leaves the terminal's last
+  reply typed at the shell prompt. (#4779)
+
+### Machine mesh
+
+- A computer whose connection to the relay hangs while opening tries again after 10 seconds and logs why. It used to stay
+  unreachable for up to 75 seconds, for example right after an install or a network change. (#4770)
+
+### Phone
+
+- A phone that cannot read its saved keys for a moment, as can happen while it is locked, keeps its mesh and opens it
+  again once the keys can be read, instead of deleting the pairing and asking for a new invite. (#4755)
+
+### Windows
+
+- On Windows on ARM, the ARM64 app opens the computer's own terminal: it brings a herdr-core built for that processor. (#4744, #4782)
+
 ## v0.1.139 - 2026-12-23
 
 ### Workspace
