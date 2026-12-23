@@ -68,28 +68,28 @@ export const startOnce = async (
     rpc("terminal.label", { terminal: hcAddress(stopped.address), labels });
   // A mark beside the work: what became of the program says more than its failure. Written twice it
   // is the same mark, so one that failed is made once more.
-  const tell = (value: string, gone: readonly string[] = []): Promise<unknown> => {
-    const told = { ...Object.fromEntries(gone.map((label) => [label, ""])), [own]: value };
-    return mark(told)
+  const tell = (told: Labels): Promise<unknown> =>
+    mark(told)
       .catch(() => mark(told))
       .catch(() => undefined);
-  };
   const { labels } = parseTerminal(await mark({ [own]: STARTING }));
   // One that has come to name its terminal since the list was read counts again.
   const left = untold.filter((label) => labels[label] === STARTING);
   await refuseRestored(rpc, { ...stopped, labels }, [own, ...left]).catch(
     async (error: unknown) => {
-      await tell("");
+      await tell({ [own]: "" });
       throw error;
     },
   );
+  // Before the start: a caller given up that comes through after all writes its claim again.
+  if (left.length > 0) await tell(Object.fromEntries(left.map((label) => [label, ""])));
   try {
     const address = await start();
-    await tell(address.slice(address.lastIndexOf("/") + 1), left);
+    await tell({ [own]: address.slice(address.lastIndexOf("/") + 1) });
     return address;
   } catch (error) {
     // It may have started all the same: then the claim stays, and the program runs once.
-    if (!mayHaveRun(error)) await tell("");
+    if (!mayHaveRun(error)) await tell({ [own]: "" });
     throw error;
   }
 };

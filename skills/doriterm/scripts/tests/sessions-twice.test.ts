@@ -133,11 +133,22 @@ test("a claim that names its terminal by the time the new one lands is not given
   expect(core.labelsOf("t4")).toEqual({ "dori.restore/x": "t10" });
 });
 
+test("a caller given up that comes through during the new start keeps its claim", async () => {
+  const { core, listed } = labelled({ "dori.restore/x": "starting" });
+
+  await startOnce(core.rpc, listed, AGAIN, async () => {
+    await core.rpc("terminal.label", { terminal: "t4", labels: { "dori.restore/x": "t10" } });
+    return "t11";
+  });
+
+  expect(Object.values(core.labelsOf("t4")).toSorted()).toEqual(["t10", "t11"]);
+});
+
 test("the claim names the new terminal though its first write failed, and old claims go", async () => {
   const { core, listed } = labelled({ "dori.restore/x": "starting" });
   let writes = 0;
   const rpc: Rpc = async (method, params) => {
-    if (method === "terminal.label" && ++writes === 2) throw coreError("unavailable", "gone");
+    if (method === "terminal.label" && ++writes === 3) throw coreError("unavailable", "gone");
     return core.rpc(method, params);
   };
 
