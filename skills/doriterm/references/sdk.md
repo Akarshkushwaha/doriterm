@@ -193,7 +193,7 @@ CLI: `files fetch --ref <text> [--to path]`, `files parse-ref`. MCP: `files_fetc
 
 ## Host and mesh
 
-- `dt.host.status()` → `{ stateDir, running, relay }`. `running` = `host.sock` answered. `relay` = last state the host logged: `connected`, `connecting`, `reconnecting`, `stopped`, or undefined. Log source: the app's or the setup skill's log file, else the `doriface-host` systemd user unit's journal (written by the Linux installer), read through the core.
+- `dt.host.status()` → `{ stateDir, running, answered, relay }`. `running` = `host.sock` took the request; `answered` false on a running host: it is stuck (known after 30 s) or was just stopping. `relay` = last state the host logged: `connected`, `connecting`, `reconnecting`, `stopped`, or undefined. Log source: on macOS the newest host log in `~/Library/Logs/`; on Linux the file the `doriface-host` systemd user unit names (setup skill), else that unit's journal (installer), read through the core.
 - `dt.host.devices()` → paired phones and browsers `{ id, name, pairedAt }`.
 - `dt.mesh.status()` → `{ meshId, self, sync, members, revoked, pending }`; member `{ hostId, name, fingerprint, admittedBy, line, lineReason, lastSync, owed, self }`. `dt.mesh.member(nameOrHostId)` → the one member a name resolves to.
 - In `mesh.md`: `dt.mesh.invite`, `dt.mesh.join`, `dt.mesh.enroll`, `dt.mesh.previewRevoke`, `dt.mesh.revoke`, `dt.mesh.rename`, `dt.mesh.previewLeave`, `dt.mesh.leave`.
