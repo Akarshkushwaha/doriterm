@@ -242,7 +242,7 @@ Every error has a non-empty `hint` naming what to call or check next; a core err
 - Command line: `bun cli.ts <group> <command> --flag value`.
   - Commands and flags are kebab-case (`workspace ensure-space --dry-run`; its MCP tool stays `workspace_ensureSpace`). A camelCase command is refused with a hint naming the kebab form.
   - List flag repeats (`--tabs a --tabs b`). Whole input: `--json '{...}'` or `--input file` (`-` = stdin). `--help` works at every level and names each command's MCP tool.
-  - Result prints as JSON. Failure: `error: <kind>: <message>` plus a hint on stderr, exit 1 (2 for a usage error).
+  - Result prints as JSON. Failure: `error: <kind>: <message>` plus a hint on stderr, exit 1 (2 for a usage error). `machines exec` prints its whole result and exits 1 when a machine was rejected or skipped, or the command did not exit 0 on one.
 - MCP stdio: `bun cli.ts mcp`. Client config: `{ "command": "bun", "args": ["<home>/.agents/skills/doriterm/scripts/cli.ts", "mcp"] }`.
 - MCP HTTP: `bun cli.ts mcp --http --token-env NAME [--port 0] [--path /mcp]` prints its URL on stderr, serves until SIGINT or SIGTERM. Loopback only. Every request needs `Authorization: Bearer <$NAME>` (`--token-env` is required). Foreign `Origin`: refused.
 - `--read-only`: only tools that change nothing. `--only`, `--exclude`: comma-separated tool-name patterns with `*` (`--only 'hc_terminal_*,workspace_*'`).
