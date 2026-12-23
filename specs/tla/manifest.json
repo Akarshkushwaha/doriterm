@@ -78,6 +78,12 @@
       "description": "Every TLA-ts run ends with one outcome per model, a time-out blamed on the model that was running"
     },
     {
+      "id": "skill-journal-lock",
+      "spec": "specs/tla/skill-journal-lock.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/journal-lock.ts"],
+      "description": "A journal lock is never put back after its owner let go"
+    },
+    {
       "id": "mesh-invite",
       "spec": "specs/tla/mesh-invite.tla.ts",
       "watch": ["skills/doriterm/scripts/src/mesh-pairing.ts", "skills/doriterm/scripts/src/mesh.ts"],
