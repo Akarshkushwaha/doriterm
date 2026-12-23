@@ -27,7 +27,7 @@ export type Request = {
   /** The person's words that allowed moving their tabs; kept on the journal entry. */
   readonly asked?: string;
   /** A terminal.list reply the caller already has, used for the first attempt. */
-  readonly listed?: Listing;
+  readonly listed?: Listing | undefined;
 };
 
 export type Change = {
@@ -134,7 +134,7 @@ const afterWrite = async (
   return notes;
 };
 
-export const commit = async (deps: Deps, request: Request): Promise<Change> => {
+const change = async (deps: Deps, request: Request): Promise<Change> => {
   const { machine, label } = request;
   for (let attempt = 1; ; attempt += 1) {
     const { doc, snap } = await snapshot(
@@ -171,3 +171,34 @@ export const commit = async (deps: Deps, request: Request): Promise<Change> => {
     };
   }
 };
+
+/** The last write each client has in hand per machine; sent together they would refuse each other. */
+const inHand = new WeakMap<Rpc, Map<string, Promise<void>>>();
+
+const inTurn = async (
+  rpc: Rpc,
+  machine: string,
+  work: (waited: boolean) => Promise<Change>,
+): Promise<Change> => {
+  const last = inHand.get(rpc) ?? new Map<string, Promise<void>>();
+  inHand.set(rpc, last);
+  const ahead = last.get(machine);
+  const turn = Promise.withResolvers<void>();
+  last.set(machine, turn.promise);
+  try {
+    await ahead;
+    return await work(ahead !== undefined);
+  } finally {
+    if (last.get(machine) === turn.promise) last.delete(machine);
+    turn.resolve();
+  }
+};
+
+/** Plans and writes one change. A client's writes to one machine go one after the other. */
+export const commit = (deps: Deps, request: Request): Promise<Change> =>
+  request.dryRun === true
+    ? change(deps, request)
+    : inTurn(deps.rpc, request.machine, (waited) =>
+        // Whose terminals are whose may have changed while it waited.
+        change(deps, waited ? { ...request, listed: undefined } : request),
+      );

@@ -70,6 +70,12 @@
       "description": "Workspace opacity follows the last slider choice across document loads and pending CSS insertions"
     },
     {
+      "id": "skill-window-turns",
+      "spec": "specs/tla/skill-window-turns.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/commit.ts"],
+      "description": "Window writes one client makes at once never refuse each other"
+    },
+    {
       "id": "mesh-stop-retry",
       "spec": "specs/tla/mesh-stop-retry.tla.ts",
       "watch": ["apps/host/src/mesh/reconciler.ts", "apps/host/src/mesh/runtime.ts"],
