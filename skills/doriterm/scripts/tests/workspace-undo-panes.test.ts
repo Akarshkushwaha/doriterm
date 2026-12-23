@@ -157,3 +157,17 @@ test("two undos at once take back two changes, as one after the other does", asy
   ]);
   expect((await deps.journal.stacks("local")).done).toEqual([]);
 });
+
+test("a change made while a redo is on its way leaves both in the history", async () => {
+  const core = window();
+  const workspace = workspaceApi(depsFor(core), NO_CONFIG);
+  const before = core.value();
+  await workspace.renameTab("tb-a", "first");
+  await workspace.undo();
+
+  await Promise.all([workspace.redo(), workspace.renameTab("tb-b", "second")]);
+  await workspace.undo();
+  await workspace.undo();
+
+  expect(core.value()).toEqual(before);
+});
