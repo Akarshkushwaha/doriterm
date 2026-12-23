@@ -28,7 +28,8 @@ export const COMPILE_CACHE = {
  * agent skill and the omo extension it finds in its home, which was the home of whoever ran the tests. Setting HOME
  * alone does not hold: `homedir()` and a `Bun.spawn` that names no `env` keep the environment bun started with, and a
  * child whose HOME is missing or empty asks the system for the account's own. So no `env` of a test can take the scratch
- * home away; one that needs a program without a home starts it through `env -u HOME`.
+ * home away; one that needs a program without a home starts it through `env -u HOME`. `Bun.WebView` gives its browser the
+ * environment bun began with and cannot be told otherwise, so a test opens one in a process it starts.
  */
 export function moveHome(home: string): void {
   mkdirSync(home, { recursive: true });
