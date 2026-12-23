@@ -2,7 +2,7 @@ import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { ServedOp } from "../../src/bunshin/catalog.ts";
 import { searchBase } from "../../src/dialect/search.ts";
-import { isRaw } from "../../src/json.ts";
+import { isRaw, rawOf, text } from "../../src/json.ts";
 import { denials, type Denial } from "./denial.ts";
 
 // The executor's path jail (crates/bunshin-client/src/capability_token_path.rs at ef8b2205,
@@ -66,12 +66,24 @@ const KEYS = new Map<string, string | null>([
 
 const RUNS_IN_CWD = new Set(["shell", "exec.command", "exec_command"]);
 
-const effectivePath = (op: string, args: unknown, fs: JailFs): string | undefined => {
+/**
+ * The arguments a call with a token runs with: its path made absolute here, and a command's folder
+ * filled in. The op runs in a shell of the core, whose own folder may be another one than the
+ * worker's, so the limit and the op both take the path from these.
+ */
+export const placedArgs = (op: string, args: unknown, cwd: () => string): unknown => {
   const key = KEYS.get(op) ?? undefined;
-  if (key === undefined) return undefined;
-  const value = isRaw(args) && Object.hasOwn(args, key) ? args[key] : undefined;
-  if (typeof value !== "string") return RUNS_IN_CWD.has(op) ? fs.cwd() : undefined;
-  return op === "fs.glob" ? searchBase(value) : value;
+  if (key === undefined) return args;
+  const given = isRaw(args) && Object.hasOwn(args, key) ? args[key] : undefined;
+  if (typeof given === "string") {
+    return isAbsolute(given) ? args : { ...rawOf(args), [key]: `${cwd()}/${given}` };
+  }
+  return RUNS_IN_CWD.has(op) ? { ...rawOf(args), [key]: cwd() } : args;
+};
+
+const pathOf = (op: string, args: unknown): string | undefined => {
+  const value = text(rawOf(args), KEYS.get(op) ?? "");
+  return value !== undefined && op === "fs.glob" ? searchBase(value) : value;
 };
 
 const namesIn = (path: string): string[] =>
@@ -83,7 +95,7 @@ const MAX_LINKS = 40;
 // put the missing names back. A missing path whose last name is `..` has no ancestor to walk to.
 // A write follows a dangling link, so the walk does too.
 const resolveNearestExisting = (path: string, fs: JailFs): string | undefined => {
-  const names = namesIn(isAbsolute(path) ? path : `${fs.cwd()}/${path}`);
+  const names = namesIn(path);
   const missing: string[] = [];
   let links = 0;
   while (!fs.exists(`/${names.join("/")}`)) {
@@ -115,7 +127,7 @@ export const jailDenial = (
 ): Denial | undefined => {
   const canonicalJail = fs.realpath(jail);
   if (canonicalJail === undefined) return denials.invalidJail(jail);
-  const path = effectivePath(op, args, fs);
+  const path = pathOf(op, placedArgs(op, args, fs.cwd));
   if (path === undefined) return undefined;
   const resolved = resolveNearestExisting(path, fs);
   return resolved !== undefined && within(resolved, canonicalJail)

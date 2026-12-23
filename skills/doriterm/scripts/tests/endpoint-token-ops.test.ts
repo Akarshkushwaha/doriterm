@@ -41,19 +41,29 @@ const TERMINALS: TerminalCalls = {
   kill_terminal: none,
 };
 
+/** An executor whose own folder is the token's; its core runs commands in another one. */
 const served = async (allowedOps: readonly string[]) => {
   const core = localCore([{ name: "box" }]);
   const remote = { hc: hcClient(core.rpc), on: undefined, alias: "box" };
+  const [folder, outside] = [join(core.root, "folder"), join(core.root, "outside")];
+  const ran: unknown[] = [];
   const { dispatch } = rig(
     table(
       Object.fromEntries(
         servedOps(true)
           .filter(isCapability)
-          .map((op) => [op, (args) => invokeCall(remote, op, args, TERMINALS, Date.now)]),
+          .map((op) => [
+            op,
+            (args) => {
+              ran.push(args);
+              return invokeCall(remote, op, args, TERMINALS, Date.now);
+            },
+          ]),
       ),
     ),
+    undefined,
+    () => folder,
   );
-  const [folder, outside] = [join(core.root, "folder"), join(core.root, "outside")];
   mkdirSync(join(folder, "sub"), { recursive: true });
   mkdirSync(outside);
   writeFileSync(join(folder, "sub", "file"), "a");
@@ -77,7 +87,7 @@ const served = async (allowedOps: readonly string[]) => {
     const reply = await call(op, args);
     return !reply.ok && reply.error.code === "capability_denied";
   };
-  return { folder, outside, call, refused };
+  return { folder, outside, home: core.home("box"), ran, call, refused };
 };
 
 const acting = Object.entries(OPS).flatMap(([op, args]) => (args === null ? [] : [{ op, args }]));
@@ -107,16 +117,38 @@ test.each(acting)("$op acts inside the token's folder and nowhere else", async (
   expect(readdirSync(outside)).toEqual(["file"]);
 });
 
-test.each(["shell", "exec.command", "exec_command"])(
-  "%s without a usable folder is judged by the worker's own",
-  async (op) => {
-    const { refused } = await served([op]);
-    const command = { command: "true", cmd: "true" };
+test.each(acting)("$op runs with the very path its limit judged", async ({ op, args }) => {
+  const { folder, ran, refused } = await served([op]);
 
-    expect(await refused(op, command)).toBe(true);
-    expect(await refused(op, { ...command, cwd: 7, workdir: 7 })).toBe(true);
-  },
-);
+  expect(await refused(op, args("sub"))).toBe(false);
+  expect(await refused(op, args("../outside"))).toBe(true);
+  expect(ran).toEqual([args(join(folder, "sub"))]);
+});
+
+test("a relative name is one in the executor's folder, not in the core's", async () => {
+  const { folder, home, call } = await served(["fs.write"]);
+
+  await call("fs.write", { path: "made", bytes: X });
+
+  expect(readdirSync(folder)).toContain("made");
+  expect(readdirSync(home)).not.toContain("made");
+});
+
+test.each([
+  ["shell", "cwd"],
+  ["exec.command", "cwd"],
+  ["exec_command", "workdir"],
+])("%s without a usable folder runs in the executor's own", async (op, key) => {
+  const { folder, ran, refused } = await served([op]);
+  const command = { command: "true", cmd: "true" };
+
+  expect(await refused(op, command)).toBe(false);
+  expect(await refused(op, { ...command, [key]: 7 })).toBe(false);
+  expect(ran).toEqual([
+    { ...command, [key]: folder },
+    { ...command, [key]: folder },
+  ]);
+});
 
 test("a search of the token's folder does not go through the links in it", async () => {
   const { folder, call } = await served(["fs.grep", "fs.glob"]);
