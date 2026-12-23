@@ -283,6 +283,24 @@ describe("UpdateWatch", () => {
     expect(w.updates.install()).toBe(true);
   });
 
+  test("on a Mac a first fetch that fails tells nobody, and the next good download installs on quit again", async () => {
+    let fetches = 0;
+    const w = watch("0.1.16", undefined, undefined, () => {
+      fetches += 1;
+    });
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const first = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await first;
+    w.updates.stageFailed("the fetch failed");
+    expect([w.refused, w.updates.ready]).toEqual([[], { version: "0.1.17" }]);
+    const second = w.entered("ready");
+    w.emit("update-downloaded", { version: "0.1.18", downloadedFile: "/cache/Doriterm-0.1.18-mac.zip" });
+    await second;
+    expect([w.updates.ready, w.updater.autoInstallOnAppQuit, fetches]).toEqual([{ version: "0.1.18" }, true, 2]);
+  });
+
   test("an error that arrives after the install started does not start a second one", async () => {
     const w = watch();
     w.updates.start();
