@@ -3,7 +3,7 @@
 import type { SpaceView } from "./doc.ts";
 import { DoritermError } from "./errors.ts";
 import { text, type Raw } from "./json.ts";
-import { fileKindOf, fileName, VIEWER_MODS } from "./pane-kinds.ts";
+import { fileName, VIEWER_MODS } from "./pane-kinds.ts";
 import { panesIn } from "./pane-rows.ts";
 import { LOCAL } from "./rpc.ts";
 
@@ -14,9 +14,6 @@ export const KINDS: readonly ViewerAs[] = ["text", "image", "pdf"];
 /** A viewer's `as` and its pane kind: `text` is the `file` kind. */
 export const AS_KIND = { text: "file", image: "image", pdf: "pdf" } as const;
 const asOfKind = (kind: string): ViewerAs | undefined => KINDS.find((as) => AS_KIND[as] === kind);
-
-/** Which viewer the app draws a file in, by its extension. */
-export const viewerAs = (path: string): ViewerAs => asOfKind(fileKindOf(path)) ?? "text";
 
 export const asOfMod = (mod: string | undefined): ViewerAs | undefined =>
   KINDS.find((kind) => VIEWER_MODS[kind] === mod);

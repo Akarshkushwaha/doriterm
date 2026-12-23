@@ -20,9 +20,8 @@ export const RESTART_DELAY_MS = 1000;
 
 /** bunshin's `DURABLE_INVOKE_INLINE_MAX_BYTES`: a larger result travels as an artifact. */
 export const INLINE_RESULT_MAX_BYTES = 65_536;
-/** bunshin keeps a settled result for 24 h and an unsettled one 120 s past its deadline. */
+/** bunshin keeps a settled result for 24 h. */
 export const SETTLED_RETENTION_MS = 86_400_000;
-export const IN_FLIGHT_GRACE_MS = 120_000;
 export const ARTIFACT_CHUNK_BYTES = 4 * 1024 * 1024;
 /** hc ends a `machine.exec` at 600 s, so one call waits for a settlement at most this long. */
 export const CALL_WAIT_MAX_MS = 540_000;
