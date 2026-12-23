@@ -1,6 +1,6 @@
 // Selecting and copying text in a text viewer: the selection is the viewer's `selection` prop,
-// `{ startLine, endLine }` (1-based, inclusive), which the viewer marks; copy returns those lines,
-// read through hc on the file's machine.
+// `{ startLine, endLine }` (1-based, inclusive), which the app does not draw; copy returns those
+// lines, read through hc on the file's machine.
 import type { Change, Deps } from "./commit.ts";
 import { DoritermError } from "./errors.ts";
 import { count, rawOf } from "./json.ts";

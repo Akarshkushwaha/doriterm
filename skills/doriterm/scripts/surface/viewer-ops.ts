@@ -161,7 +161,7 @@ export const viewerOps = (dt: Doriterm) => ({
   }),
   select: op({
     description:
-      "Select whole lines of a text viewer (the viewer marks them); omit both lines to clear. workspace_undo takes it back.",
+      "Select whole lines of a text viewer for viewer_copy (the app does not mark them; viewer_goto_line shows a line); omit both lines to clear. workspace_undo takes it back.",
     input: s.object({
       pane: s.string({ description: PANE }),
       startLine: s.optional(s.integer({ description: "From 1." })),

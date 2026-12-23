@@ -162,7 +162,7 @@ What a person does inside a viewer is the viewer's props, followed on every devi
 - `dt.viewer.gotoPage(pane, page)`: PDF. Pages count from 1.
 - `dt.viewer.gotoLine(pane, line)`: text. `scrollTo(pane, { line } | { x, y })`: a line in text, pixels in text or image. `wrap(pane, on)`: text.
 - `dt.viewer.find(pane, query)`: text or PDF, case-insensitive. The viewer marks the matches; a text viewer moves to the first and the call returns `matches: [{ line, text }]`, read through hc on the file's machine. `""` clears.
-- `dt.viewer.select(pane, { startLine, endLine } | null)`: text. Whole lines, kept as the `selection` prop the viewer marks; `null` clears.
+- `dt.viewer.select(pane, { startLine, endLine } | null)`: text. Whole lines, kept with the pane for `copy`; `null` clears. The app does not mark them: to point a person at lines use `gotoLine` or `find`.
 - `dt.viewer.copy(pane, range?)` → the selected text, or the lines given, read through hc on the file's machine (`""` when nothing is selected).
 
 CLI: `viewer`. MCP: `viewer_open`, `viewer_list`, `viewer_close`, `viewer_state`, `viewer_set_zoom`, `viewer_rotate`, `viewer_goto_page`, `viewer_goto_line`, `viewer_scroll_to`, `viewer_wrap`, `viewer_find`, `viewer_select`, `viewer_copy`.
