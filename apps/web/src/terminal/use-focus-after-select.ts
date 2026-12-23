@@ -86,7 +86,8 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       // answered here instead of reaching the program as ^C.
       event.preventDefault();
       event.stopPropagation();
-      void navigator.clipboard?.writeText(copiedText(held.text, trimCopy)).catch(() => undefined);
+      const copied = copiedText(held.text, trimCopy);
+      if (copied !== "") void navigator.clipboard?.writeText(copied).catch(() => undefined);
     };
     // Text no key came with (dictated, picked, suggested) ends the selection as a typed key does, once it is committed:
     // what is still composing leaves it (#592).
