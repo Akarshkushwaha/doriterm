@@ -59,7 +59,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $dumpbin = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+          $dumpbin = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\*\dumpbin.exe" | Select-Object -Last 1
+          if (-not $dumpbin) { throw "no dumpbin.exe beside the x64-hosted compiler the build used" }
           $libraries = & $dumpbin /nologo /dependents apps/desktop/dist/native/speech.node
           if ($LASTEXITCODE -ne 0) { throw "dumpbin exited $LASTEXITCODE" }
           $libraries
