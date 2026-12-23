@@ -4,7 +4,8 @@
 // an answer only under their words (`asked`).
 import type { WaitingList, WaitingOptions, WaitingRow } from "./agents-waiting.ts";
 import { agentTree } from "./agents.ts";
-import { DoritermError, hasCode } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail, hasCode } from "./errors.ts";
 import { count, rawOf } from "./json.ts";
 import { answerMessage, type Answer, type OpenQuestion } from "./question-records.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
@@ -126,6 +127,7 @@ export const answerApi = (
     given: Answer,
     options: AnswerOptions = {},
   ): Promise<AnswerOutcome> => {
+    checkOptions(fail, "agents.answer", options, ["asked", "comment"]);
     const row = await resolve(target);
     const where = row.terminal ?? row.thread ?? "";
     const asked = wordsOf(options.asked);

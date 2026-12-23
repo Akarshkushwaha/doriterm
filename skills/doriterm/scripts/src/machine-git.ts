@@ -1,6 +1,7 @@
 // box.git: local git on the machine that owns a folder, over machine.exec with fixed flags (design
 // "Agent control > Git"). The writes are machine-git-write.ts: hc's git.* when the core has it.
-import { DoritermError } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { gitWrites, type GitWrites, type WorktreeWrites } from "./machine-git-write.ts";
 import { count, flag, rawOf, text } from "./json.ts";
 import type { Rpc } from "./rpc.ts";
@@ -178,7 +179,10 @@ export function gitCalls(rpc: Rpc, on: { readonly on?: string }, caller?: string
   return {
     ...writes.git,
     status: async (folder) => parseStatus(await run(STATUS, [folder])),
-    diff: (folder, { path }) => run(DIFF, [folder, path]),
+    diff: async (folder, options) => {
+      checkOptions(fail, "git.diff", options, ["path"]);
+      return run(DIFF, [folder, options.path]);
+    },
     worktrees: {
       ...writes.worktrees,
       list: async (folder) => parseWorktrees(await run(WORKTREES, [folder])),

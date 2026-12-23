@@ -3,7 +3,8 @@
 // git with fixed flags and checks the person's grant for an agent's commit, checkout or worktree
 // removal. Without it, the writes that need no grant run git through machine.exec with the same
 // discipline as the reads; the ones that do are refused, since only hc can check the grant.
-import { DoritermError } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { list, rawOf, text } from "./json.ts";
 import type { Rpc } from "./rpc.ts";
 
@@ -147,7 +148,9 @@ export const gitWrites = (
         }));
         return { saved: text(rawOf(done), "saved") ?? null };
       },
-      commit: async (folder, { message, paths: only }) => {
+      commit: async (folder, options) => {
+        checkOptions(fail, "git.commit", options, ["message", "paths"]);
+        const { message, paths: only } = options;
         if (message.trim() === "") throw usage("an empty commit message", "say what changed");
         const done = await granted("git.commit", "commit", folder, {
           message,
@@ -156,6 +159,7 @@ export const gitWrites = (
         return { sha: text(rawOf(done), "sha") ?? "" };
       },
       checkout: async (folder, branch, options = {}) => {
+        checkOptions(fail, "git.checkout", options, ["create"]);
         await granted("git.checkout", "checkout", folder, {
           branch: branchName(branch),
           create: options.create === true,
@@ -163,7 +167,9 @@ export const gitWrites = (
       },
     },
     worktrees: {
-      add: async (folder, path, { branch, create }) => {
+      add: async (folder, path, options) => {
+        checkOptions(fail, "git.worktrees.add", options, ["branch", "create"]);
+        const { branch, create } = options;
         if (path === "" || path.startsWith("-"))
           throw usage(`'${path}' is no worktree path`, "pass a folder path");
         const named = branchName(branch);
@@ -175,6 +181,7 @@ export const gitWrites = (
         );
       },
       remove: async (folder, path, options = {}) => {
+        checkOptions(fail, "git.worktrees.remove", options, ["force"]);
         await granted("git.worktree.remove", "worktrees.remove", folder, {
           path,
           force: options.force === true,

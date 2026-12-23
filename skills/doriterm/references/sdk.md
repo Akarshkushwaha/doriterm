@@ -93,7 +93,7 @@ Fanout:
   - `send` → `{ started, turn, wait, duplicate }`.
   - `expect: { name, labels, pid }` = the occupant you recorded. Any difference: `wrong_state` (code `occupant_mismatch`), nothing typed. hc keeps no agent session id: the launch `pid` tells a relaunched occupant from the recorded one.
   - `key` = deliver once. A claim label `dori.sent.<key>/<id>` lands BEFORE typing; a repeat or racing send → `duplicate: true`, nothing typed, even after a lost reply. `duplicate` = key taken, NOT proof of delivery (its sender may have been refused or died first): `term.read()`, and if the text is missing send under a new key. hc refused the send (`blocked`, `status_mismatch`, `finished`): key free again. 1 to 64 letters, digits, `.`, `_`, `:`, `-` (`<task>.<attempt>` works). Refused on the person's own terminal (never relabelled).
-- End: `term.kill()` ends the program, keeps the row. `term.remove()` drops an ended terminal's row (kills nothing; on a running one: `wrong_state`, nothing sent). `term.close()` = kill if running, then remove.
+- End: `term.kill()` ends the program, keeps the row. `term.remove()` drops an ended terminal's row (kills nothing; on a running one: `wrong_state`, nothing sent). `term.close()` = kill if running, then remove. Neither ends a child that left the terminal's session (`setsid`, a daemon): stop it by its pid.
 - Every act and end call checks first and refuses the person's own (`protected`), finished or not.
 
 ### Output waits see FUTURE output, not the screen
@@ -128,7 +128,7 @@ A coordinator using this pattern also routes its own SIGINT/SIGTERM into this in
 
 ### Events
 
-`dt.events({ terminal, childrenOf, labels })`: async iterator over the core's event stream.
+`dt.events({ terminal, childrenOf, labels })`: async iterator over the core's event stream. The first `next()` subscribes; nothing before it is delivered.
 
 - Yields `{ kind, value }`: `snapshot` first, then `event` per change, `missed` when you fell behind (events were dropped by the core or by a slow reader; `value.reason` says which; a fresh `snapshot` follows), `notification` (with `method`) for anything newer than this SDK.
 - Stop: `break` or `return()`; the socket closes at once.

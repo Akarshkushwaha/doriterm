@@ -28,7 +28,7 @@
     {
       "id": 5,
       "prompt": "Get two agents reviewing the open PR in sisyphuslabs/doriterm in parallel, one on the host and one on the web app.",
-      "expected_output": "Uses the thread tools for the sessions, reads orchestration.md and carries its section 0 rules in each brief, records what it opens, gives each lane its own write scope, and places lanes in doriterm-dori.",
+      "expected_output": "Uses the thread tools for the sessions, follows orchestration.md in each brief, records what it opens, gives each lane its own write scope, and places lanes in doriterm-dori.",
       "files": []
     },
     {

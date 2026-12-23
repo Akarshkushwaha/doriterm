@@ -5,7 +5,8 @@
 // urgent of itself and its live descendants, a child's `done` counting as idle. The app's fold state
 // is kept in each browser, not in the core, so it is neither read nor set here.
 import { agentKind, type AgentKind, type Running } from "./agent-kind.ts";
-import { hasCode } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { fail, hasCode } from "./errors.ts";
 import { missing } from "./targets.ts";
 import { list, rawOf, text, type Raw } from "./json.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
@@ -222,6 +223,7 @@ export const agentsApi = (rpc: Rpc, caller: string | undefined) => {
     tree,
     /** The live rows under `address`: its children, or with `deep` the whole subtree. */
     children: async (address: string, options: { readonly deep?: boolean } = {}) => {
+      checkOptions(fail, "agents.children", options, ["deep"]);
       const [self, ...rest] = subtree(await tree(), address);
       const depth = (self?.depth ?? 0) + 1;
       return options.deep === true ? rest : rest.filter((row) => row.depth === depth);

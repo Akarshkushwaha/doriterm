@@ -228,3 +228,46 @@ describe("dt.hc typed calls refuse a param the schema does not name (#24 gap 2)"
     expect(raw).toBe("resolved");
   });
 });
+
+describe("the other calls refuse a key they do not take", () => {
+  const CALLS: readonly (readonly [string, readonly unknown[]])[] = [
+    ["events", [{ child: "t1" }]],
+    ["net.forward", [3000, { machine: "box" }]],
+    ["net.connect", [3000, { machine: "box" }]],
+    ["agents.children", ["t1", { depth: 2 }]],
+    ["agents.waiting", [{ machine: "box" }]],
+    ["agents.answer", ["t1", "yes", { ask: "yes" }]],
+    ["panels.holds", [{ machine: "box" }]],
+    ["browser.host", ["local/tb/p", { page: "x" }]],
+    ["browser.stream", ["local/tb/p", { onBytes: () => undefined }]],
+    ["browser.list", [{ machine: "box" }]],
+    ["box.git.diff", ["/r", { file: "a" }]],
+    ["box.git.commit", ["/r", { message: "m", files: [] }]],
+    ["box.git.checkout", ["/r", "b", { new: true }]],
+    ["box.git.worktrees.add", ["/r", "/w", { branch: "b", new: true }]],
+    ["box.git.worktrees.remove", ["/r", "/w", { forced: true }]],
+  ];
+
+  test.each(CALLS)("%s", async (path, args) => {
+    const sent: string[] = [];
+    const dt = connect({
+      rpc: async (method) => {
+        sent.push(method);
+        return {};
+      },
+      home: scratchDir(),
+      skillStateDir: scratchDir(),
+    });
+    const box = await dt.machines.get("local");
+    const names = path.split(".");
+    const name = names.pop() ?? "";
+    const target = names.reduce((at: object, key) => Object(Reflect.get(at, key)), { ...dt, box });
+    sent.length = 0;
+
+    expect(await refusalOf(() => call(target, name, ...args))).toMatchObject({
+      kind: "usage",
+      code: "unknown_option",
+    });
+    expect(sent).toEqual([]);
+  });
+});

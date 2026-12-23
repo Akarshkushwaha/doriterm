@@ -1,4 +1,5 @@
-import { DoritermError } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail } from "./errors.ts";
 import type { DisposableEventStream } from "./events.ts";
 import { openStream, type HcStream } from "./hc-stream.ts";
 import { isRaw, type Raw } from "./json.ts";
@@ -122,6 +123,7 @@ const untilUnfocused = async (
 export const browserHostApi = (deps: Deps) => ({
   /** Starts the pane's browser unless it runs: `{ id, pid, started }`. */
   host: async (pane: string, options: { readonly url?: string } = {}): Promise<unknown> => {
+    checkOptions(fail, "browser.host", options, ["url"]);
     const { id, on } = where(pane);
     const params = { id, ...onOf(on), ...(options.url === undefined ? {} : { url: options.url }) };
     return deps
@@ -133,6 +135,7 @@ export const browserHostApi = (deps: Deps) => ({
    * Refused while another agent holds the pane; waits while a person has it focused.
    */
   stream: async (pane: string, options: BrowserStreamOptions): Promise<HcStream> => {
+    checkOptions(fail, "browser.stream", options, ["onData", "focusWaitMs"]);
     const { id, on } = where(pane);
     await checkHold(deps, pane, on);
     const params = {
@@ -174,8 +177,9 @@ export const browserHostApi = (deps: Deps) => ({
     const { id, on } = where(pane);
     return deps.rpc("browser.close", { id, ...onOf(on) }).catch(needsHc("browser.close", on));
   },
-  list: (options: { readonly on?: string } = {}): Promise<unknown> =>
-    deps
-      .rpc("browser.list", onOf(options.on ?? LOCAL))
-      .catch(needsHc("browser.list", options.on ?? LOCAL)),
+  list: async (options: { readonly on?: string } = {}): Promise<unknown> => {
+    checkOptions(fail, "browser.list", options, ["on"]);
+    const on = options.on ?? LOCAL;
+    return deps.rpc("browser.list", onOf(on)).catch(needsHc("browser.list", on));
+  },
 });
