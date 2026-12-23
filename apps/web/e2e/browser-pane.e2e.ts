@@ -1,9 +1,6 @@
 import type { Page } from "@playwright/test";
-import { execFileSync } from "node:child_process";
-import { E2E_HOST_ENV } from "./config.ts";
-import { setCoreDoc } from "./core-doc.ts";
+import { hostCore, setCoreDoc } from "./core-doc.ts";
 import { expect, test } from "./fixtures.ts";
-import { readSavedEnv } from "./saved-env.ts";
 
 test.use({ serviceWorkers: "block" });
 
@@ -89,22 +86,10 @@ async function desktopApp(page: Page): Promise<() => Promise<readonly string[]>>
   return () => page.evaluate(() => Reflect.get(window, "__madeViews"));
 }
 
-/** What the e2e core, a real one, says of itself in its hello, as the desktop app asks the core on its computer. */
-function realHello(): { readonly core: string; readonly methods: readonly unknown[] } {
-  const { hc, env } = readSavedEnv(E2E_HOST_ENV);
-  const input = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: {} })}\n`;
-  const out = execFileSync(hc, ["connect"], { env: { ...process.env, ...env }, input, encoding: "utf8" });
-  const result: unknown = Reflect.get(Object(JSON.parse(out.split("\n")[0] ?? "")), "result");
-  const methods: unknown = Reflect.get(Object(result), "methods");
-  const core: unknown = Reflect.get(Object(Reflect.get(Object(result), "core")), "id");
-  if (!Array.isArray(methods) || typeof core !== "string") throw new Error("the core's hello names no methods or id");
-  return { core, methods };
-}
-
 test("in the desktop app, Open through mesh is offered only once the real core can open a port", async ({ page }) => {
   setCoreDoc("herdr-app", doc);
   await desktopApp(page);
-  const { core, methods } = realHello();
+  const { id: core, methods } = hostCore();
   // The pinned hc cannot. When a newer one can, this line fails: the path then needs a test that opens a real page.
   expect(methods).not.toContain("net.forward");
   await page.addInitScript(
@@ -133,7 +118,7 @@ test("in the desktop app, the button is there when the core this page is connect
       loopbackSupport: async () => ({ core, net: true }),
       forwardLoopback: async () => ({ refused: "no such machine" }),
     });
-  }, realHello().core);
+  }, hostCore().id);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Open through mesh" })).toBeVisible({ timeout: 15_000 });
 });
