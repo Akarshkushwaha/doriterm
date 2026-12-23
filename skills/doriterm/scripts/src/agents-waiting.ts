@@ -61,7 +61,7 @@ export const waitingApi = (rpc: Rpc, caller: string | undefined, deps: WaitingDe
       LOCAL,
       ...list(rawOf(reply), "machines").flatMap((each) => text(rawOf(each), "name") ?? []),
     ];
-    const machines = options.on === undefined ? known : [options.on].flat();
+    const machines = options.on === undefined ? known : [...new Set([options.on].flat())];
     for (const machine of machines)
       if (!known.includes(machine)) throw unknownMachine(machine, known);
     const tree = agentTree(reply).filter((row) => machines.includes(row.terminal.machine));
