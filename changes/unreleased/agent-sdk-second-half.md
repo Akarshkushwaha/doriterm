@@ -113,9 +113,6 @@
   not finite, and the Files calls accept a path with a doubled slash after the folder. (#5088)
 - In the agent SDK, agents that change the window at the same moment all succeed. With 16 of them, most used to fail
   with `conflict`. (#5101)
-- In the agent SDK, a message with a `key` that was refused because the program was still starting is typed when it is
-  sent again. It used to be answered as a `duplicate` and never typed. The error is now `busy` / `still_starting`, not
-  `unreachable`. (#5104)
 - In the agent SDK, `palette.run` opens in the `space` it is given, `host.status()` answers also when the host's log
   cannot be read, and an unknown `side` of a split is refused. (#5113)
 - In the agent SDK, `sessions.restore` with the same session named twice starts its program once, and

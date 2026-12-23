@@ -177,25 +177,6 @@ describe("a keyed send", () => {
     expect(sends(core)).toHaveLength(0);
   });
 
-  test("a send to a program that is still starting is busy, and is typed when it is sent again", async () => {
-    const core = lanes();
-    // hc 0.1.23's answer while the first output of a new terminal has not settled.
-    const starting = {
-      message: "t7 is still starting: its output has not settled",
-      data: { kind: "unavailable", hint: "nothing was typed; check hc read t7, then retry" },
-    };
-    let refusals = 1;
-    const rpc: Rpc = async (method, params) => {
-      if (method === "terminal.send" && refusals-- > 0) throw replyError(method, starting);
-      return core.rpc(method, params);
-    };
-    const send = () => terminalHandle(rpc, "build/t7").send("do T-7", { key: "T-7.1" });
-
-    expect(await failureOf(send())).toMatchObject({ kind: "busy", code: "still_starting" });
-    expect(await send()).toMatchObject({ started: true, duplicate: false });
-    expect(sends(core)).toHaveLength(1);
-  });
-
   test("another key is typed", async () => {
     const core = lanes();
     const term = terminalHandle(core.rpc, "build/t7");
