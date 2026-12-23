@@ -75,24 +75,20 @@ export const realTimer: StartTimer = (run, ms) => {
   return () => clearTimeout(handle);
 };
 
-/** What keeps the installed app through an install that may break off. */
-export interface Keeper {
-  readonly keep: (file: string) => void;
-  readonly restore: () => void;
-}
-
 export interface WatchOptions {
   readonly currentVersion: string;
   readonly channel: UpdateChannel;
   readonly origin?: string;
   readonly onReady: (ready: UpdateReady) => void;
   readonly onStatus: (status: UpdateStatus) => void;
+  /** The installer refused the staged release and the app keeps running; the release stays offered. */
+  readonly onRefused?: (refused: { readonly version: string; readonly message: string }) => void;
   readonly log: (line: string) => void;
   /** Hears each step an update reached, once per entry into it: never its version or its error's words. */
   readonly report?: (attributes: UpdateResultAttributes) => void;
   readonly timer?: StartTimer;
   /** Linux: keeps the installed AppImage through its install (appimage-keeper.ts); `keep` throws to refuse one. */
-  readonly keeper?: Keeper | undefined;
+  readonly keeper?: { readonly keep: (file: string) => void; readonly restore: () => void } | undefined;
   /** Resolves only for a download that matches its release's signed checksums (update-verify.ts). */
   readonly verify: (update: DownloadedUpdate) => Promise<void>;
   /**
@@ -124,7 +120,7 @@ export class UpdateWatch {
   #channel: UpdateChannel;
   #cancelStall: () => void = () => undefined;
   #installing = false;
-  /** Inside electron-updater's quitAndInstall, with an app that is kept. */
+  /** Inside electron-updater's quitAndInstall. */
   #starting = false;
   /** The finished download being checked against its release's signed checksums; nothing else starts meanwhile. */
   #verifying: DownloadedUpdate | undefined;
@@ -306,35 +302,27 @@ export class UpdateWatch {
   }
 
   /**
-   * Quits and installs the staged update; false when none is staged or it is already installing. `quietly` (an
+   * Quits and installs the staged update; false when none is staged, it is already installing or it was refused. `quietly` (an
    * automatic install) skips the Windows installer's window and relaunches into the new release.
    */
   install(quietly = false): boolean {
     if (this.#status.state !== "ready" || this.#installing) return false;
-    const { keeper } = this.#options;
-    if (keeper !== undefined) {
-      const started = this.#keeping(keeper, () =>
-        quietly ? this.#updater.quitAndInstall(true, true) : this.#updater.quitAndInstall(),
-      );
-      if (started) this.#report("installed");
-      return started;
-    }
-    this.#installing = true;
-    this.#report("installed");
-    if (quietly) this.#updater.quitAndInstall(true, true);
-    else this.#updater.quitAndInstall();
-    return true;
+    const started = this.#start(() =>
+      quietly ? this.#updater.quitAndInstall(true, true) : this.#updater.quitAndInstall(),
+    );
+    if (started) this.#report("installed");
+    return started;
   }
 
   /**
-   * Installs over an app that is kept; whether the install started. electron-updater answers a refusal with its error
-   * event before quitAndInstall returns, and a throw counts as one too.
+   * Whether the install started. electron-updater answers a refusal with its error event before quitAndInstall returns,
+   * and a throw counts as one too; an error heard later, a check that was still out, says nothing about the install.
    */
-  #keeping(keeper: Keeper, quitAndInstall: () => void): boolean {
+  #start(quitAndInstall: () => void): boolean {
     this.#installing = true;
     this.#starting = true;
     try {
-      if (this.#staged !== undefined) keeper.keep(this.#staged.file);
+      if (this.#staged !== undefined) this.#options.keeper?.keep(this.#staged.file);
       quitAndInstall();
     } catch (error) {
       // A refusal it had already told of by its event is not told twice.
@@ -342,14 +330,15 @@ export class UpdateWatch {
     } finally {
       this.#starting = false;
     }
-    if (!this.#installing) keeper.restore();
+    if (!this.#installing) this.#options.keeper?.restore();
     return this.#installing;
   }
 
-  /** The app was not replaced: the release can be asked for again. */
+  /** The app was not replaced, by a folder it may not write to for one: the release can be asked for again. */
   #refused(message: string): void {
     this.#installing = false;
     this.#options.log(`update install: ${message}`);
+    if (this.#status.state === "ready") this.#options.onRefused?.({ version: this.#status.version, message });
   }
 
   /**
@@ -358,12 +347,6 @@ export class UpdateWatch {
    */
   quitting(exitCode: number): void {
     if (this.#status.state !== "ready" || this.#installing || exitCode !== 0) return;
-    const { keeper } = this.#options;
-    if (keeper !== undefined) {
-      this.#keeping(keeper, () => this.#updater.quitAndInstall(true, false));
-      return;
-    }
-    this.#installing = true;
-    this.#updater.quitAndInstall(true, false);
+    this.#start(() => this.#updater.quitAndInstall(true, false));
   }
 }

@@ -43,6 +43,14 @@ export function updateToast(notice: DesktopUpdateNotice): UpdateToast | null {
       };
     case "postponed":
       return null;
+    case "refused":
+      return {
+        id: UPDATE_TOAST_ID,
+        type: "warning",
+        title: `Doriterm ${version} could not be installed`,
+        description: `${notice.message}. Doriterm keeps running on this version. Try again, or download ${version} from get.doriterm.com.`,
+        restart: false,
+      };
     case "installed":
       return {
         type: "success",

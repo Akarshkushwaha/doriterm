@@ -377,8 +377,11 @@ function ready(): void {
       if (!writeAttempt(attemptFile, next)) return false;
       attempt = next;
       if (updates?.install(true) === true) return true;
-      clearAttempt(attemptFile);
-      attempt = undefined;
+      // A refused attempt is kept as failed (onRefused); one that never reached the installer did not happen.
+      if (!attempt.failed) {
+        clearAttempt(attemptFile);
+        attempt = undefined;
+      }
       return false;
     },
     notice: notify,
@@ -406,6 +409,14 @@ function ready(): void {
             autoInstall.ready(version);
           },
           onStatus: (status) => liveWindow()?.webContents.send(Channel.updateStatus, status),
+          onRefused: ({ version, message }) => {
+            // An automatic install that was refused is not tried by itself again; the person can still ask for it.
+            if (attempt?.to === version) {
+              attempt = { ...attempt, failed: true };
+              writeAttempt(attemptFile, attempt);
+            }
+            notify({ kind: "refused", version, message });
+          },
           report: (attributes) => {
             if (telemetry.track("omo.doriterm_update_result", attributes).kind === "queued") flushTelemetrySoon();
           },

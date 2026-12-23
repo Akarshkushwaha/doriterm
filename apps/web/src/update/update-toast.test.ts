@@ -13,6 +13,12 @@ test("ready and restarting share one toast, offer Restart now, and the countdown
   expect(restarting?.timeout).toBe(60_000);
 });
 
+test("a refused install replaces the update toast and gives the system's reason", () => {
+  const refused = updateToast({ kind: "refused", version: "0.2.0", message: "EACCES: permission denied" });
+  expect([refused?.id, refused?.type, refused?.restart]).toEqual([UPDATE_TOAST_ID, "warning", false]);
+  expect(refused?.description).toContain("EACCES: permission denied");
+});
+
 test("someone back during the countdown closes the update toast", () => {
   expect(updateToast({ kind: "postponed", version: "0.2.0" })).toBeNull();
 });

@@ -77,12 +77,14 @@ function watch(
   const waiting: { state: string; resolve: () => void }[] = [];
   const entered = (state: UpdateStatus["state"]) => new Promise<void>((resolve) => waiting.push({ state, resolve }));
   const ready: unknown[] = [];
+  const refused: unknown[] = [];
   const logged: string[] = [];
   const reports: string[] = [];
   const updates = new UpdateWatch(fake.updater, {
     currentVersion: version,
     channel: "stable",
     onReady: (staged) => ready.push(staged),
+    onRefused: (release) => refused.push(release),
     onStatus: (status) => {
       statuses.push(status);
       for (const wait of waiting.filter((entry) => entry.state === status.state)) wait.resolve();
@@ -97,7 +99,7 @@ function watch(
     ...(stage === undefined ? {} : { stage }),
     keeper,
   });
-  return { ...fake, timer, statuses, ready, logged, reports, updates, verified, entered };
+  return { ...fake, timer, statuses, ready, refused, logged, reports, updates, verified, entered };
 }
 
 const DOWNLOADED = { version: "0.1.17", downloadedFile: "/cache/pending/Doriterm-0.1.17-x86_64.AppImage" };
@@ -175,6 +177,60 @@ describe("UpdateWatch", () => {
     expect(w.reports.filter((report) => report.endsWith("installed"))).toEqual(["stable installed"]);
   });
 
+  test("an install the system refuses says why and can be asked for again, by the button and on quit", async () => {
+    const w = watch();
+    const quitAndInstall = w.updater.quitAndInstall.bind(w.updater);
+    let refusing = true;
+    w.updater.quitAndInstall = (...args) => {
+      quitAndInstall(...args);
+      // electron-updater's own answer to an AppImage in a folder it may not write to: the event, and no quit.
+      if (refusing) w.emit("error", new Error("EACCES: permission denied"));
+    };
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await ready;
+    expect(w.updates.install()).toBe(false);
+    expect(w.refused).toEqual([{ version: "0.1.17", message: "EACCES: permission denied" }]);
+    expect(w.updates.ready).toEqual({ version: "0.1.17" });
+    expect(w.reports.filter((report) => report.includes("installed"))).toEqual([]);
+    w.updates.quitting(0);
+    refusing = false;
+    expect(w.updates.install()).toBe(true);
+    expect(w.calls.installs).toBe(3);
+  });
+
+  test("an install that throws is refused once with its message, and later errors and requests are heard as before", async () => {
+    const w = watch();
+    const quitAndInstall = w.updater.quitAndInstall.bind(w.updater);
+    let fault: "throw" | "event and throw" | undefined = "throw";
+    w.updater.quitAndInstall = (...args) => {
+      quitAndInstall(...args);
+      if (fault === "event and throw") w.emit("error", new Error("spawn EACCES"));
+      if (fault !== undefined) throw new Error("spawn EACCES");
+    };
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await ready;
+    expect(w.updates.install()).toBe(false);
+    expect(w.refused).toEqual([{ version: "0.1.17", message: "spawn EACCES" }]);
+    // An error that comes after it, from a check that was still out, is not another refusal.
+    w.emit("error", new Error("late"));
+    expect(w.refused).toHaveLength(1);
+    fault = "event and throw";
+    expect(w.updates.install(true)).toBe(false);
+    expect(w.refused).toHaveLength(2);
+    fault = "throw";
+    expect(() => w.updates.quitting(0)).not.toThrow();
+    fault = undefined;
+    expect(w.updates.install()).toBe(true);
+    expect(w.calls.installs).toBe(4);
+    expect(w.reports.filter((report) => report.includes("installed"))).toEqual(["stable installed"]);
+  });
+
   test("the installed app is kept before the installer runs and put back when it refuses; one that cannot be kept is not installed (#5055)", async () => {
     const steps: string[] = [];
     let room = true;
@@ -203,12 +259,24 @@ describe("UpdateWatch", () => {
     room = false;
     expect(w.updates.install()).toBe(false);
     expect(steps.splice(0)).toEqual([kept, "restore"]);
-    expect(w.logged.at(-1)).toBe("update install: The update needs 200 MB free in /apps.");
-    expect(w.updates.ready).toEqual({ version: "0.1.17" });
+    expect(w.refused.at(-1)).toEqual({ version: "0.1.17", message: "The update needs 200 MB free in /apps." });
     room = true;
     refusing = false;
     w.updates.quitting(0);
     expect(steps).toEqual([kept, "install"]);
+  });
+
+  test("an error that arrives after the install started does not start a second one", async () => {
+    const w = watch();
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await ready;
+    expect(w.updates.install()).toBe(true);
+    w.emit("error", new Error("a check that was still out failed"));
+    w.updates.quitting(0);
+    expect([w.updates.install(), w.calls.installs, w.refused]).toEqual([false, 1, []]);
   });
 
   test("a check that fails has its own line, once, and the next check runs again", async () => {
