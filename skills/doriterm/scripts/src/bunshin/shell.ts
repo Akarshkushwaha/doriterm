@@ -1,4 +1,5 @@
-import { hasCode } from "../errors.ts";
+import { DoritermError, hasCode } from "../errors.ts";
+import { HubTransportError } from "./errors.ts";
 import { policed } from "./policy-apply.ts";
 import {
   HC_EXEC_CAP_SECONDS,
@@ -10,6 +11,7 @@ import {
   type Ran,
   type Remote,
 } from "./remote.ts";
+import { pauseFor, realSchedule } from "./schedule.ts";
 
 export type ShellOptions = {
   readonly cwd?: string;
@@ -65,6 +67,27 @@ const viaExec = async (
 
 type Run = { address: string | undefined; ended: boolean };
 
+const FULL_WAIT_MS = 60_000;
+const FULL_PAUSE_MS = 100;
+
+/** Runs a script after the command was started: a core with no free exec slot is asked again. */
+const outlast = async (remote: Remote, script: string): Promise<Ran> => {
+  for (let waited = 0; ; waited += FULL_PAUSE_MS) {
+    try {
+      return await must(remote, script);
+    } catch (error) {
+      if (!hasCode(error, "exec_slots_full") || waited >= FULL_WAIT_MS) throw error;
+    }
+    await pauseFor(remote.schedule ?? realSchedule, FULL_PAUSE_MS);
+  }
+};
+
+/** The command ran: a failure to hear how it went must not read as one to repeat. */
+const afterItRan = (error: unknown): unknown =>
+  error instanceof DoritermError && error.retryable
+    ? new HubTransportError("result_failed", `the command ran, but ${error.message}`)
+    : error;
+
 const collect = async (
   remote: Remote,
   dir: string,
@@ -74,12 +97,12 @@ const collect = async (
   // A command ended at its limit may not have opened its files yet: what is missing is empty.
   const file = (name: string) => (pastLimit ? `touch ${quote(`${dir}/${name}`)}; ` : "");
   const [rc, out, err] = await Promise.all([
-    must(remote, `cat ${quote(`${dir}/rc`)} 2>/dev/null || true`),
-    must(
+    outlast(remote, `cat ${quote(`${dir}/rc`)} 2>/dev/null || true`),
+    outlast(
       remote,
       `${file("out")}wc -c <${quote(`${dir}/out`)}; tail -c ${TAIL_BYTES} ${quote(`${dir}/out`)}`,
     ),
-    must(
+    outlast(
       remote,
       `${file("err")}wc -c <${quote(`${dir}/err`)}; tail -c ${TAIL_BYTES} ${quote(`${dir}/err`)}`,
     ),
@@ -113,7 +136,8 @@ const cleanUp = async (remote: Remote, dir: string, state: Run): Promise<readonl
   if (address !== undefined && !state.ended) {
     await attempt(() => remote.hc.terminal.kill({ terminal: address }));
   }
-  await attempt(() => must(remote, `rm -rf ${quote(dir)}`));
+  const remove = address === undefined ? must : outlast;
+  await attempt(() => remove(remote, `rm -rf ${quote(dir)}`));
   if (address !== undefined) await attempt(() => remote.hc.terminal.rm({ terminal: address }));
   return problems;
 };
@@ -166,8 +190,9 @@ const viaTerminal = async (
     (error: unknown) => ({ ok: false, error }) as const,
   );
   const problems = await cleanUp(remote, dir, state);
+  const [problem] = outcome.ok ? problems : [outcome.error];
+  if (problem !== undefined) throw state.address === undefined ? problem : afterItRan(problem);
   if (!outcome.ok) throw outcome.error;
-  if (problems.length > 0) throw problems[0];
   return outcome.result;
 };
 

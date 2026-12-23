@@ -76,7 +76,13 @@ export const localHandlers = (core: LocalCore): Handlers => {
       (args) => {
         const { rpc, remote, terminals } = ready();
         const hc = hcClient(waitingForSlots(rpc, core.recorder.clock));
-        return invokeCall({ ...remote, hc }, name, args, terminals, core.now);
+        return invokeCall(
+          { ...remote, hc, schedule: core.recorder.clock.after },
+          name,
+          args,
+          terminals,
+          core.now,
+        );
       },
     ]),
     [DOCTOR_OP, () => machineDoctor(core.env, ready().remote.hc)],

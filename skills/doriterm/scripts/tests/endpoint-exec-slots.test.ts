@@ -4,7 +4,7 @@ import { localHandlers } from "../endpoint/handlers.ts";
 import { coreError } from "../src/errors.ts";
 import { toBase64 } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
-import { asHcAnswers, execReply } from "./support/hc-shapes.ts";
+import { asHcAnswers, execReply, terminalRow } from "./support/hc-shapes.ts";
 import { invokeRequest, line, rig, table } from "./support/endpoint-rig.ts";
 import { SLOT_WAIT_MS } from "../src/bunshin/wire.ts";
 
@@ -23,6 +23,10 @@ const workerOn = (full: (exec: number, waitedMs: number) => boolean) => {
   };
   const rpc: Rpc = asHcAnswers(async (method, params = {}) => {
     if (method === "doc.get") return { value: null, version: 0 };
+    if (method === "terminal.run") return terminalRow("t9", {});
+    if (method === "terminal.wait")
+      return { ended: true, reason: "exit", terminal: "t9", turn: 0, children: [] };
+    if (method === "terminal.rm") return { removed: "t9" };
     if (method !== "machine.exec") throw coreError("hc_error", `no ${method}`);
     execs += 1;
     if (full(execs, waited)) throw coreError("exec_slots_full", "16 execs are running already");
@@ -59,6 +63,18 @@ describe("an op on a machine whose exec slots are full", () => {
 
     expect(reply).toMatchObject({ outcome: { settled: { error: { code: "exec_slots_full" } } } });
     expect(ran).toEqual([]);
+  });
+
+  test("a long command that ran is not reported as one to run again", async () => {
+    // Everything before its output is read finds a slot; then the core stays full.
+    const { invoke, ran } = workerOn((exec) => exec > 2);
+
+    const reply = await invoke("shell", { command: "echo ok", timeoutMs: 700_000 });
+
+    expect(ran).toHaveLength(2);
+    expect(reply).toMatchObject({
+      outcome: { settled: { error: { data: { kind: "outcome_unknown" } } } },
+    });
   });
 
   test("is a plain failure once part of it ran", async () => {
