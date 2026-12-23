@@ -1,7 +1,8 @@
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import type { ServedOp } from "../../src/bunshin/catalog.ts";
 import { searchBase } from "../../src/dialect/search.ts";
-import { isRaw } from "../../src/json.ts";
+import { isRaw, rawOf, text } from "../../src/json.ts";
 import { denials, type Denial } from "./denial.ts";
 
 // The executor's path jail (crates/bunshin-client/src/capability_token_path.rs at ef8b2205,
@@ -33,30 +34,56 @@ export const nodeJailFs = (cwd: () => string = () => process.cwd()): JailFs => (
   cwd,
 });
 
-const PATH_KEYS: ReadonlyMap<string, string> = new Map([
-  ["fs.read", "path"],
-  ["fs.write", "path"],
-  // herdr-bunshin's own op; bunshin has no fs.edit.
-  ["fs.edit", "path"],
-  ["fs.stat", "path"],
-  ["fs.list", "path"],
-  ["fs.grep", "path"],
-  ["fs.glob", "pattern"],
+/**
+ * The argument that names a file or folder, for each op an executor serves; null when none does. An
+ * op that joins the served ones does not compile until it has its line here.
+ */
+const PATH_KEYS: Readonly<Record<ServedOp, string | null>> = {
+  "fs.read": "path",
+  "fs.write": "path",
+  "fs.edit": "path",
+  "fs.stat": "path",
+  "fs.list": "path",
+  "fs.grep": "path",
+  "fs.glob": "pattern",
+  shell: "cwd",
+  "exec.command": "cwd",
+  exec_command: "workdir",
+  echo: null,
+  write_stdin: null,
+  wait_for_command: null,
+  kill_terminal: null,
+  "process.info": null,
+  "mesh.message": null,
+  "agent.restart": null,
+  "doctor.report": null,
+};
+// bunshin's op, not served here; its rule stays with it.
+const KEYS = new Map<string, string | null>([
+  ...Object.entries(PATH_KEYS),
   ["release", "deployRoot"],
-  ["exec_command", "workdir"],
-  ["shell", "cwd"],
-  ["exec.command", "cwd"],
 ]);
 
 const RUNS_IN_CWD = new Set(["shell", "exec.command", "exec_command"]);
 
-const effectivePath = (op: string, args: unknown, fs: JailFs): string | undefined => {
-  const key = PATH_KEYS.get(op);
-  if (key === undefined) return undefined;
-  const value = isRaw(args) && Object.hasOwn(args, key) ? args[key] : undefined;
-  if (value === undefined) return RUNS_IN_CWD.has(op) ? fs.cwd() : undefined;
-  if (typeof value !== "string") return undefined;
-  return op === "fs.glob" ? searchBase(value) : value;
+/**
+ * The arguments a call with a token runs with: its path made absolute here, and a command's folder
+ * filled in. The op runs in a shell of the core, whose own folder may be another one than the
+ * worker's, so the limit and the op both take the path from these.
+ */
+export const placedArgs = (op: string, args: unknown, cwd: () => string): unknown => {
+  const key = KEYS.get(op) ?? undefined;
+  if (key === undefined) return args;
+  const given = isRaw(args) && Object.hasOwn(args, key) ? args[key] : undefined;
+  if (typeof given === "string") {
+    return isAbsolute(given) ? args : { ...rawOf(args), [key]: `${cwd()}/${given}` };
+  }
+  return RUNS_IN_CWD.has(op) ? { ...rawOf(args), [key]: cwd() } : args;
+};
+
+const pathOf = (op: string, args: unknown): string | undefined => {
+  const value = text(rawOf(args), KEYS.get(op) ?? "");
+  return value !== undefined && op === "fs.glob" ? searchBase(value) : value;
 };
 
 const namesIn = (path: string): string[] =>
@@ -68,7 +95,7 @@ const MAX_LINKS = 40;
 // put the missing names back. A missing path whose last name is `..` has no ancestor to walk to.
 // A write follows a dangling link, so the walk does too.
 const resolveNearestExisting = (path: string, fs: JailFs): string | undefined => {
-  const names = namesIn(isAbsolute(path) ? path : `${fs.cwd()}/${path}`);
+  const names = namesIn(path);
   const missing: string[] = [];
   let links = 0;
   while (!fs.exists(`/${names.join("/")}`)) {
@@ -100,7 +127,7 @@ export const jailDenial = (
 ): Denial | undefined => {
   const canonicalJail = fs.realpath(jail);
   if (canonicalJail === undefined) return denials.invalidJail(jail);
-  const path = effectivePath(op, args, fs);
+  const path = pathOf(op, placedArgs(op, args, fs.cwd));
   if (path === undefined) return undefined;
   const resolved = resolveNearestExisting(path, fs);
   return resolved !== undefined && within(resolved, canonicalJail)
