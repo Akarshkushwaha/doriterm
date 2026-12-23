@@ -33,9 +33,11 @@ export const DELETE_SCRIPT = [
   `if [ -d "$1" ] && [ ! -L "$1" ]; then [ "$2" = r ] || exit ${IS_DIR}; rm -rf -- "$1"; else rm -f -- "$1"; fi`,
 ].join("\n");
 
-// One state of a file told from another: its device, inode and last change; nothing where stat is missing.
+// One state of a file told from another: its size, device, inode and last change. Nothing where stat is
+// missing, and nothing for a size of 0: a file the kernel makes as it is read (/proc/self/limits) says
+// 0 whatever it holds, and its inode and time are those of the process that asks.
 const STAMP =
-  '{ stat -L -c "%d %i %y" -- "$1" || stat -L -f "%d %i %Fm" -- "$1"; } 2>/dev/null || true';
+  '{ stat -L -c "%s %d %i %y" -- "$1" || stat -L -f "%z %d %i %Fm" -- "$1"; } 2>/dev/null | sed "/^0 /d"';
 
 // `files.readBytes`: the size and the stamp first, then the bytes from `$2` (1-based) on, at most
 // `$3` of them, so each range fits one exec reply; the stamp after a range comes on stderr.

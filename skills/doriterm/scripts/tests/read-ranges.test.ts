@@ -26,3 +26,12 @@ test.each([
   await expect(box.files.readBytes(path)).rejects.toMatchObject({ kind: "busy" });
   expect(new TextDecoder().decode(await box.files.readBytes(path))).toBe("2".repeat(200));
 });
+
+// The kernel makes these for whoever reads them: each process finds another inode and time.
+test.skipIf(process.platform !== "linux")("readBytes reads a file of /proc", async () => {
+  const box = await connect({ rpc: localCore([{ name: "box" }]).rpc }).machines.get("box");
+
+  const limits = new TextDecoder().decode(await box.files.readBytes("/proc/self/limits"));
+
+  expect(limits).toContain("Max open files");
+});

@@ -99,7 +99,7 @@ export const rangeReader = (rpc: Rpc, on: Raw) => {
       take: (part: Buffer) => void | Promise<void>,
     ): Promise<void> => {
       let got = 0;
-      let after = stamp;
+      let after: string;
       for (let ask = REPLY_BYTES; ;) {
         const argv = ["sh", "-c", RANGE_SCRIPT, "sh", path, String(got + 1), String(ask)];
         const { raw, exitCode } = await exec(argv);
