@@ -111,3 +111,5 @@
   one status read in between. (#5087)
 - In the agent SDK, `workspace.show` refuses a terminal that has ended, `viewer.scrollTo` refuses a position that is
   not finite, and the Files calls accept a path with a doubled slash after the folder. (#5088)
+- In the agent SDK, agents that change the window at the same moment all succeed. With 16 of them, most used to fail
+  with `conflict`. (#5101)
