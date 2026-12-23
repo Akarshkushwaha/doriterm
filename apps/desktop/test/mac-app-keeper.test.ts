@@ -319,6 +319,18 @@ describe("starting the kept version", () => {
     expect([await started.done, started.opened]).toEqual([true, ["1.1.0"]]);
   });
 
+  test("an app put back just as the time runs out is opened all the same", async () => {
+    const pc = mac();
+    pc.run().keep();
+    pc.shipIt(true);
+    let clock = 0;
+    const started = pc.startCopy({
+      now: () => clock,
+      files: { ...pc.files, copy: (from, to) => (pc.files.copy(from, to), (clock += 120_000)) },
+    });
+    expect([await started.done, started.opened]).toEqual([true, ["1.0.0"]]);
+  });
+
   test("half an app that nobody finishes goes to the Trash, and the kept version takes its place", async () => {
     const pc = mac();
     pc.run().keep();

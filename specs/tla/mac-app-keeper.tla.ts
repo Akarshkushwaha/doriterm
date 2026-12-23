@@ -21,6 +21,7 @@ let crashed = false;
 let proven = 1;
 let broken = false;
 let replacedNewer = false;
+let putUnderInstaller = false;
 
 // While an update waits, its installer may still come back; and what it put there may never have started.
 const drop = () => {
@@ -124,15 +125,20 @@ export const startPrevious = () => {
 export const look = () => {
   if (running !== "copy") return;
   const found = app;
+  if (app <= 0) {
+    if (installer !== "none") broken = false;
+    else if (app === 0) app = copy;
+    else if (broken) app = 0;
+    else broken = true;
+  }
+  // Opened as it is found whole, and in the same step once it has been put back.
   if (app > 0) {
     running = "app";
     runs = app;
     shown = false;
-  } else if (installer !== "none") broken = false;
-  else if (app === 0) app = copy;
-  else if (broken) app = 0;
-  else broken = true;
+  }
   if (app > 0 && app < found) replacedNewer = true;
+  if (app > 0 && found <= 0 && installer !== "none") putUnderInstaller = true;
 };
 
 export const anAppThatStartsIsThere = () => crashed || app > 0 || copy > 0;
@@ -140,4 +146,5 @@ export const aVersionThatHasStartedOnceIsThere = () => crashed || app === proven
 export const noVersionIsKeptOnceNothingWaits = () =>
   !(running === "app" && shown && update === 0 && app === runs) || copy === 0;
 export const neverOverANewerApp = () => !replacedNewer;
+export const neverUnderAWorkingInstaller = () => !putUnderInstaller;
 export const theKeptVersionIsNeverNewer = () => copy === 0 || app <= 0 || copy <= app;

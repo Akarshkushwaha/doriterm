@@ -45,11 +45,16 @@ export async function openOriginal({
   const look = async (): Promise<boolean> => {
     if (files.whole(original)) return open(original);
     if (await installing()) broken = false;
-    else if (!files.exists(original)) putBack(copy, original, files);
-    else if (broken) await trash(original);
+    else if (!files.exists(original)) {
+      const start = now();
+      putBack(copy, original, files);
+      log(`previous version: put ${original} back in ${now() - start} ms`);
+      return open(original);
+    } else if (broken) await trash(original);
     else broken = true;
     return false;
   };
+  log(`previous version: opens ${original}`);
   while (now() < deadline) {
     // oxlint-disable-next-line no-await-in-loop -- one look after the other, each on what the last one left
     const opened = await look().catch((error: unknown) => {
