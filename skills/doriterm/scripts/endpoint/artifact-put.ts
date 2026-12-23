@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, openSync, readSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync, statSync, writeSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
   ARTIFACT_CHUNK_BYTES,
@@ -27,10 +27,22 @@ const digestOf = (path: string): string => {
   return hash.digest("hex");
 };
 
+/** Writes a chunk where it belongs, keeping what is there, and answers the bytes now held. */
+const placed = (path: string, bytes: Uint8Array, offset: number): number => {
+  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT, 0o600);
+  try {
+    writeSync(fd, bytes, 0, bytes.length, offset);
+    return fstatSync(fd).size;
+  } finally {
+    closeSync(fd);
+  }
+};
+
 /**
- * One chunk of an upload. Chunks arrive in order, each at the offset the upload holds; the final
- * one checks the size and SHA-256 the upload named, and only then is the artifact readable. A
- * mismatch drops the upload. Every step is synchronous, so two chunks never interleave.
+ * One chunk of an upload. Uploads of one digest carry the same bytes and share one file, so a chunk
+ * may repeat what is held but never leave a gap; the final one checks the size and SHA-256 the
+ * upload named, and only then is the artifact readable. A mismatch drops the upload. Every step is
+ * synchronous, so two chunks never interleave.
  */
 export const artifactPut = (store: ArtifactStore, request: ArtifactPutRequest): EndpointReply => {
   const { sha256, size, offset } = request;
@@ -46,17 +58,14 @@ export const artifactPut = (store: ArtifactStore, request: ArtifactPutRequest): 
     return { ok: true, kind: "artifact.put", received: size, stored: true };
   }
   const upload = store.uploadPath(sha256);
-  const holds = offset === 0 ? 0 : (statSync(upload, { throwIfNoEntry: false })?.size ?? 0);
-  if (offset !== holds) {
+  const holds = statSync(upload, { throwIfNoEntry: false })?.size ?? 0;
+  if (offset > holds) {
     return refuse(
       "artifact_offset",
       `artifact.put chunk at offset ${offset}, but the upload holds ${holds} bytes`,
     );
   }
-  const bytes = Buffer.from(request.base64, "base64");
-  if (offset === 0) writeFileSync(upload, bytes, { mode: 0o600 });
-  else appendFileSync(upload, bytes);
-  const received = holds + bytes.length;
+  const received = placed(upload, Buffer.from(request.base64, "base64"), offset);
   const mismatch = (message: string): EndpointReply => {
     store.discard(upload);
     return refuse("artifact_mismatch", message);

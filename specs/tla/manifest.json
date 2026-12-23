@@ -277,6 +277,15 @@
       "spec": "specs/tla/skill-mesh-leave.tla.ts",
       "watch": ["skills/doriterm/scripts/src/mesh.ts", "apps/host/src/mesh/commands.ts"],
       "description": "A mesh leave the host finishes within its own window is reported to the SDK's caller, never as a timeout"
+    },
+    {
+      "id": "skill-bunshin-upload",
+      "spec": "specs/tla/skill-bunshin-upload.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/endpoint/artifact-put.ts",
+        "skills/doriterm/scripts/src/bunshin/artifact-upload.ts"
+      ],
+      "description": "Uploads of the same bytes at once, or a chunk sent twice, refuse no caller and store only the whole artifact"
     }
   ]
 }
