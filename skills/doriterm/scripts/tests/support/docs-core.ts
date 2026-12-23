@@ -23,7 +23,7 @@ export const docsCore = (layout: Raw, terminals: readonly string[] = []) => {
     }
     if (params["version"] !== doc.version) throw coreError("conflict", "stale version");
     docs.set(name, { version: doc.version + 1, value: params["value"] });
-    return {};
+    return { version: doc.version + 1 };
   };
   return {
     rpc,

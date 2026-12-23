@@ -42,6 +42,12 @@
       "description": "INP phases fit the winning event and its scripts come only from overlapping long frames"
     },
     {
+      "id": "skill-journal-order",
+      "spec": "specs/tla/skill-journal-order.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/commit.ts", "skills/doriterm/scripts/src/journal.ts"],
+      "description": "Undo takes window changes back newest write first, whichever session journaled first"
+    },
+    {
       "id": "render-sampler",
       "spec": "specs/tla/render-sampler.tla.ts",
       "watch": [
