@@ -18,6 +18,9 @@ const BUDGETS: Readonly<Record<string, number>> = {
   "bridge.invoke": 3_600_000,
 };
 
+// A command that names its own limit is waited for that long; bunshin's hub gives up after an hour.
+const RUNS_AS_LONG_AS_ASKED = new Set(["shell", "exec.command"]);
+
 const positiveMs = (args: unknown, key: string): number | undefined => {
   const value = rawOf(args)[key];
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
@@ -25,10 +28,13 @@ const positiveMs = (args: unknown, key: string): number | undefined => {
 
 export const invokeBudgetMs = (op: string, args: unknown): number => {
   const yieldMs = positiveMs(args, "yield_ms");
+  const limitMs = positiveMs(args, "timeoutMs");
+  if (limitMs !== undefined && RUNS_AS_LONG_AS_ASKED.has(op))
+    return limitMs + INVOKE_RESPONSE_MARGIN_MS;
   const timeoutBudget = BUDGETS[op] ?? SDK_MAX_DEADLINE_MS;
   const requestedMs =
     yieldMs === undefined
-      ? (positiveMs(args, "timeoutMs") ?? Number.POSITIVE_INFINITY)
+      ? (limitMs ?? Number.POSITIVE_INFINITY)
       : yieldMs + HUB_PENDING_RESPONSE_TIMEOUT_MS;
   const cap = yieldMs === undefined ? timeoutBudget : DURABLE_INVOKE_MAX_BUDGET_MS;
   return Math.min(requestedMs, cap, DURABLE_INVOKE_MAX_BUDGET_MS) + INVOKE_RESPONSE_MARGIN_MS;

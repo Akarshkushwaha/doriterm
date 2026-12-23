@@ -12,6 +12,7 @@ import {
   writeResultOf,
 } from "./executor-results.ts";
 import type { Executor } from "./executor.ts";
+import { handleAddress } from "./machine-terminals.ts";
 import type { ReadHandle, ReadOptions } from "./files.ts";
 import { abortReason, type Remote } from "./remote.ts";
 import { shellArgs } from "./shell-args.ts";
@@ -55,12 +56,13 @@ export type TaskBinding = {
 
 export const taskCalls = (binding: TaskBinding) => {
   const { remote, machineId, alias, executor, context } = binding;
+  const address = handleAddress(remote.on);
   const call = <T>(operation: string, op: string, args: unknown, parse: (value: unknown) => T) =>
     remote.signal?.aborted === true
       ? Promise.reject(abortReason(remote.signal))
       : session(operation, alias, async () =>
           parse(
-            await executor.invoke(remote, machineId, op, args, {
+            await executor.invoke(remote, machineId, op, address.toWire(args), {
               taskId: context.taskId,
               opSeq: context.nextWireOpSeq(),
             }),

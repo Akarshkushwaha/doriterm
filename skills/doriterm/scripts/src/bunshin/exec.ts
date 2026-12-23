@@ -14,9 +14,12 @@ import type { ShellResult } from "./shell.ts";
 
 export type { ExecOptions, ExecResult } from "../dialect/box-names.ts";
 
-/** An argv as one shell line that runs exactly that argv: every word single-quoted. */
+/**
+ * An argv as one shell line that runs exactly that argv: every word single-quoted, and `exec`, since
+ * a shell runs its own echo, printf or cd for a bare name.
+ */
 export const commandLine = (command: string | readonly string[]): string =>
-  typeof command === "string" ? command : command.map(quote).join(" ");
+  typeof command === "string" ? command : `exec ${command.map(quote).join(" ")}`;
 
 /** The shell op's input for an exec, after its options are checked. */
 export const shellRequest = (command: string | readonly string[], options: ExecOptions = {}) => {

@@ -34,7 +34,7 @@ import {
   type ReplayJournalEntry,
   type StepFn,
 } from "./task-context.ts";
-import { featuresOf, machineTerminals } from "./machine-terminals.ts";
+import { featuresOf, handleAddress, machineTerminals } from "./machine-terminals.ts";
 import { notOnTask, taskCalls } from "./task-machine.ts";
 
 export { CAPABILITIES } from "./invoke.ts";
@@ -57,12 +57,20 @@ const baseMachine = (remote: Remote, row: MachineRow, now: () => number, executo
     signal?.aborted === true
       ? Promise.reject(abortReason(signal))
       : session(operation, row.alias, work);
+  const address = handleAddress(remote.on);
   const via = <T>(
     op: string,
     args: unknown,
     parse: (value: unknown) => T,
     local: () => Promise<T>,
-  ) => routed(executor, remote, row.id, { op, args, parse }, local);
+  ) =>
+    routed(
+      executor,
+      remote,
+      row.id,
+      { op, args: address.toWire(args), parse: (value) => parse(address.fromWire(value)) },
+      local,
+    );
   const terminals = machineTerminals(remote, row, now, executor, on);
   const restartAgent = (args: { readonly reason?: string } = {}) =>
     on("restartAgent", () =>

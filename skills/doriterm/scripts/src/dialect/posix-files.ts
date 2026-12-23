@@ -38,7 +38,7 @@ export const DELETE_SCRIPT = [
 export const SIZE_SCRIPT = [`[ -e "$1" ] || exit ${MISSING}`, 'wc -c < "$1"'].join("\n");
 export const RANGE_SCRIPT = 'tail -c +"$2" -- "$1" | head -c "$3"';
 
-const kindOf = (mode: number): FileEntry["kind"] => {
+export const fileKind = (mode: number): FileEntry["kind"] => {
   const type = mode & 0xf000;
   if (type === 0x8000) return "file";
   if (type === 0x4000) return "dir";
@@ -72,6 +72,19 @@ const failed = (fail: Fail, path: string, ran: Ran, recursive: boolean): Error =
   );
 };
 
+export type StatRow = { readonly name: string; readonly mode: number; readonly size: number };
+
+/** The rows LIST_SCRIPT printed; a last one the reply cut is left out. */
+export const statRows = (stdout: string): readonly StatRow[] => {
+  const fields = stdout.split("/");
+  const rows: StatRow[] = [];
+  for (let at = 0; at + 4 < fields.length; at += 4) {
+    const [mode = "", size = "", , name = ""] = fields.slice(at, at + 4);
+    rows.push({ name, mode: Number.parseInt(mode, 16), size: Number(size) });
+  }
+  return rows;
+};
+
 export const entriesOf = (
   fail: Fail,
   path: string,
@@ -86,13 +99,10 @@ export const entriesOf = (
       "files.glob(pattern) finds some of them",
     );
   }
-  const fields = ran.stdout.split("/");
-  const entries: FileEntry[] = [];
-  for (let at = 0; at + 4 < fields.length; at += 4) {
-    const [mode = "", size = "", , name = ""] = fields.slice(at, at + 4);
-    const kind = kindOf(Number.parseInt(mode, 16));
-    entries.push({ name, kind, bytes: kind === "file" ? Number(size) : 0 });
-  }
+  const entries = statRows(ran.stdout).map(({ name, mode, size }): FileEntry => {
+    const kind = fileKind(mode);
+    return { name, kind, bytes: kind === "file" ? size : 0 };
+  });
   return entries.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 };
 
