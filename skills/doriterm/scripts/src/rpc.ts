@@ -30,6 +30,8 @@ const DEFAULT_SECONDS = 180;
 const EXEC_SECONDS = 60;
 export const EXEC_MAX_SECONDS = 600;
 const MARGIN_SECONDS = 60;
+/** How long a call that names no timeout waits for its reply. */
+export const REPLY_MS = (DEFAULT_SECONDS + MARGIN_SECONDS) * 1000;
 
 const waits = (method: string, params: Raw): boolean =>
   method === "terminal.wait" ||
