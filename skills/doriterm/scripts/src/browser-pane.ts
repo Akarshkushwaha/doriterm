@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { APP_DOC, readDoc, viewOf } from "./doc.ts";
 import { DoritermError } from "./errors.ts";
-import type { EventSource } from "./events.ts";
+import type { DisposableEventStream } from "./events.ts";
 import { BROWSER_MOD } from "./pane-kinds.ts";
 import { asNode, blocksOf } from "./pane-tree.ts";
 import { isRaw, rawOf, text, type Raw } from "./json.ts";
@@ -20,7 +20,8 @@ const ANSWER_MS = 30_000;
 type Deps = {
   readonly rpc: Rpc;
   readonly caller: string | undefined;
-  readonly events: EventSource;
+  /** The client's own subscriptions: `dt.close()` ends them. */
+  readonly events: () => DisposableEventStream;
 };
 
 export type PaneParts = {
@@ -67,9 +68,12 @@ const holdOf = async (rpc: Rpc, parts: PaneParts): Promise<Raw | undefined> => {
 
 /** Waits for the app's answer to this grant, reading again on each change of the machine's `doriterm.ui`. */
 const answerOf = async (deps: Deps, parts: PaneParts, key: string, ms: number): Promise<number> => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  const stream = deps.events({}, controller.signal);
+  let late = false;
+  const stream = deps.events();
+  const timer = setTimeout(() => {
+    late = true;
+    void stream[Symbol.asyncDispose]();
+  }, ms);
   try {
     // The subscription is open before the first read, so an answer written in between still wakes this loop.
     await stream.next();
@@ -93,6 +97,8 @@ const answerOf = async (deps: Deps, parts: PaneParts, key: string, ms: number): 
             "the core ended the event stream",
             "connect again",
           );
+        // After a gap the answer may be in the document already.
+        if (value.kind === "snapshot") break;
         const event = value.kind === "event" ? value.value : {};
         const machine = event["machine"] ?? LOCAL;
         if (
@@ -104,7 +110,7 @@ const answerOf = async (deps: Deps, parts: PaneParts, key: string, ms: number): 
       }
     }
   } catch (error) {
-    if (!controller.signal.aborted) throw error;
+    if (!late) throw error;
     throw new DoritermError(
       "not_shown",
       `no Doriterm desktop app answered for ${parts.on}/${parts.tab}/${parts.pane} in ${ms} ms`,
@@ -113,7 +119,7 @@ const answerOf = async (deps: Deps, parts: PaneParts, key: string, ms: number): 
     );
   } finally {
     clearTimeout(timer);
-    await stream.return?.();
+    await stream[Symbol.asyncDispose]();
   }
 };
 
@@ -188,6 +194,12 @@ export type PaneConnectOptions = {
 /** `dt.browser.connect` and `dt.browser.release`: a desktop browser pane, driven with omowright. */
 export const browserPaneApi = (deps: Deps) => {
   const me = deps.caller ?? `pid-${process.pid}`;
+  const dropHold = (parts: PaneParts, mine: (held: Raw) => boolean): Promise<boolean> =>
+    editHolds(deps.rpc, parts.on, (holds) =>
+      mine(rawOf(holds[parts.key]))
+        ? Object.fromEntries(Object.entries(holds).filter(([name]) => name !== parts.key))
+        : null,
+    );
   return {
     connect: async (address: string, options: PaneConnectOptions): Promise<unknown> => {
       const parts = partsOf(address);
@@ -206,26 +218,32 @@ export const browserPaneApi = (deps: Deps) => {
         }
         return { ...holds, [parts.key]: { kind: "agent", terminal: me, key, at: Date.now() } };
       });
-      const port = await answerOf(deps, parts, key, options.answerMs ?? ANSWER_MS);
-      return options.omowright.connectDoriterm({
-        pane: address,
-        browser: {
-          host: async () => ({}),
-          stream: (_pane, { onData }) => openPane(port, secret, onData),
-        },
-        ...(options.commandTimeoutMs === undefined
-          ? {}
-          : { commandTimeoutMs: options.commandTimeoutMs }),
-      });
+      try {
+        const port = await answerOf(deps, parts, key, options.answerMs ?? ANSWER_MS);
+        return await options.omowright.connectDoriterm({
+          pane: address,
+          browser: {
+            host: async () => ({}),
+            stream: (_pane, { onData }) => openPane(port, secret, onData),
+          },
+          ...(options.commandTimeoutMs === undefined
+            ? {}
+            : { commandTimeoutMs: options.commandTimeoutMs }),
+        });
+      } catch (error) {
+        // A pane nobody drives is not kept from other agents. Should this fail too, what stopped the
+        // connect is still what the caller needs to hear.
+        await dropHold(parts, (held) => held["key"] === key).catch(() => undefined);
+        throw error;
+      }
     },
     /** Gives the pane back: removes this agent's hold, and the app closes its connection. */
     release: async (address: string): Promise<{ readonly written: boolean }> => {
       const parts = partsOf(address);
-      const written = await editHolds(deps.rpc, parts.on, (holds) => {
-        const held = rawOf(holds[parts.key]);
-        if (held["kind"] !== "agent" || held["terminal"] !== me) return null;
-        return Object.fromEntries(Object.entries(holds).filter(([name]) => name !== parts.key));
-      });
+      const written = await dropHold(
+        parts,
+        (held) => held["kind"] === "agent" && held["terminal"] === me,
+      );
       return { written };
     },
   };
