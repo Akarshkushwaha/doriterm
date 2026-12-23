@@ -7,7 +7,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 /**
  * The e2e web build behind a proxy on its own origin (so its service worker is this spec's alone). After `deploy()` its
- * /sw.js carries one more line: to the browser, the next build's worker. Neither Playwright's routes nor CDP's Fetch
+ * /sw.js names another revision of the page: to the browser, the next build's worker. Neither Playwright's routes nor CDP's Fetch
  * see a worker's own update check, so the change has to come from the server.
  */
 async function deployableSite(
@@ -25,8 +25,12 @@ async function deployableSite(
         "content-type": answer.headers.get("content-type") ?? "application/octet-stream",
         "cache-control": "no-cache",
       });
-      const extra = next ? "\n// the next build\n" : other ? "<!-- another build -->" : "";
-      response.end(Buffer.concat([body, Buffer.from(extra)]));
+      // The next build's page is a new entry of its list, so its worker fetches it instead of keeping the one it has.
+      if (next)
+        response.end(
+          String(body).replace(/"revision":"\w+","url":"index.html"/, `"revision":"next","url":"index.html"`),
+        );
+      else response.end(other ? Buffer.concat([body, Buffer.from("<!-- another build -->")]) : body);
     })().catch((error: unknown) => {
       response.writeHead(502);
       response.end(String(error));
@@ -175,6 +179,28 @@ test("a worker whose page comes from another build is not installed, and is once
     site.pageOfAnotherBuild(false);
     await page.reload();
     await expect.poll(() => registration(page), { timeout: 20_000 }).toEqual({ controlled: true, waiting: false });
+
+    // An installed app keeps its worker and its page, and is offered nothing until a later visit finds both agree.
+    site.deploy();
+    site.pageOfAnotherBuild(true);
+    const refused = page.evaluate(async () => {
+      const found = await navigator.serviceWorker.getRegistration();
+      if (found === undefined) return "not registered";
+      return new Promise<string>((resolve) => {
+        found.addEventListener("updatefound", () => {
+          const worker = found.installing;
+          worker?.addEventListener("statechange", () => resolve(worker.state));
+        });
+        found.update().catch(() => undefined);
+      });
+    });
+    expect(await refused).toBe("redundant");
+    const settings = page.getByRole("complementary", { name: "Workspace" }).getByRole("link", { name: /^Settings\b/ });
+    await expect(settings).toHaveAccessibleName("Settings");
+    expect(await registration(page)).toEqual({ controlled: true, waiting: false });
+    site.pageOfAnotherBuild(false);
+    await page.reload();
+    await expect(settings).toHaveAccessibleName("Settings, update ready", { timeout: 20_000 });
   } finally {
     await site.close();
   }
