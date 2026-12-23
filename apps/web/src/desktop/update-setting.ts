@@ -23,13 +23,15 @@ export interface UpdateSetting {
 export type DesktopUpdateNotice =
   | { readonly kind: "ready"; readonly version: string; readonly automatic: boolean }
   | { readonly kind: "restarting"; readonly version: string; readonly seconds: number }
-  | { readonly kind: "postponed" | "installed" | "not-installed"; readonly version: string };
+  | { readonly kind: "postponed" | "installed" | "not-installed"; readonly version: string }
+  | { readonly kind: "refused"; readonly version: string; readonly message: string };
 
 function asNotice(value: unknown): DesktopUpdateNotice | null {
   if (typeof value !== "object" || value === null) return null;
   const field = (name: string): unknown => Reflect.get(value, name);
-  const [kind, version] = [field("kind"), field("version")];
+  const [kind, version, message] = [field("kind"), field("version"), field("message")];
   if (typeof version !== "string") return null;
+  if (kind === "refused") return typeof message === "string" ? { kind, version, message } : null;
   if (kind === "ready") return { kind, version, automatic: field("automatic") === true };
   if (kind === "restarting") return { kind, version, seconds: Number(field("seconds")) || 0 };
   if (kind === "postponed" || kind === "installed" || kind === "not-installed") return { kind, version };
