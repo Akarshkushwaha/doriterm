@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DoritermError, hasCode, isKind } from "../src/errors.ts";
 import { coreError } from "../src/errors.ts";
+import type { Rpc } from "../src/rpc.ts";
 import { terminalHandle, type SendOptions } from "../src/terminal-handle.ts";
 import { fakeCore, type FakeTerminal } from "./support/fake-core.ts";
 
@@ -107,6 +108,20 @@ describe("a keyed send", () => {
 
     expect(hasCode(refused, row.why)).toBe(true);
     expect(retry).toMatchObject({ started: true, duplicate: false });
+  });
+
+  test("a send with an argument the core does not take leaves its key free for the corrected one", async () => {
+    const core = lanes();
+    let refusals = 1;
+    const rpc: Rpc = async (method, params) => {
+      if (method === "terminal.send" && refusals-- > 0)
+        throw coreError("invalid_params", "unknown variant");
+      return core.rpc(method, params);
+    };
+    const send = () => terminalHandle(rpc, "build/t7").send("do T-7", { key: "T-7.1" });
+
+    expect(hasCode(await failureOf(send()), "invalid_params")).toBe(true);
+    expect(await send()).toMatchObject({ started: true, duplicate: false });
   });
 
   test("a sender that lost the race to a refused one does not hold the key", async () => {
