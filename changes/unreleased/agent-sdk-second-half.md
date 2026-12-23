@@ -88,8 +88,8 @@
 - In the agent SDK, killing a `dt.bunshin` command twice on a machine without Bun keeps its output. (#5079)
 - In the agent SDK, `files.readBytes` and `files.fetch` answer `file_changed` for a small file that was rewritten at
   the same size while it was read, as they do for a large one. (#5081)
-- In the agent SDK, `machines.fanout({ timeoutSeconds })`, a browser's `focusWaitMs` and `answerMs`, and an event
-  stream's own waits no longer end at once when they are longer than 24.8 days. (#5082)
+- In the agent SDK, `machines.fanout({ timeoutSeconds })` and a browser's `focusWaitMs` and `answerMs` no longer end
+  at once when they are longer than 24.8 days. (#5082)
 - In the agent SDK, `files.read` in a `dt.bunshin` task refuses a file that is not text (`usage` / `not_text`) instead
   of returning changed characters, `dt.bunshin` reads and edits keep a file's byte order mark, and `dt.machines`
   answers the same refusal with `kind` `usage` and names `files.readBytes`. (#5083)
