@@ -269,13 +269,15 @@ export function useLayout(
     setView((prev) => ({ ...prev, spaces: { ...prev.spaces, [active.spaceKey]: active.key } }));
   }, [active, remembered]);
   const focusedIn = view.focused;
-  // An edit the link went down under is made again on the document as the reconnect reads it: a DocEdit is a change to
-  // whatever the document holds then, so nothing the person did is lost and nothing asks them to redo it. Such an edit
-  // may be refused, or never settle at all (its write and the re-read after it went with the link), so an edit still in
-  // flight when the link went down is made again too. Only an edit refused on a live link, or refused again after the
-  // reconnect, is said to have failed.
+  // An edit refused because the link went down is made again on the document as the reconnect reads it: a DocEdit is a
+  // change to whatever the document holds then, so nothing the person did is lost and nothing asks them to redo it. An
+  // edit not refused is still under way, even with the link back: a session carried on over a new socket (contract
+  // v1.11) keeps its calls, and making that edit again would swap two panes back or move a divider twice. Only an edit
+  // refused on a live link, or refused again after the reconnect, is said to have failed.
   type Pending = { readonly machine: string | null; readonly change: DocEdit; interrupted: boolean; tries: number };
   const afterReconnect = useRef<Pending[]>([]);
+  // Counts the edits refused, so one refused only after the link is back is made again without waiting for a read.
+  const [refusals, setRefusals] = useState(0);
   const inFlight = useRef(new Set<Pending>());
   const linkUpNow = useCommittedRef(linkUp);
   const byMachine = useMemo(() => {
@@ -293,8 +295,10 @@ export function useLayout(
         return layout
           .edit(change)
           .catch((cause: unknown) => {
-            if (pending.interrupted || !linkUpNow.current) afterReconnect.current.push(pending);
-            else failed(cause instanceof Error ? cause.message : String(cause));
+            if (pending.interrupted || !linkUpNow.current) {
+              afterReconnect.current.push(pending);
+              setRefusals((count) => count + 1);
+            } else failed(cause instanceof Error ? cause.message : String(cause));
             return false;
           })
           .finally(() => inFlight.current.delete(pending));
@@ -307,12 +311,6 @@ export function useLayout(
     if (!linkUp) {
       for (const pending of inFlight.current) pending.interrupted = true;
       return;
-    }
-    // Back up: an edit still waiting on a write the link took with it will not settle; it is made again now.
-    for (const pending of inFlight.current) {
-      if (!pending.interrupted) continue;
-      inFlight.current.delete(pending);
-      afterReconnect.current.push(pending);
     }
     for (const pending of afterReconnect.current.splice(0)) {
       const { machine, change } = pending;
@@ -329,7 +327,7 @@ export function useLayout(
         });
       }
     }
-  }, [byMachine, failed, linkUp]);
+  }, [byMachine, failed, linkUp, refusals]);
 
   // Panes focused per tab, oldest first, as herdr-app's `before`: moving focus prefers the pane left last.
   const history = useRef(new Map<string, string[]>());
