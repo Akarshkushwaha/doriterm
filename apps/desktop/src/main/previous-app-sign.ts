@@ -1,6 +1,6 @@
 import { BrowserWindow, type BrowserWindowConstructorOptions } from "electron";
 
-/** What a person reads while a kept version looks for its app: on a slow disk that takes a minute (#5076). */
+/** What a person reads until the app that a kept version opens has shown its page: on another disk that took 40 s (#5076). */
 export const SIGN_PAGE = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">

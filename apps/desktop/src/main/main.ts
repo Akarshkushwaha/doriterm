@@ -58,7 +58,7 @@ import { localKeyholder, serveKeyholder } from "@doriface/vault";
 import { LocalHost } from "./local-host.ts";
 import { MacAppKeeper, updateWaits } from "./mac-app-keeper.ts";
 import { bundleOf, bundleValue, originalOf } from "./mac-bundles.ts";
-import { installerRuns, openOriginal, openWithMacOS } from "./mac-previous-app.ts";
+import { appRuns, installerRuns, openOriginal, openWithMacOS, untilShown } from "./mac-previous-app.ts";
 import { showSign } from "./previous-app-sign.ts";
 import { createHostOwner } from "./host-owner.ts";
 import { menuTemplate } from "./menu.ts";
@@ -656,6 +656,8 @@ async function giveWay(copy: string, original: string): Promise<void> {
     installing: () => installerRuns(bundleValue(copy, "CFBundleIdentifier") ?? ""),
     trash: (path) => shell.trashItem(path),
   });
+  // The sign stays until then. This version's own folder goes in that moment; it has nothing more to load from it.
+  if (opened) await untilShown({ copy, running: () => appRuns(original) });
   rmSync(app.getPath("userData"), { recursive: true, force: true });
   if (!opened) app.relaunch({ args: [STAY] });
   app.exit(0);
