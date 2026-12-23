@@ -46,6 +46,12 @@
       "description": "The render benchmarks request one frame while recording and none outside the sample window"
     },
     {
+      "id": "blank-cell",
+      "spec": "specs/tla/blank-cell.tla.ts",
+      "watch": ["patches/@wterm%2Fghostty@0.6.1.patch"],
+      "description": "Writing a public blank cell leaves other snapshots and shared renderer values intact"
+    },
+    {
       "id": "render-cell",
       "spec": "specs/tla/render-cell.tla.ts",
       "watch": ["patches/@wterm%2Fdom@0.6.1.patch", "patches/@wterm%2Fghostty@0.6.1.patch"],
