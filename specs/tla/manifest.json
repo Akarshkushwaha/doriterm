@@ -127,6 +127,12 @@
         "skills/doriterm/scripts/endpoint/pty/server.ts"
       ],
       "description": "A recorded command's first answer comes from its own recorder, never from what an earlier one left under the same terminal id"
+    },
+    {
+      "id": "skill-pty-characters",
+      "spec": "specs/tla/skill-pty-characters.tla.ts",
+      "watch": ["skills/doriterm/scripts/endpoint/pty/session.ts", "skills/doriterm/scripts/endpoint/pty/buffer.ts"],
+      "description": "A reader that follows a command's output never gets half a character while the command still writes"
     }
   ]
 }

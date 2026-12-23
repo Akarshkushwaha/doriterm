@@ -6,7 +6,13 @@ import { ptyPaths, removeOwned, type Roots } from "./paths.ts";
 import type { FinalState, Session } from "./session.ts";
 import { writeFinalSnapshot } from "./snapshot.ts";
 
-type Connection = { pending: string; out: Uint8Array; chain: Promise<void> };
+type Connection = {
+  /** One per connection: a character may be cut between two chunks. */
+  readonly text: TextDecoder;
+  pending: string;
+  out: Uint8Array;
+  chain: Promise<void>;
+};
 
 const answer = async (session: Session, request: PtyRequest): Promise<PtyReply> => {
   if (request.kind === "frame") {
@@ -76,11 +82,16 @@ export const servePty = (
       unix,
       socket: {
         open: (socket) => {
-          socket.data = { pending: "", out: new Uint8Array(0), chain: Promise.resolve() };
+          socket.data = {
+            text: new TextDecoder(),
+            pending: "",
+            out: new Uint8Array(0),
+            chain: Promise.resolve(),
+          };
         },
         data: (socket, chunk) => {
           const conn = socket.data;
-          const lines = (conn.pending + new TextDecoder().decode(chunk)).split("\n");
+          const lines = (conn.pending + conn.text.decode(chunk, { stream: true })).split("\n");
           conn.pending = lines.pop() ?? "";
           for (const line of lines.filter((each) => each.trim() !== "")) {
             const done = conn.chain.then(async () =>
