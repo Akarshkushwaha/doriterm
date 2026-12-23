@@ -12,6 +12,7 @@ import { planClose, planOpen, type WhenShown } from "./pane-plan.ts";
 import type { FocusRequest } from "./panels.ts";
 import type { Side } from "./panes.ts";
 import { LOCAL } from "./rpc.ts";
+import { wordsOf } from "./targets.ts";
 import { paneOf } from "./viewer-model.ts";
 
 export type PaneOpen = PaneTarget &
@@ -50,11 +51,13 @@ export const openPane = async (
   },
 ): Promise<PaneOpened> => {
   const out = { pane: "" };
+  const asked = wordsOf(request.place.asked);
   const change = await commit(deps, {
     machine: request.machine,
     label: request.label,
     plan: planOpen(request.machine, request.spec, request.place, out, request.whenShown),
     dryRun: request.dryRun === true,
+    ...(asked === undefined ? {} : { asked }),
   });
   return { ...change, pane: out.pane };
 };
@@ -92,11 +95,13 @@ export const panesApi = (deps: Deps, focus: (pane: string) => Promise<FocusReque
     close: async (pane: string, given: PaneClose = {}): Promise<Change> => {
       checkOptions(fail, "panes.close", given, ["on", "asked", "dryRun"]);
       const at = paneOf(pane, given.on ?? LOCAL);
+      const asked = wordsOf(given.asked);
       return commit(deps, {
         machine: at.machine,
         label: `close pane ${at.pane}`,
-        plan: planClose(at.pane, given.asked),
+        plan: planClose(at.pane, asked),
         dryRun: given.dryRun === true,
+        ...(asked === undefined ? {} : { asked }),
       });
     },
     /** Every device showing the window moves to `pane` (`<machine>/<tab>/<pane>`). */

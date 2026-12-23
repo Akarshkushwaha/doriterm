@@ -10,6 +10,7 @@ import { placePanel, type PanelPlace } from "./panel-open.ts";
 import type { PaneOpened, PanesApi } from "./panes-api.ts";
 import type { Side } from "./panes.ts";
 import { LOCAL } from "./rpc.ts";
+import { wordsOf } from "./targets.ts";
 import { terminalBlock } from "./vendor/doriterm-layout/layout/tree.ts";
 import { paneOf } from "./viewer-model.ts";
 import type { workspaceApi } from "./workspace.ts";
@@ -128,7 +129,8 @@ export const paletteApi = (
         "start one with dt.run, then plan dt.panes.open or split with its terminal",
       );
     const machine = given.on ?? LOCAL;
-    const at = { ...place, ...(given.asked === undefined ? {} : { asked: given.asked }) };
+    const asked = wordsOf(given.asked);
+    const at = { ...place, ...(asked === undefined ? {} : { asked }) };
     const planned = terminalBlock("p-planned", "(new shell)");
     await commit(deps, {
       machine,

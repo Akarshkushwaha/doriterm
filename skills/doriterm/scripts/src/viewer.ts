@@ -23,6 +23,7 @@ import {
 } from "./viewer-model.ts";
 import { viewerText } from "./viewer-text.ts";
 import { LOCAL } from "./rpc.ts";
+import { wordsOf } from "./targets.ts";
 
 export type ViewerWindow = { readonly on?: string };
 export type ViewerOpen = ViewerWindow &
@@ -69,11 +70,13 @@ export const viewerApi = (deps: Deps) => ({
   ) => {
     checkOptions(fail, "viewer.close", given, ["asked", "dryRun"]);
     const at = paneOf(pane, LOCAL);
+    const asked = wordsOf(given.asked);
     return commit(deps, {
       machine: at.machine,
       label: `close viewer ${at.pane}`,
-      plan: planClose(at.pane, given.asked, VIEWERS),
+      plan: planClose(at.pane, asked, VIEWERS),
       dryRun: given.dryRun === true,
+      ...(asked === undefined ? {} : { asked }),
     });
   },
   list: async (at: ViewerWindow = {}): Promise<readonly Viewer[]> => {
