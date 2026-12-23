@@ -87,7 +87,7 @@ Fanout:
 - Addresses: `local/t3` = this machine's `t3`, like `build/t3` for build's. `dt.hc` passes addresses to hc as given.
 - Read: `term.get()`, `term.read(lines)`, `term.wait({ output, timeoutSeconds })`.
   - `read` → screen text, blank rows trimmed, PLUS `lines` lines of history above. NOT the last `lines` lines.
-  - `wait` → `{ ended, reason, status, exitCode, signal, signalName }`. `reason: "timeout"` = checked in before the program ended: wait again in your NEXT tool call. A wait holds the call; messages to you arrive only when it ends. Loop waits only inside a background program (the worker below).
+  - `wait` → `{ ended, reason, status, exitCode, signal, signalName }`. `reason: "timeout"` (a check-in) or `"message"` (someone wrote to you) = the program goes on: wait again in your NEXT tool call. Others: `exit`, `status` (it stopped working or is blocked), `output`, `not_started`. Loop waits only inside a background program (the worker below).
   - Signal-ended (interrupt, kill): no `exitCode`; `signal` = number (2 after `term.interrupt()`), `signalName` = name (`SIGINT`) for the shared numbers (1, 2, 3, 6, 9, 14, 15); `reason` still `"exit"`.
 - Act: `term.send(text, { wait, force, ifStatus, timeoutSeconds, expect, key })`, `term.keys(...names)` (`"down", "enter"` — variadic key names, never an array or ANSI escape), `term.interrupt()`, `term.label(labels)`.
   - `send` → `{ started, turn, wait, duplicate }`.
@@ -110,7 +110,7 @@ const term = await box.spawn(["sh", "-c", "printf 'worker completed\\n'; exit 0"
 const deadline = Date.now() + 15 * 60_000;
 try {
   let outcome = await term.wait({ timeoutSeconds: 120 });
-  while (outcome.reason === "timeout" && Date.now() < deadline) outcome = await term.wait({ timeoutSeconds: 120 });
+  while (["timeout", "message"].includes(outcome.reason) && Date.now() < deadline) outcome = await term.wait({ timeoutSeconds: 120 });
   if (!outcome.ended) {
     await term.interrupt(); // a worker that handles SIGINT can stop its own children
     await term.wait({ timeoutSeconds: 30 });
