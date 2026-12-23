@@ -167,15 +167,15 @@ export const grep = async (
   const limit = limitOf(fail, "files.grep", options);
   const [regex, target] = [quote(pattern), pathArg(path)];
   // The pattern and the path are judged first: after that a status of 2 is a file grep could not
-  // read, whose message is in stderr. grep writes each match at once and no more of one file than
-  // are asked for, and head ends it once it has enough (141 or 2).
+  // read, whose message is in stderr. grep takes no more matches of one file than are asked for, and
+  // head ends it once it has enough (141 or 2).
   const ran = await run(
     [
       "export LC_MESSAGES=C; exec 4>&1",
       `grep -E -e ${regex} </dev/null >/dev/null; [ $? -le 1 ] || exit ${GREP_FAILED}`,
       `[ -e ${target} ] || exit ${MISSING}`,
       `[ -r ${target} ] || { echo "it cannot be read: permission denied" >&2; exit ${GREP_FAILED}; }`,
-      `rc=$( { { grep -rIHb --null --line-buffered -m ${limit + 1} -E -e ${regex} -- ${target}; echo $? >&3; } | head -n ${limit + 1} >&4; } 3>&1 )`,
+      `rc=$( { { grep -rIHb --null -m ${limit + 1} -E -e ${regex} -- ${target}; echo $? >&3; } | head -n ${limit + 1} >&4; } 3>&1 )`,
       `case $rc in 0 | 1 | 2 | 141) ;; *) exit ${GREP_FAILED} ;; esac`,
     ].join("\n"),
   );
