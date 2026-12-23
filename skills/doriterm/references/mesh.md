@@ -86,7 +86,7 @@ await dt.mesh.join(`${process.env.HOME}/doriterm-invite`); // in a session on th
 | What you see | What to do |
 |---|---|
 | `relay` is `reconnecting`, or a member stuck `connecting` | Read the host log (`~/Library/Logs/doriface-host.log`, or `journalctl --user -u doriface-host`). The host retries by itself; outbound HTTPS to the relay must be allowed. |
-| `relay` is undefined | No relay line in the logs the SDK reads (the host's logs under `~/Library/Logs/`, the setup skill's log in `~/.local/state/doriterm-setup/`). Linux hosts log to journald: `journalctl --user -u doriface-host`. |
+| `relay` is undefined | No relay line in the log the SDK reads: `~/Library/Logs/` on macOS, else the file the `doriface-host` systemd user unit names, or its journal (`journalctl --user -u doriface-host`). |
 | `host_unreachable` | Nothing answers on `host.sock`: no host here, or stopped. Install or start one, above. |
 | `no_mesh` | This host is in no mesh yet. The first invite it writes starts one. |
 | `unreachable` from `enroll` | hc could not log in over ssh without a prompt. Fix the key or the alias, run again. |

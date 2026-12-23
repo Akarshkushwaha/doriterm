@@ -74,7 +74,7 @@ export const fleetOps = (dt: Doriterm) => ({
   host: {
     status: op({
       description:
-        "The Doriterm host on this machine: its state dir, whether host.sock answers, and the relay state it last logged.",
+        "The Doriterm host on this machine: its state dir, whether it is running and answered, and the relay state it last logged.",
       input: s.object({}),
       annotations: { readOnly: true, idempotent: true },
       run: () => dt.host.status(),

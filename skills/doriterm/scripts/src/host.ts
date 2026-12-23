@@ -113,14 +113,23 @@ export const parseDevices = (json: string, path = "devices.json"): readonly Devi
   });
 };
 
-const logFiles = (home: string): readonly string[] => [
-  join(home, "Library", "Logs", "doriface-host.log"),
-  join(home, "Library", "Logs", "com.sisyphuslabs.doriface-host.log"),
-  join(home, ".local", "state", "doriterm-setup", "doriface-host.log"),
-];
+// The setup skill and the installer both name their systemd unit doriface-host. Only the setup
+// skill's names a log file, and its uninstall leaves that file behind.
+const unitLog = async (where: HostEnv): Promise<readonly string[]> => {
+  const config = setting(where.env, "XDG_CONFIG_HOME") ?? join(where.home, ".config");
+  const unit = join(config, "systemd", "user", "doriface-host.service");
+  if (!where.exists(unit)) return [];
+  const log = /^StandardOutput=append:(\S+)$/m.exec(await Bun.file(unit).text())?.[1];
+  return log === undefined ? [] : [log];
+};
 
 const hostLog = async (where: HostEnv): Promise<string | undefined> => {
-  const files = logFiles(where.home)
+  const logs = join(where.home, "Library", "Logs");
+  const files = [
+    join(logs, "doriface-host.log"),
+    join(logs, "com.sisyphuslabs.doriface-host.log"),
+    ...(await unitLog(where)),
+  ]
     .filter(where.exists)
     .map((path) => Bun.file(path));
   const [newest] = files.toSorted((a, b) => b.lastModified - a.lastModified);
@@ -153,6 +162,8 @@ export const systemdJournal =
     }
   };
 
+const NO_ANSWER = ["host_timeout", "host_failed"];
+
 export const hostApi = (
   control: Control,
   where: HostEnv,
@@ -161,20 +172,22 @@ export const hostApi = (
 ) => ({
   status: async (options?: Readonly<Record<string, never>>) => {
     checkOptions(fail, "host.status", options, []);
-    const [log, answering] = await Promise.all([
+    const [log, host] = await Promise.all([
       hostLog(where).then((file) => file ?? journal()),
       control({ op: "mesh-status" }).then(
-        () => true,
+        () => ({ running: true, answered: true }),
         (error: unknown) => {
-          if (hasCode(error, "host_unreachable")) return false;
-          if (hasCode(error, "host_refused")) return true;
+          if (hasCode(error, "host_unreachable")) return { running: false, answered: false };
+          if (hasCode(error, "host_refused")) return { running: true, answered: true };
+          if (NO_ANSWER.some((code) => hasCode(error, code)))
+            return { running: true, answered: false };
           throw error;
         },
       ),
     ]);
     return {
       stateDir: stateDir(),
-      running: answering,
+      ...host,
       relay: log === undefined ? undefined : relayStateIn(log),
     };
   },
