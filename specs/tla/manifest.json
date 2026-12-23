@@ -118,6 +118,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-mesh-leave",
+      "spec": "specs/tla/skill-mesh-leave.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/mesh.ts", "apps/host/src/mesh/commands.ts"],
+      "description": "A mesh leave the host finishes within its own window is reported to the SDK's caller, never as a timeout"
     }
   ]
 }

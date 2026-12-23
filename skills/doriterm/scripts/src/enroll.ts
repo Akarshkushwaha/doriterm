@@ -1,4 +1,5 @@
-import { DoritermError } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail } from "./errors.ts";
 import type { Hc } from "./hc/client.ts";
 import { lastLine } from "./host.ts";
 import { borrowed, exec } from "./enroll-machine.ts";
@@ -57,6 +58,7 @@ const strayState = (target: string, probe: Probe, here: string | undefined): Dor
   );
 };
 
+const OPTIONS = ["dryRun", "allowRoot", "stateDir", "timeoutSeconds", "remoteEnv"];
 const TARGET = /^[A-Za-z0-9][A-Za-z0-9._@:-]*$/;
 const INSTALL_SECONDS = 600;
 const PROBE_SECONDS = 60;
@@ -67,6 +69,7 @@ export const enroll = async (
   target: string,
   options: EnrollOptions = {},
 ): Promise<Enrolled> => {
+  checkOptions(fail, "mesh.enroll", options, OPTIONS);
   if (!TARGET.test(target)) {
     throw new DoritermError(
       "usage",

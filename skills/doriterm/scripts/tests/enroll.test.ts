@@ -244,6 +244,17 @@ describe("enrolling a machine over ssh", () => {
     expect(readdirSync(remote.home)).not.toContain("installer-ran");
   });
 
+  test("a misspelled dryRun is refused, not taken for a real enrollment", async () => {
+    const remote = box({ hostInstalled: false });
+    const misspelled: object = { dryrun: true };
+
+    expect(await failureKind(enroll(remote.deps, "fresh.invalid", misspelled))).toBe(
+      "unknown_option",
+    );
+    expect(remote.offers()).toBe(0);
+    expect(readdirSync(remote.home)).not.toContain("installer-ran");
+  });
+
   test("a failed join reports the remote's last line with the link redacted", async () => {
     const remote = box({ hostInstalled: true });
     executable(

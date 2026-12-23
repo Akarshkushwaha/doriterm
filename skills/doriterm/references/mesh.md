@@ -72,10 +72,10 @@ await dt.mesh.join(`${process.env.HOME}/doriterm-invite`); // in a session on th
 **A revoke is a PERMANENT record on every machine; the revoked machine must join again to come back.**
 
 1. `dt.mesh.previewRevoke(member)` → the one member the name resolves to; changes nothing. `previewRevoke(member, { compromised: true })` also names everyone that member admitted.
-2. Show it to the person, get their yes.
+2. Show it to the person, `lines` (the host's warnings) included; get their yes.
 3. Pass that SAME preview to `dt.mesh.revoke(preview)`: the host writes only if the set still matches what the person approved, else throws.
 
-`dt.mesh.previewLeave()` shows which paired devices leave with this machine; after the person's yes, `dt.mesh.leave(preview)` takes this machine out. `dt.mesh.rename(member, name)` changes the name the mesh shows. Host in no mesh: all of these throw `no_mesh`.
+`dt.mesh.previewLeave()` shows which paired devices leave with this machine; after the person's yes, `dt.mesh.leave(preview)` takes this machine out → `{ signed, members, confirmed, revokeCommand, machinesKept }`; no member online: takes 30 s, and `revokeCommand` is what the person runs on one of them. `dt.mesh.rename(member, name)` changes the name the mesh shows. Host in no mesh: all of these throw `no_mesh`.
 
 ## Phones and browsers
 
