@@ -219,12 +219,13 @@ try {
     must((await term.read(5)).includes("done"), "terminal output");
     await term.close();
   });
-  const talkers = await Promise.all(clients.map(({ box }) => box.spawn("cat", {})));
-  await time("send-keyed", async ({ index }, round) => {
-    const sent = await talkers[index]?.send("hello", { key: `bench.${round}` });
-    must(sent?.duplicate === false, "first send of a key");
+  // The core types only once a terminal has been quiet, so each send gets a terminal of its own;
+  // on a shared one a send would also wait for the one before it.
+  await time("spawn-send-keyed-close", async ({ box }) => {
+    const term = await box.spawn("cat", {});
+    must(!(await term.send("hello", { key: "bench.1" })).duplicate, "first send of a key");
+    await term.close();
   });
-  await Promise.all(talkers.map((each) => each.close()));
   const [first] = clients;
   if (first === undefined) throw new Error("no client");
   const crowd = await Promise.all(Array.from({ length: 60 }, () => first.box.spawn("cat", {})));
