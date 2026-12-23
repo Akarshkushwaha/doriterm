@@ -185,7 +185,8 @@ export const fileCalls = (rpc: Rpc, on: Raw): Files => {
   const posix = async (script: string, args: readonly string[]) => {
     const { raw, exitCode } = await exec(["sh", "-c", script, "sh", ...args]);
     const decode = (key: string) => Buffer.from(text(raw, key) ?? "", "base64").toString();
-    return { exitCode, stdout: decode("stdout"), stderr: decode("stderr") };
+    const truncated = flag(raw, "truncated");
+    return { exitCode, stdout: decode("stdout"), stderr: decode("stderr"), truncated };
   };
   const scripts: RunScript = async (script) => {
     const raw = rawOf(
