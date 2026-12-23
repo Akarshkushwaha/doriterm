@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## v0.1.143 - 2026-12-23
+
+### Terminal
+
+- Editing a copy of a blank cell no longer changes empty spaces in other terminals. (#4812)
+
+### Workspace
+
+- Swapping panes or moving a divider as the connection drops for a moment is applied once, not twice. (#4811)
+
+### Reliability
+
+- In the agent SDK, a stream closed right after a write delivers all of it. Writes no longer mix, opening one
+  has a deadline, and an error thrown in `onData` reaches the caller. (#4805)
+
 ## v0.1.142 - 2026-12-23
 
 ### Terminal
