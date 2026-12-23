@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, watch, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { WIRE_VERSION } from "../src/bunshin/wire.ts";
@@ -57,6 +58,47 @@ describe("a worker's event feed", () => {
         ["job", { opId: message.opId, machineId: "m1", outcome: "completed" }],
       ]);
     } finally {
+      worker.stop(0);
+    }
+  });
+
+  test("an event the log cannot take changes no answer and leaves the worker up", async () => {
+    const paths = endpointPaths({ XDG_STATE_HOME: socketDir() }, "");
+    const time = virtualClock();
+    const worker = await startWorker({
+      paths,
+      machineId: "m1",
+      tree: "test",
+      clock: time.clock,
+      handlers: table({ "mesh.message": async () => ({ accepted: true, seq: 1 }) }),
+      pid: 1,
+      execPath: process.execPath,
+      platform: process.platform,
+      leave: () => undefined,
+    });
+    if (worker === undefined) throw new Error("no worker started");
+    const db = new Database(paths.store);
+    db.run(
+      "CREATE TRIGGER full BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END",
+    );
+    db.close();
+    const told = spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const message = invokeRequest({
+        op: "mesh.message",
+        args: { topic: "t", body: 1 },
+        waitMs: 1000,
+      });
+
+      const reply = await callWorker(paths.socket, JSON.stringify(message), time.clock, 60_000);
+
+      expect(reply).toMatchObject({ outcome: { settled: { ok: true } } });
+      expect(told.mock.calls.map(([error]) => String(error))).toEqual([
+        expect.stringContaining("database or disk is full"),
+        expect.stringContaining("database or disk is full"),
+      ]);
+    } finally {
+      told.mockRestore();
       worker.stop(0);
     }
   });

@@ -1,7 +1,12 @@
 import { count, rawOf, text } from "../src/json.ts";
-import type { EventLog } from "./events-log.ts";
+import type { LoggedTopic } from "../src/bunshin/wire.ts";
 import type { Handlers } from "./handlers.ts";
 import type { Store } from "./store.ts";
+
+/** Where events go; what it does with one it cannot take is its own matter. */
+export type Announced = {
+  readonly append: (topic: LoggedTopic, payload: unknown) => unknown;
+};
 
 /**
  * bunshin publishes one job event when a durable request settles, `{ opId, machineId, outcome }`
@@ -10,7 +15,7 @@ import type { Store } from "./store.ts";
  * its result carries `indeterminate`).
  */
 export const jobPublisher =
-  (store: Store, log: EventLog, machineId: string) =>
+  (store: Store, log: Announced, machineId: string) =>
   (rowId: string): void => {
     const row = store.op(rowId);
     if (row === undefined || row.state === "running") return;
@@ -25,7 +30,7 @@ export const jobPublisher =
  */
 export const withMessageEvents = (
   handlers: Handlers,
-  log: EventLog,
+  log: Announced,
   machineId: string,
 ): Handlers => {
   const deliver = handlers.get("mesh.message");

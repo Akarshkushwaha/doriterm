@@ -12,6 +12,8 @@ import { resultBody } from "./result-body.ts";
 import type { Settlement, Store } from "./store.ts";
 
 const SAVE_AGAIN_MS = 5_000;
+// A caller that heard in-flight asks again within seconds.
+const REFUSED_KEEP_MS = 60_000;
 
 export type Handler = (args: unknown) => Promise<unknown>;
 
@@ -20,6 +22,8 @@ export type LedgerDeps = {
   readonly artifacts: ArtifactStore;
   readonly clock: Clock;
   readonly machineId: string;
+  /** Hears of a purge the store refused; the next call tries again. */
+  readonly tell?: (error: unknown) => void;
   /** Runs once an op's outcome is saved, with its row, so the worker can tell when it went idle. */
   readonly onSettled?: (rowId: string) => void;
 };
@@ -63,11 +67,25 @@ export const ledger = (deps: LedgerDeps) => {
   // later; until then the op counts as running, so no update cuts it.
   const unsaved = new Map<string, Settlement>();
 
+  // An op that got no exec slot ran nothing: it leaves no row, so the same op id may run later. The
+  // requests that asked for it hear so from here.
+  const refused = new Map<string, Outcome>();
+
+  const forget = (rowId: string, error: NoExecSlotError): void => {
+    const outcome: Outcome = { state: "terminal", settled: { ok: false, error: failure(error) } };
+    for (const requestId of store.forget(rowId)) {
+      refused.set(requestId, outcome);
+      clock.after(REFUSED_KEEP_MS, () => refused.delete(requestId));
+    }
+    deps.onSettled?.(rowId);
+  };
+
   const settlementOf = async (work: Promise<unknown>): Promise<Settlement> => {
     try {
       const { body, artifact } = await resultBody(await work, artifacts, deps.machineId);
       return { state: "done", body, artifact };
     } catch (error) {
+      if (error instanceof NoExecSlotError) throw error;
       return { state: "failed", error: wireErrorJson(failure(error)) };
     }
   };
@@ -85,10 +103,16 @@ export const ledger = (deps: LedgerDeps) => {
   };
 
   const start = (rowId: string, handler: Handler, args: unknown): void => {
-    const run = settlementOf(Promise.resolve().then(() => handler(args))).then((settlement) => {
-      runs.delete(rowId);
-      save(rowId, settlement);
-    });
+    const run = settlementOf(Promise.resolve().then(() => handler(args))).then(
+      (settlement) => {
+        runs.delete(rowId);
+        save(rowId, settlement);
+      },
+      (error: NoExecSlotError) => {
+        runs.delete(rowId);
+        forget(rowId, error);
+      },
+    );
     runs.set(rowId, run);
   };
 
@@ -131,7 +155,12 @@ export const ledger = (deps: LedgerDeps) => {
   };
 
   const purge = (): void => {
-    for (const sha256 of store.purge(clock.now() - SETTLED_RETENTION_MS)) artifacts.remove(sha256);
+    try {
+      for (const sha256 of store.purge(clock.now() - SETTLED_RETENTION_MS))
+        artifacts.remove(sha256);
+    } catch (error) {
+      deps.tell?.(error);
+    }
   };
 
   return {
@@ -142,14 +171,15 @@ export const ledger = (deps: LedgerDeps) => {
       const key = rowKey(request);
       if (claimed === "run") start(key, handler, request.args);
       await settled(key, request.waitMs);
-      return { ok: true, outcome: answer(key) };
+      return { ok: true, outcome: refused.get(request.requestId) ?? answer(key) };
     },
     result: async (requestId: string, waitMs: number): Promise<Outcome | undefined> => {
       purge();
       const key = store.requestRow(requestId);
-      if (key === undefined) return undefined;
-      await settled(key, waitMs);
-      return store.op(key) === undefined ? undefined : answer(key);
+      if (key !== undefined) await settled(key, waitMs);
+      const none = refused.get(requestId);
+      if (none !== undefined) return none;
+      return key === undefined || store.op(key) === undefined ? undefined : answer(key);
     },
     /** Settles what an earlier worker left running, whose effect is unknown; names the rows. */
     recover: (): readonly string[] => store.markCut(clock.now()),

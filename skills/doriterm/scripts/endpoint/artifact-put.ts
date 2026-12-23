@@ -31,7 +31,9 @@ const digestOf = (path: string): string => {
 const placed = (path: string, bytes: Uint8Array, offset: number): number => {
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT, 0o600);
   try {
-    writeSync(fd, bytes, 0, bytes.length, offset);
+    // A disk that fills takes a part first and says so on the next write.
+    for (let at = 0; at < bytes.length;)
+      at += writeSync(fd, bytes, at, bytes.length - at, offset + at);
     return fstatSync(fd).size;
   } finally {
     closeSync(fd);
@@ -65,7 +67,14 @@ export const artifactPut = (store: ArtifactStore, request: ArtifactPutRequest): 
       `artifact.put chunk at offset ${offset}, but the upload holds ${holds} bytes`,
     );
   }
-  const received = placed(upload, Buffer.from(request.base64, "base64"), offset);
+  const bytes = Buffer.from(request.base64, "base64");
+  let received: number;
+  try {
+    received = placed(upload, bytes, offset);
+  } catch (error) {
+    store.discard(upload);
+    throw error;
+  }
   const mismatch = (message: string): EndpointReply => {
     store.discard(upload);
     return refuse("artifact_mismatch", message);
