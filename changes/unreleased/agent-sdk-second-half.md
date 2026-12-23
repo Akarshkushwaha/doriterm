@@ -135,3 +135,5 @@
 - `dt.sessions.list()` names a stopped session without terminal control sequences, as the app does (#5170)
 - The skill no longer says that the app marks the lines `dt.viewer.select` keeps; `gotoLine` and `find` show a person
   where to look (#5171)
+- In the agent SDK, `workspace.undo()` takes back a pane change made on the person's words, and empty words no longer
+  count as words (#5174)
