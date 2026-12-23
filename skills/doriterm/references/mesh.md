@@ -50,7 +50,7 @@ Options: `dryRun`, `allowRoot`, `timeoutSeconds` (120), `stateDir` (remote state
 4. **The link is NEVER on disk or on a command line.** It travels as stdin of hc's `machine.exec`. On the remote it stays in the shell: to the host's socket in a request, or through a pipe to `doriface-host mesh join --from-file /dev/stdin`; with the host missing, in the installer's environment. A signal ending the script ends everything it started; the downloaded installer file is removed however the script ends, short of a kill no script can catch.
 5. **Wait.** Up to 120 seconds (`timeoutSeconds`) for the new member. The remote reports its own hostId, so the member returned is that machine and no other. Listed but not yet `connected`: returned as is. None by the deadline: `enroll_failed`; read `dt.mesh.status()` a little later.
 
-A remote that cannot report its hostId: the new member is the one machine not in the mesh before; two such at once are `ambiguous`, so enroll ONE at a time. A Linux target needs a systemd user manager (a real ssh login has one, most containers do not). To survive logout the host needs lingering: the installer turns it on or names the `sudo loginctl enable-linger <user>` command an admin must run.
+A remote that cannot report its hostId: the new member is the one machine not in the mesh before. One client's enrollments take turns; a machine that another client or the app joins meanwhile makes it `ambiguous`. A Linux target needs a systemd user manager (a real ssh login has one, most containers do not). To survive logout the host needs lingering: the installer turns it on or names the `sudo loginctl enable-linger <user>` command an admin must run.
 
 ### No ssh between them: an invite file
 

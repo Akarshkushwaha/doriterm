@@ -142,7 +142,7 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
 - `dt.agents.tree()` → rows:
   - `terminal`, `depth`, `parent`, `children`, `descendants`.
   - `kind`: the app's icon key (`claude`, `codex`, `omo`, ...) or null.
-  - `status`: the program's own report as the app reads it: `working`, `blocked` (also for `error`), `done`, `idle`. A tool or sub-agent it reports on raises it to `working` or `blocked`. Never reported: `unknown` for an agent (`kind`), `idle` for anything else (a plain `sleep`).
+  - `status`: the program's own report as the app reads it: `working`, `blocked` (also for `error`), `done`, `idle`. A tool or sub-agent it reports on raises it to `blocked`, or from `idle` to `working`. Never reported: `unknown` for an agent (`kind`), `idle` for anything else (a plain `sleep`).
   - `urgency`: most urgent of the row and its live descendants; a child's `done` counts as idle.
   - `opener`: `person` (the Doriterm app opened it) or `agent` (an agent or program started it). `protected` = `opener` is `person`.
   - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words.
@@ -242,7 +242,7 @@ Every error has a non-empty `hint` naming what to call or check next; a core err
 - Command line: `bun cli.ts <group> <command> --flag value`.
   - Commands and flags are kebab-case (`workspace ensure-space --dry-run`; its MCP tool stays `workspace_ensureSpace`). A camelCase command is refused with a hint naming the kebab form.
   - List flag repeats (`--tabs a --tabs b`). Whole input: `--json '{...}'` or `--input file` (`-` = stdin), except where a command has its own `--input` (`hc machine exec`: base64 stdin). `--help` works at every level and names each command's MCP tool.
-  - Result prints as JSON. Failure: `error: <kind>: <message>` plus a hint on stderr, exit 1 (2 for a usage error). `machines exec` prints the whole result and exits 1 when a machine was rejected or skipped, or the command failed.
+  - Result prints as JSON. Failure: `error: <kind>: <message>` plus a hint on stderr, exit 1 (2 for a usage error). Whole result printed, but exit 1: `machines exec` when a machine was rejected or skipped or the command failed, `sessions restore` when a session was not restored.
 - MCP stdio: `bun cli.ts mcp`. Client config: `{ "command": "bun", "args": ["<home>/.agents/skills/doriterm/scripts/cli.ts", "mcp"] }`. Cancelling a call sends no reply; `machines_exec` and every `hc_*` call hang up on hc, which ends an exec, and other tools run to their end. Closing stdin cancels nothing.
 - MCP HTTP: `bun cli.ts mcp --http --token-env NAME [--port 0] [--path /mcp]` prints its URL on stderr, serves until SIGINT or SIGTERM. Loopback only. Every request needs `Authorization: Bearer <$NAME>` (`--token-env` is required). Foreign `Origin`: refused.
 - `--read-only`: only tools that change nothing. `--only`, `--exclude`: comma-separated tool-name patterns with `*` (`--only 'hc_terminal_*,workspace_*'`).
