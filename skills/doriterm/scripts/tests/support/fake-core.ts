@@ -4,7 +4,8 @@ import { coreError } from "../../src/errors.ts";
 import { fileJournal } from "../../src/journal.ts";
 import { isRaw, rawOf, text, type Raw } from "../../src/json.ts";
 import { addressOn, LOCAL, type Rpc } from "../../src/rpc.ts";
-import { asHcAnswers, execReply, machineRow, statusReply, terminalRow } from "./hc-shapes.ts";
+import { asHcAnswers, execReply, machineRow, statusReply, terminalRow, asStored } from "./hc-shapes.ts";
+import type { Rpc } from "../../src/rpc.ts";
 import { scratchDir } from "./scratch.ts";
 
 export type FakeTerminal = {
@@ -150,7 +151,7 @@ export const fakeCore = (setup: {
         state.race = undefined;
       }
       if (params["version"] !== doc.version) throw coreError("conflict", "document version moved");
-      doc.value = rawOf(params["value"]);
+      doc.value = rawOf(asStored(params["value"]));
       doc.version += 1;
       return { version: doc.version };
     }

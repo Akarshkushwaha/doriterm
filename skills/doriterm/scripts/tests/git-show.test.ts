@@ -34,7 +34,7 @@ test("show opens the diff beside a pane and selects the file in the space's Chan
   expect(shown).toMatchObject({ written: true, path: "src/app.ts" });
   expect(shown.pane).toMatch(/^local\/tb1\/p[0-9a-f]+$/);
   expect(diffBlocks(await core.rpc("doc.get", { name: "herdr-app" }))).toEqual([
-    '"mod":"doriterm.changes","props":{"folder":"/srv/site","path":"src/app.ts","mode":"inline"}',
+    '"mod":"doriterm.changes","props":{"folder":"/srv/site","mode":"inline","path":"src/app.ts"}',
   ]);
   expect(rawOf(core.ui()["inspector"])["sp1"]).toEqual({
     open: true,
@@ -49,7 +49,7 @@ test("a second show replaces the diff in the same pane, and the same diff again 
   const second = await show("README.md", { mode: "split" });
   expect(second.pane).toBe(first.pane);
   expect(diffBlocks(await core.rpc("doc.get", { name: "herdr-app" }))).toEqual([
-    '"mod":"doriterm.changes","props":{"folder":"/srv/site","path":"README.md","mode":"split"}',
+    '"mod":"doriterm.changes","props":{"folder":"/srv/site","mode":"split","path":"README.md"}',
   ]);
   expect((await show("README.md", { mode: "split" })).written).toBe(false);
 });

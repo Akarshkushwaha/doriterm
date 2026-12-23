@@ -27,6 +27,7 @@ test("show opens a space's inspector on a tab, hide closes it, and state reads b
 test("expand, collapse, select and filter keep Files paths relative to the space's folder", async () => {
   const api = inspectorApi(window().rpc);
   await api.files.expand(["src", "/srv/site/docs"]);
+  expect((await api.files.expand("src")).written).toBe(false);
   await api.files.collapse("docs");
   await api.files.select("/srv/site/src/main.ts");
   const filtered = await api.files.filter("main");

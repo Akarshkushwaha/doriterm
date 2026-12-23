@@ -5,7 +5,7 @@
 import { readDoc, viewOf, type SpaceView } from "./doc.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail } from "./errors.ts";
-import { isRaw, rawOf, text, type Raw } from "./json.ts";
+import { isRaw, rawOf, text, type Raw, sameJson } from "./json.ts";
 import { LOCAL, type Rpc } from "./rpc.ts";
 import { editUiDoc, readUiDoc } from "./ui-doc.ts";
 
@@ -75,7 +75,7 @@ const withSpace = (ui: Raw, spaceId: string, next: Raw): Raw | null => {
   const all = rawOf(ui["inspector"]);
   const before = rawOf(all[spaceId]);
   const after = { ...before, ...next };
-  if (JSON.stringify(after) === JSON.stringify(before) && isRaw(all[spaceId])) return null;
+  if (sameJson(after, before) && isRaw(all[spaceId])) return null;
   return { ...ui, inspector: { ...all, [spaceId]: after } };
 };
 
