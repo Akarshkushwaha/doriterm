@@ -465,7 +465,8 @@ describe("UpdateWatch", () => {
           w.updater.autoInstallOnAppQuit,
           w.calls.installs,
         ]).toEqual([name, "failed", [], 0, false, 0]);
-        expect(existsSync(file)).toBe(false);
+        // A list that never arrived says nothing about the file; the next check verifies it again without a download.
+        expect([name, existsSync(file)]).toEqual([name, name === "none"]);
       }
       const nameless = watch();
       nameless.updates.start();

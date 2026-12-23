@@ -6,7 +6,7 @@
 // As in 6.8.11, downloading a release other than the one in the cache empties the cache first, and quitAndInstall
 // installs the file downloaded last. The stall timer and each verify promise are fakes the model holds: a verification
 // settles in its own step, after whatever ran meanwhile, which is the await in #downloaded split into its two halves,
-// and one that fails deletes the file it checked, as update-verify.ts does.
+// and one that fails deletes the file it checked, unless the checksum list never arrived, as update-verify.ts does.
 import { UpdateWatch, isBelow, type AvailableUpdate, type Updater } from "../../apps/desktop/src/main/updater.ts";
 
 type Floor = "none" | "older" | "newer";
@@ -200,6 +200,12 @@ export const verifyFails = () => {
   onDisk = onDisk.filter((held) => held !== first.release);
   passed = passed.filter((held) => held !== first.release);
   first.reject(new Error("checksum"));
+};
+export const listUnreachable = () => {
+  const first = verifications[0];
+  if (first === undefined) return;
+  verifications = verifications.slice(1);
+  first.reject(new Error("offline"));
 };
 export const recheck = () => {
   if (checksAsked < MAX_CHECKS) watch.check();
