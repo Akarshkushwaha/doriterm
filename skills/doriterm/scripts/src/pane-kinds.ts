@@ -89,7 +89,7 @@ const fromOf = (from: string | undefined, window: string) =>
   from === undefined || from === window ? {} : { from };
 
 /** Which viewer the app draws a file in, by its extension: anything but an image or PDF is text. */
-export const fileKindOf = (path: string): "file" | "image" | "pdf" => {
+const fileKindOf = (path: string): "file" | "image" | "pdf" => {
   const name = fileName(path);
   const dot = name.lastIndexOf(".");
   const ext = dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
