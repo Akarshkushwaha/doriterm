@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { FleetEvent } from "../src/bunshin/fleet-events.ts";
-import { A, collect, fleetRig } from "./support/fleet-rig.ts";
+import { A, B, collect, fleetRig } from "./support/fleet-rig.ts";
 
 const jobs = { topics: ["job"], machineIds: [A] } as const;
 const payloads = (events: readonly FleetEvent[]) => events.map((event) => event.payload);
@@ -40,6 +40,25 @@ describe("one feed per machine, whatever the number of sources", () => {
 
     expect(payloads(returned)).toEqual(["missed", "later"]);
     expect(payloads(sibling)).toEqual(["missed", "later"]);
+    rig.feed.close();
+  });
+
+  test("two machines that swap names are each read under their new one", async () => {
+    const rig = fleetRig();
+    const both = collect(rig.feed.events({ topics: ["job"], machineIds: [A, B] }), 2);
+    await rig.hand.armed(1);
+    await Promise.all([rig.polled(A, 1), rig.polled(B, 1)]);
+    rig.renamed.set(A, "b").set(B, "a");
+    rig.hand.fire();
+    await rig.hand.armed(1);
+
+    expect(rig.dialed).toEqual([
+      ["a", A],
+      ["b", B],
+      ["b", A],
+      ["a", B],
+    ]);
+    both.stop();
     rig.feed.close();
   });
 

@@ -36,6 +36,8 @@ export const fleetRig = (
   const core = localCore([{ name: "a" }, { name: "b" }]);
   const endpoints = new Map(["core-self", A, B].map((id) => [id, fakeEndpoint(id)]));
   const offline = new Set<string>();
+  const renamed = new Map<string, string>();
+  const dialed: (readonly [string | undefined, string])[] = [];
   const hand = handSchedule();
   const signals = new Map<string, readonly AbortSignal[]>();
   const reported: unknown[] = [];
@@ -46,12 +48,15 @@ export const fleetRig = (
       remoteOf: fleet.remoteOf,
       seats: async () =>
         (await fleet.seats()).map((seat) =>
-          offline.has(seat.id) ? { ...seat, online: false } : seat,
+          offline.has(seat.id)
+            ? { ...seat, online: false }
+            : { ...seat, on: renamed.get(seat.id) ?? seat.on },
         ),
     },
     executor: executorFleet({
       mode: options.mode ?? "auto",
-      factory: (_remote, id) => {
+      factory: (remote, id) => {
+        dialed.push([remote.on, id]);
         const { transport } = endpoints.get(id) ?? fakeEndpoint(id);
         return (request, signal) => {
           if (signal !== undefined) signals.set(id, [...(signals.get(id) ?? []), signal]);
@@ -88,6 +93,9 @@ export const fleetRig = (
     polled,
     signals: signalsOf,
     offline,
+    renamed,
+    /** The name and the core id each transport was made for. */
+    dialed,
     hand,
     reported,
     firstReport: firstReport.promise,

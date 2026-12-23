@@ -60,17 +60,19 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
   let closed = false;
 
   const feedOf = (seat: Seat): ReturnType<typeof machineFeed> => {
-    const known = machines.get(seat.id);
+    // A renamed machine is reached by its new name, and its old one may be another's.
+    const key = JSON.stringify([seat.id, seat.on]);
+    const known = machines.get(key);
     if (known !== undefined) return known;
     const feed = machineFeed({
       machineId: seat.id,
       transport: deps.executor.transportFor(deps.roster.remoteOf(seat), seat.id),
       schedule: deps.schedule,
       report: deps.report,
-      onEnd: () => machines.delete(seat.id),
+      onEnd: () => machines.delete(key),
       ...(deps.pollMs === undefined ? {} : { pollMs: deps.pollMs }),
     });
-    machines.set(seat.id, feed);
+    machines.set(key, feed);
     return feed;
   };
 
@@ -80,7 +82,10 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
     const wanted = (machineId: string): boolean =>
       machineIds === undefined || machineIds.has(machineId);
     const cursors = new Map<string, number>();
-    const feeds = new Map<string, () => void>();
+    const feeds = new Map<
+      string,
+      { readonly on: string | undefined; readonly leave: () => void }
+    >();
     const told = new Set<string>();
     let watch: { readonly stop: () => void } | undefined;
     let generation = 0;
@@ -111,7 +116,7 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
         },
         cursors.get(seat.id),
       );
-      if (generation === epoch) feeds.set(seat.id, leave);
+      if (generation === epoch) feeds.set(seat.id, { on: seat.on, leave });
       else leave();
     };
 
@@ -119,10 +124,13 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
       if (generation !== epoch) return;
       if (logged.size === 0) return;
       const errors: unknown[] = [];
-      const online = new Set(seats.filter((seat) => seat.online).map((seat) => seat.id));
-      for (const [id, leave] of feeds) {
+      const online = new Map(
+        seats.filter((seat) => seat.online).map((seat) => [seat.id, { on: seat.on }]),
+      );
+      for (const [id, { on, leave }] of feeds) {
         if (generation !== epoch) break;
-        if (online.has(id)) continue;
+        const seat = online.get(id);
+        if (seat !== undefined && seat.on === on) continue;
         feeds.delete(id);
         try {
           leave();
@@ -148,7 +156,7 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
 
     const stop = (): void => {
       generation += 1;
-      const active = [...feeds.values()];
+      const active = [...feeds.values()].map(({ leave }) => leave);
       if (watch !== undefined) active.unshift(watch.stop);
       watch = undefined;
       feeds.clear();
