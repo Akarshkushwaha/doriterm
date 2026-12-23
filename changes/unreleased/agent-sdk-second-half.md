@@ -1,3 +1,17 @@
+### Before you update
+
+- In the agent SDK, a call refuses an option it does not know, with the kind `usage`. A misspelled one used to be
+  ignored. (#4851, #4866, #5013)
+- In the agent SDK, `dt.sessions.restore` and `dismiss` need the person's own words in `asked` for a terminal the
+  person opened. (#5064)
+- On the agent skill's command line, `sessions restore` and `machines exec` exit 1 when they failed on any session or
+  machine, and reading a file that is not UTF-8 text exits 2, not 1. (#5022, #5041, #5083)
+- In the agent SDK, some errors have another `kind`: `wrong_state` for a message the terminal refused,
+  `outcome_unknown` for a `dt.bunshin` command that may have run, and `usage` for reading a file that is not UTF-8
+  text. (#4831, #4939, #5083)
+- In the agent SDK, `box.git.discard` keeps everything in `saved` itself, files git did not track yet included. A
+  script that restores them from `<saved>^3` must use `<saved>`. (#4821)
+
 ### Reliability
 
 - In the agent SDK, `files.glob` no longer misses files beside a large subfolder or in a linked one, and `files.grep`
