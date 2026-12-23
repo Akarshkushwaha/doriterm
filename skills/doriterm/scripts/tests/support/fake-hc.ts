@@ -2,6 +2,7 @@ import { coreError } from "../../src/errors.ts";
 import { rawOf, text } from "../../src/json.ts";
 import type { Rpc } from "../../src/rpc.ts";
 import { asHcAnswers, execReply, machineRow } from "./hc-shapes.ts";
+import { waitedSeconds } from "./waited.ts";
 
 export type Exec = { readonly on: string; readonly line: string; readonly input: string };
 
@@ -49,6 +50,9 @@ export const fakeHc = (
       new Response(child.stderr).bytes(),
       child.exited,
     ]);
+    // hc ends an exec whose seconds are up and gives no exit code (0.1.23).
+    if (waitedSeconds(home) > Number(params["timeout"]))
+      return execReply({ code: null, signal: 15, timed_out: true });
     return execReply({
       code,
       stdout: Buffer.from(stdout).toString("base64"),

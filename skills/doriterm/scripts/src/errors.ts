@@ -61,7 +61,7 @@ export type SdkCode =
   | "no_host_keys" // the state dir holds no readable host-keys.json, so no link can be built
   | "not_written" // the host did not write the approved change
   | "unreachable" // the core could not log in to the enrollment target
-  | "host_unreadable"
+  | "host_unreadable" // the host, here or on the enrollment target, did not tell its mesh state
   | "other_mesh"
   | "root_target"
   | "enroll_failed"

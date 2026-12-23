@@ -90,7 +90,7 @@ await dt.mesh.join(`${process.env.HOME}/doriterm-invite`); // in a session on th
 | `host_unreachable` | Nothing answers on `host.sock`: no host here, or stopped. Install or start one, above. |
 | `no_mesh` | This host is in no mesh yet. The first invite it writes starts one. |
 | `unreachable` from `enroll` | hc could not log in over ssh without a prompt. Fix the key or the alias, run again. |
-| `host_unreadable` from `enroll` | The remote has a host that did not answer, a host binary with no keys, or a second host state holding a mesh. Start that host there (and leave its mesh, if it is a second one), run again. |
+| `host_unreadable` | From `dt.mesh.status()`: this host's mesh file is damaged; the message names it. From `enroll`: the remote has a host that did not answer or whose mesh file is damaged, a host binary with no keys, or a second host state holding a mesh. Start that host there (and leave its mesh, if it is a second one), run again. |
 | `enroll_failed` | The message has the remote step's last line. Exit 7: the installer could not be downloaded. "The member has not appeared": the remote finished; read `dt.mesh.status()` again shortly. |
 | `no_host_keys` from `invite` | No keys in this host's state dir yet. Start the host once. |
 | A machine is missing from `machines` | Check `dt.mesh.status()` on a member: revoked members are listed at the end; a revoked machine has to join again. |

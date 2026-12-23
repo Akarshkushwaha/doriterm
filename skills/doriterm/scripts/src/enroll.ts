@@ -94,6 +94,12 @@ export const enroll = async (
         seconds: PROBE_SECONDS,
         env,
       });
+      if (probed.timedOut)
+        throw new DoritermError(
+          "host_unreadable",
+          `the probe on ${target} did not end in ${PROBE_SECONDS} s`,
+          "a Doriterm host there that is stuck does this: restart it, then enroll again",
+        );
       if (probed.code !== 0)
         throw new DoritermError(
           "unreachable",
@@ -116,6 +122,13 @@ export const enroll = async (
           "other_mesh",
           `${target} already belongs to another mesh (${probe.meshId.slice(0, 8)})`,
           "run 'doriface-host mesh leave' there first if it should move to this mesh",
+        );
+      }
+      if (probe.unreadable !== "") {
+        throw new DoritermError(
+          "host_unreadable",
+          `the host on ${target} cannot tell which mesh it is in: ${probe.unreadable}`,
+          "repair that file on the machine and enroll it again; removing it takes the machine out of its mesh",
         );
       }
       if (probe.stateDir !== "" && !probe.statusAnswered) {

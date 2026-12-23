@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { DoritermError } from "../src/errors.ts";
 import { fingerprintOf, hostIdOf, parseMeshStatus } from "../src/mesh.ts";
 
 const HOST_ID_VECTOR = "mmg42klgyqzwneiskrelxms3j4";
@@ -47,6 +48,19 @@ describe("reading the mesh", () => {
 
     expect(hostIdOf(key)).toBe(HOST_ID_VECTOR);
     expect(fingerprintOf(key)).toBe(FINGERPRINT_VECTOR);
+  });
+
+  test("a host that cannot read its mesh state is reported with its own reason", () => {
+    const why = "mesh state unreadable: /home/me/mesh.json (JSON Parse error); fix or remove it";
+    const read = (): unknown => {
+      try {
+        return parseMeshStatus({ unreadable: why });
+      } catch (error) {
+        return error instanceof DoritermError ? [error.code, error.message] : error;
+      }
+    };
+
+    expect(read()).toEqual(["host_unreadable", expect.stringContaining(why)]);
   });
 
   test("a member admitted by a member with no name shows that member's hostId", () => {

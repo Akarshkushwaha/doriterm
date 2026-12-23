@@ -259,7 +259,7 @@ describe("enrolling a machine over ssh", () => {
     const remote = box({ hostInstalled: true });
     executable(
       join(remote.home, ".local", "bin", "doriface-host"),
-      `if [ "$2" = status ]; then exit 1; fi\nfor a; do f="$a"; done\necho "refused $(cat "$f")" >&2\nexit 9`,
+      `if [ "$2" = status ]; then echo "this host is in no mesh"; exit 1; fi\nfor a; do f="$a"; done\necho "refused $(cat "$f")" >&2\nexit 9`,
     );
 
     const message = await enroll(remote.deps, "box.invalid").then(
