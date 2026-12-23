@@ -72,6 +72,20 @@ test("list names the terminals a restart stopped, with the pane that showed them
   ]);
 });
 
+test("a name a program chose comes without what would act on the reader's terminal", async () => {
+  const osc = "\u001b]0;window title\u0007";
+  const { sessions } = setup([
+    ["sh", "-c", `${osc}omo run`],
+    ["\u001b[31mapi\u001b[0m\n"],
+    ["/bin/a\u001b]0;never ended"],
+    ["/usr/bin/env", "-i"],
+  ]);
+
+  const names = (await sessions.list()).map((row) => row.name);
+
+  expect(names).toEqual(["omo", "api", "a", "env"]);
+});
+
 test("only an agent or a shell given nothing to run re-runs; a script or a command is typed", async () => {
   const { sessions } = setup([
     ["bash", "-l"],

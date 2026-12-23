@@ -24,11 +24,28 @@ const unwrapped = (argv: readonly string[]): readonly string[] => {
 const scriptOf = ([program = "", flag = "", script]: readonly string[]): string | undefined =>
   isShell(program) && /^-[a-z]*c$/.test(flag) ? script : undefined;
 
+// CSI and OSC sequences (an OSC with its text, to BEL or ST), and any other pair that ESC starts.
+const SEQUENCES = new RegExp(
+  String.raw`\u001b(?:\][^]*?(?:\u0007|\u001b\\|$)|\[[^@-~]*[@-~]?|[^]?)`,
+  "g",
+);
+
+/** The app's `stripControls`: text a program chose, without what would act on the reader's terminal. */
+export const stripControls = (text: string): string =>
+  text
+    .replace(SEQUENCES, "")
+    .replace(/\p{Cc}/gu, " ")
+    .split(" ")
+    .filter((word) => word !== "" && !/\\(?:033|x1b|e)\]/i.test(word))
+    .join(" ");
+
 /** The program a person recognises in a command line, past shell and env wrappers. */
 export const programOf = (argv: readonly string[]): string => {
   const command = unwrapped(argv);
   const script = scriptOf(command);
-  return script === undefined ? (command[0] ?? "") : programOf(script.split(" "));
+  return script === undefined
+    ? stripControls(command[0] ?? base(argv[0] ?? ""))
+    : programOf(stripControls(script).split(" "));
 };
 
 /** An option that only sets a shell up: not `-c` with its command attached, nor `--command=...`. */

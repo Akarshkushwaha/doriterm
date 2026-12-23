@@ -11,7 +11,7 @@ import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { asNode, type Node } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
 import { startOnce } from "./session-claim.ts";
-import { programOf, rerunsSafely } from "./session-command.ts";
+import { programOf, rerunsSafely, stripControls } from "./session-command.ts";
 import { wordsOf } from "./targets.ts";
 import {
   isProtected,
@@ -79,7 +79,7 @@ const rowOf = (raw: Raw): Restorable | null => {
   const command = list(raw, "argv").filter((word) => typeof word === "string");
   return {
     address,
-    name: text(raw, "name") ?? text(raw, "title") ?? programOf(command),
+    name: stripControls(text(raw, "name") ?? text(raw, "title") ?? programOf(command)),
     machine: machineOf(address),
     folder: text(raw, "cwd") ?? "",
     command,
