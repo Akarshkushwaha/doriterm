@@ -30,7 +30,7 @@ const SEQUENCES = new RegExp(
   "g",
 );
 
-/** The app's `stripControls`: text a program chose, without what would act on the reader's terminal. */
+/** The app's `stripControls`, C1 controls too: a program's text without what acts on a terminal. */
 export const stripControls = (text: string): string =>
   text
     .replace(SEQUENCES, "")

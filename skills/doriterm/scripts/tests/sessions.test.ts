@@ -95,6 +95,21 @@ test("a session has the name the app gives it, whole and without control sequenc
   expect(names).toEqual(NAMES.map(([name]) => name));
 });
 
+test("a name or title a terminal was given is cleaned like a program's", async () => {
+  const row = (address: string, more: Raw): Raw =>
+    terminalRow(address, { state: "finished", reason: "server_stop", ...more });
+  const core = fakeCore({
+    answers: stoppedRows(() => [
+      row("t1", { name: "\u001b[31mapi\u001b[0m", title: "other" }),
+      row("t2", { title: "\u001b]0;x\u0007logs" }),
+    ]),
+  });
+
+  const rows = await sessionsApi(depsFor(core), "t9").list();
+
+  expect(rows.map(({ name }) => name)).toEqual(["api", "logs"]);
+});
+
 test("only an agent or a shell given nothing to run re-runs; a script or a command is typed", async () => {
   const { sessions } = setup([
     ["bash", "-l"],
