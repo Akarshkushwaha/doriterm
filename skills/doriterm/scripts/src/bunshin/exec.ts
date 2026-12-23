@@ -50,28 +50,3 @@ export const execResultOf = (ran: ShellResult): ExecResult => ({
   truncated: ran.truncated,
   elapsedMs: ran.durationMs,
 });
-
-const TIMED_OUT = /timed out after (\d+) ms/;
-
-const timedOutIn = (error: unknown): number | undefined => {
-  for (let at: unknown = error; at instanceof Error; at = at.cause) {
-    const hit = TIMED_OUT.exec(at.message);
-    if (hit !== null) return Number(hit[1]);
-  }
-  return undefined;
-};
-
-/** An executor that ends a run at its limit answers with an error; exec answers with a result. */
-export const timeoutAsResult = (error: unknown): ExecResult => {
-  const elapsedMs = timedOutIn(error);
-  if (elapsedMs === undefined) throw error;
-  return {
-    exitCode: undefined,
-    signal: undefined,
-    stdout: "",
-    stderr: "",
-    timedOut: true,
-    truncated: false,
-    elapsedMs,
-  };
-};
