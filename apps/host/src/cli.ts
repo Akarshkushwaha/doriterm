@@ -17,6 +17,7 @@ import { relayCommand } from "./commands/relay.ts";
 import { hostAgentSkill, SKILL_USAGE, skillCommand } from "./commands/skill.ts";
 import { TELEMETRY_USAGE, telemetryCommand } from "./commands/telemetry.ts";
 import { installHerdrCore } from "./commands/install-hc.ts";
+import { runsFromSource } from "./mesh/program.ts";
 import { HOST_VERSION, startHost } from "./host.ts";
 import {
   notUpdatable,
@@ -169,6 +170,8 @@ async function serve(args: readonly string[]): Promise<void> {
     localOnly,
     pushTestOrigins: values["push-test-origin"]?.map(pushOrigin),
     skill: hostAgentSkill(stateDir),
+    // The copies in a person's home are the installed host's: a checkout being tried or tested must not replace them.
+    skillAtStart: runsFromSource() ? "leave" : "update",
     resume: !values["no-resume"],
     requirePq: values["require-pq"],
     log,
@@ -185,6 +188,8 @@ async function serve(args: readonly string[]): Promise<void> {
     log(`end-to-end encrypted at ${e2ee.url}${lan}; host ${e2ee.hostId}, fingerprint ${e2ee.fingerprint}`);
   }
   if (host.relayUrl !== undefined) log(`reachable through the relay ${host.relayUrl}`);
+  if (runsFromSource())
+    log("run from source: installed agent skills are left as they are; `skill install` updates them");
   if (localOnly) log("local-only: no relay; only this computer reaches this host");
   if (values["print-token"]) process.stdout.write(`${token}\n`);
   else if (given === "") log("generated a token; pass --print-token to see it");
