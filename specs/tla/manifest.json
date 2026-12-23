@@ -173,6 +173,12 @@
       "spec": "specs/tla/skill-agent-stop.tla.ts",
       "watch": ["skills/doriterm/scripts/src/agents.ts"],
       "description": "Stopping an agent ends its whole tree, no parent before its children, and returns with nothing still ending"
+    },
+    {
+      "id": "skill-restore",
+      "spec": "specs/tla/skill-restore.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/sessions.ts"],
+      "description": "dt.sessions.restore answers for every row it started, so a retry of the failed rows starts none twice"
     }
   ]
 }

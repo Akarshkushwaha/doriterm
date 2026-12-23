@@ -146,19 +146,23 @@ export type Listing = {
   readonly machines: readonly string[];
 };
 
+/** The machines a terminal.list reply names; `on`, when given, must be this machine or one of them. */
+export const machinesIn = (reply: Raw, on: string | undefined): readonly string[] => {
+  const machines = list(reply, "machines").flatMap((machine) => text(rawOf(machine), "name") ?? []);
+  if (on !== undefined && on !== LOCAL && !machines.includes(on))
+    throw unknownMachine(on, [LOCAL, ...machines]);
+  return machines;
+};
+
 export const listing = async (rpc: Rpc, options: ListOptions = {}): Promise<Listing> => {
   checkOptions(fail, "terminals.list", options, ["all", "labels", "on"]);
   const reply = rawOf(
     await rpc("terminal.list", compact({ all: options.all, labels: options.labels })),
   );
-  const machines = list(reply, "machines").flatMap((machine) => {
-    const name = text(rawOf(machine), "name");
-    return name === undefined ? [] : [name];
-  });
-  const terminals = list(reply, "terminals").map(parseTerminal);
   const { on } = options;
+  const machines = machinesIn(reply, on);
+  const terminals = list(reply, "terminals").map(parseTerminal);
   if (on === undefined) return { terminals, machines };
-  if (on !== LOCAL && !machines.includes(on)) throw unknownMachine(on, [LOCAL, ...machines]);
   return { terminals: terminals.filter((terminal) => terminal.machine === on), machines };
 };
 

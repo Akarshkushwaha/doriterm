@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { coreError } from "../src/errors.ts";
 import type { Raw } from "../src/json.ts";
 import { sessionsApi } from "../src/sessions.ts";
 import { workspaceApi } from "../src/workspace.ts";
@@ -10,7 +11,7 @@ import { scratchDir } from "./support/scratch.ts";
 const stopped = (address: string, argv: readonly string[], reason: string): Raw =>
   terminalRow(address, { argv, cwd: "/srv/api", state: "finished", reason, finished_ms: 5 });
 
-const setup = () => {
+const setup = (commands?: readonly (readonly string[])[]) => {
   const removed: unknown[] = [];
   // hc lists the terminals restore starts beside the stopped ones.
   const started = (): readonly Raw[] => core.addresses().map((address) => terminalRow(address));
@@ -18,7 +19,7 @@ const setup = () => {
     spaces: [space("sp-home", "Home", [tab("tb-api", "api", "t4")])],
     answers: {
       "terminal.list": () => ({
-        terminals: [
+        terminals: commands?.map((argv, at) => stopped(`t${at}`, argv, "server_stop")) ?? [
           stopped("t4", ["bash"], "stopped_by_restart"),
           stopped("t6", ["env", "PORT=3000", "bun", "run", "dev"], "server_stop"),
           stopped("t7", ["make"], "exited"),
@@ -69,6 +70,29 @@ test("list names the terminals a restart stopped, with the pane that showed them
   ]);
 });
 
+test("only an agent or a shell given nothing to run re-runs; a script or a command is typed", async () => {
+  const { sessions } = setup([
+    ["bash", "-l"],
+    ["env", "PS1=$ ", "zsh", "--login"],
+    ["sh", "-c", "omo --continue"],
+    ["bash", "deploy.sh"],
+    ["bash", "-l", "deploy.sh"],
+    ["bash", "-lc", "./deploy.sh"],
+    ["bash", "-l", "-c", "./deploy.sh"],
+    ["fish", "-c./deploy.sh"],
+    ["fish", "--command=./deploy.sh"],
+    ["sh", "-c", "bash deploy.sh"],
+    ["sh", "-c", "omo && ./deploy.sh"],
+  ]);
+  const rows = await sessions.list();
+  expect(rows.filter((row) => row.rerun).map((row) => row.command.join(" "))).toEqual([
+    "bash -l",
+    "env PS1=$  zsh --login",
+    "sh -c omo --continue",
+  ]);
+  expect(rows).toHaveLength(11);
+});
+
 test("restore re-runs a shell in its old pane and only types any other command; undo puts the pane back", async () => {
   const { core, deps, sessions } = setup();
   const [shell, dev] = await sessions.restore(["t4", "t6"]);
@@ -84,12 +108,57 @@ test("restore re-runs a shell in its old pane and only types any other command; 
   expect(JSON.stringify(core.value())).not.toContain(`"terminal":"${shell?.address ?? ""}"`);
 });
 
+test("restore answers for every address: a refused start, a refused placement and the rest beside them", async () => {
+  const rows = ["t4", "t5", "t6"].map((address) =>
+    terminalRow(address, {
+      argv: ["omo"],
+      cwd: `/srv/${address}`,
+      state: "finished",
+      reason: "server_stop",
+    }),
+  );
+  const core = fakeCore({
+    spaces: [space("sp-home", "Home", [tab("tb-api", "api", "t4"), tab("tb-web", "web", "t6")])],
+    answers: {
+      "terminal.list": () => ({ terminals: rows, hidden_finished: 0, machines: [] }),
+      "terminal.run": (params) => {
+        if (params["cwd"] === "/srv/t5") throw coreError("spawn_failed", "no such folder");
+        return terminalRow(params["cwd"] === "/srv/t4" ? "t10" : "t11");
+      },
+      "doc.set": () => {
+        throw coreError("unavailable", "the document is away");
+      },
+    },
+  });
+  const sessions = sessionsApi(depsFor(core), undefined);
+  expect(await sessions.restore(["t4", "t5", "t6"])).toMatchObject([
+    { stopped: "t4", address: "t10", placed: false, error: { code: "unavailable" } },
+    { stopped: "t5", address: null, placed: false, error: { code: "spawn_failed" } },
+    { stopped: "t6", address: "t11", placed: false, error: { code: "unavailable" } },
+  ]);
+  expect(runs(core).map((params) => params["cwd"])).toEqual(["/srv/t4", "/srv/t5", "/srv/t6"]);
+});
+
 test("a dry run starts nothing and writes nothing", async () => {
   const { core, sessions } = setup();
   const [planned] = await sessions.restore(["t4"], { dryRun: true });
   expect(planned).toMatchObject({ address: null, placed: true });
   expect(runs(core)).toEqual([]);
   expect(core.calls().map((call) => call.method)).not.toContain("doc.set");
+});
+
+test("an option a call does not take is refused before anything starts or goes; so is an unknown machine", async () => {
+  const { core, removed, sessions } = setup();
+  const unknown = { kind: "usage", code: "unknown_option" };
+  // As a caller without types passes them.
+  const call = (name: "list" | "restore" | "dismiss" | "peek", ...given: readonly unknown[]) =>
+    Reflect.apply(sessions[name], sessions, given);
+  await expect(call("restore", ["t4"], { dry_run: true })).rejects.toMatchObject(unknown);
+  await expect(call("dismiss", ["t4"], { dryRun: true })).rejects.toMatchObject(unknown);
+  await expect(call("peek", "t4", { line: 5 })).rejects.toMatchObject(unknown);
+  await expect(call("list", { machine: "build" })).rejects.toMatchObject(unknown);
+  expect([runs(core), removed]).toEqual([[], []]);
+  await expect(sessions.list({ on: "nope" })).rejects.toMatchObject({ code: "machine_unknown" });
 });
 
 test("dismiss removes the records; peek reads the last lines; a terminal no restart stopped is refused", async () => {

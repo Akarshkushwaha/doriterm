@@ -1,15 +1,17 @@
 // `dt.sessions`: what the Sessions pane does (sisyphuslabs/doriterm#3162) for terminals a restart
 // stopped. hc lists them with the reason their program went with its core or machine; restore
-// starts each again in its folder (a shell or an agent re-runs, anything else is only typed at
+// starts each again in its folder (a bare shell or an agent re-runs, anything else is only typed at
 // the prompt, never run) and puts it in the pane its stopped terminal held, through the journal;
 // dismiss removes their records; peek reads their last lines. Show the pane with dt.panes.open.
 import { commit, type Deps } from "./commit.ts";
+import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf } from "./doc.ts";
-import { DoritermError } from "./errors.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { panesIn } from "./pane-rows.ts";
 import { asNode, blocksOf, terminalOf } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
+import { machinesIn, parseTerminal } from "./terminals.ts";
 import { idOf } from "./vendor/doriterm-layout/layout/node.ts";
 import { replacePane, terminalBlock } from "./vendor/doriterm-layout/layout/tree.ts";
 
@@ -32,34 +34,56 @@ export type Restorable = {
   readonly folder: string;
   readonly command: readonly string[];
   readonly endedMs: number | null;
-  /** A shell or an agent re-runs; anything else is typed at the new shell's prompt, not run. */
+  /** A bare shell or an agent re-runs; anything else is typed at the new shell's prompt, not run. */
   readonly rerun: boolean;
   /** The pane that showed it, when a tab still does. */
   readonly pane?: string;
 };
 export type Restored = {
   readonly stopped: string;
-  /** The new terminal; null on a dry run. */
+  /** The new terminal; null on a dry run or when none is known to have started. */
   readonly address: string | null;
   /** Whether it took the stopped terminal's pane. */
   readonly placed: boolean;
   /** The command typed at the prompt for the person to run, not sent; null when it re-runs. */
   readonly typed: string | null;
+  /** Why it did not start or, when `address` names it, why its pane was not changed. */
+  readonly error?: unknown;
 };
 
 const base = (word: string): string => word.split("/").at(-1) ?? word;
 
+/** The program and its arguments, past env wrappers with their options and settings. */
+const unwrapped = (argv: readonly string[]): readonly string[] => {
+  const at = argv.findIndex(
+    (word) => !WRAPPERS.has(base(word)) && !word.startsWith("-") && !word.includes("="),
+  );
+  return at < 0 ? [] : [base(argv[at] ?? ""), ...argv.slice(at + 1)];
+};
+
+/** The script a shell was given by `-c`, `-lc` or the like, which hc also starts a command line with. */
+const scriptOf = ([program = "", flag = "", script]: readonly string[]): string | undefined =>
+  SHELLS.has(program) && /^-[a-z]*c$/.test(flag) ? script : undefined;
+
 /** The program a person recognises in a command line, past shell and env wrappers. */
 const programOf = (argv: readonly string[]): string => {
-  const words = [...argv];
-  while (words.length > 0) {
-    const word = words.shift() ?? "";
-    if (SHELLS.has(base(word)) && words[0] === "-c" && words[1] !== undefined)
-      return programOf(words[1].split(" "));
-    if (WRAPPERS.has(base(word)) || word.startsWith("-") || word.includes("=")) continue;
-    return base(word);
-  }
-  return "";
+  const command = unwrapped(argv);
+  const script = scriptOf(command);
+  return script === undefined ? (command[0] ?? "") : programOf(script.split(" "));
+};
+
+/** An option that only sets a shell up: not `-c` with its command attached, nor `--command=...`. */
+const setsUp = (word: string): boolean =>
+  word.startsWith("-") && !word.includes("=") && !/^-[^-]*c/i.test(word);
+
+/** Whether running it again repeats nothing: an agent, or a shell given no script or command. */
+const rerunsSafely = (argv: readonly string[]): boolean => {
+  const command = unwrapped(argv);
+  const [program = "", ...rest] = command;
+  if (AGENTS.has(program)) return true;
+  const script = scriptOf(command);
+  if (script === undefined) return SHELLS.has(program) && rest.every(setsUp);
+  return !/[;&|<>`$()\n]/.test(script) && rerunsSafely(script.split(" "));
 };
 
 const quote = (word: string): string =>
@@ -75,21 +99,21 @@ const rowOf = (raw: Raw): Restorable | null => {
   const address = text(raw, "address");
   if (address === undefined || !WENT_WITH_ITS_MACHINE.has(text(raw, "reason") ?? "")) return null;
   const command = list(raw, "argv").filter((word) => typeof word === "string");
-  const program = programOf(command);
   return {
     address,
-    name: text(raw, "name") ?? text(raw, "title") ?? program,
+    name: text(raw, "name") ?? text(raw, "title") ?? programOf(command),
     machine: machineOf(address),
     folder: text(raw, "cwd") ?? "",
     command,
     endedMs: count(raw, "finished_ms") ?? null,
-    rerun: SHELLS.has(program) || AGENTS.has(program),
+    rerun: rerunsSafely(command),
   };
 };
 
 export const sessionsApi = (deps: Deps, caller: string | undefined) => {
   const listed = async (on?: string): Promise<readonly Restorable[]> => {
     const reply = rawOf(await deps.rpc("terminal.list", { all: true }));
+    machinesIn(reply, on);
     const rows = list(reply, "terminals").flatMap((each) => rowOf(rawOf(each)) ?? []);
     return rows.filter((row) => on === undefined || row.machine === on);
   };
@@ -129,36 +153,33 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
         return { ops: [], notes: [`no pane showed ${stopped}; ${restored} runs without one`] };
       },
     });
+  const start = async (row: Restorable): Promise<string> => {
+    const params = compact({
+      argv: row.rerun ? row.command : undefined,
+      cwd: row.folder,
+      ...onOf(row.machine),
+      outlive_parent: true,
+      caller,
+    });
+    return parseTerminal(await deps.rpc("terminal.run", params)).address;
+  };
+  /** Its failure is part of the result: thrown, it would hide what the call already started. */
   const restoreOne = async (row: Restorable, dryRun: boolean): Promise<Restored> => {
     const typed = row.rerun ? null : row.command.map(quote).join(" ");
-    const started = dryRun
-      ? null
-      : (text(
-          rawOf(
-            await deps.rpc(
-              "terminal.run",
-              compact({
-                argv: row.rerun ? row.command : undefined,
-                cwd: row.folder,
-                ...(row.machine === LOCAL ? {} : onOf(row.machine)),
-                outlive_parent: true,
-                caller,
-              }),
-            ),
-          ),
-          "address",
-        ) ?? null);
-    const change = await placeIn(
-      row.machine,
-      localOf(row.address),
-      localOf(started ?? "<restored>"),
-      dryRun,
-    );
-    return { stopped: row.address, address: started, placed: change.ops.length > 0, typed };
+    let address: string | null = null;
+    try {
+      if (!dryRun) address = await start(row);
+      const restored = localOf(address ?? "<restored>");
+      const change = await placeIn(row.machine, localOf(row.address), restored, dryRun);
+      return { stopped: row.address, address, placed: change.ops.length > 0, typed };
+    } catch (error) {
+      return { stopped: row.address, address, placed: false, typed, error };
+    }
   };
   return {
     /** Terminals a restart stopped, with their folder, command and the pane that showed them. */
     list: async (at: { readonly on?: string } = {}): Promise<readonly Restorable[]> => {
+      checkOptions(fail, "sessions.list", at, ["on"]);
       const rows = await listed(at.on);
       const machines = [...new Set(rows.map((row) => row.machine))];
       const panes = await Promise.all(
@@ -183,6 +204,7 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
       addresses: readonly string[],
       given: { readonly dryRun?: boolean } = {},
     ): Promise<readonly Restored[]> => {
+      checkOptions(fail, "sessions.restore", given, ["dryRun"]);
       const done: Restored[] = [];
       for (const row of await pick(addresses))
         done.push(await restoreOne(row, given.dryRun === true));
@@ -191,13 +213,16 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     /** Removes their records: they leave Sessions on every device, and cannot be restored or peeked. */
     dismiss: async (
       addresses: readonly string[],
+      given: Readonly<Record<string, never>> = {},
     ): Promise<{ readonly dismissed: readonly string[] }> => {
+      checkOptions(fail, "sessions.dismiss", given, []);
       const rows = await pick(addresses);
       for (const row of rows) await deps.rpc("terminal.rm", { terminal: hcAddress(row.address) });
       return { dismissed: rows.map((row) => row.address) };
     },
     /** The last lines a terminal printed (default 40), read once; nothing is restored or sent. */
     peek: async (address: string, given: { readonly lines?: number } = {}) => {
+      checkOptions(fail, "sessions.peek", given, ["lines"]);
       const read = rawOf(
         await deps.rpc("terminal.read", {
           terminal: hcAddress(address),

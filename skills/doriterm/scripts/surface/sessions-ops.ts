@@ -1,6 +1,6 @@
 // Sessions: terminals a restart stopped, restored into their panes, dismissed or peeked at.
 import type { Doriterm } from "../sdk.ts";
-import { op } from "../vendor/surface/surface.ts";
+import { describeError, op } from "../vendor/surface/surface.ts";
 import { s } from "../vendor/surface/schema.ts";
 
 const addresses = s.array(s.string(), {
@@ -10,18 +10,20 @@ const addresses = s.array(s.string(), {
 export const sessionsOps = (dt: Doriterm) => ({
   list: op({
     description:
-      "Terminals a restart stopped: folder, command, whether it re-runs (a shell or an agent) and the pane that showed it.",
+      "Terminals a restart stopped: folder, command, whether it re-runs (a bare shell or an agent) and the pane that showed it.",
     input: s.object({ on: s.optional(s.string({ description: "Only this machine's." })) }),
     annotations: { readOnly: true },
     run: ({ on }) => dt.sessions.list(on === undefined ? {} : { on }),
   }),
   restore: op({
     description:
-      "Start each again in its folder, in the pane its stopped terminal held (workspace_undo takes the pane back). A shell or an agent re-runs; any other command is only typed back for the person, never run.",
+      "Start each again in its folder, in the pane its stopped terminal held (workspace_undo takes the pane back). A bare shell or an agent re-runs; any other command is only typed back for the person, never run.",
     input: s.object({ addresses, dryRun: s.optional(s.boolean()) }),
     annotations: { idempotent: false, destructive: false },
-    run: ({ addresses: picked, dryRun }) =>
-      dt.sessions.restore(picked, dryRun === undefined ? {} : { dryRun }),
+    run: async ({ addresses: picked, dryRun }) =>
+      (await dt.sessions.restore(picked, dryRun === undefined ? {} : { dryRun })).map((row) =>
+        "error" in row ? { ...row, error: describeError(row.error) } : row,
+      ),
   }),
   dismiss: op({
     description:
