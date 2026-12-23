@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { APP_DOC, readDoc, viewOf } from "./doc.ts";
-import { DoritermError } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail } from "./errors.ts";
 import type { DisposableEventStream } from "./events.ts";
 import { BROWSER_MOD } from "./pane-kinds.ts";
 import { asNode, blocksOf } from "./pane-tree.ts";
@@ -212,6 +213,7 @@ export const browserPaneApi = (deps: Deps) => {
     );
   return {
     connect: async (address: string, options: PaneConnectOptions): Promise<unknown> => {
+      checkOptions(fail, "browser.connect", options, ["omowright", "answerMs", "commandTimeoutMs"]);
       const parts = partsOf(address);
       await checkBrowserPane(deps.rpc, parts);
       const secret = randomBytes(32).toString("base64url");

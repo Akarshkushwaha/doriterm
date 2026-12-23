@@ -230,3 +230,12 @@ test("a hold the person takes back before the app answers ends the wait", async 
   const api = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });
   expect(await codeOf(api.connect("local/tb1/p1", { omowright }))).toBe("taken_back");
 });
+
+test("a misspelled option is refused before the pane is asked for", async () => {
+  const core = fakeCore(() => null);
+  const api = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });
+  const misspelled = { omowright, answerMS: 5 };
+
+  expect(await codeOf(api.connect("local/tb1/p1", misspelled))).toBe("unknown_option");
+  expect(core.ui()).toEqual({});
+});
