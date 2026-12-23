@@ -35,7 +35,7 @@
 - In the agent SDK, enrolling a machine no longer leaves a temporary entry in the machine list without saying so when
   the connection to hc drops. (#5000)
 - In the agent SDK, `dt.mesh.status()` and `dt.mesh.enroll()` report the host's own reason when its mesh state cannot be
-  read. (#5001)
+  read. (#5074, #5001)
 - In the agent SDK, enrolling two machines at once works: each waits for the other's invite to be used. (#4998)
 - In the agent SDK, `wait({ until })` and `status()` of a `dt.bunshin` command return all of its output. Output from
   more than 10 seconds before the end used to be missing. (#5014)
