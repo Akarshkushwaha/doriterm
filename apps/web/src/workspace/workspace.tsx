@@ -30,7 +30,7 @@ import { layoutSpaces, spaceOfAddress } from "./model.ts";
 import { SpaceSelectionContext } from "./space-selection.ts";
 import { CountsReadContext } from "../devices/use-machine-counts.ts";
 import { useAttention } from "./use-attention.ts";
-import { LiveTerminalsContext } from "./use-shown.ts";
+import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { rosterFor } from "../roster/roster.ts";
 import { useSteady } from "./steady.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";

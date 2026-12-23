@@ -3,7 +3,7 @@ import type { JsonObject } from "@doriface/protocol";
 import { Notice } from "@doriface/ui";
 import { use, useState, useSyncExternalStore } from "react";
 import { NO_TERMINALS } from "../roster/terminals-state.ts";
-import { LiveTerminalsContext } from "../workspace/use-shown.ts";
+import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { restorable } from "./restorable.ts";
 import { restoreAll } from "./restore-run.ts";
 import { running } from "./running.ts";
