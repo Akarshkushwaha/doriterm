@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { memoryStore } from "../storage/idb.ts";
 import { documentsOver } from "../storage/document-store.test-support.ts";
 import { addPack } from "./operations.ts";
-import { defaultSettings } from "./settings.ts";
-import { KeyBarStore } from "./store.ts";
+import { defaultSettings, KEYBAR_VERSION } from "./settings.ts";
+import { KeyBarStore, NewerKeyBarError } from "./store.ts";
 
 test("a change is stored and a new store on the same device reads it back", async () => {
   const storage = memoryStore();
@@ -86,4 +86,25 @@ test("a change whose save failed is saved when it is made again", async () => {
   const next = new KeyBarStore(storage);
   await next.loaded;
   expect(next.settings.packs).toEqual(["tmux"]);
+});
+
+test("a keys bar saved by a newer version is left as it is: this one shows its defaults and saves nothing", async () => {
+  const newer = { version: KEYBAR_VERSION + 1, keys: ["esc", "warp"], rows: 2 };
+  const storage = memoryStore();
+  await storage.put("key-bar", newer);
+  const store = new KeyBarStore(storage);
+  await store.update((current) => addPack(current, "tmux"));
+  expect(await storage.get("key-bar")).toEqual(newer);
+  expect(store.settings).toEqual(defaultSettings());
+  expect(store.error).toBeInstanceOf(NewerKeyBarError);
+});
+
+test("a newer version that saves while this page is open is not written over by the page's next change", async () => {
+  const newer = { version: KEYBAR_VERSION + 1, keys: ["esc", "warp"] };
+  const storage = memoryStore();
+  const store = new KeyBarStore(storage);
+  await store.loaded;
+  await storage.put("key-bar", newer);
+  await expect(store.update((current) => addPack(current, "tmux"))).rejects.toBeInstanceOf(NewerKeyBarError);
+  expect(await storage.get("key-bar")).toEqual(newer);
 });
