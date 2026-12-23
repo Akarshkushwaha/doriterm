@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BunshinSessionError } from "../src/bunshin/errors.ts";
 import { localCore, type Limits } from "./support/local-core.ts";
@@ -51,6 +51,24 @@ describe("glob", () => {
     expect(any.matches).toEqual([`${home}/src/`, `${home}/src/deep/`]);
     expect(named.matches).toEqual(["src/deep/"]);
     expect(plain.matches).toEqual([`${home}/src/a.ts`, `${home}/src/deep`]);
+  });
+
+  test("a pattern without ** does not list the folders it cannot match in", async () => {
+    const { box, home } = await seeded({ stdoutBytes: 400 });
+    for (let at = 0; at < 100; at += 1) writeFileSync(join(home, "src", "deep", `${at}.ts`), "");
+
+    const flat = await box.files.glob(`${home}/src/*.ts`);
+    const braces = await box.files.glob("{top,src/a}.ts");
+
+    expect(flat).toMatchObject({ matches: [`${home}/src/a.ts`], truncated: false });
+    expect(braces.matches).toEqual(["src/a.ts", "top.ts"]);
+  });
+
+  test("a folder that is a link is searched under the link's name", async () => {
+    const { box, home } = await seeded();
+    symlinkSync("src", join(home, "link"));
+
+    expect((await box.files.glob(`${home}/link/*.ts`)).matches).toEqual([`${home}/link/a.ts`]);
   });
 
   test("results past the limit are cut and reported as truncated", async () => {
@@ -108,6 +126,33 @@ describe("grep", () => {
     const grepped = await box.files.grep(join(home, "src"), "needle", { limit: 2 });
 
     expect([grepped.matches.length, grepped.truncated]).toEqual([2, true]);
+  });
+
+  test("what cannot be read is named beside the matches; alone it fails", async () => {
+    const { box, home } = await seeded();
+    const locked = join(home, "src", "locked");
+    mkdirSync(locked);
+    chmodSync(locked, 0);
+
+    const found = await box.files.grep(join(home, "src"), "needle");
+    const alone = await failureOf(box.files.grep(locked, "needle"));
+    chmodSync(locked, 0o700);
+
+    expect(found.matches).toHaveLength(3);
+    expect(found.skipped).toEqual([`${locked}: Permission denied`]);
+    expect(alone).toContain("permission denied");
+  });
+
+  test("grep ends once it has as many matches as asked for", async () => {
+    const { box, home } = await seeded();
+    // Without an end of its own, only a reader that stops can end this search.
+    await box.exec(["mkfifo", join(home, "pipe")]);
+    const feed = box.exec(["sh", "-c", 'yes needle > "$1"', "sh", join(home, "pipe")]);
+
+    const found = await box.files.grep(join(home, "pipe"), "needle", { limit: 1 });
+    await feed;
+
+    expect([found.matches.length, found.truncated]).toEqual([1, true]);
   });
 
   test("a line that is not UTF-8 is flagged lossy", async () => {

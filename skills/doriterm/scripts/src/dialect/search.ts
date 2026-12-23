@@ -42,6 +42,8 @@ export type Grepped = {
   readonly path: string;
   readonly matches: readonly GrepMatch[];
   readonly truncated: boolean;
+  /** What grep said of each file or folder it could not read; absent when it read them all. */
+  readonly skipped?: readonly string[];
 };
 
 const literalBase = (pattern: string): string => {
@@ -49,6 +51,13 @@ const literalBase = (pattern: string): string => {
   const first = parts.findIndex((part) => MAGIC.test(part));
   const base = (first < 0 ? parts.slice(0, -1) : parts.slice(0, first)).join("/");
   return base === "" ? (pattern.startsWith("/") ? "/" : ".") : base;
+};
+
+/** How many folders below its base a pattern can match in, as find's option; none for `**` or a slash in braces. */
+const depthOf = (pattern: string, base: string): string => {
+  if (/\*\*|\{.*\//.test(pattern)) return "";
+  const parts = (path: string) => path.split("/").filter((part) => part !== "").length;
+  return ` -maxdepth ${parts(pattern) - (pattern.startsWith(base) ? parts(base) : 0)}`;
 };
 
 /** The complete lines of a reply hc may have cut: a cut leaves its last line partial. */
@@ -68,10 +77,12 @@ export const glob = async (
   const limit = options.limit ?? SEARCH_LIMIT;
   // A trailing slash asks for folders, as in a shell; the folder part is what names the base.
   const foldersOnly = pattern.length > 1 && pattern.endsWith("/");
-  const base = literalBase(foldersOnly ? pattern.replace(/\/+$/, "") : pattern);
-  // Folders are listed with a trailing slash so a pattern can tell them from files.
+  const named = foldersOnly ? pattern.replace(/\/+$/, "") : pattern;
+  const base = literalBase(named);
+  // Folders are listed with a trailing slash so a pattern can tell them from files; -H enters a base
+  // that is a link.
   const found = await run(
-    `find ${pathArg(base)} -mindepth 1 \\( -type d -exec printf '%s/\\n' {} + \\) -o -print 2>/dev/null`,
+    `find -H ${pathArg(base)} -mindepth 1${depthOf(named, base)} \\( -type d -exec printf '%s/\\n' {} + \\) -o -print 2>/dev/null`,
   );
   if (found.timedOut) {
     throw fail(
@@ -98,10 +109,11 @@ export const glob = async (
 };
 
 const GREP_FAILED = 2;
+const MISSING = 3;
 
 const grepFailure = (fail: Fail, path: string, ran: Searched): Error => {
   const said = ran.stderr.trim().split("\n").at(-1) || `grep exited ${ran.code ?? "by signal"}`;
-  return /no such file/i.test(said)
+  return ran.code === MISSING
     ? fail(
         "not_found",
         "not_found",
@@ -116,6 +128,13 @@ const grepFailure = (fail: Fail, path: string, ran: Searched): Error => {
       );
 };
 
+/** Files that went while grep ran are no news, nor is a remark about the pattern. */
+const skippedIn = (stderr: string): readonly string[] =>
+  stderr
+    .split("\n")
+    .filter((line) => line.startsWith("grep: ") && !/^grep: warning: |No such file/.test(line))
+    .map((line) => line.slice("grep: ".length));
+
 export const grep = async (
   fail: Fail,
   run: RunScript,
@@ -125,12 +144,17 @@ export const grep = async (
 ): Promise<Grepped> => {
   checkOptions(fail, "files.grep", options, ["limit"]);
   const limit = options.limit ?? SEARCH_LIMIT;
-  // grep's own status is kept apart from the line cap: 0 found, 1 none, 2 a bad pattern or path.
+  const [regex, target] = [quote(pattern), pathArg(path)];
+  // The pattern and the path are judged first: after that a status of 2 is a file grep could not
+  // read, whose message is in stderr. head ends grep once it has enough (141 or 2).
   const ran = await run(
     [
-      "exec 4>&1",
-      `rc=$( { { grep -rIHb --null -E -e ${quote(pattern)} -- ${pathArg(path)}; echo $? >&3; } | sed -n '1,${limit + 1}p' >&4; } 3>&1 )`,
-      `[ "$rc" -le 1 ] || exit ${GREP_FAILED}`,
+      "export LC_MESSAGES=C; exec 4>&1",
+      `grep -E -e ${regex} </dev/null >/dev/null; [ $? -le 1 ] || exit ${GREP_FAILED}`,
+      `[ -e ${target} ] || exit ${MISSING}`,
+      `[ -r ${target} ] || { echo "it cannot be read: permission denied" >&2; exit ${GREP_FAILED}; }`,
+      `rc=$( { { grep -rIHb --null -E -e ${regex} -- ${target}; echo $? >&3; } | head -n ${limit + 1} >&4; } 3>&1 )`,
+      `case $rc in 0 | 1 | 2 | 141) ;; *) exit ${GREP_FAILED} ;; esac`,
     ].join("\n"),
   );
   if (ran.timedOut)
@@ -156,5 +180,7 @@ export const grep = async (
     }
     return [{ path: hit[1] ?? "", byteOffset: Number(hit[2]), snippet: hit[3] ?? "", utf8Lossy }];
   });
-  return { path, matches, truncated: lines.length > limit || ran.truncated };
+  const truncated = lines.length > limit || ran.truncated;
+  const skipped = truncated ? [] : skippedIn(ran.stderr);
+  return { path, matches, truncated, ...(skipped.length === 0 ? {} : { skipped }) };
 };

@@ -104,6 +104,7 @@ export const grepResultOf = (value: unknown) => {
     path: need("fs.grep", text(raw, "path")),
     matches: list(raw, "matches").map(grepMatchOf),
     truncated: need("fs.grep", boolean(raw, "truncated")),
+    ...(raw["skipped"] === undefined ? {} : { skipped: strings("fs.grep", raw, "skipped") }),
   };
 };
 
