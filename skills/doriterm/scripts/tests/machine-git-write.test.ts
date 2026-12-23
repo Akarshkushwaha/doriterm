@@ -33,6 +33,20 @@ test("discard keeps what it drops in a ref and leaves the person's own stash alo
   expect(readFileSync(join(dir, "b.md"), "utf8")).toBe("new\n");
 });
 
+test("a write works again once the core that was down is back", async () => {
+  const dir = repo();
+  let down = true;
+  const rpc: Rpc = (method, params) =>
+    down ? Promise.reject(new Error("the core is down")) : localExec(method, params);
+  const box = gitCalls(rpc, {});
+  await expect(box.stage(dir, ["a.ts"])).rejects.toThrow("the core is down");
+  down = false;
+
+  await box.stage(dir, ["a.ts"]);
+
+  expect(staged(dir)).toBe("a.ts");
+});
+
 test("worktrees.add makes a worktree on a new branch that worktrees.list shows", async () => {
   const dir = repo();
   const box = gitCalls(localExec, {});

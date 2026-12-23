@@ -91,8 +91,13 @@ export const gitWrites = (
 ): { readonly git: GitWrites; readonly worktrees: WorktreeWrites } => {
   let methods: Promise<readonly string[]> | undefined;
   const has = async (method: string): Promise<boolean> => {
-    methods ??= rpc("rpc.discover").then((reply) =>
-      list(rawOf(reply), "methods").flatMap((each) => text(rawOf(each), "name") ?? []),
+    methods ??= rpc("rpc.discover").then(
+      (reply) => list(rawOf(reply), "methods").flatMap((each) => text(rawOf(each), "name") ?? []),
+      (error: unknown) => {
+        // The core may be back by the next write.
+        methods = undefined;
+        throw error;
+      },
     );
     return (await methods).includes(method);
   };
