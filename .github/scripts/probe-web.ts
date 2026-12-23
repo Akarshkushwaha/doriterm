@@ -62,14 +62,6 @@ function entryOf(index: string): string {
   return entry;
 }
 
-/** The page's md5 as workbox names it in the worker's precache list, the key the worker asks for it under. */
-function pageRevision(worker: string): string {
-  const entry = /\{[^{}]*"url":"index\.html"[^{}]*\}/.exec(worker)?.[0] ?? "";
-  const revision = /"revision":"([0-9a-f]{32})"/.exec(entry)?.[1];
-  if (revision === undefined) throw new Error("dist/sw.js precaches no index.html");
-  return revision;
-}
-
 export function probes(index: string, worker: string, policy: string, build: string): readonly Probe[] {
   const asset = entryOf(index);
   // The precache list sw.js carries names its URLs relative to the scope, without the leading slash.
@@ -88,7 +80,7 @@ export function probes(index: string, worker: string, policy: string, build: str
     { path: "/pair", headers: NAVIGATION, check: shell },
     // The worker installs this page only when its hash is the build's (vite.config.ts, #4995): one byte changed on the way
     // would refuse every later worker, in silence and for everyone.
-    { path: `/index.html?__WB_REVISION__=${pageRevision(worker)}`, headers: WORKER_FETCH, follow: true, check: shell },
+    { path: "/index.html", headers: WORKER_FETCH, follow: true, check: shell },
     {
       // #3043: the uptime check's liveness route, the Worker's own answer and never a page.
       path: "/healthz",

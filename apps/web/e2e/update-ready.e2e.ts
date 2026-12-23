@@ -17,10 +17,17 @@ async function deployableSite(
   let otherPage = false;
   const server: Server = createServer((request, response) => {
     void (async () => {
-      const answer = await fetch(new URL(request.url ?? "/", upstream));
+      const path = request.url ?? "/";
+      if (path.startsWith("/index.html")) {
+        response.writeHead(307, { location: path.replace("/index.html", "/") });
+        response.end();
+        return;
+      }
+      const answer = await fetch(new URL(path, upstream));
       const body = Buffer.from(await answer.arrayBuffer());
-      const next = deployed && (request.url ?? "").startsWith("/sw.js");
-      const other = otherPage && (request.url ?? "").startsWith("/index.html");
+      const next = deployed && path.startsWith("/sw.js");
+      // The worker follows that redirect as a plain fetch; a visit to the same page is a navigation.
+      const other = otherPage && path === "/" && request.headers["sec-fetch-mode"] === "cors";
       response.writeHead(answer.status, {
         "content-type": answer.headers.get("content-type") ?? "application/octet-stream",
         "cache-control": "no-cache",
