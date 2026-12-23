@@ -137,9 +137,10 @@ export const meshApi = (control: Control, stateDir: () => string, relay = DEFAUL
   };
   const memberNamed = async (wanted: string): Promise<Member> => {
     const { members } = await status();
-    const [hit, ...others] = members.filter(
-      (member) => member.name === wanted || member.hostId === wanted,
-    );
+    // As the host decides it: an exact hostId wins over another member's name.
+    const exact = members.filter((member) => member.hostId === wanted);
+    const [hit, ...others] =
+      exact.length > 0 ? exact : members.filter((member) => member.name === wanted);
     if (hit === undefined) {
       throw new DoritermError(
         "missing",

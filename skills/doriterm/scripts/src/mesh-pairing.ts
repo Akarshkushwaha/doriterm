@@ -194,9 +194,8 @@ const readInvite = async (
   return { real, target };
 };
 
-/** Joins with the link in `file`, a single-use secret: removed afterwards whatever happens. */
-export const joinFromFile = async (control: Control, file: string): Promise<Joined> => {
-  const { real, target } = await readInvite(file);
+/** The link is a single-use secret, so no error repeats it. */
+const joinWith = async (control: Control, target: string): Promise<Joined> => {
   try {
     const joined = rawOf(
       await control(
@@ -214,6 +213,14 @@ export const joinFromFile = async (control: Control, file: string): Promise<Join
     return { meshId: text(joined, "meshId") ?? "", hostId: text(joined, "hostId") ?? "" };
   } catch (error) {
     throw redactError(error, redactor(target));
+  }
+};
+
+/** Joins with the link in `file`, a single-use secret: removed afterwards whatever happens. */
+export const joinFromFile = async (control: Control, file: string): Promise<Joined> => {
+  const { real, target } = await readInvite(file);
+  try {
+    return await joinWith(control, target);
   } finally {
     // Best effort: the join's own outcome is what the caller needs; a spent link is useless. A
     // link to the invite goes too, so the secret is left nowhere.
@@ -241,22 +248,5 @@ export const joinFromToken = async (control: Control, pasted: string): Promise<J
       "paste the complete one-line invite",
     );
   }
-  try {
-    const joined = rawOf(
-      await control(
-        {
-          op: "mesh-join",
-          target,
-          fingerprint: undefined,
-          name: undefined,
-          relay: undefined,
-          yes: true,
-        },
-        JOIN_TIMEOUT_MS,
-      ),
-    );
-    return { meshId: text(joined, "meshId") ?? "", hostId: text(joined, "hostId") ?? "" };
-  } catch (error) {
-    throw redactError(error, redactor(target));
-  }
+  return joinWith(control, target);
 };
