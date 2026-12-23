@@ -48,7 +48,7 @@ Fanout:
 
 `box`:
 
-- `box.exec(command, { cwd, env, stdin, timeoutSeconds })` runs to the end → `{ exitCode, signal, stdout, stderr, timedOut, truncated, elapsedMs }`.
+- `box.exec(command, { cwd, env, stdin, timeoutSeconds })` runs to the end → `{ exitCode, signal, stdout, stderr, timedOut, truncated, elapsedMs }`. What it left in the background (`nohup ... &`) ends with it: use `box.spawn`.
   - String = machine's shell. Array = argv, no shell.
   - Non-zero exit = result, not error.
   - hc ends the command and everything it started after 60 s (default), 600 s max. Output cap 8 MiB (`truncated: true`).
