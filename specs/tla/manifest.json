@@ -345,6 +345,12 @@
         "skills/doriterm/scripts/src/bunshin/in-turn.ts"
       ],
       "description": "Every reader of a recorded command gets each byte once: overlapping status() calls repeat nothing and a wait skips nothing"
+    },
+    {
+      "id": "skill-bunshin-shared-feed",
+      "spec": "specs/tla/skill-bunshin-shared-feed.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/bunshin/fleet-events-machine.ts"],
+      "description": "One poll per machine gives each source of a client every event past its place once, and ends with the last source"
     }
   ]
 }

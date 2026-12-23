@@ -102,13 +102,19 @@ export const endpointTransport =
       const { bun, tree } = await used;
       signal?.throwIfAborted();
       const main = `${tree}/endpoint/main.ts`;
-      const reply = await remote.hc.machine
-        .exec({
-          argv: [bun, main, "call"],
-          ...onOf(remote),
-          input: Buffer.from(`${JSON.stringify(request)}\n`).toString("base64"),
-          timeout: execSeconds(request),
-        })
+      // Hanging up ends the exec. Only a poll for events may be cut; other requests run to their end.
+      const hangUp = request.kind === "events.read" ? signal : undefined;
+      const reply = await remote.hc
+        .call(
+          "machine.exec",
+          {
+            argv: [bun, main, "call"],
+            ...onOf(remote),
+            input: Buffer.from(`${JSON.stringify(request)}\n`).toString("base64"),
+            timeout: execSeconds(request),
+          },
+          hangUp,
+        )
         .catch((error: unknown) => {
           if (!(error instanceof DoritermError) || !mutates(request) || neverStarted(error))
             throw error;
