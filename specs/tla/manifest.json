@@ -150,6 +150,12 @@
         "skills/doriterm/scripts/src/bunshin/fanout.ts"
       ],
       "description": "A fanout target reported as timed out starts no command afterwards"
+    },
+    {
+      "id": "skill-bunshin-shared-feed",
+      "spec": "specs/tla/skill-bunshin-shared-feed.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/bunshin/fleet-events-machine.ts"],
+      "description": "One poll per machine gives each source of a client every event past its place once, and ends with the last source"
     }
   ]
 }

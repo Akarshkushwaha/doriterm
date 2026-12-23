@@ -11,7 +11,8 @@ import { isRaw, rawOf, text, type Raw } from "./json.ts";
 import { exchange } from "./lines.ts";
 
 export type { HcOptions, HcWhere } from "./hc-socket.ts";
-export type Rpc = (method: string, params?: Raw) => Promise<unknown>;
+/** Aborting `signal` hangs up on hc, which ends an exec whose caller has gone. */
+export type Rpc = (method: string, params?: Raw, signal?: AbortSignal) => Promise<unknown>;
 
 export const LOCAL = "local";
 
@@ -116,7 +117,7 @@ export const hcUnreachable = (error: DoritermError): DoritermError =>
   );
 
 export const hcRpc = (options: HcOptions = {}, where: HcWhere = processWhere()): Rpc => {
-  return async (method, params = {}) => {
+  return async (method, params = {}, signal) => {
     let read: HcConfig | undefined;
     const config = (): HcConfig => (read ??= hcConfig(where));
     const seconds = replySeconds(method, params, () => config().waitTimeout);
@@ -124,6 +125,7 @@ export const hcRpc = (options: HcOptions = {}, where: HcWhere = processWhere()):
       unix: hcSocketPath(options, where, config),
       request: { jsonrpc: "2.0", id: 1, method, params: sendable(params) },
       budgetMs: (seconds + MARGIN_SECONDS) * 1000,
+      signal,
       settle: (reply) => answerOf(method, reply),
       unreachable: hcUnreachable,
       closed: (detail) =>

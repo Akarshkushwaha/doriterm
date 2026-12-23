@@ -110,13 +110,13 @@ describe("the endpoint transport", () => {
     expect(getEventListeners(controller.signal, "abort")).toEqual([]);
   });
 
-  test("aborting a retry delay cancels the timer and sends no second call", async () => {
+  test("aborting a retry delay cancels the timer, sends no second call and cuts none", async () => {
     const { remote, root } = rig();
     const waiting = Promise.withResolvers<void>();
     let timerActive = false;
-    let calls = 0;
-    const rpc: Rpc = (method, params = {}) => {
-      if (method === "machine.exec" && Array.isArray(params["argv"])) calls += 1;
+    const cuts: (AbortSignal | undefined)[] = [];
+    const rpc: Rpc = (method, params = {}, cut) => {
+      if (method === "machine.exec" && Array.isArray(params["argv"])) cuts.push(cut);
       return remote.hc.callAny(method, params);
     };
     const transport = endpointTransport({
@@ -135,16 +135,19 @@ describe("the endpoint transport", () => {
     await waiting.promise;
     controller.abort(stopped);
     expect(await pending).toBe(stopped);
-    expect([timerActive, calls]).toEqual([false, 1]);
+    expect([timerActive, cuts]).toEqual([false, [undefined]]);
   });
 
-  test("an aborted read cannot start a worker after an in-flight worker_down reply", async () => {
+  test("an aborted events read is cut, and cannot start a worker after a worker_down reply", async () => {
     const { remote, factory, runs } = rig();
     const controller = new AbortController();
     const failure = new Error("stopped");
-    const rpc: Rpc = async (method, params = {}) => {
+    const cuts: (AbortSignal | undefined)[] = [];
+    const rpc: Rpc = async (method, params = {}, cut) => {
       const result = await remote.hc.callAny(method, params);
-      if (method === "machine.exec" && Array.isArray(params["argv"])) controller.abort(failure);
+      if (method !== "machine.exec" || !Array.isArray(params["argv"])) return result;
+      cuts.push(cut);
+      controller.abort(failure);
       return result;
     };
     const transport = factory({ ...remote, hc: hcClient(rpc) }, "core-box");
@@ -155,6 +158,7 @@ describe("the endpoint transport", () => {
 
     expect(result).toBe(failure);
     expect(runs).toEqual([]);
+    expect(cuts).toEqual([controller.signal]);
   });
 
   test("installs the tree once per hash, starts the worker on worker_down and retries", async () => {

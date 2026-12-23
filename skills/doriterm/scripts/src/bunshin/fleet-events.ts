@@ -54,7 +54,25 @@ const closeAll = (callbacks: readonly (() => void)[]): void => {
  */
 export const fleetEvents = (deps: FleetEventsDeps) => {
   const sources = new Set<() => void>();
+  // Every source of this client reads a machine through one feed: a poll holds one of the few
+  // execs its core runs at once.
+  const machines = new Map<string, ReturnType<typeof machineFeed>>();
   let closed = false;
+
+  const feedOf = (seat: Seat): ReturnType<typeof machineFeed> => {
+    const known = machines.get(seat.id);
+    if (known !== undefined) return known;
+    const feed = machineFeed({
+      machineId: seat.id,
+      transport: deps.executor.transportFor(deps.roster.remoteOf(seat), seat.id),
+      schedule: deps.schedule,
+      report: deps.report,
+      onEnd: () => machines.delete(seat.id),
+      ...(deps.pollMs === undefined ? {} : { pollMs: deps.pollMs }),
+    });
+    machines.set(seat.id, feed);
+    return feed;
+  };
 
   const events = (options: FleetEventOptions): FleetEventSource => {
     const { topics, machineIds } = parseFleetEventOptions(options);
@@ -62,7 +80,7 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
     const wanted = (machineId: string): boolean =>
       machineIds === undefined || machineIds.has(machineId);
     const cursors = new Map<string, number>();
-    const feeds = new Map<string, { readonly stop: () => void }>();
+    const feeds = new Map<string, () => void>();
     const told = new Set<string>();
     let watch: { readonly stop: () => void } | undefined;
     let generation = 0;
@@ -78,26 +96,23 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
       if (generation !== epoch) return;
       if (feeds.has(seat.id) || told.has(seat.id)) return;
       if (!deps.executor.serves(seat.id)) return tell(seat);
-      const transport = deps.executor.transportFor(deps.roster.remoteOf(seat), seat.id);
+      const feed = feedOf(seat);
       if (generation !== epoch) return;
-      const feed = machineFeed({
-        machineId: seat.id,
-        transport,
-        topics: logged,
-        schedule: deps.schedule,
-        cursor: cursors.get(seat.id),
-        push,
-        onCursor: (seq) => cursors.set(seat.id, seq),
-        onNoExecutor: () => {
-          deps.executor.markWithoutBun(seat.id);
-          feeds.delete(seat.id);
-          tell(seat);
+      const leave = feed.join(
+        {
+          topics: logged,
+          push,
+          onCursor: (seq) => cursors.set(seat.id, seq),
+          onNoExecutor: () => {
+            deps.executor.markWithoutBun(seat.id);
+            feeds.delete(seat.id);
+            tell(seat);
+          },
         },
-        report: deps.report,
-        ...(deps.pollMs === undefined ? {} : { pollMs: deps.pollMs }),
-      });
-      if (generation === epoch) feeds.set(seat.id, feed);
-      else feed.stop();
+        cursors.get(seat.id),
+      );
+      if (generation === epoch) feeds.set(seat.id, leave);
+      else leave();
     };
 
     const onSeats = (seats: readonly Seat[], epoch: number): void => {
@@ -105,12 +120,12 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
       if (logged.size === 0) return;
       const errors: unknown[] = [];
       const online = new Set(seats.filter((seat) => seat.online).map((seat) => seat.id));
-      for (const [id, feed] of feeds) {
+      for (const [id, leave] of feeds) {
         if (generation !== epoch) break;
         if (online.has(id)) continue;
         feeds.delete(id);
         try {
-          feed.stop();
+          leave();
         } catch (error) {
           errors.push(error);
         }
@@ -133,7 +148,7 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
 
     const stop = (): void => {
       generation += 1;
-      const active = [...feeds.values()].map((feed) => feed.stop);
+      const active = [...feeds.values()];
       if (watch !== undefined) active.unshift(watch.stop);
       watch = undefined;
       feeds.clear();

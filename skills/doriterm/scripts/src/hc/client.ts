@@ -42,9 +42,10 @@ export const hcClient = (transport: Rpc) => {
   const typed = async <M extends Known>(
     method: M,
     params: HcMethods[M]["params"],
+    signal?: AbortSignal,
   ): Promise<HcMethods[M]["result"]> => {
     checkOptions(fail, `hc.${method}`, params, HC_PARAM_NAMES[method]);
-    return checked(method, await rpc(method, params));
+    return checked(method, await rpc(method, params, signal));
   };
   const live = async (): Promise<{
     readonly version: string;
