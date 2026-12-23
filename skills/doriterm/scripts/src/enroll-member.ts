@@ -63,14 +63,23 @@ const newcomer = (
 
 /**
  * The hostId of the machine the remote step just joined: the one it reported, else the one new
- * member; empty when neither tells. Asked before the next enrollment may join its machine.
+ * member as soon as the mesh lists it; empty when neither told by the deadline. The next
+ * enrollment waits for this answer: once it joined its machine too, nothing tells the two apart.
  */
 export const joinedHostId = async (
   deps: MemberWait,
   before: ReadonlySet<string>,
   stdout: string,
-): Promise<string> =>
-  reportedHostId(stdout) || (newcomer((await meshOrNotYet(deps)).status, before, "")?.hostId ?? "");
+  deadline: number,
+): Promise<string> => {
+  const reported = reportedHostId(stdout);
+  if (reported !== "") return reported;
+  for (;;) {
+    const found = newcomer((await meshOrNotYet(deps)).status, before, "")?.hostId;
+    if (found !== undefined || deps.now() >= deadline) return found ?? "";
+    await deps.sleep(POLL_MS);
+  }
+};
 
 /**
  * Waits for the machine the remote step joined: the member with the known hostId, else the one
@@ -80,8 +89,11 @@ export const joinedHostId = async (
 export const awaitMember = async (
   deps: MemberWait,
   target: string,
-  joined: { readonly before: ReadonlySet<string>; readonly hostId: string },
-  deadline: number,
+  joined: {
+    readonly before: ReadonlySet<string>;
+    readonly hostId: string;
+    readonly deadline: number;
+  },
 ): Promise<Member> => {
   // The last member seen stays the answer when a later status read is not answered.
   let seen: Member | undefined;
@@ -92,7 +104,7 @@ export const awaitMember = async (
       (mesh.status === undefined ? seen : undefined);
     seen = found;
     if (found?.line === "connected") return found;
-    if (deps.now() >= deadline) {
+    if (deps.now() >= joined.deadline) {
       if (found !== undefined) return found;
       throw new DoritermError(
         "enroll_failed",

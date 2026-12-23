@@ -172,7 +172,11 @@ export const enroll = async (
           seconds: INSTALL_SECONDS,
           env,
         });
-        if (ran.code === 0) return { before, hostId: await joinedHostId(deps, before, ran.stdout) };
+        if (ran.code === 0) {
+          const deadline = deps.now() + waitSeconds * 1000;
+          const hostId = await joinedHostId(deps, before, ran.stdout, deadline);
+          return { before, hostId, deadline };
+        }
         if (ran.timedOut)
           throw new DoritermError(
             "enroll_failed",
@@ -186,8 +190,7 @@ export const enroll = async (
           "fix what the installer's last line in the message says, then enroll it again",
         );
       });
-      const deadline = deps.now() + waitSeconds * 1000;
-      return { ...done, action, member: await awaitMember(deps, target, joined, deadline) };
+      return { ...done, action, member: await awaitMember(deps, target, joined) };
     },
   );
   return { ...value, notes };
