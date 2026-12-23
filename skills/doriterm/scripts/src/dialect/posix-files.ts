@@ -14,14 +14,16 @@ const NOT_DIR = 4;
 const IS_DIR = 5;
 
 // One stat for many entries. A record is the mode in hex, the size, `.` and the name, each ended by a
-// slash, which no name holds. An entry that goes while it is listed is left out.
+// slash, which no name holds. GNU's options come first; BSD's stat refuses them before it prints
+// anything. An entry that goes while it is listed is left out.
 export const LIST_SCRIPT = [
   `[ -e "$1" ] || [ -L "$1" ] || exit ${MISSING}`,
   `[ -d "$1" ] || exit ${NOT_DIR}`,
   'cd -- "$1" || exit 1',
-  "export LC_ALL=C",
-  "if stat -c %s . >/dev/null 2>&1; then set -- -c %f/%s/%n/; else set -- -f %Xp/%z/%N/; fi",
-  '{ said=$(find . -mindepth 1 -maxdepth 1 -exec stat "$@" {} + 2>&1 >&3) && exit 0; } 3>&1',
+  "export LC_ALL=C; exec 3>&1",
+  'list() { said=$(find . -mindepth 1 -maxdepth 1 -exec stat "$@" {} + 2>&1 >&3); }',
+  "list -c %f/%s/%n/ && exit 0",
+  'case $said in *"illegal option"*) list -f %Xp/%z/%N/ && exit 0 ;; esac',
   "said=$(printf '%s\\n' \"$said\" | grep -v 'No such file or directory$') || exit 0",
   "printf '%s\\n' \"$said\" >&2; exit 1",
 ].join("\n");
