@@ -315,6 +315,7 @@ export function TerminalView(props: TerminalViewProps) {
               wt={wt}
               scroll={scroll}
               preedit={preedit}
+              focused={focused}
               onPointerEnd={() => handle.current?.focus()}
             />
           </Suspense>
