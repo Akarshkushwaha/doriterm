@@ -278,7 +278,7 @@ export function useLayout(
   type Pending = { readonly machine: string | null; readonly change: DocEdit; interrupted: boolean; tries: number };
   const afterReconnect = useRef<Pending[]>([]);
   // Counts the edits refused, so one refused only after the link is back is made again without waiting for a read.
-  const [refusals, setRefusals] = useState(0);
+  const [, setRefusals] = useState(0);
   const inFlight = useRef(new Set<Pending>());
   const linkUpNow = useCommittedRef(linkUp);
   const byMachine = useMemo(() => {
@@ -308,6 +308,8 @@ export function useLayout(
     },
     [byMachine, failed, linkUpNow],
   );
+  // After every render, not only when a layout changed: an edit refused here goes back on the list after the read it
+  // waited for may already have been drawn.
   useEffect(() => {
     if (!linkUp) {
       for (const pending of inFlight.current) pending.interrupted = true;
@@ -328,7 +330,7 @@ export function useLayout(
         });
       }
     }
-  }, [byMachine, failed, linkUp, refusals]);
+  });
 
   // Panes focused per tab, oldest first, as herdr-app's `before`: moving focus prefers the pane left last.
   const history = useRef(new Map<string, string[]>());
