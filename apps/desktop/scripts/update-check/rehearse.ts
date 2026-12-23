@@ -1,13 +1,14 @@
 #!/usr/bin/env bun
 /**
- * Rehearses an update before it is released (#5055): two AppImages of this checkout, built with the e2e release keys,
- * and a get.doriterm.com on this computer (local-feed.ts). The app downloads, checks and installs the newer one when a
- * person presses Restart to update, and comes back by itself with its settings. A second app has its installer's move
- * broken after the old file is gone: that app must still be there.
+ * Rehearses an update before it is released (#5055): two packages of this checkout, built with the e2e release keys, and
+ * a get.doriterm.com on this computer (local-feed.ts). The app downloads, checks and installs the newer one when a person
+ * presses Restart to update, and comes back by itself with its settings. A second AppImage has its installer's move broken
+ * after the old file is gone: that app must still be there.
  *
- *   DORITERM_E2E_RELEASE_KEYS=1 bun run pack:rehearsal && xvfb-run bun run rehearse
+ *   bun run pack:rehearsal && xvfb-run bun run rehearse dist/rehearsal/9.0.1/*.AppImage dist/rehearsal/9.0.2/*.AppImage
  *
- * update-check.yml does the same with two published releases, on every package.
+ * A deb must be installed already, by somebody who may update it without a password. update-check.yml does the same with
+ * two published releases.
  */
 import { createHash } from "node:crypto";
 import {
@@ -32,7 +33,8 @@ const release = (image: string): Release => ({
   sha256: createHash("sha256").update(readFileSync(image)).digest("hex"),
 });
 const [oldImage, newImage] = process.argv.slice(2);
-if (oldImage === undefined || newImage === undefined) throw new Error("rehearse.ts <old AppImage> <new AppImage>");
+if (oldImage === undefined || newImage === undefined) throw new Error("rehearse.ts <old package> <new package>");
+const DEB = oldImage.endsWith(".deb");
 const [old, next] = [release(oldImage), release(newImage)];
 const MARK = "update-rehearsal";
 // Each computer below gets a temporary folder of its own.
@@ -66,8 +68,8 @@ async function computer(
   const root = mkdtempSync(join(TEMPORARY, "rehearse-"));
   const [apps, home, temporary] = [join(root, "apps"), join(root, "home"), join(root, "tmp")];
   for (const folder of [apps, home, temporary]) mkdirSync(folder, { recursive: true });
-  const installed = join(apps, basename(oldImage ?? ""));
-  copyFileSync(oldImage ?? "", installed);
+  const installed = DEB ? "/opt/Doriterm/Doriterm" : join(apps, basename(oldImage ?? ""));
+  if (!DEB) copyFileSync(oldImage ?? "", installed);
   const feed = await localFeed(newImage ?? "", next.version, next.sha256, root);
   Object.assign(process.env, feed.env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), DORITERM_UPDATES: "on" });
   Object.assign(process.env, {
@@ -75,8 +77,10 @@ async function computer(
     XDG_CACHE_HOME: join(home, ".cache"),
     PATH: `${path}${process.env["PATH"] ?? ""}`,
   });
-  const app = installedApp("appimage", installed, [old, next]);
-  const open = () => openApp(app.exe(), [...feed.args, "--disable-gpu"]);
+  const app = installedApp(DEB ? "deb" : "appimage", installed, [old, next]);
+  // Chromium runs as root, in a container for one, only without its sandbox.
+  const sandbox = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+  const open = () => openApp(app.exe(), [...feed.args, ...sandbox, "--disable-gpu"]);
   try {
     const page = await open();
     await page.evaluate((mark) => localStorage.setItem(mark, "kept"), MARK);
@@ -107,13 +111,15 @@ await computer("an update that goes well", async ({ app, page, files, open }) =>
     const now = app.mainPids();
     return app.version() === next.version && now.length > 0 && now.every((pid) => !before.includes(pid));
   });
-  await until("the end of the old version's second name", 60_000, () => files().length === 1);
+  await until("the end of the old version's second name", 60_000, () => files().length <= 1);
   await end(app);
   const again = await open();
   const kept = await again.evaluate((mark) => localStorage.getItem(mark), MARK);
   if (kept !== "kept") throw new Error("the settings did not outlive the update");
 });
 
+// dpkg unpacks beside the installed files before it replaces them; there is no move of ours to break.
+if (DEB) process.exit(0);
 const broken = mkdtempSync(join(TEMPORARY, "rehearse-mv-"));
 writeFileSync(join(broken, "mv"), `#!/bin/sh\ntouch "$0.asked"\necho 'mv: broken for this rehearsal' >&2\nexit 1\n`, {
   mode: 0o755,

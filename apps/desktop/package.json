@@ -17,8 +17,8 @@
     "pack": "bun run build:web && bun run build && bun run build:host && electron-builder --dir",
     "pack:e2e": "bun run build:web && bun run build && bun run build:host && electron-builder --dir -c.electronFuses.enableNodeCliInspectArguments=true",
     "dist": "bun run build:web && bun run build && bun run build:host all && electron-builder",
-    "pack:rehearsal": "bun run build:web && bun run build && bun run build:host && electron-builder --linux AppImage --x64 --publish never -c.extraMetadata.version=9.0.1 -c.directories.output=dist/rehearsal/old && electron-builder --linux AppImage --x64 --publish never -c.extraMetadata.version=9.0.2 -c.directories.output=dist/rehearsal/new",
-    "rehearse": "bun scripts/update-check/rehearse.ts dist/rehearsal/old/Doriterm-9.0.1-x86_64.AppImage dist/rehearsal/new/Doriterm-9.0.2-x86_64.AppImage",
+    "pack:rehearsal": "bun scripts/update-check/pack-rehearsal.ts",
+    "rehearse": "bun scripts/update-check/rehearse.ts",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

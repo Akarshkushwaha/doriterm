@@ -54,12 +54,10 @@ export async function localFeed(image: string, version: string, sha256: string, 
   const name = basename(image);
   const sums = Buffer.from(`${sha256}  ${name}\n`);
   // As the get Worker composes it: the file's path starts with its version.
-  const feed = readFileSync(join(image, "..", "latest-linux.yml"), "utf8").replaceAll(
-    /(url|path): (?=Doriterm)/g,
-    `$1: ${version}/`,
-  );
+  const list = process.arch === "arm64" ? "latest-linux-arm64.yml" : "latest-linux.yml";
+  const feed = readFileSync(join(image, "..", list), "utf8").replaceAll(/(url|path): (?=Doriterm)/g, `$1: ${version}/`);
   const texts: Readonly<Record<string, string | Buffer>> = {
-    "/desktop/stable/latest-linux.yml": feed,
+    [`/desktop/stable/${list}`]: feed,
     [`/v/${version}/SHA256SUMS.txt`]: sums,
     [`/v/${version}/SHA256SUMS.txt.sig`]: signRelease(sums, E2E_RELEASE_SECRET),
   };
