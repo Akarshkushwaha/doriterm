@@ -134,6 +134,15 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-recorded-output",
+      "spec": "specs/tla/skill-recorded-output.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/recorded-command*.ts",
+        "skills/doriterm/scripts/src/bunshin/in-turn.ts"
+      ],
+      "description": "Every reader of a recorded command gets each byte once: overlapping status() calls repeat nothing and a wait skips nothing"
     }
   ]
 }
