@@ -7,7 +7,6 @@ import { hcAddress, type Rpc } from "./rpc.ts";
 import { signalName } from "./signals.ts";
 import {
   checkExpected,
-  checkKeyable,
   checkOccupant,
   claimKey,
   releaseKey,
@@ -124,7 +123,6 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
       const sent = options.key === undefined ? undefined : sentLabel(options.key);
       const terminal = await ownedOrRefuse(rpc, address, "send to");
       checkOccupant(terminal, options.expect);
-      if (sent !== undefined) checkKeyable(terminal);
       const claim = sent === undefined ? undefined : await claimKey(rpc, terminal, sent);
       if (sent !== undefined && claim === undefined) {
         return { started: undefined, turn: terminal.turn, wait: undefined, duplicate: true };

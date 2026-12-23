@@ -4,7 +4,7 @@
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, hasCode } from "./errors.ts";
 import type { Rpc } from "./rpc.ts";
-import { isProtected, parseTerminal, type Labels, type Terminal } from "./terminals.ts";
+import { parseTerminal, type Labels, type Terminal } from "./terminals.ts";
 
 /**
  * Who must hold the terminal. hc knows no agent session id; the program's `pid`, read from the
@@ -64,16 +64,6 @@ export const checkOccupant = (terminal: Terminal, expected: Occupant | undefined
       "occupant_mismatch",
       `${terminal.address} holds another occupant (${found.join("; ")}); nothing was typed`,
       "read it with term.get(), correct your ledger, and send to the terminal that holds the session you meant",
-    );
-  }
-};
-
-export const checkKeyable = (terminal: Terminal): void => {
-  if (isProtected(terminal)) {
-    throw new DoritermError(
-      "usage",
-      `${terminal.address} is the person's own terminal; a send key would relabel it`,
-      "send to it under their grant without a key, and read it back before any resend",
     );
   }
 };
