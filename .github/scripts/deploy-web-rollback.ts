@@ -66,7 +66,7 @@ export function rollbackIssue(rollback: Rollback, restored: boolean): { title: s
       `- ${state}`,
       ...(stage === "staging" ? [`- Production does not get ${head}: it takes only a build that passed staging.`] : []),
       "",
-      "Fix forward with a new commit, or revert the change; the next commit that passes CI's Check deploys again.",
+      "Fix forward with a new commit, or revert the change; the next commit whose CI jobs pass deploys again.",
     ].join("\n"),
   };
 }
@@ -140,7 +140,7 @@ export function pastStagingIssue({ head, actor, rollbackOutcome, runUrl }: PastS
   return {
     title: `Deploy web: ${head.slice(0, 12)} was deployed to production past staging`,
     body: [
-      `${actor} started Deploy web with past_staging, so ${head} was deployed to production without passing staging. CI's Check had passed on it.`,
+      `${actor} started Deploy web with past_staging, so ${head} was deployed to production without passing staging. CI's Check and Web e2e had passed on it.`,
       "",
       `- Run: ${runUrl}`,
       `- ${after}`,
