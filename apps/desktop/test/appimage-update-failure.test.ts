@@ -3,6 +3,7 @@ import { AppImageUpdater } from "electron-updater/out/AppImageUpdater";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AppImageKeeper } from "../src/main/appimage-keeper.ts";
 import { UpdateWatch } from "../src/main/updater.ts";
 
 // electron-updater's own AppImageUpdater replaces real files here (#5055); only its network is left out.
@@ -60,6 +61,7 @@ test.skipIf(process.platform === "win32")(
       log: () => undefined,
       timer: () => () => undefined,
       verify: () => Promise.resolve(),
+      keeper: new AppImageKeeper({ appImage: installed, record: join(root, "record.json"), log: () => undefined }),
     });
     watch.start();
     updater.emit("update-available", { version: "9.0.2" } as never);
