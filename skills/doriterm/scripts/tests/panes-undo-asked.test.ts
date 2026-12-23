@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import { snapshot } from "../src/commit.ts";
 import type { Raw } from "../src/json.ts";
-import { contentOf, specOf } from "../src/pane-kinds.ts";
+import { contentOf, specOf, type PaneTarget } from "../src/pane-kinds.ts";
+import { replayable } from "../src/replay.ts";
 import { connect } from "../sdk.ts";
 import { fakeCore } from "./support/fake-core.ts";
 import { scratchDir } from "./support/scratch.ts";
@@ -96,3 +98,27 @@ test("a split from the palette with empty words starts no shell", async () => {
   await expect(refused).rejects.toMatchObject({ code: "usage", message: "asked is empty" });
   expect(core.calls().filter((call) => call.method === "terminal.run")).toEqual([]);
 });
+
+test.each([
+  ["file", { kind: "file", path: "/repo/a.md" }, { kind: "file", path: "/repo/b.md" }],
+  ["page", { kind: "browser", url: "http://a.test/" }, { kind: "browser", url: "http://b.test/" }],
+] as const)(
+  "a step that changes which %s a pane shows is no view change",
+  async (_name, was, is) => {
+    const root = (shown: PaneTarget): Raw => ({
+      id: "s",
+      type: "row",
+      children: [pane("p-own", { terminal: "t5" }), pane("p", contentOf(specOf(shown, "local")))],
+    });
+    const tab = { id: "tb", name: "own", root: root(was) };
+    const core = fakeCore({
+      spaces: [{ id: "sp", name: "Home", folder: "/repo", tabs: [tab] }],
+      terminals: [{ address: "t5", name: "opened-aa" }],
+    });
+    const { snap } = await snapshot(core.rpc, "local");
+
+    const plan = replayable(snap, [{ kind: "tab.root", tab: "tb", from: root(was), to: root(is) }]);
+
+    expect(plan.ops).toEqual([]);
+  },
+);

@@ -3,7 +3,7 @@ import { idOf, terminalsIn } from "./doc.ts";
 import { assertNever } from "./errors.ts";
 import { rawOf, sameJson, text } from "./json.ts";
 import type { Op } from "./ops.ts";
-import { BROWSER_MOD, VIEWER_MODS } from "./pane-kinds.ts";
+import { BROWSER_MOD, TARGET, VIEWER_MODS } from "./pane-kinds.ts";
 import { asNode } from "./pane-tree.ts";
 import { notOurs } from "./targets.ts";
 import type { JsonValue } from "./vendor/doriterm-layout/json.ts";
@@ -49,12 +49,18 @@ const VIEWS: ReadonlySet<string | undefined> = new Set([
   BROWSER_MOD,
 ]);
 
-/** The tree without what its viewers and web pages keep of their view (wrap, zoom, line, address). */
+/** The tree without what its viewers and web pages keep of their view (wrap, zoom, line, find). */
 const withoutViews = (node: Node): JsonValue => {
   if (typeOf(node) !== "block")
     return { ...node, children: childrenOf(node).map((child) => withoutViews(child)) };
-  const mod = text(rawOf(node["content"]), "mod");
-  return VIEWS.has(mod) ? { ...node, content: { mod: mod ?? null } } : node;
+  const content = rawOf(node["content"]);
+  const mod = text(content, "mod");
+  if (!VIEWS.has(mod)) return node;
+  const props = rawOf(content["props"]);
+  return {
+    ...node,
+    content: { mod: mod ?? null, shows: TARGET.map((key) => text(props, key) ?? null) },
+  };
 };
 
 /** Whether a step changed only the view of panes, which needs no words in any tab. */
