@@ -154,13 +154,16 @@ describe("the Windows setup's space check (#5077)", () => {
     expect(run({ ...APP, free: 500, silent: true }).done).toEqual([REMOVE]);
   });
 
-  test("a refusal is written down for the app, only where it has been used before (#5070)", () => {
+  test("a silent refusal is written down for the app, only where it has been used before (#5070)", () => {
     const written = expect.stringMatching(/^tell \{"version":".*","needsMb":7\d\d,"freeMb":500,"drive":"C:"\}$/);
     const refused = { ...APP, free: 500, settings: true };
     expect(run({ ...refused, silent: true }).done).toEqual([written, REMOVE]);
-    // After Restart to update the old app starts again by itself, so the file has to be there before it does.
-    for (const silent of [true, false])
-      expect(run({ ...refused, silent, forceRun: true }).done).toEqual([written, "start the old app", REMOVE]);
+    // The old app may start again by itself, so the file has to be there before it does.
+    expect(run({ ...refused, silent: true, forceRun: true }).done).toEqual([written, "start the old app", REMOVE]);
+    // After Restart to update the person has just read the installer's own window.
+    const shown = run({ ...refused, forceRun: true });
+    expect(shown.message).toContain("500 MB are free");
+    expect(shown.done).toEqual(["start the old app", REMOVE]);
     expect(run({ ...APP, old: 0, free: 500, silent: true }).done).toEqual([REMOVE]);
     expect(run({ ...APP, free: 800, settings: true }).done).toEqual([]);
   });

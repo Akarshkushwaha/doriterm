@@ -117,7 +117,9 @@ doriterm_arch_supported:
   ${EndIf}
   ${If} $7 < $3
     # The app that is there reads this at its next start and says it once (src/main/update-no-space.ts, #5070).
-    ${If} ${FileExists} "$APPDATA\doriface\*.*"
+    # With the window below, the person has just read it.
+    ${If} ${Silent}
+    ${AndIf} ${FileExists} "$APPDATA\doriface\*.*"
       StrCpy $6 $5 2
       FileOpen $9 "$APPDATA\doriface\update-no-space.json" w
       FileWrite $9 '{"version":"${VERSION}","needsMb":$3,"freeMb":$7,"drive":"$6"}'

@@ -42,7 +42,7 @@ const told = (version: string, needsMb = 778, freeMb = 500): UpdateNotice => ({
 });
 
 test("the installer writes into the app's settings folder, and only for an app that has one", () => {
-  expect(installer).toContain(`\${If} \${FileExists} "$APPDATA\\${LEGACY_STORAGE_DIR}\\*.*"`);
+  expect(installer).toContain(`\${AndIf} \${FileExists} "$APPDATA\\${LEGACY_STORAGE_DIR}\\*.*"`);
   expect(installer).toContain(`FileOpen $9 "$APPDATA\\${LEGACY_STORAGE_DIR}\\update-no-space.json" w`);
 });
 
