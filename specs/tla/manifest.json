@@ -318,6 +318,12 @@
       "spec": "specs/tla/skill-enroll-borrow.tla.ts",
       "watch": ["skills/doriterm/scripts/src/enroll-machine.ts"],
       "description": "The machine an enrollment adds to the core for itself is gone when it settles, or the caller is told it may remain"
+    },
+    {
+      "id": "skill-mesh-offer",
+      "spec": "specs/tla/skill-mesh-offer.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/mesh.ts", "skills/doriterm/scripts/src/enroll.ts"],
+      "description": "One client's enrollments and invites open the host's single offer in turn, so no enrollment joins with a link the next one voided"
     }
   ]
 }

@@ -35,7 +35,8 @@ export type Enrolled = {
 export type EnrollDeps = {
   readonly hc: Hc;
   readonly status: () => Promise<MeshStatus>;
-  readonly offer: () => Promise<Offer>;
+  /** Opens an offer for `use` and keeps it valid until that settles. */
+  readonly offered: <T>(use: (offer: Offer) => Promise<T>) => Promise<T>;
   readonly sleep: (ms: number) => Promise<unknown>;
   readonly now: () => number;
 };
@@ -162,24 +163,24 @@ export const enroll = async (
       if (done.dryRun) return { ...done, action, member: undefined };
 
       const before = new Set(mesh?.members.map((member) => member.hostId));
-      const { link } = await deps.offer();
       const script =
         action === "join" ? joinScript(options.stateDir) : installScript(options.stateDir);
-      const ran = await exec(deps.hc, on, script, {
-        stdin: `${link}\n`,
-        seconds: INSTALL_SECONDS,
-        env,
-      });
-      if (ran.code !== 0) {
+      const hostId = await deps.offered(async ({ link }) => {
+        const ran = await exec(deps.hc, on, script, {
+          stdin: `${link}\n`,
+          seconds: INSTALL_SECONDS,
+          env,
+        });
+        if (ran.code === 0) return joinedHostId(ran.stdout);
         const said = lastLine(redactor(link)(`${ran.stdout}\n${ran.stderr}`));
         throw new DoritermError(
           "enroll_failed",
           `${action} on ${target} exited ${ran.code ?? "by signal"}: ${said}`,
           "fix what the installer's last line in the message says, then enroll it again",
         );
-      }
+      });
       const deadline = deps.now() + waitSeconds * 1000;
-      const joined = { before, hostId: joinedHostId(ran.stdout) };
+      const joined = { before, hostId };
       return { ...done, action, member: await awaitMember(deps, target, joined, deadline) };
     },
   );

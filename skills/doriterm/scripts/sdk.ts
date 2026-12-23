@@ -125,7 +125,7 @@ export const connect = (options: ConnectOptions = {}) => {
   const where = { home, env: process.env, exists: existsSync };
   const hostState = () => locateStateDir(where, options.hostStateDir);
   const control = hostControl(hostState);
-  const { offer, ...mesh } = meshApi(control, hostState);
+  const { offered, ...mesh } = meshApi(control, hostState);
   const hc = defineGuesses(hcClient(protectPersonsTerminals(rpc)), "dt.hc", HC_GUESSES, fail);
   const eventSource: EventSource =
     options.events ?? ((filter, signal) => hcEvents(filter, options.hc, undefined, { signal }));
@@ -187,7 +187,7 @@ export const connect = (options: ConnectOptions = {}) => {
       ...mesh,
       enroll: (target: string, enrollOptions?: EnrollOptions) =>
         enroll(
-          { hc, status: mesh.status, offer, sleep: Bun.sleep, now: Date.now },
+          { hc, status: mesh.status, offered, sleep: Bun.sleep, now: Date.now },
           target,
           enrollOptions,
         ),

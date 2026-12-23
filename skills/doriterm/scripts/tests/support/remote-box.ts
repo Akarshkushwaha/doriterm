@@ -259,13 +259,9 @@ export const box = (setup: Setup): Box => {
           ? Promise.reject(new DoritermError("no_mesh", "no mesh", "join one"))
           : Promise.resolve(next);
       },
-      offer: () => {
+      offered: (use) => {
         offers += 1;
-        return Promise.resolve({
-          link: LINK,
-          fingerprint: "AB12",
-          expires: "2026-01-01T00:00:00.000Z",
-        });
+        return use({ link: LINK, fingerprint: "AB12", expires: "2026-01-01T00:00:00.000Z" });
       },
       sleep: () => {
         clock += 3000;
