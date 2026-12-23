@@ -25,7 +25,7 @@ import { EXEC_MAX_SECONDS, type Rpc } from "./rpc.ts";
 
 export type { Edit } from "./dialect/edits.ts";
 export type { FileEntry } from "./dialect/posix-files.ts";
-export type { Globbed, GrepMatch, Grepped, SearchOptions } from "./dialect/search.ts";
+export type { Globbed, GrepMatch, Grepped, SearchOptions, Unread } from "./dialect/search.ts";
 export type FileWritten = { readonly path: string; readonly bytes: number };
 export type LineRange = { readonly startLine?: number; readonly endLine?: number };
 

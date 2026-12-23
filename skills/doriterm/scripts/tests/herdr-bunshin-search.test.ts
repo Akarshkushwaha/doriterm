@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { connect } from "../sdk.ts";
 import { BunshinSessionError } from "../src/bunshin/errors.ts";
+import type { Rpc } from "../src/rpc.ts";
 import { localCore, type Limits } from "./support/local-core.ts";
 
 const seeded = async (limits: Limits = {}) => {
@@ -71,6 +73,33 @@ describe("glob", () => {
     expect(globbed.matches.filter((path) => !existsSync(join(home, path)))).toEqual([]);
   });
 
+  test("a pattern without ** is not cut short by what lies in deeper folders (#4980)", async () => {
+    const { box, home } = await seeded({ stdoutBytes: 2_000 });
+    mkdirSync(join(home, "src", "big", "sub"), { recursive: true });
+    for (let n = 0; n < 100; n += 1) {
+      writeFileSync(join(home, "src", "big", "sub", `file-${n}.ts`), "");
+    }
+
+    const flat = await box.files.glob("src/*.ts");
+    const folder = await box.files.glob("src/*/");
+    const below = await box.files.glob("src/*/*.{ts,md}");
+
+    expect(flat).toMatchObject({ matches: ["src/a.ts"], truncated: false });
+    expect(folder).toMatchObject({ matches: ["src/big/", "src/deep/"], truncated: false });
+    expect(below).toMatchObject({ matches: ["src/deep/b.ts", "src/deep/c.md"], truncated: false });
+  });
+
+  test("a base that is a link to a folder is entered (#4980)", async () => {
+    const { box, home } = await seeded();
+    symlinkSync(join(home, "src"), join(home, "linked"));
+
+    expect((await box.files.glob("linked/*.ts")).matches).toEqual(["linked/a.ts"]);
+    expect((await box.files.glob("linked/**/*.ts")).matches).toEqual([
+      "linked/a.ts",
+      "linked/deep/b.ts",
+    ]);
+  });
+
   test("a listing that ran out of time fails instead of returning part of it", async () => {
     const { core, box, home } = await seeded();
     core.alterExec(
@@ -108,6 +137,69 @@ describe("grep", () => {
     const grepped = await box.files.grep(join(home, "src"), "needle", { limit: 2 });
 
     expect([grepped.matches.length, grepped.truncated]).toEqual([2, true]);
+  });
+
+  // Root reads what no mode lets anyone else read.
+  test.skipIf(process.getuid?.() === 0)(
+    "an unreadable folder costs only its own matches, and is named (#4980)",
+    async () => {
+      const { box, home } = await seeded();
+      const locked = join(home, "src", "locked");
+      mkdirSync(locked);
+      writeFileSync(join(locked, "d.ts"), "needle\n");
+      chmodSync(locked, 0);
+      try {
+        const found = await box.files.grep(join(home, "src"), "needle");
+        const none = await box.files.grep(join(home, "src"), "absent-word");
+        const alone = await failureOf(box.files.grep(locked, "needle"));
+
+        expect(found.matches).toHaveLength(3);
+        expect(found.unread).toEqual([{ path: locked, reason: expect.any(String) }]);
+        expect(none).toMatchObject({ matches: [], unread: [{ path: locked }] });
+        expect(alone).not.toBe("resolved");
+        expect(alone).not.toContain("no such path");
+      } finally {
+        chmodSync(locked, 0o700);
+      }
+    },
+  );
+
+  test("the search ends at its limit instead of reading on (#4980)", async () => {
+    const { box, home } = await seeded();
+    const pipe = join(home, "endless");
+    // Its writer never closes it, so a search that reads to the end never answers.
+    const script =
+      'mkfifo "$1" && exec 3<>"$1" && printf "needle\\nneedle\\n" >&3 && echo && exec cat';
+    const writer = Bun.spawn(["sh", "-c", script, "sh", pipe], { stdin: "pipe", stdout: "pipe" });
+    try {
+      await writer.stdout.getReader().read();
+
+      const found = await box.files.grep(pipe, "needle", { limit: 1 });
+
+      expect(found).toMatchObject({ matches: [{ byteOffset: 0 }], truncated: true });
+      expect(found.unread).toBeUndefined();
+    } finally {
+      writer.kill();
+    }
+  });
+
+  test("the limit is no failure where the shell ignores SIGPIPE", async () => {
+    const { core, home } = await seeded();
+    for (let n = 0; n < 200; n += 1) {
+      writeFileSync(join(home, "src", `m-${n}.txt`), "needle\n".repeat(50));
+    }
+    const rpc: Rpc = (method, params = {}) => {
+      const { argv } = params;
+      if (method !== "machine.exec" || !Array.isArray(argv)) return core.rpc(method, params);
+      const ignoring = ["sh", "-c", `trap '' PIPE; exec "$@"`, "sh", ...argv];
+      return core.rpc(method, { ...params, argv: ignoring });
+    };
+    const box = await connect({ rpc }).machines.get("box");
+
+    const found = await box.files.grep(join(home, "src"), "needle", { limit: 1 });
+
+    expect(found.matches).toHaveLength(1);
+    expect(found.truncated).toBe(true);
   });
 
   test("a line that is not UTF-8 is flagged lossy", async () => {

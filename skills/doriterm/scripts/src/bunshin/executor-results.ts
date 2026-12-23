@@ -1,7 +1,7 @@
 import { count, isRaw, list, rawOf, text, type Raw } from "../json.ts";
 import { ReadLimitError, BunshinError } from "./errors.ts";
 import type { ProcessInfo } from "./extras.ts";
-import type { GrepMatch } from "../dialect/search.ts";
+import type { GrepMatch, Unread } from "../dialect/search.ts";
 import type { ShellResult } from "./shell.ts";
 
 // What the executor sends back is JSON from another machine: each result the machine handle
@@ -90,12 +90,18 @@ const grepMatchOf = (value: unknown): GrepMatch => {
   };
 };
 
+const unreadOf = (value: unknown): Unread => {
+  const raw = object("fs.grep", value);
+  return { path: need("fs.grep", text(raw, "path")), reason: need("fs.grep", text(raw, "reason")) };
+};
+
 export const grepResultOf = (value: unknown) => {
   const raw = object("fs.grep", value);
   return {
     path: need("fs.grep", text(raw, "path")),
     matches: list(raw, "matches").map(grepMatchOf),
     truncated: need("fs.grep", boolean(raw, "truncated")),
+    ...(raw["unread"] === undefined ? {} : { unread: list(raw, "unread").map(unreadOf) }),
   };
 };
 

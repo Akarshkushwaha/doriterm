@@ -70,8 +70,8 @@ Fanout:
   - `box.files.edit(path, { oldText, newText, replaceAll })`, or an array of edits. Each `oldText` must occur exactly once in the original file, unless `replaceAll: true`. All apply or none. Missing, repeated or empty `oldText`: `usage`, file untouched.
   - `box.files.list(path)` → `[{ name, kind, bytes }]` by name; `kind`: `file`, `dir`, `link`, `other`.
   - `box.files.delete(path, { recursive })`: folder ONLY with `recursive: true`. Missing path: `not_found`.
-  - `box.files.glob(pattern, { limit })` → `{ pattern, matches, truncated }`, sorted. `*` within a folder, `**` across. Relative pattern: from the home. Trailing `/`: folders only, each named with its slash.
-  - `box.files.grep(path, pattern, { limit })` → `{ path, matches: [{ path, byteOffset, snippet, utf8Lossy }], truncated }`. File or folder, extended regex. Bad pattern: `failed`; missing path: `not_found`.
+  - `box.files.glob(pattern, { limit })` → `{ pattern, matches, truncated }`, sorted. `*` within a folder, `**` across. A linked folder named before the first wildcard is entered; links below it are not. Relative pattern: from the home. Trailing `/`: folders only, each named with its slash.
+  - `box.files.grep(path, pattern, { limit })` → `{ path, matches: [{ path, byteOffset, snippet, utf8Lossy }], truncated, unread? }`. File or folder, extended regex. `unread`: `{ path, reason }` for each file or folder below that could not be read; the matches elsewhere still come. Bad pattern: `failed`; missing path: `not_found`.
   - `glob`, `grep` stop at `limit` (default and max 10000), set `truncated`. Same code as herdr-bunshin's `m.files.glob` / `grep`.
 - `box.spawn(command, { name, cwd, labels, env, keep, outliveParent, notify, removeOnExit })` starts a long-running command, returns its terminal handle at once. Use for anything outlasting an `exec`.
   - `keep`: terminal lost to a crash or shutdown comes back in place, via the program's own resume command if it reported one, else as a shell.
