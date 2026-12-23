@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { coreError } from "../src/errors.ts";
 import type { Raw } from "../src/json.ts";
 import { sessionsApi } from "../src/sessions.ts";
 import { workspaceApi } from "../src/workspace.ts";
@@ -105,6 +106,37 @@ test("restore re-runs a shell in its old pane and only types any other command; 
   await workspaceApi(deps, join(scratchDir(), "none.json")).undo();
   expect(JSON.stringify(core.value())).toContain('"terminal":"t4"');
   expect(JSON.stringify(core.value())).not.toContain(`"terminal":"${shell?.address ?? ""}"`);
+});
+
+test("restore answers for every address: a refused start, a refused placement and the rest beside them", async () => {
+  const rows = ["t4", "t5", "t6"].map((address) =>
+    terminalRow(address, {
+      argv: ["omo"],
+      cwd: `/srv/${address}`,
+      state: "finished",
+      reason: "server_stop",
+    }),
+  );
+  const core = fakeCore({
+    spaces: [space("sp-home", "Home", [tab("tb-api", "api", "t4"), tab("tb-web", "web", "t6")])],
+    answers: {
+      "terminal.list": () => ({ terminals: rows, hidden_finished: 0, machines: [] }),
+      "terminal.run": (params) => {
+        if (params["cwd"] === "/srv/t5") throw coreError("spawn_failed", "no such folder");
+        return terminalRow(params["cwd"] === "/srv/t4" ? "t10" : "t11");
+      },
+      "doc.set": () => {
+        throw coreError("unavailable", "the document is away");
+      },
+    },
+  });
+  const sessions = sessionsApi(depsFor(core), undefined);
+  expect(await sessions.restore(["t4", "t5", "t6"])).toMatchObject([
+    { stopped: "t4", address: "t10", placed: false, error: { code: "unavailable" } },
+    { stopped: "t5", address: null, placed: false, error: { code: "spawn_failed" } },
+    { stopped: "t6", address: "t11", placed: false, error: { code: "unavailable" } },
+  ]);
+  expect(runs(core).map((params) => params["cwd"])).toEqual(["/srv/t4", "/srv/t5", "/srv/t6"]);
 });
 
 test("a dry run starts nothing and writes nothing", async () => {

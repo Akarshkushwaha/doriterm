@@ -1,6 +1,6 @@
 // Sessions: terminals a restart stopped, restored into their panes, dismissed or peeked at.
 import type { Doriterm } from "../sdk.ts";
-import { op } from "../vendor/surface/surface.ts";
+import { describeError, op } from "../vendor/surface/surface.ts";
 import { s } from "../vendor/surface/schema.ts";
 
 const addresses = s.array(s.string(), {
@@ -20,8 +20,10 @@ export const sessionsOps = (dt: Doriterm) => ({
       "Start each again in its folder, in the pane its stopped terminal held (workspace_undo takes the pane back). A bare shell or an agent re-runs; any other command is only typed back for the person, never run.",
     input: s.object({ addresses, dryRun: s.optional(s.boolean()) }),
     annotations: { idempotent: false, destructive: false },
-    run: ({ addresses: picked, dryRun }) =>
-      dt.sessions.restore(picked, dryRun === undefined ? {} : { dryRun }),
+    run: async ({ addresses: picked, dryRun }) =>
+      (await dt.sessions.restore(picked, dryRun === undefined ? {} : { dryRun })).map((row) =>
+        "error" in row ? { ...row, error: describeError(row.error) } : row,
+      ),
   }),
   dismiss: op({
     description:

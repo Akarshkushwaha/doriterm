@@ -11,7 +11,7 @@ import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { panesIn } from "./pane-rows.ts";
 import { asNode, blocksOf, terminalOf } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
-import { machinesIn } from "./terminals.ts";
+import { machinesIn, parseTerminal } from "./terminals.ts";
 import { idOf } from "./vendor/doriterm-layout/layout/node.ts";
 import { replacePane, terminalBlock } from "./vendor/doriterm-layout/layout/tree.ts";
 
@@ -41,12 +41,14 @@ export type Restorable = {
 };
 export type Restored = {
   readonly stopped: string;
-  /** The new terminal; null on a dry run. */
+  /** The new terminal; null on a dry run or when none is known to have started. */
   readonly address: string | null;
   /** Whether it took the stopped terminal's pane. */
   readonly placed: boolean;
   /** The command typed at the prompt for the person to run, not sent; null when it re-runs. */
   readonly typed: string | null;
+  /** Why it did not start or, when `address` names it, why its pane was not changed. */
+  readonly error?: unknown;
 };
 
 const base = (word: string): string => word.split("/").at(-1) ?? word;
@@ -151,32 +153,28 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
         return { ops: [], notes: [`no pane showed ${stopped}; ${restored} runs without one`] };
       },
     });
+  const start = async (row: Restorable): Promise<string> => {
+    const params = compact({
+      argv: row.rerun ? row.command : undefined,
+      cwd: row.folder,
+      ...onOf(row.machine),
+      outlive_parent: true,
+      caller,
+    });
+    return parseTerminal(await deps.rpc("terminal.run", params)).address;
+  };
+  /** Its failure is part of the result: thrown, it would hide what the call already started. */
   const restoreOne = async (row: Restorable, dryRun: boolean): Promise<Restored> => {
     const typed = row.rerun ? null : row.command.map(quote).join(" ");
-    const started = dryRun
-      ? null
-      : (text(
-          rawOf(
-            await deps.rpc(
-              "terminal.run",
-              compact({
-                argv: row.rerun ? row.command : undefined,
-                cwd: row.folder,
-                ...(row.machine === LOCAL ? {} : onOf(row.machine)),
-                outlive_parent: true,
-                caller,
-              }),
-            ),
-          ),
-          "address",
-        ) ?? null);
-    const change = await placeIn(
-      row.machine,
-      localOf(row.address),
-      localOf(started ?? "<restored>"),
-      dryRun,
-    );
-    return { stopped: row.address, address: started, placed: change.ops.length > 0, typed };
+    let address: string | null = null;
+    try {
+      if (!dryRun) address = await start(row);
+      const restored = localOf(address ?? "<restored>");
+      const change = await placeIn(row.machine, localOf(row.address), restored, dryRun);
+      return { stopped: row.address, address, placed: change.ops.length > 0, typed };
+    } catch (error) {
+      return { stopped: row.address, address, placed: false, typed, error };
+    }
   };
   return {
     /** Terminals a restart stopped, with their folder, command and the pane that showed them. */

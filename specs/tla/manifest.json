@@ -118,6 +118,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-restore",
+      "spec": "specs/tla/skill-restore.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/sessions.ts"],
+      "description": "dt.sessions.restore answers for every row it started, so a retry of the failed rows starts none twice"
     }
   ]
 }
