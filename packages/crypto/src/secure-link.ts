@@ -10,7 +10,7 @@ import { SessionKind } from "./kinds.ts";
 import { type ByteLink, CloseCode, closeCodeOf, SecureLinkError } from "./link.ts";
 import type { Handshake } from "./noise/handshake.ts";
 import { PayloadError, type Stream } from "./payloads.ts";
-import { type RecordBatchingOptions, resolveBatchingOptions } from "./record-batch.ts";
+import { MAX_DIALER_BATCH_BYTES, type RecordBatchingOptions, resolveBatchingOptions } from "./record-batch.ts";
 import { MAX_HELD_BYTES, type SecureLink, SecuredLink, type SecureSession } from "./secured-link.ts";
 import type { SessionInfo } from "./session-info.ts";
 import type { StaticKey } from "./static-key.ts";
@@ -147,6 +147,9 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
       {
         windowMs: batching.windowMs,
         maxBatchBytes: batching.maxBatchBytes,
+        ...(options.role === "initiator"
+          ? { maxSendBatchBytes: Math.min(MAX_DIALER_BATCH_BYTES, batching.maxBatchBytes) }
+          : {}),
         clock: batching.clock,
       },
     );

@@ -76,7 +76,10 @@ export interface SecureSession extends SecureLink {
  */
 export interface SecuredLinkBatchOptions {
   readonly windowMs?: number;
+  /** The largest batch this side takes. */
   readonly maxBatchBytes?: number;
+  /** The largest batch this side sends (default: `maxBatchBytes`). */
+  readonly maxSendBatchBytes?: number;
   readonly clock?: RecordBatcherClock;
 }
 
@@ -93,6 +96,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
   readonly resumeKeys: ResumeKeys;
   readonly #transport: Transport;
   readonly #maxBatchBytes: number;
+  readonly #maxSendBatchBytes: number;
   readonly #batcher: RecordBatcher | undefined;
   readonly #data = new Listeners<Uint8Array>();
   readonly #close = new Listeners<Error | undefined>();
@@ -133,6 +137,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
     this.suite = info.suite;
     this.suiteRecord = info.suiteRecord;
     this.#maxBatchBytes = batchOptions.maxBatchBytes ?? MAX_BATCH_BYTES;
+    this.#maxSendBatchBytes = batchOptions.maxSendBatchBytes ?? this.#maxBatchBytes;
     this.#batcher = this.recordBatching
       ? new RecordBatcher(
           (batch) => {
@@ -140,7 +145,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
           },
           {
             windowMs: batchOptions.windowMs ?? 0,
-            maxBatchBytes: this.#maxBatchBytes,
+            maxBatchBytes: this.#maxSendBatchBytes,
             availableBytes: () => this.#link?.availableWindow?.(),
             ...batchOptions.clock,
           },
@@ -367,7 +372,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
       for (const record of records) link.send(record);
       return;
     }
-    for (const batch of packRecordBatches(records, this.#maxBatchBytes)) link.send(batch);
+    for (const batch of packRecordBatches(records, this.#maxSendBatchBytes)) link.send(batch);
   }
 
   /**
