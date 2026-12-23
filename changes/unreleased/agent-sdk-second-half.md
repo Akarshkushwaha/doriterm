@@ -126,3 +126,5 @@
   (#5136)
 - In the agent SDK, a host file or organize config that cannot be read is the error `file_unreadable` with its path,
   and refused window calls name the right machine and value. (#5137)
+- In the agent SDK, reading a file above 10 MiB in a `dt.bunshin` task says that a task reads at most 10 MiB and how
+  to read it instead. (#5142)
