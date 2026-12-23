@@ -46,12 +46,12 @@ git status --porcelain=v1 -b -uall -z || exit
 printf '\\000--\\000'
 git diff "$base" --numstat -z || exit
 printf '\\000--\\000'
-git ls-files -o --exclude-standard -z | LC_ALL=C xargs -0 grep -acH '' -- 2>/dev/null
+git ls-files -o --exclude-standard -z | LC_ALL=C xargs -0 grep -acH --null '' -- 2>/dev/null
 exit 0`);
 const DIFF =
   AT_ROOT(`if git ls-files --error-unmatch -- "$2" >/dev/null 2>&1 || git cat-file -e "$base:$2" 2>/dev/null
-then git --no-pager diff "$base" --no-color -- "$2"
-elif [ -e "$2" ]; then git --no-pager diff --no-index --no-color -- /dev/null "$2"; [ $? -le 1 ]
+then git --no-pager diff "$base" --no-ext-diff --no-color -- "$2"
+elif [ -e "$2" ]; then git --no-pager diff --no-index --no-ext-diff --no-color -- /dev/null "$2"; [ $? -le 1 ]
 else exit 4; fi`);
 const WORKTREES = IN("git worktree list --porcelain");
 const REFUSED: Readonly<Record<number, readonly ["not_found" | "wrong_state" | "usage", string]>> =
@@ -85,20 +85,22 @@ const changedLines = (numstat: string): ReadonlyMap<string, readonly [number, nu
 };
 
 /**
- * Lines per untracked file, from the `path:lines` rows `grep -c` prints for `paths` in their order;
- * one it could not read has no row. A path may hold a colon or a line end, so each is looked for whole.
+ * Lines per untracked file, from the rows `grep -c` prints; one it could not read has no row. GNU's
+ * grep ends the path with a NUL. macOS's writes a colon even so, and a line end in a path then looks
+ * like the end of a row: such a path is looked for whole.
  */
 const countedLines = (
   counts: string,
   paths: readonly string[],
 ): ReadonlyMap<string, readonly [number, number]> => {
-  const lines = new Map<string, readonly [number, number]>();
-  let at = 0;
+  const row = counts.includes("\0") ? /([^\0]+)\0(\d+)\n/g : /(.+):(\d+)\n/g;
+  const lines = new Map(
+    [...counts.matchAll(row)].map(([, path = "", said]) => [path, [Number(said), 0] as const]),
+  );
   for (const path of paths) {
-    if (!counts.startsWith(`${path}:`, at)) continue;
-    const end = counts.indexOf("\n", at + path.length);
-    lines.set(path, [Number(counts.slice(at + path.length + 1, end)), 0]);
-    at = end + 1;
+    if (!path.includes("\n") || lines.has(path)) continue;
+    const at = `\n${counts}`.indexOf(`\n${path}:`);
+    if (at >= 0) lines.set(path, [Number.parseInt(counts.slice(at + path.length + 1), 10), 0]);
   }
   return lines;
 };

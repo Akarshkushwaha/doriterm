@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { rawOf } from "../src/json.ts";
-import { gitCalls } from "../src/machine-git.ts";
+import { gitCalls, parseStatus } from "../src/machine-git.ts";
 import type { Rpc } from "../src/rpc.ts";
 import { cleanTemp, git as run, localExec, repo, temp } from "./support/local-git.ts";
 
@@ -51,6 +51,35 @@ test("status counts lines of renamed, staged and untracked files, from any folde
     ["pkg/two\nlines", "?", 2],
   ]);
   expect(await git.status(join(dir, "pkg"))).toEqual(status);
+});
+
+const STATUS_ROWS = "?? -\0?? a:1\0?? b\nc\0?? gone\0?? z\0";
+test.each([
+  ["GNU's", "(standard input)\x000\nnew.ts\x009\na:1\x003\nb\nc\x004\nz\x005\n"],
+  ["macOS's", "(standard input):0\nnew.ts:9\na:1:3\nb\nc:4\nz:5\n"],
+])("a row %s grep cannot give, or gives for another file, costs no other count", (_, counts) => {
+  const parsed = parseStatus(`/r\n## main\0${STATUS_ROWS}\0--\0\0--\0${counts}`);
+
+  expect(parsed.files.map((file) => [file.path, file.added])).toEqual([
+    ["-", 0],
+    ["a:1", 3],
+    ["b\nc", 4],
+    ["gone", 0],
+    ["z", 5],
+  ]);
+});
+
+test("diff is git's own, whatever diff tool the person set", async () => {
+  const dir = repo();
+  run(dir, "config", "diff.external", "echo TOOL");
+  const git = gitCalls(localExec, {});
+
+  const diffs = await Promise.all(["a.ts", "b.md"].map((path) => git.diff(dir, { path })));
+
+  expect(diffs.map((diff) => [diff.includes("@@"), diff.includes("TOOL")])).toEqual([
+    [true, false],
+    [true, false],
+  ]);
 });
 
 test("every file status lists can be diffed, from any folder and before the first commit", async () => {
