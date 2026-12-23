@@ -261,6 +261,8 @@ export default function (pi: ExtensionAPI) {
   let counter = 0;
   let chunkCounter = 0;
   let inflight = false;
+  let closing = false;
+  let idle: (() => void) | null = null;
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let ackTimer: ReturnType<typeof setTimeout> | null = null;
   let editorSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -415,7 +417,7 @@ export default function (pi: ExtensionAPI) {
 
   function flush(): void {
     flushTimer = null;
-    if (!opened || inflight) return;
+    if (!opened || inflight || closing) return;
     const ops: Op[] = structural.splice(0);
     for (const [id, props] of propUpdates) ops.push(["set", id, props]);
     propUpdates.clear();
@@ -426,15 +428,22 @@ export default function (pi: ExtensionAPI) {
     seq += 1;
     write("f", { sf: SURFACE, s: seq, ops });
     ackTimer = setTimeout(() => {
-      inflight = false;
+      releaseFrame();
       schedule();
     }, ACK_TIMEOUT_MS);
   }
 
-  const acked = (): void => {
+  /** Stops waiting for the frame in flight, and wakes a shutdown that waits for its answer. */
+  const releaseFrame = (): void => {
     if (ackTimer !== null) clearTimeout(ackTimer);
     ackTimer = null;
     inflight = false;
+    idle?.();
+    idle = null;
+  };
+
+  const acked = (): void => {
+    releaseFrame();
     schedule();
   };
 
@@ -843,9 +852,7 @@ export default function (pi: ExtensionAPI) {
   };
 
   const publish = (): void => {
-    if (ackTimer !== null) clearTimeout(ackTimer);
-    ackTimer = null;
-    inflight = false;
+    releaseFrame();
     structural.length = 0;
     propUpdates.clear();
     textUpdates.clear();
@@ -1337,15 +1344,16 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", async () => {
     if (editorSyncTimer !== null) clearTimeout(editorSyncTimer);
     editorSyncTimer = null;
+    closing = true;
     if (flushTimer !== null) clearTimeout(flushTimer);
     flushTimer = null;
-    if (ackTimer !== null) clearTimeout(ackTimer);
-    ackTimer = null;
     if (helloRetryTimer !== null) clearTimeout(helloRetryTimer);
     helloRetryTimer = null;
     if (!opened) return;
     if (beacon !== null) clearInterval(beacon);
     beacon = null;
+    // The terminal answers every frame, and a late answer reaches the shell once omo is gone: wait for the one in flight.
+    if (inflight) await new Promise<void>((resolve) => (idle = resolve));
     write("x", { id: SURFACE, keep: true });
   });
 }
