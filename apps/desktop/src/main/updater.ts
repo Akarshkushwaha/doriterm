@@ -334,6 +334,16 @@ export class UpdateWatch {
     return this.#installing;
   }
 
+  /**
+   * macOS: Squirrel.Mac could not take the staged release, now or while Restart to update waited for it. With the switch
+   * off, electron-updater's next quitAndInstall hands the file over again instead of waiting for a fetch that ended.
+   */
+  stageFailed(message: string): void {
+    this.#updater.autoInstallOnAppQuit = false;
+    if (this.#installing) this.#refused(message);
+    else this.#options.log(`update stage: ${message}`);
+  }
+
   /** The app was not replaced, by a folder it may not write to for one: the release can be asked for again. */
   #refused(message: string): void {
     this.#installing = false;

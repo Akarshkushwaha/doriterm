@@ -266,6 +266,23 @@ describe("UpdateWatch", () => {
     expect(steps).toEqual([kept, "install"]);
   });
 
+  test("on a Mac a release Squirrel failed to take is handed over again by Restart to update", async () => {
+    const w = watch("0.1.16", undefined, undefined, () => undefined);
+    w.updates.start();
+    w.emit("update-available", { version: "0.1.17" });
+    const ready = w.entered("ready");
+    w.emit("update-downloaded", DOWNLOADED);
+    await ready;
+    w.updates.stageFailed("Squirrel could not read the update");
+    // electron-updater's MacUpdater starts Squirrel's fetch from quitAndInstall only while this is off.
+    expect([w.updates.status.state, w.updater.autoInstallOnAppQuit]).toEqual(["ready", false]);
+    expect(w.updates.install()).toBe(true);
+    // The button waits for that fetch; when it fails too, the person hears it and can ask again.
+    w.updates.stageFailed("Squirrel could not read the update");
+    expect(w.refused).toEqual([{ version: "0.1.17", message: "Squirrel could not read the update" }]);
+    expect(w.updates.install()).toBe(true);
+  });
+
   test("an error that arrives after the install started does not start a second one", async () => {
     const w = watch();
     w.updates.start();

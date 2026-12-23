@@ -423,6 +423,8 @@ function ready(): void {
           log: (line) => console.log(line),
         })
       : undefined;
+  if (updates !== undefined && platform === "darwin")
+    squirrel.on("error", (error) => updates.stageFailed(error.message));
   if (updates !== undefined && platform !== "darwin") app.on("quit", (_event, exitCode) => updates.quitting(exitCode));
   if (updates !== undefined) {
     const settled = settleAttempt(readAttempt(attemptFile), app.getVersion());
