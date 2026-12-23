@@ -3,8 +3,6 @@ import { FanoutDuplicateTargetError, FanoutOptionsError, FanoutTimeoutError } fr
 import { bindToSignal, type StandaloneMachine } from "./machine.ts";
 import type { Schedule } from "../schedule.ts";
 
-export { realSchedule, type Schedule } from "../schedule.ts";
-
 export type FanoutTarget = StandaloneMachine | string;
 export type FanoutOptions = {
   readonly tag?: string;

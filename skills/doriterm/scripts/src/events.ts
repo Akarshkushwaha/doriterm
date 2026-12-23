@@ -3,7 +3,7 @@ import { hcSocketPath, processWhere, type HcOptions, type HcWhere } from "./hc-s
 import { isRaw, rawOf, type Raw } from "./json.ts";
 import { openLines, reasonOf, wireLine, type Line } from "./lines.ts";
 import { hcAddress, hcUnreachable, replyError } from "./rpc.ts";
-import { realSchedule } from "./schedule.ts";
+import { realSchedule, type Schedule } from "./schedule.ts";
 import type { Labels } from "./terminals.ts";
 
 export type EventFilter = {
@@ -56,19 +56,13 @@ const subscribeParams = (filter: EventFilter): Raw => ({
 
 const DONE: IteratorReturnResult<undefined> = { done: true, value: undefined };
 
-/** Starts a timer and returns what cancels it. Tests pass fake timers here. */
-export type Timers = { readonly start: (fire: () => void, ms: number) => () => void };
-
-const realTimers: Timers = {
-  start: (fire, ms) => realSchedule(ms, fire),
-};
-
 export type StreamTuning = {
   readonly signal?: AbortSignal;
   readonly queueCap?: number;
   readonly snapshotMs?: number;
   readonly silenceMs?: number;
-  readonly timers?: Timers;
+  /** Tests pass one that fires when they say so. */
+  readonly schedule?: Schedule;
 };
 
 const QUEUE_CAP = 4096;
@@ -93,7 +87,7 @@ export const hcEvents = (
     method: "events.subscribe",
     params: subscribeParams(filter),
   });
-  const timers = tuning.timers ?? realTimers;
+  const schedule = tuning.schedule ?? realSchedule;
   const cap = tuning.queueCap ?? QUEUE_CAP;
   let queue: HcEvent[] = [];
   const waiting: PromiseWithResolvers<IteratorResult<HcEvent, undefined>>[] = [];
@@ -109,9 +103,9 @@ export const hcEvents = (
   const arm = (ms: number, silent: string): void => {
     disarm();
     const lost = new DoritermError("hc_stream_lost", `${silent} in ${ms} ms`, LOST_HINT);
-    disarm = timers.start(() => {
-      disarm = timers.start(() => fail(lost), READ_MS);
-    }, ms);
+    disarm = schedule(ms, () => {
+      disarm = schedule(READ_MS, () => fail(lost));
+    });
   };
   const hangUp = (): void => {
     disarm();

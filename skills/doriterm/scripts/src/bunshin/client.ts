@@ -17,14 +17,13 @@ import { executorFleet, type ExecutorMode } from "./executor.ts";
 import {
   checkFanoutOptions,
   FANOUT_OPTIONS,
-  realSchedule,
   runFanout,
   type FanoutContext,
   type FanoutOptions,
   type FanoutResult,
   type FanoutTarget,
-  type Schedule,
 } from "./fanout.ts";
+import { realSchedule, type Schedule } from "../schedule.ts";
 import { awaitFirst, CLIENT_GUESSES } from "../dialect/box-names.ts";
 import { checkOptions, defineGuesses } from "../dialect/refusals.ts";
 import { fleetEvents } from "./fleet-events.ts";
@@ -34,13 +33,8 @@ import type { DevicePolicy } from "./policy.ts";
 import { roster, type Seat } from "./roster.ts";
 import { toolDescriptors } from "./tools.ts";
 
-export type {
-  FanoutContext,
-  FanoutOptions,
-  FanoutResult,
-  FanoutTarget,
-  Schedule,
-} from "./fanout.ts";
+export type { FanoutContext, FanoutOptions, FanoutResult, FanoutTarget } from "./fanout.ts";
+export type { Schedule } from "../schedule.ts";
 export type {
   FleetEvent,
   FleetEventOptions,

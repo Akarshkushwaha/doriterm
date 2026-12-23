@@ -1,5 +1,5 @@
 import { executorFleet, type ExecutorMode } from "../../src/bunshin/executor.ts";
-import type { Schedule } from "../../src/bunshin/fanout.ts";
+import type { Schedule } from "../../src/schedule.ts";
 import { fleetEvents, type FleetEvent } from "../../src/bunshin/fleet-events.ts";
 import { roster } from "../../src/bunshin/roster.ts";
 import { hcClient } from "../../src/hc/client.ts";

@@ -69,7 +69,12 @@ export const taskCalls = (binding: TaskBinding) => {
             }),
           ),
         );
-  const read = (operation: string, path: string, options?: ReadOptions) =>
+  const read = <T>(
+    operation: string,
+    path: string,
+    options: ReadOptions | undefined,
+    as: (bytes: Uint8Array) => T,
+  ) =>
     call(
       operation,
       "fs.read",
@@ -78,7 +83,7 @@ export const taskCalls = (binding: TaskBinding) => {
         ...(options?.limitBytes === undefined ? {} : { limit_bytes: options.limitBytes }),
         offload: "never",
       },
-      (value) => readBytesOf(value, path, options?.limitBytes ?? DEFAULT_READ_LIMIT),
+      (value) => as(readBytesOf(value, path, options?.limitBytes ?? DEFAULT_READ_LIMIT)),
     );
   return {
     exec: async (command: string | readonly string[], options?: ExecOptions) => {
@@ -87,11 +92,12 @@ export const taskCalls = (binding: TaskBinding) => {
       return call("exec", "shell", shellArgs(asked), (value) => execResultOf(shellResultOf(value)));
     },
     fileOps: {
-      readBytes: (path: string, options?: ReadOptions) => read("files.readBytes", path, options),
-      readText: async (path: string, options?: ReadOptions) =>
-        textOf(path, await read("files.read", path, options)),
-      readHandle: async (path: string, options?: ReadOptions) =>
-        handleOf(await read("files.readHandle", path, options)),
+      readBytes: (path: string, options?: ReadOptions) =>
+        read("files.readBytes", path, options, (bytes) => bytes),
+      readText: (path: string, options?: ReadOptions) =>
+        read("files.read", path, options, (bytes) => textOf(path, bytes)),
+      readHandle: (path: string, options?: ReadOptions) =>
+        read("files.readHandle", path, options, handleOf),
       write: async (
         path: string,
         content: string | Uint8Array | ReadHandle,

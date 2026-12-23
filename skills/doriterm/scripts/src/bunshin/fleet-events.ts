@@ -1,6 +1,6 @@
 import { CapabilityUnavailableError } from "./errors.ts";
 import type { Executor } from "./executor.ts";
-import type { Schedule } from "./fanout.ts";
+import type { Schedule } from "../schedule.ts";
 import { rosterWatch } from "./fleet-events-devices.ts";
 import { machineFeed } from "./fleet-events-machine.ts";
 import { parseFleetEventOptions, type FleetEventOptions } from "./fleet-events-options.ts";

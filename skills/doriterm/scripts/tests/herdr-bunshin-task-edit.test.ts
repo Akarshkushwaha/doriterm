@@ -89,10 +89,8 @@ describe("a file read as text", () => {
       await caught(box.withTask("look").files.read(path)),
     ];
 
-    expect(refused).toMatchObject([
-      { kind: "usage", code: "not_text" },
-      { kind: "usage", code: "not_text" },
-    ]);
+    const told = { kind: "usage", code: "not_text", name: "BunshinSessionError" };
+    expect(refused).toMatchObject([told, told]);
   });
 
   test("a byte order mark survives an edit, and a read that is written back", async () => {

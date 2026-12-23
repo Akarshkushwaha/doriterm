@@ -7,6 +7,7 @@ import type { Raw } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
 import { frame, framedPeer } from "./support/framed-peer.ts";
 import { scriptedEvents } from "./support/scripted-events.ts";
+import { LONGEST, THIRTY_DAYS_MS, timerDelays } from "./support/timer-delays.ts";
 
 const PANE = "box/tb1/p2";
 
@@ -96,6 +97,20 @@ test("an agent goes on once the person leaves, though they had come back before"
 
   expect(stream.result["channel"]).toBe(3);
   stream.close();
+});
+
+test("a focusWaitMs longer than a timer can hold is not over at once", async () => {
+  const { browser, events } = await rig((socket) => {
+    answer(socket, true);
+    events.push(focus(false));
+  });
+
+  const delays = await timerDelays(async () => {
+    const options = { onData: () => {}, focusWaitMs: THIRTY_DAYS_MS };
+    (await browser.stream(PANE, options)).close();
+  });
+
+  expect(Math.max(...delays)).toBe(LONGEST);
 });
 
 test("a person who left and came back during the connect keeps the pane", async () => {

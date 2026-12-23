@@ -1,7 +1,7 @@
 import type { EndpointTransport } from "./endpoint-transport.ts";
 import { HubTransportError } from "./errors.ts";
 import { isNoBun } from "./executor.ts";
-import type { Schedule } from "./fanout.ts";
+import type { Schedule } from "../schedule.ts";
 import type { FleetEventDraft } from "./fleet-events-sink.ts";
 import { untilAborted } from "./remote.ts";
 import { WIRE_VERSION, type EndpointReply, type LoggedTopic } from "./wire.ts";

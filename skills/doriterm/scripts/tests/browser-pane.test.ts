@@ -4,6 +4,7 @@ import { browserPaneApi, type Omowright } from "../src/browser-pane.ts";
 import { coreError, DoritermError } from "../src/errors.ts";
 import { isRaw, rawOf, type Raw } from "../src/json.ts";
 import { scriptedEvents } from "./support/scripted-events.ts";
+import { LONGEST, THIRTY_DAYS_MS, timerDelays } from "./support/timer-delays.ts";
 
 const layout = {
   spaces: [
@@ -229,6 +230,17 @@ test("a hold the person takes back before the app answers ends the wait", async 
   const core = fakeCore((holds) => (holds["local/tb1/p1"] === undefined ? null : {}));
   const api = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });
   expect(await codeOf(api.connect("local/tb1/p1", { omowright }))).toBe("taken_back");
+});
+
+test("an answerMs longer than a timer can hold is not over at once", async () => {
+  const core = fakeCore((holds) => (holds["local/tb1/p1"] === undefined ? null : {}));
+  const api = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });
+
+  const delays = await timerDelays(() =>
+    codeOf(api.connect("local/tb1/p1", { omowright, answerMs: THIRTY_DAYS_MS })),
+  );
+
+  expect(Math.max(...delays)).toBe(LONGEST);
 });
 
 test("a misspelled option is refused before the pane is asked for", async () => {

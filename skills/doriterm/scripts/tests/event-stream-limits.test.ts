@@ -46,7 +46,7 @@ describe("a core that goes quiet", () => {
     const clock = virtualTimers();
     const peer = fakePeer(() => undefined);
     const stream = hcEvents({}, { socket: peer.path }, noConfig, {
-      timers: clock.timers,
+      schedule: clock.schedule,
       snapshotMs: 5,
     });
     const first = kindOf(stream.next());
@@ -70,7 +70,7 @@ describe("a core that goes quiet", () => {
       said.resolve((line) => socket.write(line));
     });
     const stream = hcEvents({}, { socket: peer.path }, noConfig, {
-      timers: clock.timers,
+      schedule: clock.schedule,
       snapshotMs: 5,
     });
     const first = stream.next();
@@ -103,7 +103,7 @@ describe("a core that goes quiet", () => {
     const peer = fakePeer((socket) =>
       socket.write(`${snapshotLine}${notify("heartbeat", { seq: 4 })}${notify("event", {})}`),
     );
-    const stream = hcEvents({}, { socket: peer.path }, noConfig, { timers: clock.timers });
+    const stream = hcEvents({}, { socket: peer.path }, noConfig, { schedule: clock.schedule });
     await stream.next();
     await stream.next();
 
@@ -126,7 +126,7 @@ describe("a core that goes quiet", () => {
       socket.write(snapshotLine);
       said.resolve((line) => socket.write(line));
     });
-    const stream = hcEvents({}, { socket: peer.path }, noConfig, { timers: clock.timers });
+    const stream = hcEvents({}, { socket: peer.path }, noConfig, { schedule: clock.schedule });
     await stream.next();
     const send = await said.promise;
 
@@ -142,7 +142,7 @@ describe("a core that goes quiet", () => {
   test("a stream the consumer ends leaves no timer", async () => {
     const clock = virtualTimers();
     const peer = fakePeer((socket) => socket.write(snapshotLine));
-    const stream = hcEvents({}, { socket: peer.path }, noConfig, { timers: clock.timers });
+    const stream = hcEvents({}, { socket: peer.path }, noConfig, { schedule: clock.schedule });
     await stream.next();
 
     await stream.return?.();
