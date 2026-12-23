@@ -238,6 +238,21 @@ describe("asking the host", () => {
     peer.stop();
   });
 
+  test("a log that cannot be read costs only the relay state", async () => {
+    // A folder in the log's place fails to read for every user, root included.
+    const home = scratchDir();
+    mkdirSync(join(home, "Library", "Logs", "doriface-host.log"), { recursive: true });
+    const where = { home, env: {}, exists: existsSync };
+
+    const status = await hostApi(
+      async () => ({}),
+      where,
+      () => home,
+    ).status();
+
+    expect(status).toMatchObject({ running: true, answered: true, relay: undefined });
+  });
+
   test("the journal is the doriface-host user unit's, read through the core", async () => {
     const asked: unknown[] = [];
     const box = (exitCode: number) => ({

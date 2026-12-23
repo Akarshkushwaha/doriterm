@@ -6,7 +6,7 @@ import { DoritermError } from "./errors.ts";
 import type { Raw } from "./json.ts";
 import type { Op } from "./ops.ts";
 import type { Node } from "./pane-tree.ts";
-import { EDGE, findPane, mayChange, type Side } from "./panes.ts";
+import { edgeOf, findPane, mayChange, type Side } from "./panes.ts";
 import { LOCAL } from "./rpc.ts";
 import { paneOf } from "./viewer-model.ts";
 import { freshId, idOf } from "./vendor/doriterm-layout/layout/node.ts";
@@ -78,7 +78,7 @@ export const placePanel = (
   const next = placeBeside(
     target.root,
     idOf(target.block),
-    EDGE[given.side ?? "right"],
+    edgeOf("open", given.side),
     block,
     freshId("s"),
   );

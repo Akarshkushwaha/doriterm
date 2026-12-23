@@ -123,6 +123,7 @@ const unitLog = async (where: HostEnv): Promise<readonly string[]> => {
   return log === undefined ? [] : [log];
 };
 
+/** The end of the newest log file; undefined when there is none or it cannot be read. */
 const hostLog = async (where: HostEnv): Promise<string | undefined> => {
   const logs = join(where.home, "Library", "Logs");
   const files = [
@@ -172,7 +173,9 @@ export const hostApi = (
   status: async (options?: Readonly<Record<string, never>>) => {
     checkOptions(fail, "host.status", options, []);
     const [log, host] = await Promise.all([
-      hostLog(where).then((file) => file ?? journal()),
+      hostLog(where)
+        .catch(() => undefined)
+        .then((file) => file ?? journal()),
       control({ op: "mesh-status" }).then(
         () => ({ running: true, answered: true }),
         (error: unknown) => {

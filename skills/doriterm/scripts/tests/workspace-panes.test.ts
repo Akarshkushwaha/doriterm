@@ -89,6 +89,16 @@ describe("split", () => {
     expect(core.value()).toEqual(before);
   });
 
+  test("a side that is none is refused, by split and movePane", async () => {
+    const core = window();
+    const before = core.value();
+    const options: object = { side: "middle" };
+
+    expect(await kindOf(api(core).split("t1", "t8", options))).toBe("bad_choice");
+    expect(await kindOf(api(core).movePane("t1", "t2", options))).toBe("bad_choice");
+    expect(core.value()).toEqual(before);
+  });
+
   test("a terminal already shown is refused: it moves with movePane", async () => {
     expect(await kindOf(api(window()).split("t1", "t2"))).toBe("usage");
   });

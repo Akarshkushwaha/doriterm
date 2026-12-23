@@ -84,6 +84,22 @@ test.each(["pane.equalize", "tab.close"])("%s takes a pane address for its tab",
 });
 
 test.each([
+  ["app.open_file", { path: "/srv/a.txt" }],
+  ["app.open_browser", { url: "http://localhost:3000" }],
+  ["app.open_files", { folder: "/srv" }],
+  ["app.devices", {}],
+  ["app.sessions", {}],
+])("%s opens in the space it is given", async (id, given) => {
+  const { core, palette } = setup();
+  await palette.run("space.new", { name: "other" });
+
+  await palette.run(id, { ...given, space: "other" });
+
+  const { Home, other } = shape(core.value());
+  expect([Home, other?.length]).toEqual([["web"], 1]);
+});
+
+test.each([
   ["pane.split:right", { pane: "t77" }],
   ["tab.new", { space: "nope" }],
 ])("a refused %s starts no shell", async (id, given) => {

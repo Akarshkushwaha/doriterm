@@ -158,21 +158,21 @@ export const paletteApi = (
       panes.open({
         kind: "viewer",
         path: need(given, "path", "app.open_file"),
-        ...beside(given),
+        ...placeOf(given),
         ...where(given),
       }),
     "app.open_browser": (given) =>
       panes.open({
         kind: "browser",
         url: need(given, "url", "app.open_browser"),
-        ...beside(given),
+        ...placeOf(given),
         ...where(given),
       }),
     "app.open_files": (given) =>
       panes.open({
         kind: "files",
         folder: need(given, "folder", "app.open_files"),
-        ...beside(given),
+        ...placeOf(given),
         ...where(given),
       }),
     "pane.split:right": (given) => split(given, "right", "pane.split:right"),
@@ -195,8 +195,8 @@ export const paletteApi = (
         need(given, "name", "space.rename"),
         at(given),
       ),
-    "app.devices": (given) => panes.open({ kind: "devices", ...beside(given), ...where(given) }),
-    "app.sessions": (given) => panes.open({ kind: "sessions", ...beside(given), ...where(given) }),
+    "app.devices": (given) => panes.open({ kind: "devices", ...placeOf(given), ...where(given) }),
+    "app.sessions": (given) => panes.open({ kind: "sessions", ...placeOf(given), ...where(given) }),
   };
   return {
     /** Every action the desktop palette lists, with `instead` on those the SDK does not run. */
@@ -230,4 +230,7 @@ const located = (given: PaletteRun): PaletteRun => {
   return tab === undefined ? given : { ...given, on: machine, tab: given.tab ?? tab };
 };
 
-const beside = (given: PaletteRun) => (given.pane === undefined ? {} : { beside: given.pane });
+const placeOf = (given: PaletteRun) => ({
+  ...(given.pane === undefined ? {} : { beside: given.pane }),
+  ...(given.space === undefined ? {} : { space: given.space }),
+});
