@@ -2,7 +2,9 @@ import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
 import { useToastManager } from "@doriface/ui";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { heldOffline } from "../connection/settings.ts";
 import { connectionStore } from "../connection/store.ts";
+import { useOnline } from "../pwa/use-online.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { usePhoneRoute } from "./use-phone-route.ts";
 import { usePanelActions } from "./use-pane-actions.ts";
@@ -116,10 +118,12 @@ export function useWorkspaceState(connection: HcConnection) {
   const ids = useMemo(() => machineIds(views, connection.hello.core.id), [views, connection.hello.core.id]);
   // Whatever starts a terminal asks the line it needs, never a layout: a reachable machine whose layout takes no edits
   // still starts one, and this screen keeps it until the layout takes it (#2569).
+  // With no network the socket can stay open for most of a minute, and what is asked meanwhile is answered later.
+  const cutOff = heldOffline(useOnline(), connectionStore.settings, false);
   const onThisComputer = desktopBridge() !== null && connectionStore.settings.mode === "loopback";
   const lines = useLineOwner(
     new Map([
-      [OWN_LINE, linkUp ? null : notConnectedTo(onThisComputer ? "" : attachedName)],
+      [OWN_LINE, linkUp && !cutOff ? null : notConnectedTo(onThisComputer ? "" : attachedName)],
       ...views.map((view): [string, string | null] => [
         view.name,
         view.state === "connected" ? null : stateReason(view.state, view.name),
