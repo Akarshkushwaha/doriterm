@@ -83,3 +83,5 @@
   pane. (#5066)
 - In the agent SDK, `dt.sessions.restore` starts a stopped xonsh, elvish, ion, PowerShell or cmd again, as the app
   does. (#5067)
+- In the agent SDK, `dt.browser.connect` refuses a misspelled option instead of ignoring it. (#5068)
+- In the agent skill, the checkout example no longer says that an existing file is missing. (#5069)
