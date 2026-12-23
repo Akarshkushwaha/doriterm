@@ -105,6 +105,17 @@ describe("TerminalConfigStore", () => {
     expect(gated.puts).toEqual([[["font-size", ["13.5"]]]]);
   });
 
+  test("with nothing stored and no size to carry over, nothing is written and the old record is still cleared", async () => {
+    const gated = gatedStore(undefined);
+    let cleared = 0;
+    const store = new TerminalConfigStore(gated.storage, { read: () => null, clear: () => void (cleared += 1) });
+    gated.release();
+    await store.loaded;
+    expect(gated.puts).toEqual([]);
+    expect(cleared).toBe(1);
+    expect(store.error).toBeNull();
+  });
+
   test("the legacy source ignores the old default and clear strips fontSize", () => {
     const items = new Map<string, string>([["doriface.appearance", JSON.stringify({ theme: "day", fontSize: 14 })]]);
     const storage = {

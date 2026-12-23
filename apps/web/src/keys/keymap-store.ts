@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { DeviceDocStore } from "../storage/device-doc.ts";
 import { deviceStore, memoryStore, type KeyValueStore } from "../storage/idb.ts";
 import { checkBinding, NO_OVERRIDES, type Overrides } from "./keymap.ts";
 
@@ -62,73 +63,42 @@ function stored(overrides: Overrides, foreign: Foreign): Stored {
   return { version: KEYMAP_VERSION, bindings: [...overrides, ...kept] };
 }
 
-export class KeymapStore {
-  #overrides: Overrides = NO_OVERRIDES;
-  #foreign: Foreign = new Map();
-  #queue: Promise<void>;
-  #error: Error | null = null;
-  #listeners = new Set<() => void>();
-  readonly #storage: KeyValueStore;
-  readonly loaded: Promise<void>;
-
+export class KeymapStore extends DeviceDocStore<Overrides> {
   constructor(storage: KeyValueStore) {
-    this.#storage = storage;
-    this.loaded = this.#load().catch((cause: unknown) => {
-      this.#error = cause instanceof Error ? cause : new Error(String(cause));
-      for (const listener of this.#listeners) listener();
-    });
-    this.#queue = this.loaded;
+    let foreign: Foreign = new Map();
+    super(
+      NO_OVERRIDES,
+      async () => {
+        const raw = await storage.get(KEY);
+        if (!isStored(raw)) return NO_OVERRIDES;
+        // A newer build's keymap is left as it is, so going back a version never rewrites it: this build takes no writes.
+        if (raw.version > KEYMAP_VERSION) throw new NewerKeymapError();
+        const read = migrate(raw);
+        if (raw.version < KEYMAP_VERSION) {
+          await storage.put(`${KEY}.backup.v${raw.version}`, raw);
+          await storage.put(KEY, stored(read.overrides, read.foreign));
+        }
+        foreign = read.foreign;
+        return read.overrides;
+      },
+      (overrides) => storage.put(KEY, stored(overrides, foreign)),
+    );
   }
 
   get overrides(): Overrides {
-    return this.#overrides;
+    return this.value;
   }
-
-  /** Set when the stored value could not be read; writes are refused so nothing stored is overwritten. */
-  get error(): Error | null {
-    return this.#error;
-  }
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
 
   /** Refuses the whole write when any binding is invalid, so storage never holds a bad trigger. */
-  update(change: (current: Overrides) => Overrides): Promise<void> {
-    const applied = this.#queue.then(async () => this.#apply(change));
-    this.#queue = applied.catch(() => undefined);
-    return applied;
-  }
-
-  async #apply(change: (current: Overrides) => Overrides): Promise<void> {
-    if (this.#error !== null) return;
-    const next = change(this.#overrides);
-    for (const [trigger, action] of next) {
-      const checked = checkBinding(trigger, action);
-      if (!checked.ok) throw new Error(checked.reason);
-    }
-    this.#set(next);
-    await this.#storage.put(KEY, stored(next, this.#foreign));
-  }
-
-  async #load(): Promise<void> {
-    const raw = await this.#storage.get(KEY);
-    if (!isStored(raw)) return;
-    // A newer build's keymap is left as it is, so going back a version never rewrites it: this build takes no writes.
-    if (raw.version > KEYMAP_VERSION) throw new NewerKeymapError();
-    const read = migrate(raw);
-    if (raw.version < KEYMAP_VERSION) {
-      await this.#storage.put(`${KEY}.backup.v${raw.version}`, raw);
-      await this.#storage.put(KEY, stored(read.overrides, read.foreign));
-    }
-    this.#foreign = read.foreign;
-    this.#set(read.overrides);
-  }
-
-  #set(overrides: Overrides): void {
-    this.#overrides = overrides;
-    for (const listener of this.#listeners) listener();
+  override update(change: (current: Overrides) => Overrides): Promise<void> {
+    return super.update((current) => {
+      const next = change(current);
+      for (const [trigger, action] of next) {
+        const checked = checkBinding(trigger, action);
+        if (!checked.ok) throw new Error(checked.reason);
+      }
+      return next;
+    });
   }
 }
 
