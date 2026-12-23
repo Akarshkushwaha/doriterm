@@ -4,7 +4,7 @@
 // Bounds: five messages and one session. Omitted: resume, the host's sends, and the first batch sized to what is free.
 const WINDOW = 16;
 const CONTRACT_STEP = 2;
-/** What hosts from v0.1.39 to v0.1.143 let gather before they credit it. */
+/** What hosts since v0.1.39 let gather before they credit it, until #5062. */
 const OLD_HOST_STEP = 8;
 const CLIENT_STEP = CONTRACT_STEP;
 /** MAX_DIALER_BATCH_BYTES. At 16 (MAX_BATCH_BYTES) this client stalls on an old host, or with step 8 is ended. */
