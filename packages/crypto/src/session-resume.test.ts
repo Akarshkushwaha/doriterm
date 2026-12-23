@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { concatBytes } from "./encoding.ts";
 import { type ByteLink, CloseCode, closeCodeOf } from "./link.ts";
 import { RECORD_RING_BYTES } from "./record-ring.ts";
 import { decodeResumeRequest, encodeResumeAnswer, encodeResumeRequest } from "./resume.ts";
@@ -33,6 +34,24 @@ async function resumable(setup: Setup = {}) {
 
 const texts = (chunks: readonly Uint8Array[]): string[] => chunks.map((chunk) => new TextDecoder().decode(chunk));
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+describe("a replay of batched records", () => {
+  test("goes out from the dialing side in the same 256 KiB messages as its sends", async () => {
+    const { client, server, clientEnd, hostEnd } = await resumable({ recordBatching: true });
+    const atServer = collect(server);
+    drop(clientEnd, hostEnd);
+    await flush();
+    const written = Array.from({ length: 10 }, () => crypto.getRandomValues(new Uint8Array(65_536)));
+    for (const chunk of written) client.send(chunk);
+    const [newClientEnd, newHostEnd] = memoryLinkPair();
+    const served = serve(server, newHostEnd);
+    await client.resume(newClientEnd);
+    expect(await served).toBe(true);
+    await flush();
+    expect(Math.max(...newClientEnd.sent.map((message) => message.byteLength))).toBeLessThanOrEqual(256 * 1024);
+    expect(concatBytes(...atServer)).toEqual(concatBytes(...written));
+  });
+});
 
 describe("a session whose link drops", () => {
   test("detaches when a resume is allowed, closes when it is not, and ends on a normal close either way", async () => {

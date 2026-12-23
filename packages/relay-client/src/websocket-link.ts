@@ -12,7 +12,14 @@ import { MAX_SESSION_SEND_BYTES } from "./limits.ts";
 import { SendWindow } from "./send-window.ts";
 import { type WakeClock, watchWake } from "./wake-watch.ts";
 import { closeSocket, isOpen } from "./socket.ts";
-import { CloseCode, parseCreditText, PING_INTERVAL_MS, PONG } from "./wire/index.ts";
+import {
+  CloseCode,
+  CREDIT_STEP_BYTES,
+  parseCreditText,
+  PING_INTERVAL_MS,
+  PONG,
+  SESSION_WINDOW_BYTES,
+} from "./wire/index.ts";
 
 /**
  * A binary relay WebSocket as a ByteLink: one message in, one chunk out. It acks what it receives and pings the relay
@@ -26,7 +33,7 @@ export class WebSocketLink implements ByteLink {
   readonly #acks = new AckCounter();
   readonly #stopPings: () => void;
   readonly #stopWake: () => void;
-  readonly #window = new SendWindow();
+  readonly #window = new SendWindow(SESSION_WINDOW_BYTES, CREDIT_STEP_BYTES);
   readonly #credit: boolean;
   #closeCode: number | undefined;
 

@@ -25,8 +25,8 @@ export interface ChannelHandler {
 
 const utf8 = new TextEncoder();
 const MAX_CHANNEL = 0xffffffff;
-/** Matches Noise's `MAX_PLAINTEXT` (65 535 - 16) so a coalesced RPC microtask batch fits in one encrypted record. */
-export const MAX_COALESCED_RPC_BYTES = 65_519;
+/** What a dialing side puts in one encrypted record (`DIALER_PLAINTEXT`), so a coalesced RPC microtask batch fits in one. */
+export const MAX_COALESCED_RPC_BYTES = 65_518;
 
 export function isStreamChannel(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > RPC_CHANNEL && value <= MAX_CHANNEL;
