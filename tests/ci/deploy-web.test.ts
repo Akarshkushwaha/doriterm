@@ -232,6 +232,20 @@ test("production deploys only from dev, and only a build that passed staging, un
   expect(deploys(emergency, { staging: "skipped", deployed: "" })).toBe(true);
   expect(deploys(emergency, { staging: "skipped", deployed: "", passed: "false" })).toBe(false);
   expect(deploys(emergency, { staging: "skipped", deployed: "", build: "failure" }, "failure")).toBe(false);
+  const written = production.steps.find(
+    (step) => step.run === "bun .github/scripts/deploy-web-rollback.ts past-staging",
+  );
+  const writes = (event: Event, outcome: string, status: "success" | "failure" = "success"): boolean =>
+    Boolean(
+      evaluate(withStatus(written?.if), { contexts: { inputs: {}, ...event, steps: { deploy: { outcome } } }, status }),
+    );
+  // Also when the readback then failed: users had it for a moment.
+  expect([writes(emergency, "success"), writes(emergency, "success", "failure")]).toEqual([true, true]);
+  expect([writes(emergency, "skipped"), writes(byHand, "success"), writes(push, "success")]).toEqual([
+    false,
+    false,
+    false,
+  ]);
   // One deploy at a time, and none that waits is replaced: an older commit's late Check must not cost a newer its turn.
   expect(production.concurrency).toEqual({ group: "deploy-web-production", "cancel-in-progress": false, queue: "max" });
   expect(production.steps.filter((step) => step.run?.includes("probe-web.ts")).map((step) => step.name)).toEqual([
@@ -256,6 +270,7 @@ test("production deploys only from dev, and only a build that passed staging, un
     "bun .github/scripts/deploy-wrangler.ts deploy",
     "bun .github/scripts/probe-web.ts https://app.doriterm.com",
     "bun .github/scripts/probe-web.ts https://doriface.omo.dev",
+    "bun .github/scripts/deploy-web-rollback.ts past-staging",
   ]);
   // Under the production lock the gate decides again, so a commit older than what went live meanwhile is skipped; only
   // the check of the build job's bytes comes before it (#3832).

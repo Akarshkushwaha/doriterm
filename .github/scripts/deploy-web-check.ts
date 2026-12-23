@@ -82,6 +82,12 @@ export async function waitForCheck(io: Io, target: CiTarget, timing: Timing): Pr
   };
 }
 
+/** What a person does about a commit whose Check did not pass: a Check that is run again to green starts no deploy. */
+export const nextStep = (verdict: Verdict): string =>
+  verdict.kind === "pass"
+    ? "Production follows once staging passed"
+    : "Production did not move. Start Deploy web on dev by hand once Check is green; else the next dev push carries this commit";
+
 async function waitCheck(): Promise<void> {
   const target = {
     repository: env("GITHUB_REPOSITORY"),
@@ -96,10 +102,15 @@ async function waitCheck(): Promise<void> {
       ["Commit", target.sha],
       ["Verdict", verdict.kind],
       ["Reason", verdict.reason],
+      ["Next", nextStep(verdict)],
     ],
     "CI's Check on this commit",
   );
-  console.log(verdict.kind === "pass" ? verdict.reason : `::notice title=Deploy web check::${verdict.reason}`);
+  console.log(
+    verdict.kind === "pass"
+      ? verdict.reason
+      : `::warning title=Deploy web check::${verdict.reason}. ${nextStep(verdict)}.`,
+  );
 }
 
 if (import.meta.main) await waitCheck();

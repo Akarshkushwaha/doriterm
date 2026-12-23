@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkVerdict, type CiState, waitForCheck } from "../../.github/scripts/deploy-web-check.ts";
+import { checkVerdict, type CiState, nextStep, waitForCheck } from "../../.github/scripts/deploy-web-check.ts";
 import type { Io } from "../../.github/scripts/deploy-web-gate.ts";
 
 const HEAD = "2222222222222222222222222222222222222222";
@@ -79,6 +79,8 @@ test("a Check that never finishes within the wait is a skip, not a red run, and 
   const verdict = await waitForCheck(io, target, wait);
   expect(verdict.kind).toBe("fail");
   expect(verdict.reason).toContain("a later run carries it");
+  // A Check run again to green starts no deploy, so the run says what does (#5147).
+  expect(nextStep(verdict)).toContain("Start Deploy web on dev by hand");
   expect(clock()).toBe(30 * MINUTE);
 });
 

@@ -6,6 +6,7 @@ import {
   type Missed,
   missedIssue,
   openIssue,
+  pastStagingIssue,
   type Rollback,
   rollbackIssue,
 } from "../../.github/scripts/deploy-web-rollback.ts";
@@ -97,6 +98,12 @@ test("a commit staging missed opens an issue, unless a newer dev commit replaced
   for (const failed of [{ gate: "failure" }, { build: "failure" }, { staging: "failure" }])
     expect(missedIssue({ ...missed, ...failed, newest: OLD })).toBeDefined();
   expect(missedIssue({ ...missed, newest: undefined })).toBeDefined();
+});
+
+test("a deploy past staging leaves an issue with the commit, who asked and the run", () => {
+  const issue = pastStagingIssue(HEAD, "somebody", rollback.runUrl);
+  expect(issue.title).toBe(`Deploy web: ${HEAD.slice(0, 12)} went to production past staging`);
+  for (const part of [HEAD, "somebody", rollback.runUrl]) expect(issue.body).toContain(part);
 });
 
 test("the issue is opened through the Issues API with the run's token", async () => {

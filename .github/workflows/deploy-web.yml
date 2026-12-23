@@ -29,9 +29,9 @@ name: Deploy web
 #   before is redeployed (wrangler rollback), the previous commit is read back, and an issue is opened
 #   (.github/scripts/deploy-web-rollback.ts); the run stays red.
 # A manual run deploys dev only and goes the same way; it can stop at staging. past_staging is for an emergency while
-# staging cannot be used: production then takes a build staging never had, and the run says so. smoke_fail makes staging's
-# smoke check fail on purpose to exercise the rollback. A "not ready" or "would move back" ends as a skip with the reason
-# in the summary, so it never pages as a red run.
+# staging cannot be used: production then takes a build staging never had, once CI's Check passed, and an issue says so.
+# smoke_fail makes staging's smoke check fail on purpose to exercise the rollback. A "not ready" or "would move back" ends
+# as a skip with the reason in the summary, so it never pages as a red run.
 on:
   push:
     branches: [dev]
@@ -486,6 +486,13 @@ jobs:
         env:
           EXPECTED_SHA: ${{ needs.gate.outputs.sha }}
         run: bun .github/scripts/probe-web.ts https://doriface.omo.dev
+      - name: Write down that production went past staging
+        if: ${{ !cancelled() && inputs.past_staging && steps.deploy.outcome == 'success' }}
+        env:
+          HEAD_SHA: ${{ needs.gate.outputs.sha }}
+          ACTOR: ${{ github.triggering_actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun .github/scripts/deploy-web-rollback.ts past-staging
       - name: Roll production back to the version it served before
         id: rollback
         if: failure() && steps.deploy.outcome == 'success' && steps.before.outputs.version != ''

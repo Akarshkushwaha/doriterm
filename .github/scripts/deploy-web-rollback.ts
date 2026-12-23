@@ -5,10 +5,11 @@
  * fails, the workflow redeploys that version (wrangler rollback), and `bun deploy-web-rollback.ts rolled-back` waits
  * for every origin in ORIGINS to name the previous commit again and opens an issue either way; it fails when the previous build is
  * not live again, so the run says so. `bun deploy-web-rollback.ts missed` opens an issue when staging failed without a deploy,
- * was cancelled or was skipped, so production did not get the commit either (#5147), unless a newer dev commit carries it.
+ * was cancelled or was skipped, so production did not get the commit either (#5147), unless a newer dev commit carries it;
+ * `bun deploy-web-rollback.ts past-staging` opens one when a manual run took a build to production past staging.
  *
  * Env: ORIGIN (before), ORIGINS (rolled-back), the job's deploy-wrangler.ts allow-list (for `wrangler deployments status --json`), STAGE, HEAD_SHA, PREVIOUS_SHA, ROLLBACK_OUTCOME,
- * SMOKE_FAIL, GATE, BUILD and STAGING (the results of those jobs, for missed), GITHUB_REPOSITORY, GITHUB_TOKEN, GITHUB_SERVER_URL, GITHUB_RUN_ID and GITHUB_OUTPUT.
+ * SMOKE_FAIL, GATE, BUILD and STAGING (the results of those jobs, for missed), ACTOR (for past-staging), GITHUB_REPOSITORY, GITHUB_TOKEN, GITHUB_SERVER_URL, GITHUB_RUN_ID and GITHUB_OUTPUT.
  */
 import { env, field, type Io, liveCommit, output, poll, realIo, type Timing } from "./deploy-web-gate.ts";
 import { api } from "./deploy-web-check.ts";
@@ -117,6 +118,25 @@ export function missedIssue(missed: Missed): { title: string; body: string } | u
   };
 }
 
+/** The issue a production deploy past staging leaves behind: who asked, for what, and what is still to be done. */
+export function pastStagingIssue(head: string, actor: string, url: string): { title: string; body: string } {
+  return {
+    title: `Deploy web: ${head.slice(0, 12)} went to production past staging`,
+    body: [
+      `${actor} started Deploy web with past_staging. Production serves ${head}, a build staging never had. CI's Check passed on it.`,
+      "",
+      `- Run: ${url}`,
+      "",
+      "Close this once staging works again and a commit has gone the usual way.",
+    ].join("\n"),
+  };
+}
+
+async function reportPastStaging(): Promise<void> {
+  const issue = pastStagingIssue(env("HEAD_SHA"), env("ACTOR"), runUrl());
+  console.log(`opened ${await openIssue(realIo, env("GITHUB_REPOSITORY"), env("GITHUB_TOKEN"), issue)}`);
+}
+
 const runUrl = (): string =>
   `${env("GITHUB_SERVER_URL")}/${env("GITHUB_REPOSITORY")}/actions/runs/${env("GITHUB_RUN_ID")}`;
 
@@ -186,7 +206,12 @@ async function rolledBack(): Promise<void> {
 }
 
 if (import.meta.main) {
-  const modes: Record<string, () => Promise<void>> = { before, "rolled-back": rolledBack, missed: reportMissed };
+  const modes: Record<string, () => Promise<void>> = {
+    before,
+    "rolled-back": rolledBack,
+    missed: reportMissed,
+    "past-staging": reportPastStaging,
+  };
   const mode = modes[Bun.argv[2] ?? ""];
   if (mode === undefined) throw new Error(`deploy-web-rollback.ts: unknown mode ${Bun.argv[2]}`);
   await mode();
