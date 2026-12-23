@@ -55,6 +55,8 @@ export class Dictation {
   #state: DictationState = IDLE;
   readonly #listeners = new Set<() => void>();
   #session: Recognizer | null = null;
+  /** What the question on screen would start on the browser's service, this device or Apple's servers. */
+  #asked: RecognizerClass | null = null;
   /** Bumped by every new start, cancel and close, so an install or a session that outlived its turn changes nothing. */
   #turn = 0;
 
@@ -86,37 +88,45 @@ export class Dictation {
     const local = await this.#localAvailability(support.recognizer);
     if (turn !== this.#turn) return undefined;
     if (local === "available") return this.#listen(support.recognizer, true);
+    this.#asked = support.recognizer;
     return this.#set({ kind: "consent", device: local !== "unavailable" && support.recognizer.install !== undefined });
   }
 
   /** Consent given: the browser's speech service may hear this and later dictations. */
   async allowService(): Promise<void> {
-    if (this.#state.kind !== "consent" || this.#options.support.kind !== "ok") return;
+    if (this.#state.kind !== "consent") return;
+    const recognizer = this.#stillAsked();
+    // On-device only, chosen since: this yes is to an older question and must not undo it.
+    if (recognizer === null || this.#options.engine() === "device") return this.close();
     this.#options.remember("service");
     this.#next();
-    this.#listen(this.#options.support.recognizer, false);
+    this.#listen(recognizer, false);
   }
 
   /** Consent declined in favour of the device: install its language pack, then listen there only. */
   async keepOnDevice(): Promise<void> {
-    if (this.#state.kind !== "consent" || this.#options.support.kind !== "ok") return;
+    if (this.#state.kind !== "consent") return;
+    const recognizer = this.#stillAsked();
+    if (recognizer === null) return this.close();
     this.#options.remember("device");
-    await this.#onDevice(this.#options.support.recognizer, this.#next());
+    await this.#onDevice(recognizer, this.#next());
   }
 
   /** Use Apple's servers: remembered for this language, and this dictation starts there. */
   useServer(): void {
-    const { server, support } = this.#options;
-    if (this.#state.kind !== "server-consent" || server === undefined || support.kind !== "ok") return;
+    if (this.#state.kind !== "server-consent") return;
+    const { server } = this.#options;
+    const recognizer = this.#stillAsked();
+    if (recognizer === null || server === undefined) return this.close();
     server.allow(this.#options.language());
     this.#next();
-    this.#listen(support.recognizer, false);
+    this.#listen(recognizer, false);
   }
 
   /** Choose Soniox: the engine switches, nothing goes to Apple's servers, and this dictation starts again there. */
   async chooseSoniox(): Promise<void> {
-    if (this.#state.kind !== "server-consent" || this.#options.server === undefined) return;
-    this.#options.server.soniox();
+    if (this.#state.kind !== "server-consent") return;
+    this.#options.server?.soniox();
     this.close();
     await this.start();
   }
@@ -153,6 +163,12 @@ export class Dictation {
     return typed === "" ? null : typed;
   }
 
+  /** The recognizer the question was about, or null when Settings or another tab chose a different one since. */
+  #stillAsked(): RecognizerClass | null {
+    const { support } = this.#options;
+    return support.kind === "ok" && support.recognizer === this.#asked ? this.#asked : null;
+  }
+
   #next(): number {
     this.#turn += 1;
     return this.#turn;
@@ -176,6 +192,7 @@ export class Dictation {
     if (local === "unavailable" && (await this.#serverOnly(recognizer))) {
       if (turn !== this.#turn) return;
       if (this.#options.server?.allowed(this.#options.language())) return this.#listen(recognizer, false);
+      this.#asked = recognizer;
       return this.#set({ kind: "server-consent" });
     }
     if (turn !== this.#turn) return;
