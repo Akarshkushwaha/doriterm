@@ -87,7 +87,10 @@ export interface WatchOptions {
   /** Hears each step an update reached, once per entry into it: never its version or its error's words. */
   readonly report?: (attributes: UpdateResultAttributes) => void;
   readonly timer?: StartTimer;
-  /** Linux: keeps the installed AppImage through its install (appimage-keeper.ts); `keep` throws to refuse one. */
+  /**
+   * Keeps the version that runs through its install: an AppImage on Linux (appimage-keeper.ts), the app on macOS
+   * (mac-app-keeper.ts). `keep` throws to refuse one.
+   */
   readonly keeper?: { readonly keep: (file: string) => void; readonly restore: () => void } | undefined;
   /** Resolves only for a download that matches its release's signed checksums (update-verify.ts). */
   readonly verify: (update: DownloadedUpdate) => Promise<void>;
@@ -358,6 +361,7 @@ export class UpdateWatch {
    */
   stageFailed(message: string): void {
     this.#updater.autoInstallOnAppQuit = false;
+    this.#options.keeper?.restore();
     if (this.#installing) this.#refused(message);
     else this.#options.log(`update stage: ${message}`);
   }
