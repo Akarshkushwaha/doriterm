@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "../sdk.ts";
+import { coreError } from "../src/errors.ts";
 import { rawOf } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
 import { doritermSurface } from "../surface/index.ts";
 import { runCli } from "../vendor/surface/cli.ts";
 import { mcpHandler } from "../vendor/surface/mcp.ts";
 import { fakeCore } from "./support/fake-core.ts";
+import { terminalRow } from "./support/hc-shapes.ts";
 
 const MACHINES = [
   { name: "box", state: "connected" },
@@ -27,6 +29,27 @@ const cli = async (argv: readonly string[], code = 0) => {
   const sent = (method: string) => core.calls().find((each) => each.method === method)?.params;
   return { exit, out: out.join("\n"), err: err.join("\n"), sent };
 };
+
+test("sessions restore exits 1 when a session was not restored", async () => {
+  const stopped = terminalRow("t4", { argv: ["omo"], state: "finished", reason: "server_stop" });
+  const core = fakeCore({
+    answers: {
+      "terminal.list": () => ({ terminals: [stopped], hidden_finished: 0, machines: [] }),
+      "terminal.run": () => {
+        throw coreError("spawn_failed", "no such folder");
+      },
+    },
+  });
+  const out: string[] = [];
+
+  const exit = await runCli(
+    doritermSurface(connect({ rpc: core.rpc })),
+    ["sessions", "restore", "--addresses", "t4"],
+    { out: (text) => out.push(text), err: () => undefined },
+  );
+
+  expect([exit, out.join("")]).toEqual([1, expect.stringContaining("no such folder")]);
+});
 
 describe("the exit code of machines exec", () => {
   const exec = ["machines", "exec", "--command", "true", "--on"];

@@ -24,6 +24,7 @@ export const sessionsOps = (dt: Doriterm) => ({
       (await dt.sessions.restore(picked, dryRun === undefined ? {} : { dryRun })).map((row) =>
         "error" in row ? { ...row, error: describeError(row.error) } : row,
       ),
+    exitStatus: (rows) => (rows.some((row) => "error" in row) ? 1 : 0),
   }),
   dismiss: op({
     description:

@@ -1,13 +1,13 @@
 {
   "from": "skill-creator/surface",
   "files": {
-    "cli.ts": "9e5b57ebf0fb0c94429fd8e80e2cd996ab09ee592d54924c264b60995ca2db20",
+    "cli.ts": "98a0099b9abf0ceccd80844103cad4ff228b945a90d866ac5d658abcd9fcb9e7",
     "flags.ts": "9ff9a49967c19921de68fdb5498b1da23163add0825e76c378d6e34a607c10c4",
     "help.ts": "718682cf7d533888ab7c2533f3100304476371129c01a1d4ef369bfa5ef51ea6",
     "http.ts": "522c47d08021cf01ba844392e9a0f566d07f2b76bb4c9d19b01cae5acd596fc7",
     "index.ts": "3397089d77b835d75a6e2779f9d2cf19be65e6836538ecf28b01bad921e0fab8",
     "mcp.ts": "d0469e23d00daef8342295ec20c42beab43e7c681a36506cbfe71ffd03fdb6c4",
-    "pick.ts": "a7bdc5b7133603a854698768e83ca88c3168afadf0ee8e0ecbccd3cf247b321c",
+    "pick.ts": "3fbfae296e05476222955a620ed33ad064f74e0838f4ebceb6ea09cd95009029",
     "schema.ts": "b8b80b98ca109239338cfad0dfe907f0e6f773bed1b058e3c2203b7f0623b5b7",
     "stdio.ts": "3f94670e6a3ed3e4aace92a147420337571e832549cebfd7ae5c53853dfa732a",
     "surface.ts": "2e4b779c8c636843be3c31fe9fd7651d9703c32434e2e56526a625fc7750c30e",

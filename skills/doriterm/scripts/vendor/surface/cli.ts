@@ -198,17 +198,15 @@ export const runCli = async <O extends Ops>(
           return 0;
         }
         const result = await next.invoke(parsed.input);
-        if (result !== undefined)
+        if (result !== undefined) {
+          const { picked, unmatched } = pick(result, parsed.pick ?? []);
           await say.out(
-            JSON.stringify(
-              await redactValue(
-                redact,
-                parsed.pick === undefined ? result : pick(result, parsed.pick),
-              ),
-              null,
-              2,
-            ),
+            JSON.stringify(await redactValue(redact, picked), null, 2),
           );
+          // The operation is done, so a wrong path is told beside the answer and is no failure.
+          for (const wrong of unmatched)
+            await say.err(`--pick ${wrong}: the result has no such field`);
+        }
         return next.exitStatus?.(result) ?? 0;
       }
       ops = next;
