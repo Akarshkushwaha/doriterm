@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkout, checkouts } from "../examples/checkout.ts";
 import { connect } from "../sdk.ts";
@@ -80,6 +80,13 @@ describe("checkout state", () => {
       repo: false,
       exists: false,
     });
+  });
+
+  test("a path that is a file exists, and is no repository", async () => {
+    const { box, home } = await rig();
+    writeFileSync(join(home, "file"), "");
+
+    expect(await checkout(box, join(home, "file"))).toMatchObject({ repo: false, exists: true });
   });
 
   test("a path under ~/ is read from the machine's home", async () => {
