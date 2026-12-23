@@ -175,8 +175,10 @@ test.describe("desktop", () => {
       const tabs = page.getByRole("tablist").first().getByRole("tab");
       await expect(newTab).toBeEnabled({ timeout: 20_000 });
       await expect(onlineDot(page).first()).toBeVisible({ timeout: 20_000 });
+      const connected = page.locator("[data-connected]");
       const start = page.getByRole("button", { name: "Start a terminal", exact: true });
       await expect(start).toBeEnabled();
+      await expect(connected).toBeVisible();
       const before = await tabs.count();
       // The socket stays open: only the browser knows that nothing can be reached.
       await context.setOffline(true);
@@ -184,8 +186,12 @@ test.describe("desktop", () => {
       await expect(start).toHaveAttribute("aria-disabled", "true");
       await newTab.click({ force: true });
       await expect(page.getByRole("heading", { name: /^Not connected to / })).toBeVisible();
+      // Well before the notice, which stays quiet for 10 s: nothing claims a live line beside that reason (#5135).
+      await expect(connected).toHaveCount(0);
+      await expect(notice(page, /Offline|Reconnecting/)).toHaveCount(0);
       await context.setOffline(false);
       await expect(newTab).toBeEnabled({ timeout: 20_000 });
+      await expect(connected).toBeVisible();
       await pressNewTab(newTab);
       await expect(tabs).toHaveCount(before + 1, { timeout: 20_000 });
       await page.reload();
