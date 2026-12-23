@@ -28,6 +28,9 @@ export function homeOf(
   return on === null ? { core } : { via: on };
 }
 
+/** The host and port of a page on some machine's localhost; null for any other page. */
+export const localhostOf = (url: string): string | null => loopbackPage(url)?.host ?? null;
+
 export function browserRoute(url: string, via: string | null): BrowserRoute {
   const page = loopbackPage(url);
   if (via === null || page === null) return { kind: "direct" };
