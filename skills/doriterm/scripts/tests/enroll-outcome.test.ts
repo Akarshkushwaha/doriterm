@@ -147,6 +147,31 @@ describe("the hc machine enroll borrows", () => {
     expect(new Set(remote.execs.map((each) => each.on))).toEqual(new Set(["box"]));
   });
 
+  test("a machine whose add lost its reply is removed again, and the error says so", async () => {
+    const remote = box({ hostInstalled: true, addReply: "lost" });
+
+    const error = await failure(enroll(remote.deps, "lost.invalid"));
+
+    expect(error instanceof DoritermError ? [error.code, error.hint] : error).toEqual([
+      "hc_failed",
+      expect.stringContaining("is removed again"),
+    ]);
+    expect(remote.machines()).toEqual([]);
+    expect(remote.offers()).toBe(0);
+  });
+
+  test("a machine hc may still add after its reply was lost is named in the error", async () => {
+    const remote = box({ hostInstalled: true, addReply: "late" });
+
+    const error = await failure(enroll(remote.deps, "late.invalid"));
+
+    const [left = "none left"] = remote.machines();
+    expect(error instanceof DoritermError ? [error.code, error.hint] : error).toEqual([
+      "hc_failed",
+      expect.stringContaining(`remove it with hc machine rm ${left}`),
+    ]);
+  });
+
   test("a temporary machine that cannot be removed is a note on the result, which is kept", async () => {
     const remote = box({ hostInstalled: false, rmFails: true });
 

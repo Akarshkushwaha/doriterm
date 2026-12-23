@@ -50,6 +50,7 @@ export type Setup = {
   readonly noKeys?: boolean;
   readonly knownAs?: { readonly name: string; readonly target: string };
   readonly rmFails?: boolean;
+  readonly addReply?: "lost" | "late";
   readonly staleMeshDir?: boolean;
   /** The mesh.json content the stale state dir holds, when it holds one. */
   readonly staleMesh?: string;
@@ -193,7 +194,7 @@ export const box = (setup: Setup): Box => {
       },
       execs,
       known,
-      setup.rmFails === true,
+      { rmFails: setup.rmFails === true, addReply: setup.addReply ?? "kept" },
     ),
   );
   const statuses = [

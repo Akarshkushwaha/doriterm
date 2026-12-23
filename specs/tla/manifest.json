@@ -312,6 +312,12 @@
         "skills/doriterm/scripts/endpoint/handlers.ts"
       ],
       "description": "As many bunshin commands at once as a core has exec slots all run: a waiting caller lets go of its slot before the worker stops waiting for one"
+    },
+    {
+      "id": "skill-enroll-borrow",
+      "spec": "specs/tla/skill-enroll-borrow.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/enroll-machine.ts"],
+      "description": "The machine an enrollment adds to the core for itself is gone when it settles, or the caller is told it may remain"
     }
   ]
 }
