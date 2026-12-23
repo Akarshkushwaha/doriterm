@@ -13,7 +13,7 @@ import { tokenGate } from "../../endpoint/tokens/gate.ts";
 import { openIssuer } from "../../endpoint/tokens/issuer.ts";
 import { nodeJailFs } from "../../endpoint/tokens/path-jail.ts";
 import { revocationsAt } from "../../endpoint/tokens/revocations.ts";
-import { scratchDir } from "./scratch.ts";
+import { scratchDir, settleBeforeCleanUp } from "./scratch.ts";
 
 export const MACHINE = "m1";
 
@@ -50,8 +50,10 @@ export const freshPaths = (): EndpointPaths => endpointPaths({ XDG_STATE_HOME: s
 /** The token gate a worker builds, on the rig's state folder and clock. */
 export const rigTokens = (paths: EndpointPaths, clock: Clock) => {
   const revocations = revocationsAt(paths.store);
+  const issuer = openIssuer({ state: paths.state, machineId: MACHINE });
+  settleBeforeCleanUp(issuer);
   const tokens = tokenGate({
-    issuer: openIssuer({ state: paths.state, machineId: MACHINE }),
+    issuer,
     machineId: MACHINE,
     clock,
     fs: nodeJailFs(),
