@@ -122,10 +122,12 @@ export const commandHandle = (
     });
 
   // As bunshin: once status() has answered the end, it answers that again without reading.
+  let answered = "";
   const read = async (): Promise<CommandStatus> => {
     const known = cachedStatus ?? statusEnd;
     if (known !== undefined) return known;
     const status = statusOf(await observe(statusCursor), statusCursor.omitted);
+    answered = status.output;
     if (ended(status.state)) statusEnd = status;
     return status;
   };
@@ -227,6 +229,7 @@ export const commandHandle = (
     },
     kill: async (): Promise<void> => {
       refuse();
+      if (cachedStatus !== undefined) return;
       await guard("kill");
       await hc.terminal.kill(target).catch((error: unknown) => {
         if (!hasCode(error, "not_found") && !hasCode(error, "finished")) throw error;
@@ -234,10 +237,12 @@ export const commandHandle = (
       killed = true;
       const seen = await look();
       await settle(seen);
-      // bunshin answers its latest frame; what no status() has answered yet comes with it.
-      const last = latest ?? startFrame;
-      const output = last.output + advance(statusCursor, seen.text, seen.whole);
-      cachedStatus = killedStatus({ ...last, output }, statusCursor.omitted);
+      if (cachedStatus !== undefined) return;
+      // As bunshin, what status() answered last, and with it what it has not answered yet.
+      const output = answered + advance(statusCursor, seen.text, seen.whole);
+      const { delivered, position } = statusCursor;
+      const last = { ...(latest ?? startFrame), output, delivered, position };
+      cachedStatus = killedStatus(last, statusCursor.omitted);
     },
   };
   // `read` is status() without the refusal: for the frame that closes a tool call the machine

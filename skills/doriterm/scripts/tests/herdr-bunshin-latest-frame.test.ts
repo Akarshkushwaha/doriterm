@@ -71,4 +71,28 @@ describe("a final latest read is answered again, as bunshin's latest frame", () 
     expect(waited).toEqual({ status: first, matched: false, reason: "terminal" });
     expect(core.calls.slice(before)).toEqual([]);
   });
+
+  test("a second kill changes nothing about what the first one answered", async () => {
+    const { core, handle } = await started("echo hello; sleep 60");
+    core.answerNext("terminal.read", { text: "hello\n", complete: true, how: "history" });
+    await handle.kill();
+    const first = await handle.status();
+
+    await handle.kill();
+
+    expect(first).toMatchObject({ state: "killed", output: "hello\r\n" });
+    expect(first.totalBytes).toBeGreaterThan(0);
+    expect(await handle.status()).toEqual(first);
+  });
+
+  test("what another reader took comes once in the killed status", async () => {
+    const { core, handle } = await started("echo hello; sleep 60");
+    core.answerNext("terminal.read", { text: "hello\n", complete: true, how: "history" });
+    const { value } = await handle.output().next();
+    core.answerNext("terminal.read", { text: "hello\n", complete: true, how: "history" });
+
+    await handle.kill();
+
+    expect([value, (await handle.status()).output]).toEqual(["hello", "hello\r\n"]);
+  });
 });
