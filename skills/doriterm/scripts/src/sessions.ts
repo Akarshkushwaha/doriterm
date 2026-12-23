@@ -5,15 +5,19 @@
 // dismiss removes their records; peek reads their last lines. Show the pane with dt.panes.open.
 import { commit, type Deps } from "./commit.ts";
 import { checkOptions } from "./dialect/refusals.ts";
-import { readDoc, viewOf } from "./doc.ts";
+import { readDoc, viewOf, type SpaceView } from "./doc.ts";
 import { DoritermError, fail } from "./errors.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
-import { panesIn } from "./pane-rows.ts";
-import { asNode, blocksOf, terminalOf } from "./pane-tree.ts";
+import { asNode, type Node } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
 import { machinesIn, parseTerminal } from "./terminals.ts";
-import { idOf } from "./vendor/doriterm-layout/layout/node.ts";
-import { replacePane, terminalBlock } from "./vendor/doriterm-layout/layout/tree.ts";
+import {
+  panesOf,
+  remoteTerminalBlock,
+  remoteTerminalOf,
+  replacePane,
+  terminalBlock,
+} from "./vendor/doriterm-layout/layout/tree.ts";
 
 /** hc's reasons for a program that did not end by itself but went with its core or machine. */
 const WENT_WITH_ITS_MACHINE = new Set([
@@ -110,47 +114,76 @@ const rowOf = (raw: Raw): Restorable | null => {
   };
 };
 
+/** A window that can show a stopped terminal: its machine's own or, with `core`, one that borrows it. */
+type Window = {
+  readonly machine: string;
+  /** The permanent id of the terminal's core, which a borrowed pane names it by. */
+  readonly core?: string;
+};
+type Stopped = { readonly row: Restorable; readonly windows: readonly Window[] };
+
+const paneShowing = (spaces: readonly SpaceView[], terminal: string, core?: string) => {
+  for (const tab of spaces.flatMap((space) => space.tabs)) {
+    const root = asNode(tab.raw["root"]) ?? {};
+    const shown = panesOf(root).find((pane) => {
+      if (core === undefined) return pane.terminal === terminal;
+      const remote = remoteTerminalOf(pane);
+      return remote?.machine === core && remote.terminal === terminal;
+    });
+    if (shown !== undefined) return { tab: tab.id, root, pane: shown.id };
+  }
+  return undefined;
+};
+
+const blockOf = (id: string, terminal: string, core?: string): Node =>
+  core === undefined
+    ? terminalBlock(id, terminal)
+    : remoteTerminalBlock(id, { machine: core, terminal });
+
 export const sessionsApi = (deps: Deps, caller: string | undefined) => {
-  const listed = async (on?: string): Promise<readonly Restorable[]> => {
+  const listed = async (on?: string): Promise<readonly Stopped[]> => {
     const reply = rawOf(await deps.rpc("terminal.list", { all: true }));
     machinesIn(reply, on);
+    const cores = new Map(
+      list(reply, "machines").map((each) => [text(rawOf(each), "name"), text(rawOf(each), "id")]),
+    );
     const rows = list(reply, "terminals").flatMap((each) => rowOf(rawOf(each)) ?? []);
-    return rows.filter((row) => on === undefined || row.machine === on);
+    return rows
+      .filter((row) => on === undefined || row.machine === on)
+      .map((row) => {
+        const core = cores.get(row.machine);
+        const borrowing = core === undefined ? [] : [{ machine: LOCAL, core }];
+        return { row, windows: [{ machine: row.machine }, ...borrowing] };
+      });
   };
-  const pick = async (addresses: readonly string[]): Promise<readonly Restorable[]> => {
-    const rows = await listed();
+  const pick = async (addresses: readonly string[]): Promise<readonly Stopped[]> => {
+    const all = await listed();
     return addresses.map((address) => {
-      const row = rows.find(
-        (each) => each.address === address || each.address === hcAddress(address),
+      const stopped = all.find(
+        ({ row }) => row.address === address || row.address === hcAddress(address),
       );
-      if (row === undefined) {
+      if (stopped === undefined) {
         throw new DoritermError(
           "missing",
           `${address} is not a terminal a restart stopped`,
           "dt.sessions.list() names the ones that are",
         );
       }
-      return row;
+      return stopped;
     });
   };
-  const placeIn = (machine: string, stopped: string, restored: string, dryRun: boolean) =>
+  const placeIn = (window: Window, stopped: string, restored: string, dryRun: boolean) =>
     commit(deps, {
-      machine,
+      machine: window.machine,
       label: `restore ${stopped}`,
       dryRun,
       plan: (snap) => {
-        for (const tab of snap.spaces.flatMap((space) => space.tabs)) {
-          const root = asNode(tab.raw["root"]);
-          const shown =
-            root === undefined ? undefined : blocksOf(root).find((b) => terminalOf(b) === stopped);
-          if (root === undefined || shown === undefined) continue;
-          const to = replacePane(root, idOf(shown), terminalBlock(idOf(shown), restored));
-          return {
-            ops: to === null ? [] : [{ kind: "tab.root", tab: tab.id, from: root, to }],
-            notes: [],
-          };
-        }
-        return { ops: [], notes: [`no pane showed ${stopped}; ${restored} runs without one`] };
+        const shown = paneShowing(snap.spaces, stopped, window.core);
+        if (shown === undefined)
+          return { ops: [], notes: [`no pane showed ${stopped}; ${restored} runs without one`] };
+        const { tab, root: from, pane } = shown;
+        const to = replacePane(from, pane, blockOf(pane, restored, window.core));
+        return { ops: to === null ? [] : [{ kind: "tab.root", tab, from, to }], notes: [] };
       },
     });
   const start = async (row: Restorable): Promise<string> => {
@@ -164,50 +197,52 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     return parseTerminal(await deps.rpc("terminal.run", params)).address;
   };
   /** Its failure is part of the result: thrown, it would hide what the call already started. */
-  const restoreOne = async (row: Restorable, dryRun: boolean): Promise<Restored> => {
+  const restoreOne = async ({ row, windows }: Stopped, dryRun: boolean): Promise<Restored> => {
     const typed = row.rerun ? null : row.command.map(quote).join(" ");
     let address: string | null = null;
+    let placed = false;
     try {
       if (!dryRun) address = await start(row);
       const restored = localOf(address ?? "<restored>");
-      const change = await placeIn(row.machine, localOf(row.address), restored, dryRun);
-      return { stopped: row.address, address, placed: change.ops.length > 0, typed };
+      for (const window of windows) {
+        const change = await placeIn(window, localOf(row.address), restored, dryRun);
+        placed ||= change.ops.length > 0;
+      }
+      return { stopped: row.address, address, placed, typed };
     } catch (error) {
-      return { stopped: row.address, address, placed: false, typed, error };
+      return { stopped: row.address, address, placed, typed, error };
     }
   };
   return {
     /** Terminals a restart stopped, with their folder, command and the pane that showed them. */
     list: async (at: { readonly on?: string } = {}): Promise<readonly Restorable[]> => {
       checkOptions(fail, "sessions.list", at, ["on"]);
-      const rows = await listed(at.on);
-      const machines = [...new Set(rows.map((row) => row.machine))];
-      const panes = await Promise.all(
-        machines.map(async (machine) =>
-          panesIn(machine, viewOf((await readDoc(deps.rpc, machine)).value)),
+      const all = await listed(at.on);
+      const machines = new Set(all.flatMap(({ windows }) => windows.map(({ machine }) => machine)));
+      const spaces = new Map(
+        await Promise.all(
+          [...machines].map(
+            async (machine) => [machine, viewOf((await readDoc(deps.rpc, machine)).value)] as const,
+          ),
         ),
       );
-      return rows.map((row) => {
-        const shown = panes
-          .flat()
-          .find(
-            (pane) =>
-              pane.kind === "terminal" &&
-              pane.pane.startsWith(`${row.machine}/`) &&
-              pane.target === localOf(row.address),
-          );
-        return shown === undefined ? row : { ...row, pane: shown.pane };
+      return all.map(({ row, windows }) => {
+        const [pane] = windows.flatMap(({ machine, core }) => {
+          const shown = paneShowing(spaces.get(machine) ?? [], localOf(row.address), core);
+          return shown === undefined ? [] : [`${machine}/${shown.tab}/${shown.pane}`];
+        });
+        return pane === undefined ? row : { ...row, pane };
       });
     },
-    /** Starts each again in its folder and puts it in the pane its stopped terminal held, one by one. */
+    /** Starts each again in its folder and puts it in each pane its stopped terminal held, one by one. */
     restore: async (
       addresses: readonly string[],
       given: { readonly dryRun?: boolean } = {},
     ): Promise<readonly Restored[]> => {
       checkOptions(fail, "sessions.restore", given, ["dryRun"]);
       const done: Restored[] = [];
-      for (const row of await pick(addresses))
-        done.push(await restoreOne(row, given.dryRun === true));
+      for (const stopped of await pick(addresses))
+        done.push(await restoreOne(stopped, given.dryRun === true));
       return done;
     },
     /** Removes their records: they leave Sessions on every device, and cannot be restored or peeked. */
@@ -216,7 +251,7 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
       given: Readonly<Record<string, never>> = {},
     ): Promise<{ readonly dismissed: readonly string[] }> => {
       checkOptions(fail, "sessions.dismiss", given, []);
-      const rows = await pick(addresses);
+      const rows = (await pick(addresses)).map(({ row }) => row);
       for (const row of rows) await deps.rpc("terminal.rm", { terminal: hcAddress(row.address) });
       return { dismissed: rows.map((row) => row.address) };
     },
