@@ -127,6 +127,17 @@
       "description": "Consent-gated bounded loopback forwarding lifecycle"
     },
     {
+      "id": "web-deploy-files",
+      "spec": "specs/tla/web-deploy-files.tla.ts",
+      "watch": [
+        ".github/scripts/keep-assets.ts",
+        "apps/web/src/update/chunk-recovery.ts",
+        "apps/web/src/sw.ts",
+        "apps/web/vite.config.ts"
+      ],
+      "description": "A page the edge or the worker hands out during a deploy finds its lazy files, so a deploy never ends in the crash screen"
+    },
+    {
       "id": "desktop-update",
       "spec": "specs/tla/desktop-update.tla.ts",
       "watch": ["apps/desktop/src/main/updater.ts"],
@@ -161,6 +172,16 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-bunshin-task-edit",
+      "spec": "specs/tla/skill-bunshin-task-edit.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/task-machine.ts",
+        "skills/doriterm/scripts/src/bunshin/files.ts",
+        "skills/doriterm/scripts/endpoint/ledger.ts"
+      ],
+      "description": "A task driven twice makes its file edit once, and both drives hear the same outcome"
     }
   ]
 }
