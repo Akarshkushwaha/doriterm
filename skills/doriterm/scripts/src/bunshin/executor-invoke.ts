@@ -31,8 +31,8 @@ export type ExecutorDeps = {
   readonly signal?: AbortSignal | undefined;
   readonly capabilityToken?: string | undefined;
   readonly onRequest?: ((sent: SentRequest) => void) | undefined;
-  /** Where a throwing onRequest listener's error goes; reportError by default. */
-  readonly report?: ((error: unknown) => void) | undefined;
+  /** Where a throwing onRequest listener's error goes. */
+  readonly report: (error: unknown) => void;
 };
 
 export type ExecutorCall = {
@@ -48,7 +48,7 @@ const notify = (deps: ExecutorDeps, sent: SentRequest): void => {
   try {
     deps.onRequest?.(sent);
   } catch (error) {
-    (deps.report ?? reportError)(error);
+    deps.report(error);
   }
 };
 
@@ -58,6 +58,8 @@ const HOLD_MS = 1_000;
 const FIRST_PAUSE_MS = 100;
 const LAST_PAUSE_MS = 2_000;
 const PAUSE_SHARE = 10;
+// hc ends any exec after 600 s, so a core that is full for longer than that is not coming back.
+const FULL_MAX_MS = 600_000;
 
 const own = (error: Error, key: string, value: unknown): void => {
   Object.defineProperty(error, key, { value, enumerable: true, writable: false });
@@ -113,7 +115,7 @@ const run = async (deps: ExecutorDeps, call: ExecutorCall, requestId: string) =>
   };
   // The machine has the call by now: what stops a question about a mutation leaves open whether it ran.
   const later: EndpointTransport = (...asked) =>
-    whileFull(deadlineAt, ...asked).catch((error: unknown) => {
+    whileFull(Math.min(deadlineAt, deps.now() + FULL_MAX_MS), ...asked).catch((error: unknown) => {
       if (effect === "read" || !(error instanceof DoritermError)) throw error;
       throw lostAfterSending(error, requestId);
     });

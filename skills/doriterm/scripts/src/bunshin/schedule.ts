@@ -1,8 +1,10 @@
+import { MAX_TIMER_MS } from "../lines.ts";
+
 /** Runs `fire` after `ms` unless the returned cancel is called first. */
 export type Schedule = (ms: number, fire: () => void) => () => void;
 
 export const realSchedule: Schedule = (ms, fire) => {
-  const timer = setTimeout(fire, ms);
+  const timer = setTimeout(fire, Math.min(ms, MAX_TIMER_MS));
   return () => clearTimeout(timer);
 };
 

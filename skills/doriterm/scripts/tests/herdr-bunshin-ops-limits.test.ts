@@ -12,13 +12,13 @@ const boxed = async (limits: Limits = {}) => {
   return { core, box: await core.bunshin.machines.get("box"), home: core.home("box") };
 };
 
-test("a command that names its limit is waited for that long; one that does not, an hour", () => {
+test("a command is waited for as long as it may run", () => {
   const hours = (count: number) => count * 3_600_000;
 
   expect(
     ["shell", "exec.command"].map((op) => invokeBudgetMs(op, { timeoutMs: hours(4) })),
   ).toEqual([hours(4) + INVOKE_RESPONSE_MARGIN_MS, hours(4) + INVOKE_RESPONSE_MARGIN_MS]);
-  expect(invokeBudgetMs("shell", {})).toBe(hours(1) + INVOKE_RESPONSE_MARGIN_MS);
+  expect(invokeBudgetMs("shell", {})).toBe(Number.POSITIVE_INFINITY);
 });
 
 test("an argv runs its program, not the shell's own command of that name", async () => {
@@ -97,8 +97,8 @@ test("fs.list starts no process per entry", async () => {
 test("output cut on either stream is said", async () => {
   const { box } = await boxed({ stdoutBytes: 10 });
 
-  const cut = rawOf(await box.invoke("exec.command", { command: "echo 0123456789abc" }));
-  const whole = rawOf(await box.invoke("exec.command", { command: "echo 0" }));
+  const cut = rawOf(await box.invoke("exec.command", { cwd: "/", command: "echo 0123456789abc" }));
+  const whole = rawOf(await box.invoke("exec.command", { cwd: "/", command: "echo 0" }));
 
   expect([cut["truncated"], "truncated" in whole]).toEqual([true, false]);
 });

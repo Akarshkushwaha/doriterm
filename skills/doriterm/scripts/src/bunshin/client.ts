@@ -1,3 +1,4 @@
+import { warn } from "./warn.ts";
 import { servedOps } from "./catalog.ts";
 import type { Hc } from "../hc/client.ts";
 import { mintCapabilityToken } from "./capability-mint.ts";
@@ -78,12 +79,9 @@ export type BunshinOptions = {
   readonly reportError?: (error: unknown) => void;
 };
 
-// Bun ends the process on the global reportError: one stopped machine would take the program with it.
-const warn = (error: unknown): void =>
-  process.emitWarning(error instanceof Error ? error : String(error));
-
 export const bunshinClient = (hc: Hc, given: BunshinOptions = {}) => {
   const now = given.now ?? Date.now;
+  const report = given.reportError ?? warn;
   const schedule = given.schedule ?? realSchedule;
   const fleet = roster(hc);
   const { seats, seatFor, remoteOf } = fleet;
@@ -93,7 +91,7 @@ export const bunshinClient = (hc: Hc, given: BunshinOptions = {}) => {
     now,
     schedule,
     onRequest: given.onRequest,
-    report: given.reportError,
+    report,
   });
 
   const machineOf = async (seat: Seat): Promise<StandaloneMachine> => {
@@ -173,7 +171,7 @@ export const bunshinClient = (hc: Hc, given: BunshinOptions = {}) => {
     executor,
     schedule,
     now,
-    report: given.reportError ?? warn,
+    report,
     ...(given.eventQueueLimit === undefined ? {} : { queueLimit: given.eventQueueLimit }),
   });
 

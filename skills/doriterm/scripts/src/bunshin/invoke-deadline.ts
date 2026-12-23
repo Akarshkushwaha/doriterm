@@ -8,8 +8,6 @@ const DURABLE_INVOKE_MAX_BUDGET_MS = 3_660_000;
 export const INVOKE_RESPONSE_MARGIN_MS = 5_000;
 
 const BUDGETS: Readonly<Record<string, number>> = {
-  shell: 3_600_000,
-  "exec.command": 3_600_000,
   exec_command: 10_000,
   write_stdin: 10_000,
   wait_for_command: 10_000,
@@ -18,7 +16,8 @@ const BUDGETS: Readonly<Record<string, number>> = {
   "bridge.invoke": 3_600_000,
 };
 
-// A command that names its own limit is waited for that long; bunshin's hub gives up after an hour.
+// A command is waited for as long as it may run: its own limit, or, when it names none, until the
+// machine ends it at the policy's limit or hc's, which only the machine knows.
 const RUNS_AS_LONG_AS_ASKED = new Set(["shell", "exec.command"]);
 
 const positiveMs = (args: unknown, key: string): number | undefined => {
@@ -29,8 +28,8 @@ const positiveMs = (args: unknown, key: string): number | undefined => {
 export const invokeBudgetMs = (op: string, args: unknown): number => {
   const yieldMs = positiveMs(args, "yield_ms");
   const limitMs = positiveMs(args, "timeoutMs");
-  if (limitMs !== undefined && RUNS_AS_LONG_AS_ASKED.has(op))
-    return limitMs + INVOKE_RESPONSE_MARGIN_MS;
+  if (RUNS_AS_LONG_AS_ASKED.has(op))
+    return (limitMs ?? Number.POSITIVE_INFINITY) + INVOKE_RESPONSE_MARGIN_MS;
   const timeoutBudget = BUDGETS[op] ?? SDK_MAX_DEADLINE_MS;
   const requestedMs =
     yieldMs === undefined

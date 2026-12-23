@@ -10,6 +10,7 @@ import {
 import { computeWireOpId, normalizeOperationArgs } from "./op-id.ts";
 import type { Remote } from "./remote.ts";
 import { realSchedule, type Schedule } from "./schedule.ts";
+import { warn } from "./warn.ts";
 
 export type ExecutorMode = "auto" | "off";
 
@@ -53,7 +54,7 @@ export const executorFleet = (options: ExecutorOptions) => {
     signal: remote.signal,
     capabilityToken: remote.capabilityToken,
     onRequest: options.onRequest,
-    report: options.report,
+    report: options.report ?? warn,
   });
 
   const call = (
