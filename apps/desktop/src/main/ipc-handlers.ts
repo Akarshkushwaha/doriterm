@@ -46,7 +46,7 @@ export interface IpcOwnerSender extends IpcSender {
 
 /** A sender the main process can answer on its own channel as well, as Install herdr-core's progress does. */
 export interface IpcReplySender extends IpcSender {
-  readonly sender: { readonly id: number; send(channel: string, ...args: unknown[]): void };
+  readonly sender: { readonly id: number; isDestroyed(): boolean; send(channel: string, ...args: unknown[]): void };
 }
 
 export interface IpcDeps extends PasteInviteDeps {

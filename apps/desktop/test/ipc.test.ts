@@ -140,9 +140,15 @@ const setup = (
 };
 
 /** The app frame, with the replies it was sent on its own channels. */
-const replying = (): { event: IpcReplySender; sent: unknown[][] } => {
+const replying = (): { event: IpcReplySender; sent: unknown[][]; close: () => void } => {
   const sent: unknown[][] = [];
-  return { event: { ...app, sender: { id: 7, send: (...args: unknown[]) => void sent.push(args) } }, sent };
+  let gone = false;
+  const send = (...args: unknown[]): void => {
+    if (gone) throw new TypeError("Object has been destroyed");
+    sent.push(args);
+  };
+  const close = (): void => void (gone = true);
+  return { event: { ...app, sender: { id: 7, isDestroyed: () => gone, send } }, sent, close };
 };
 
 afterEach(() => void takePairingLink());
@@ -259,6 +265,26 @@ describe("IPC sender gate", () => {
     ends[1]?.({ version: "0.1.19", path: "/h/.local/bin/herdr-core", action: "updated" });
     expect(await later).toEqual({ installed: { version: "0.1.19", path: "/h/.local/bin/herdr-core" } });
     expect(hcInstalls()).toBe(2);
+  });
+
+  test("a window closed during an install does not fail it for the window opened after it (#4768)", async () => {
+    const running = Promise.withResolvers<HcInstalled>();
+    const steps: ((phase: string) => void)[] = [];
+    const { handlers } = setup(undefined, undefined, null, (onPhase) => {
+      steps.push(onPhase);
+      return running.promise;
+    });
+    const closed = replying();
+    const first = handlers.installHc(closed.event);
+    steps[0]?.("download");
+    closed.close();
+    const page = replying();
+    const second = handlers.installHc(page.event);
+    steps[0]?.("install");
+    running.resolve({ version: "0.1.18", path: "/h/.local/bin/herdr-core", action: "installed" });
+    const answer = { installed: { version: "0.1.18", path: "/h/.local/bin/herdr-core" } };
+    expect(await Promise.all([first, second])).toEqual([answer, answer]);
+    expect(page.sent.map(([, phase]) => phase)).toEqual(["download", "install", null]);
   });
 
   test("the menus take only their own actions and short trigger text from the page, entry by entry", async () => {
