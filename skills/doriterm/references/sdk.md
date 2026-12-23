@@ -71,7 +71,7 @@ Fanout:
   - `box.files.list(path)` → `[{ name, kind, bytes }]` by name; `kind`: `file`, `dir`, `link`, `other`.
   - `box.files.delete(path, { recursive })`: folder ONLY with `recursive: true`. Missing path: `not_found`.
   - `box.files.glob(pattern, { limit })` → `{ pattern, matches, truncated }`, sorted. `*` within a folder, `**` across. Relative pattern: from the home. Trailing `/`: folders only, each named with its slash.
-  - `box.files.grep(path, pattern, { limit })` → `{ path, matches: [{ path, byteOffset, snippet, utf8Lossy }], truncated }`. File or folder, extended regex. Bad pattern: `failed`; missing path: `not_found`.
+  - `box.files.grep(path, pattern, { limit })` → `{ path, matches: [{ path, byteOffset, snippet, utf8Lossy }], truncated, skipped? }`; `skipped`: what it could not read. File or folder, extended regex. Bad pattern: `failed`; missing path: `not_found`.
   - `glob`, `grep` stop at `limit` (default and max 10000), set `truncated`. Same code as herdr-bunshin's `m.files.glob` / `grep`.
 - `box.spawn(command, { name, cwd, labels, env, keep, outliveParent, notify, removeOnExit })` starts a long-running command, returns its terminal handle at once. Use for anything outlasting an `exec`.
   - `keep`: terminal lost to a crash or shutdown comes back in place, via the program's own resume command if it reported one, else as a shell.
