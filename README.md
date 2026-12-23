@@ -127,7 +127,7 @@ host: Settings > This device > Update channel picks Stable or Beta.
 
 On Windows, check **Settings > System > About > System type** before downloading. The arm64 setup requires an ARM64
 machine and refuses x64 Windows. **On Windows on ARM, Doriterm cannot open this computer's own terminal yet**, with either
-setup. The app can connect to another computer, which is not tested on ARM yet ([#4744](https://github.com/sisyphuslabs/doriterm/issues/4744)).
+setup ([#4744](https://github.com/sisyphuslabs/doriterm/issues/4744)).
 
 The desktop app starts a host on the computer it runs on, so that computer's terminals appear as soon as it opens.
 
