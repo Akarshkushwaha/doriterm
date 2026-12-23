@@ -90,6 +90,12 @@
       "description": "Consent-gated bounded loopback forwarding lifecycle"
     },
     {
+      "id": "skill-terminal-end",
+      "spec": "specs/tla/skill-terminal-end.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/terminal-handle.ts"],
+      "description": "Killing or closing a terminal that was there succeeds, whoever ends or removes it meanwhile"
+    },
+    {
       "id": "desktop-update",
       "spec": "specs/tla/desktop-update.tla.ts",
       "watch": ["apps/desktop/src/main/updater.ts"],

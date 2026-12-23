@@ -73,7 +73,7 @@ Fanout:
   - `box.files.glob(pattern, { limit })` → `{ pattern, matches, truncated }`, sorted. `*` within a folder, `**` across. Relative pattern: from the home. Trailing `/`: folders only, each named with its slash.
   - `box.files.grep(path, pattern, { limit })` → `{ path, matches: [{ path, byteOffset, snippet, utf8Lossy }], truncated }`. File or folder, extended regex. Bad pattern: `failed`; missing path: `not_found`.
   - `glob`, `grep` stop at `limit` (default and max 10000), set `truncated`. Same code as herdr-bunshin's `m.files.glob` / `grep`.
-- `box.spawn(command, { name, cwd, labels, env, keep, outliveParent, notify, removeOnExit })` starts a long-running command, returns its terminal handle at once. Use for anything outlasting an `exec`.
+- `box.spawn(command, { name, cwd, labels, env, keep, outliveParent, notify, removeOnExit })` starts a long-running command, returns its terminal handle at once. Use for anything outlasting an `exec`. `removeOnExit`: its row goes when its program ends, `term.kill()` included.
   - `keep`: terminal lost to a crash or shutdown comes back in place, via the program's own resume command if it reported one, else as a shell.
   - Outlives the agent that started it (only loses its owner): every SDK start path (`dt.run`, `box.spawn`, `dt.hc.terminal.run`, herdr-bunshin `m.spawn`, a long `m.exec`) sends hc `outlive_parent: true`; hc alone would end it with its parent. `outliveParent: false` (`outlive_parent: false` to `dt.hc`) ONLY for a child that must end with you.
 - `box.terminals({ all, labels })` = `box.terminals.list({ all, labels })`: that machine's terminals, live only unless `all`. `box.terminals.get(id)`: one.
