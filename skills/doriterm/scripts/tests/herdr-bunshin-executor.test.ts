@@ -5,9 +5,12 @@ import {
   HubTransportError,
   InvokeDeadlineError,
 } from "../src/bunshin/errors.ts";
+import { bunshinClient } from "../src/bunshin/client.ts";
 import { computeWireOpId } from "../src/bunshin/op-id.ts";
 import { CALL_WAIT_MAX_MS } from "../src/bunshin/wire.ts";
 import { coreError } from "../src/errors.ts";
+import { hcClient } from "../src/hc/client.ts";
+import type { Rpc } from "../src/rpc.ts";
 import {
   boxWith,
   caught,
@@ -16,6 +19,7 @@ import {
   invokes,
   SHELL,
 } from "./support/fake-endpoint.ts";
+import { machineRow } from "./support/hc-shapes.ts";
 import { localCore } from "./support/local-core.ts";
 
 describe("an unbound machine with an executor", () => {
@@ -46,6 +50,29 @@ describe("an unbound machine with an executor", () => {
       sent.map((r) => computeWireOpId("core-box", r.taskId, r.opSeq, r.op, r.args)),
     );
     expect(first?.waitMs).toBe(6000);
+  });
+
+  test("a machine renamed after its first call is reached by its new name", async () => {
+    const seats = [{ name: "before", core: "core-a" }];
+    const core = localCore();
+    const reached: unknown[] = [];
+    const rpc: Rpc = async (method, params = {}) =>
+      method === "machine.list"
+        ? { machines: seats.map((seat) => machineRow(seat.name, { id: seat.core })) }
+        : core.rpc(method, params);
+    const endpoint = fakeEndpoint("core-a", { shell: () => SHELL });
+    const client = bunshinClient(hcClient(rpc), {
+      transport: (remote) => (request, signal) => {
+        reached.push(remote.on);
+        return endpoint.transport(request, signal);
+      },
+    });
+    await (await client.machines.get("before")).exec("true");
+    seats.splice(0, 1, { name: "after", core: "core-a" });
+
+    await (await client.machines.get("after")).exec("true");
+
+    expect(reached).toEqual(["before", "after"]);
   });
 
   test("asks again while the op is in flight, each wait capped", async () => {
