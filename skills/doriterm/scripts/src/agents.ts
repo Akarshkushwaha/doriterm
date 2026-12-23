@@ -68,8 +68,33 @@ const runningOf = (raw: Raw): Running => {
   };
 };
 
-const statusOf = (terminal: Terminal): AgentStatus =>
-  terminal.state === "live" ? (OSC_STATES[terminal.status ?? ""] ?? "idle") : "unknown";
+/** What an agent's status is, and the 7501 record that said so. */
+type Report = { readonly status: AgentStatus; readonly said: Raw };
+
+const wordOf = (record: Raw): AgentStatus | undefined => {
+  const word = text(record, "state");
+  if (word === undefined) return undefined;
+  return Object.hasOwn(OSC_STATES, word) ? OSC_STATES[word] : "idle";
+};
+
+/**
+ * The app's agentStatus for a live terminal (#3539): the root record decides, unless a tool's or a
+ * sub-agent's own record is at work or needs the person; an agent that never reported is unknown.
+ */
+const reportOf = (raw: Raw, kind: AgentKind | null): Report => {
+  const root = rawOf(raw["status"]);
+  const own = wordOf(root);
+  const reports = Object.values(rawOf(raw["records"])).map((record): Report => {
+    const said = rawOf(record);
+    return { status: wordOf(said) ?? "idle", said };
+  });
+  const raised =
+    reports.find((each) => each.status === "blocked") ??
+    reports.find((each) => each.status === "working");
+  const silent = own === undefined && raw["reported"] !== true && kind !== null;
+  const base: Report = { status: own ?? (silent ? "unknown" : "idle"), said: root };
+  return raised !== undefined && RANK[raised.status] < RANK[base.status] ? raised : base;
+};
 
 const parentsOf = (terminals: readonly Terminal[]): ReadonlyMap<string, string> => {
   const listed = new Set(terminals.map((terminal) => terminal.address));
@@ -90,11 +115,16 @@ const parentsOf = (terminals: readonly Terminal[]): ReadonlyMap<string, string> 
   return parents;
 };
 
-type Flat = { readonly terminal: Terminal; readonly running: Running; readonly depth: number };
+type Live = {
+  readonly terminal: Terminal;
+  readonly kind: AgentKind | null;
+  readonly report: Report;
+};
+type Flat = Live & { readonly depth: number };
 
-const flatten = (live: readonly { terminal: Terminal; running: Running }[]): readonly Flat[] => {
+const flatten = (live: readonly Live[]): readonly Flat[] => {
   const parents = parentsOf(live.map((each) => each.terminal));
-  const children = new Map<string, (typeof live)[number][]>();
+  const children = new Map<string, Live[]>();
   for (const each of live) {
     const parent = parents.get(each.terminal.address);
     if (parent !== undefined) children.set(parent, [...(children.get(parent) ?? []), each]);
@@ -108,7 +138,7 @@ const flatten = (live: readonly { terminal: Terminal; running: Running }[]): rea
   }
   const roots = live.filter((each) => !parents.has(each.terminal.address));
   const flat: Flat[] = [];
-  const visit = (each: (typeof live)[number], depth: number): void => {
+  const visit = (each: Live, depth: number): void => {
     if (depth > MAX_DEPTH) {
       roots.push(each);
       return;
@@ -126,14 +156,12 @@ const flatten = (live: readonly { terminal: Terminal; running: Running }[]): rea
 /** The tree from a terminal.list reply (live terminals only), as AgentRows depth first. */
 export const agentTree = (reply: unknown): readonly AgentRow[] => {
   const live = list(rawOf(reply), "terminals")
-    .map((each) => ({ terminal: parseTerminal(each), running: runningOf(rawOf(each)) }))
+    .map((each): Live => {
+      const raw = rawOf(each);
+      const kind = agentKind(runningOf(raw));
+      return { terminal: parseTerminal(each), kind, report: reportOf(raw, kind) };
+    })
     .filter((each) => each.terminal.state === "live");
-  const said = new Map(
-    list(rawOf(reply), "terminals").map((each) => [
-      text(rawOf(each), "address"),
-      rawOf(rawOf(each)["status"]),
-    ]),
-  );
   const flat = flatten(live);
   const below = flat.map((row, index) => {
     let count = 0;
@@ -143,7 +171,7 @@ export const agentTree = (reply: unknown): readonly AgentRow[] => {
   const urgency: AgentStatus[] = [];
   for (let index = flat.length - 1; index >= 0; index -= 1) {
     const row = flat[index];
-    let best = row === undefined ? "unknown" : statusOf(row.terminal);
+    let best = row?.report.status ?? "unknown";
     for (let at = index + 1; at <= index + (below[index] ?? 0); at += 1) {
       if (flat[at]?.depth !== (row?.depth ?? 0) + 1) continue;
       const kid = urgency[at] ?? "unknown";
@@ -162,10 +190,10 @@ export const agentTree = (reply: unknown): readonly AgentRow[] => {
   };
   return flat.map((row, index) => ({
     terminal: row.terminal,
-    kind: agentKind(row.running),
-    status: statusOf(row.terminal),
-    why: text(said.get(row.terminal.address) ?? {}, "kind"),
-    message: text(said.get(row.terminal.address) ?? {}, "msg"),
+    kind: row.kind,
+    status: row.report.status,
+    why: text(row.report.said, "kind"),
+    message: text(row.report.said, "msg"),
     urgency: urgency[index] ?? "unknown",
     depth: row.depth,
     parent: parentAt(index),

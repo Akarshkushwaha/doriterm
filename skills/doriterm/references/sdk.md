@@ -143,7 +143,7 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
 - `dt.agents.tree()` → rows:
   - `terminal`, `depth`, `parent`, `children`, `descendants`.
   - `kind`: the app's icon key (`claude`, `codex`, `omo`, ...) or null.
-  - `status`: the program's own report as the app reads it: `working`, `blocked` (also for `error`), `done`, `idle`. Never reported (a plain `sleep`, an agent at its prompt): `idle`, as in the app; `kind` tells them apart.
+  - `status`: the program's own report as the app reads it: `working`, `blocked` (also for `error`), `done`, `idle`. A tool or sub-agent it reports on raises it to `working` or `blocked`. Never reported: `unknown` for an agent (`kind`), `idle` for anything else (a plain `sleep`).
   - `urgency`: most urgent of the row and its live descendants; a child's `done` counts as idle.
   - `opener`: `person` (the Doriterm app opened it) or `agent` (an agent or program started it). `protected` = `opener` is `person`.
   - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words.

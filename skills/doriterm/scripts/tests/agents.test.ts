@@ -10,6 +10,8 @@ type Row = {
   readonly parent?: string;
   readonly state?: string;
   readonly status?: string;
+  readonly records?: Raw;
+  readonly reported?: boolean;
   readonly app?: string;
   readonly argv?: readonly string[];
   readonly name?: string;
@@ -27,12 +29,16 @@ const wire = (row: Row): Raw => ({
   argv: row.argv ?? ["zsh"],
   created_ms: row.created ?? 0,
   ...(row.parent === undefined ? {} : { parent: row.parent }),
+  ...(row.records === undefined ? {} : { records: row.records }),
+  reported: row.reported ?? (row.status !== undefined || row.records !== undefined),
   ...(row.status === undefined
     ? {}
     : { status: { state: row.status, ...(row.app === undefined ? {} : { app: row.app }) } }),
 });
 
 const reply = (rows: readonly Row[]) => ({ terminals: rows.map(wire), machines: [] });
+
+type Status = ReturnType<typeof agentTree>[number]["status"];
 
 const shape = (rows: ReturnType<typeof agentTree>) =>
   rows.map((each) => `${"  ".repeat(each.depth)}${each.terminal.address}:${each.urgency}`);
@@ -85,6 +91,34 @@ describe("the agent tree", () => {
     const rows = agentTree(reply([{ address: "t1" }, { address: "box/t2", parent: "t1" }]));
 
     expect(shape(rows)).toEqual(["t1:idle", "  box/t2:idle"]);
+  });
+});
+
+describe("an agent's status is the app's", () => {
+  const PERMISSION = { state: "blocked", kind: "permission", msg: "Run it?" };
+  test.each<readonly [string, Omit<Row, "address">, Status]>([
+    ["a tool needs the person", { status: "idle", records: { tool: PERMISSION } }, "blocked"],
+    ["a tool is at work", { status: "idle", records: { a: { state: "working" } } }, "working"],
+    [
+      "one tool works, another needs the person",
+      { status: "working", records: { a: { state: "working" }, b: PERMISSION } },
+      "blocked",
+    ],
+    ["a tool is done", { status: "idle", records: { a: { state: "done" } } }, "idle"],
+    ["a known agent never reported", { argv: ["codex"] }, "unknown"],
+    ["a known agent took its report back", { argv: ["codex"], reported: true }, "idle"],
+    ["another program never reported", { argv: ["sleep", "600"] }, "idle"],
+    ["the word is outside the protocol", { status: "constructor" }, "idle"],
+  ])("%s", (_, row, status) => {
+    expect(agentTree(reply([{ address: "t1", ...row }]))[0]?.status).toBe(status);
+  });
+
+  test("a blocked tool's own words are the row's", () => {
+    const [row] = agentTree(
+      reply([{ address: "t1", status: "idle", records: { tool: PERMISSION } }]),
+    );
+
+    expect(row).toMatchObject({ why: "permission", message: "Run it?" });
   });
 });
 
