@@ -1,0 +1,56 @@
+name: Update rehearsal
+
+# A person cannot repair an app that a failed update has removed (#5055). This builds two AppImages of one checkout and
+# lets the older one update itself to the newer from a get.doriterm.com on the runner: once as it should go, and once with
+# a move that breaks after the old file is gone (apps/desktop/scripts/update-check/rehearse.ts). It reaches no server of
+# ours.
+#
+# update-check.yml does the same with published releases, by hand, on every Windows and Linux package.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/update-rehearsal.yml
+      - apps/desktop/electron-builder.json
+      - apps/desktop/scripts/update-check/**
+      - apps/desktop/src/main/appimage-keeper.ts
+      - apps/desktop/src/main/auto-install.ts
+      - apps/desktop/src/main/main.ts
+      - apps/desktop/src/main/update*.ts
+      - apps/web/src/update/**
+  schedule:
+    - cron: "40 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  appimage:
+    name: Linux x64 AppImage
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - name: Package the version to update from and the one to update to
+        working-directory: apps/desktop
+        env:
+          DORITERM_E2E_RELEASE_KEYS: "1"
+        run: bun run pack:rehearsal
+      # The probe in AppRun then starts the app with its sandbox on, as on most systems.
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Update the app from inside, then with a move that breaks
+        working-directory: apps/desktop
+        run: xvfb-run --auto-servernum bun run rehearse
