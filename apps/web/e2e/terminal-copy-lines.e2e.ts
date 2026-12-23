@@ -118,6 +118,14 @@ test("a selection over a row that the page changed still copies line by line", a
   expect(await clipboard(page)).toMatch(/^one\nsecond two +!\n\nfourth$/);
 });
 
+/** Where `target` is. A split fits the terminal again, which builds its rows anew: one asked for meanwhile has no box. */
+async function boxOf(target: Locator) {
+  let box = await target.boundingBox();
+  await expect.poll(async () => (box = await target.boundingBox())).not.toBeNull();
+  if (box === null) throw new Error("it is not laid out");
+  return box;
+}
+
 test("a drag let go over the pane beside it copies this terminal's text to its end, and none of the other's", async ({
   page,
 }) => {
@@ -126,13 +134,13 @@ test("a drag let go over the pane beside it copies this terminal's text to its e
   const panes = page.locator(".wterm");
   await expect(panes).toHaveCount(2);
   await expect(panes.last()).toContainText("$", { timeout: 15_000 });
-  const start = await terminal
-    .locator(".term-row")
-    .filter({ hasText: /^second two/ })
-    .last()
-    .boundingBox();
-  const beside = await panes.last().boundingBox();
-  if (start === null || beside === null) throw new Error("the two panes are not laid out");
+  const start = await boxOf(
+    terminal
+      .locator(".term-row")
+      .filter({ hasText: /^second two/ })
+      .last(),
+  );
+  const beside = await boxOf(panes.last());
   await page.evaluate(() => navigator.clipboard.writeText("before"));
   await page.mouse.move(start.x + 1, start.y + start.height / 2);
   await page.mouse.down();
