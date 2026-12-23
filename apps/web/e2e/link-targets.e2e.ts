@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { hostCore } from "./core-doc.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { commandModifier } from "./platform-keys.ts";
 import { openSettingsSection } from "./settings-sections.ts";
@@ -14,7 +15,7 @@ const opened = (page: Page): Promise<string[]> =>
 async function linkPoint(terminal: Locator): Promise<{ x: number; y: number }> {
   const row = terminal
     .locator(".term-row:not(.term-scrollback-row)")
-    .filter({ hasText: /^see https/ })
+    .filter({ hasText: /^see http/ })
     .last();
   await expect(row).toBeVisible({ timeout: 15_000 });
   const box = await row.boundingBox();
@@ -77,3 +78,49 @@ test("Settings, Links decides what Cmd/Ctrl+click on a web link does (#3091)", a
   expect(await opened(page)).toEqual([]);
   await expect(menu).toHaveCount(0);
 });
+
+for (const { whose, own } of [
+  { whose: "this computer", own: true },
+  { whose: "another computer", own: false },
+])
+  test(`in the desktop app, a localhost link of a connected host on ${whose} ${own ? "opens its page" : "names that host"}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const core = Promise.withResolvers<string>();
+    await page.exposeFunction("thisComputer", () => (own ? core.promise : "another-core"));
+    await page.addInitScript(() => {
+      const made: string[] = [];
+      Object.defineProperty(window, "__made", { value: made });
+      Reflect.set(window, "doriface", {
+        loopbackSupport: async () => ({ core: await Reflect.get(window, "thisComputer")(), net: false }),
+        forwardLoopback: async () => ({ refused: "unknown method" }),
+        browser: {
+          show: async (_id: string, url: string) => void made.push(url),
+          hide: async () => undefined,
+          close: async () => undefined,
+          command: async () => undefined,
+          onState: () => () => undefined,
+        },
+      });
+    });
+    await page.goto("/");
+    const { id, name } = hostCore();
+    core.resolve(id);
+    const terminal = await openNewTerminal(page);
+    await terminal.getByRole("textbox").focus();
+    await page.keyboard.type("echo 'see http://localhost:5173/ now'");
+    await page.keyboard.press("Enter");
+    await clickLink(page, terminal);
+    const pane = page.locator('[data-slot="browser"]');
+    const made = (): Promise<string[]> => page.evaluate(() => Reflect.get(window, "__made"));
+    if (own) {
+      await expect.poll(made).toEqual(["http://localhost:5173/"]);
+      await expect(pane.getByText(/^via /)).toHaveCount(0);
+      return;
+    }
+    await expect(pane.getByRole("heading", { name: `localhost:5173 on ${name}` })).toBeVisible();
+    await expect(pane.getByText(`via ${name}`)).toBeVisible();
+    expect(await made()).toEqual([]);
+    await page.screenshot({ path: test.info().outputPath("other-host.png") });
+  });

@@ -189,6 +189,7 @@ const browser: PaneKind = {
       core={ctx.connection.hello.core.id}
       url={text(ctx.props, "url") ?? ""}
       via={text(ctx.props, "via")}
+      home={text(ctx.props, "core")}
       zoom={readBrowserZoom(ctx.props?.["zoom"])}
       shown={ctx.shown}
       onNavigated={(url) => setProps(ctx)({ url })}
