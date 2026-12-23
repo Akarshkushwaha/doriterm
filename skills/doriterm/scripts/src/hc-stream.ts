@@ -75,7 +75,11 @@ export const openStream = async (
     for (const wake of roomWaiters) wake();
     roomWaiters = [];
     fail?.(
-      new DoritermError("hc_failed", `hc ${method}: the connection closed before a reply`, "retry"),
+      new DoritermError(
+        "hc_failed",
+        `hc ${method}: the connection closed before a reply`,
+        "open it again: hc ends what the call started when its connection closes",
+      ),
     );
   };
   const onFrame = (socket: Socket, ch: number, kind: number, payload: Uint8Array): void => {

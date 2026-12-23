@@ -128,7 +128,7 @@ export const hcRpc = (options: HcOptions = {}, where: HcWhere = processWhere()):
         new DoritermError(
           "hc_failed",
           `hc ${method}: the connection closed before a reply${detail}`,
-          "check the core is still up (hc server status), then retry",
+          "the call may have taken effect: read the state (terminals, files) before you repeat it",
         ),
       timedOut: (ms) =>
         new DoritermError(
