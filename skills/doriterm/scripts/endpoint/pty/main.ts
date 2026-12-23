@@ -4,10 +4,12 @@ import { servePty } from "./server.ts";
 import { startSession } from "./session.ts";
 import { bunPtySpawner, type PtySize } from "./spawner.ts";
 
-const USAGE = "usage: pty <session> [--cols N] [--rows N] -- <program> [args...]";
+const USAGE = "usage: pty <session> [--start NAME] [--cols N] [--rows N] -- <program> [args...]";
 
 export type PtyArgs = {
   readonly session: string;
+  /** Names this start in every reply and in the final snapshot. */
+  readonly start: string | undefined;
   readonly size: Partial<PtySize>;
   readonly argv: readonly string[];
 };
@@ -26,13 +28,15 @@ export const parsePtyArgs = (args: readonly string[]): PtyArgs => {
   const argv = split < 0 ? [] : args.slice(split + 1);
   if (session === undefined || argv.length === 0) throw new Error(USAGE);
   let size: Partial<PtySize> = {};
+  let start: string | undefined;
   for (let at = 0; at < options.length; at += 2) {
     const flag = options[at];
     if (flag === "--cols") size = { ...size, cols: dimension(flag, options[at + 1]) };
     else if (flag === "--rows") size = { ...size, rows: dimension(flag, options[at + 1]) };
+    else if (flag === "--start") start = options[at + 1];
     else throw new Error(`unknown option ${String(flag)}\n${USAGE}`);
   }
-  return { session: checkSession(session), size, argv };
+  return { session: checkSession(session), start, size, argv };
 };
 
 const ownSize = (): PtySize => ({
@@ -54,7 +58,7 @@ export const runPty = async (args: readonly string[]): Promise<number> => {
       process.stdout.write(bytes);
     },
   });
-  const server = servePty(roots, parsed.session, session);
+  const server = servePty(roots, parsed.session, session, parsed.start);
   const stdin = process.stdin;
   const raw = stdin.isTTY;
   const typed = (chunk: Buffer): void => session.type(chunk);

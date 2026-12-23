@@ -146,6 +146,15 @@
       "spec": "specs/tla/skill-git-discard.tla.ts",
       "watch": ["skills/doriterm/scripts/src/machine-git-write.ts"],
       "description": "The SDK's git discard loses no change when two worktrees discard at once or a file is edited meanwhile"
+    },
+    {
+      "id": "skill-recorded-start",
+      "spec": "specs/tla/skill-recorded-start.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/endpoint/terminal-ops-start.ts",
+        "skills/doriterm/scripts/endpoint/pty/server.ts"
+      ],
+      "description": "A recorded command's first answer comes from its own recorder, never from what an earlier one left under the same terminal id"
     }
   ]
 }
