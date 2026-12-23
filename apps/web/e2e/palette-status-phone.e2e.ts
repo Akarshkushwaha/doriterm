@@ -77,9 +77,7 @@ test("on a 320 px touch phone the palette shows All and the two most urgent stat
   for (const { address } of shells) report(address, "working");
 });
 
-test("a state tapped on a touch phone leaves focus off the search field, so no keyboard covers the list (#1810)", async ({
-  page,
-}) => {
+test("a state tapped on a phone leaves the search field unfocused, so no keyboard rises (#1810)", async ({ page }) => {
   const run = Date.now().toString(36);
   const shells = ["blocked", "working"].map((state) => ({ state, address: startShell(`ptap-${state}-${run}`) }));
   for (const { address, state } of shells) report(address, state);
@@ -93,7 +91,11 @@ test("a state tapped on a touch phone leaves focus off the search field, so no k
   await expect(needsYou).toBeVisible({ timeout: 15_000 });
   await needsYou.tap();
   await expect(needsYou).toHaveAttribute("aria-pressed", "true");
-  await expect(dialog(page).getByRole("option").filter({ hasText: `ptap-blocked-${run}` })).toBeVisible();
+  await expect(
+    dialog(page)
+      .getByRole("option")
+      .filter({ hasText: `ptap-blocked-${run}` }),
+  ).toBeVisible();
   // #1708 hands a mouse pick back to the search field (palette-status.e2e.ts); a tap must not, or the phone's keyboard
   // rises over the list the person just filtered.
   await expect(combobox).not.toBeFocused();
