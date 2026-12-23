@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DoritermError } from "../src/errors.ts";
+import { replyError } from "../src/rpc.ts";
 import {
   type Control,
   hostApi,
@@ -139,6 +140,27 @@ describe("the log of the Linux service that is installed", () => {
 
   test("is the installer unit's journal, not a log an earlier setup left behind", async () => {
     expect(await relayWith(installerUnit)).toBe("connected");
+  });
+});
+
+describe("a service journal that cannot be read", () => {
+  test.each([
+    ["the machine has no journalctl", "cannot start journalctl"],
+    ["the core runs all the execs it allows", "16 execs are running already"],
+  ])("%s: costs the relay state, not what the host answered", async (_, message) => {
+    const home = scratchDir();
+    const journal = systemdJournal({
+      exec: () => Promise.reject(replyError("machine.exec", { code: -32000, message, data: {} })),
+    });
+
+    const status = await hostApi(
+      async () => null,
+      { home, env: {}, exists: () => false },
+      () => home,
+      journal,
+    ).status();
+
+    expect([status.running, status.answered, status.relay]).toEqual([true, true, undefined]);
   });
 });
 

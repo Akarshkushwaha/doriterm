@@ -145,9 +145,9 @@ const JOURNAL_LINES = 2000;
 
 /**
  * The Linux installer runs the host as the systemd user unit doriface-host, which logs to the
- * journal. It is read through the core's own exec, since the SDK starts no process itself; an
- * unreachable core, or a machine with no journalctl, leaves the relay state unknown, as with no
- * log file.
+ * journal. It is read through the core's own exec, since the SDK starts no process itself; a
+ * journal that cannot be read (no core, a busy one, no journalctl) leaves the relay state unknown,
+ * as with no log file, and what the host answered stands.
  */
 export const systemdJournal =
   (box: Pick<Machine, "exec">): JournalReader =>
@@ -156,9 +156,8 @@ export const systemdJournal =
     try {
       const read = await box.exec([...argv, "-n", String(JOURNAL_LINES)], { timeoutSeconds: 10 });
       return read.exitCode === 0 ? read.stdout : undefined;
-    } catch (error) {
-      if (hasCode(error, "hc_unreachable")) return undefined;
-      throw error;
+    } catch {
+      return undefined;
     }
   };
 
