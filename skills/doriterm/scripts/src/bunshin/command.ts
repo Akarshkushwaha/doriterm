@@ -232,8 +232,12 @@ export const commandHandle = (
         if (!hasCode(error, "not_found") && !hasCode(error, "finished")) throw error;
       });
       killed = true;
-      await settle(await look());
-      cachedStatus = killedStatus(latest ?? startFrame, statusCursor.omitted);
+      const seen = await look();
+      await settle(seen);
+      // bunshin answers its latest frame; what no status() has answered yet comes with it.
+      const last = latest ?? startFrame;
+      const output = last.output + advance(statusCursor, seen.text, seen.whole);
+      cachedStatus = killedStatus({ ...last, output }, statusCursor.omitted);
     },
   };
   // `read` is status() without the refusal: for the frame that closes a tool call the machine

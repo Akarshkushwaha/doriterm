@@ -57,6 +57,7 @@ describe("a final latest read is answered again, as bunshin's latest frame", () 
     const { core, handle } = await started("echo one; echo two; sleep 60");
     core.answerNext("terminal.read", { text: "one\ntwo", complete: true, how: "history" });
     const seen = await handle.status();
+    core.answerNext("terminal.read", { text: "one\ntwo\nlast", complete: true, how: "history" });
     await handle.kill();
     const before = core.calls.length;
 
@@ -65,7 +66,7 @@ describe("a final latest read is answered again, as bunshin's latest frame", () 
     const waited = await handle.wait({ until: ["exited"] });
 
     expect(first.lifecycle).toEqual({ state: "killed", stdinOpen: false, outputClosed: true });
-    expect([seen.output, first.output]).toEqual(["one\r\ntwo", "one\r\ntwo"]);
+    expect([seen.output, first.output]).toEqual(["one\r\ntwo", "one\r\ntwo\r\nlast\r\n"]);
     expect(second).toEqual(first);
     expect(waited).toEqual({ status: first, matched: false, reason: "terminal" });
     expect(core.calls.slice(before)).toEqual([]);
