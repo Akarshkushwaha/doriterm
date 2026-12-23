@@ -34,15 +34,18 @@ const staleLabels = (
     return changed.length === 0 ? [] : [{ terminal, labels: Object.fromEntries(changed) }];
   });
 
+/** Corrects the labels of `terminals` to the places `snap` shows; false when they were right. */
 export const syncLabels = async (
   rpc: Rpc,
   machine: string,
   snap: Snapshot,
   terminals: readonly string[],
-): Promise<void> => {
+): Promise<boolean> => {
+  const stale = staleLabels(snap, terminals);
   await Promise.all(
-    staleLabels(snap, terminals).map(({ terminal, labels }) =>
+    stale.map(({ terminal, labels }) =>
       rpc("terminal.label", { terminal: addressOn(machine, terminal), labels }),
     ),
   );
+  return stale.length > 0;
 };

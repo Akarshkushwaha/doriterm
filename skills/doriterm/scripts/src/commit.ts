@@ -123,9 +123,16 @@ const afterWrite = async (
       });
   }
   try {
-    const { doc, snap } = await snapshot(deps.rpc, request.machine);
-    const touched = ops.flatMap((op) => terminalsTouched(op, doc.value));
-    await syncLabels(deps.rpc, request.machine, snap, touched);
+    const { machine } = request;
+    let seen = await snapshot(deps.rpc, machine);
+    const value = seen.doc.value;
+    const touched = ops.flatMap((op) => terminalsTouched(op, value));
+    // Another session may move them and label them first; labels from the older look then land last.
+    while (await syncLabels(deps.rpc, machine, seen.snap, touched)) {
+      const { version } = await readDoc(deps.rpc, machine);
+      if (version === seen.doc.version) break;
+      seen = await snapshot(deps.rpc, machine);
+    }
   } catch (error) {
     notes.push(
       `the change was written but the terminal labels were not updated (${reason(error)}); hc ls may still show the old place`,

@@ -88,6 +88,12 @@
       "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
     },
     {
+      "id": "skill-place-labels",
+      "spec": "specs/tla/skill-place-labels.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/commit.ts", "skills/doriterm/scripts/src/labels.ts"],
+      "description": "Once every window write has ended, a lane's labels name the place it is shown in"
+    },
+    {
       "id": "output-pacer-credit",
       "spec": "specs/tla/output-pacer-credit.tla.ts",
       "watch": ["apps/web/src/terminal/output-pacer.ts"],
