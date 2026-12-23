@@ -101,7 +101,6 @@ export async function keepAssets(options: {
   const queue = wanted.values();
   const take = async (): Promise<void> => {
     for (const file of queue) {
-      if (deadline.aborted) return;
       try {
         // oxlint-disable-next-line no-await-in-loop -- FETCHES of these loops share the queue
         const response = await fetcher(`${origin}/${file.path}`, { signal: within(deadline) });
