@@ -11,7 +11,7 @@
  *
  * `bun deploy-web-gate.ts fresh` (the staging job, under its lock) skips a dev commit older than what staging serves.
  *
- * The check job's wait for CI's Check lives in deploy-web-check.ts.
+ * The check job's wait for CI's Check and Web e2e lives in deploy-web-check.ts.
  *
  * The smoke check's rollback lives in deploy-web-rollback.ts.
  *
@@ -58,7 +58,7 @@ export interface Facts {
 }
 
 /**
- * staging: this run deploys staging. production: a production candidate, which deploys once CI's Check job passed on
+ * staging: this run deploys staging. production: a production candidate, which deploys once CI's required jobs passed on
  * head and, unless a manual run goes past it, once this run's build passed staging (#5147).
  */
 export type Decision =
@@ -255,7 +255,7 @@ async function gate(): Promise<void> {
   output({ staging: toStaging, production: toProduction, sha: head, live: live ?? "" });
   const targets = [
     toStaging ? "staging" : "",
-    toProduction ? (toStaging ? "then production once Check passes" : "PRODUCTION PAST STAGING once Check passes") : "",
+    toProduction ? (toStaging ? "then production once CI passes" : "PRODUCTION PAST STAGING once CI passes") : "",
   ].filter(Boolean);
   const shown = decision.kind === "deploy" ? ` (${targets.join(", ")})` : "";
   summary(
