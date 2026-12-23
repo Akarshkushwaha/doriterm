@@ -400,6 +400,17 @@
         "packages/crypto/src/record-batch.ts"
       ],
       "description": "A client inside its credit is never ended by the relay, and never stalls, whether the host credits every 64 or 256 KiB"
+    },
+    {
+      "id": "web-deploy-files",
+      "spec": "specs/tla/web-deploy-files.tla.ts",
+      "watch": [
+        ".github/scripts/keep-assets.ts",
+        "apps/web/src/update/chunk-recovery.ts",
+        "apps/web/src/sw.ts",
+        "apps/web/vite.config.ts"
+      ],
+      "description": "A page the edge or the worker hands out during a deploy finds its lazy files, so a deploy never ends in the crash screen"
     }
   ]
 }
