@@ -99,4 +99,6 @@ export const claimKey = async (
 
 /** hc's refusals of a send, all made before it types. Any other failure may have typed the text. */
 export const typedNothing = (error: unknown): boolean =>
-  ["blocked", "status_mismatch", "finished", "invalid_params"].some((code) => hasCode(error, code));
+  ["blocked", "status_mismatch", "finished", "invalid_params", "still_starting"].some((code) =>
+    hasCode(error, code),
+  );
