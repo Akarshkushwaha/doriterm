@@ -1,12 +1,17 @@
 import {
   CHALLENGE_BYTES,
   CloseCode,
+  decodeMux,
   encodeData,
+  encodePairSlotAck,
   MAX_SESSION_SEND_BYTES,
   MAX_UNACKED_BYTES,
   MUX_HEADER_BYTES,
   type MuxFrame,
+  muxHeader,
   MuxType,
+  PAIR_SLOT_LENGTH,
+  PairSlotAckStatus,
   RELAY_MESSAGE_CAP,
   SESSION_WINDOW_BYTES,
 } from "@doriface/relay-client";
@@ -27,6 +32,7 @@ const clientUrl = (hostId: string): string => `${relay.url.replace("http", "ws")
 /** The relay's own frames on an uplink: OPEN without a slot, and the zero CREDIT a credit uplink gets after it. */
 const OPEN_BYTES = MUX_HEADER_BYTES;
 const CREDIT_BYTES = MUX_HEADER_BYTES + 4;
+const PAIR_SLOT_ACK_BYTES = MUX_HEADER_BYTES + 1 + PAIR_SLOT_LENGTH;
 /** Room the relay keeps above the 4 MiB DATA window for its own frames (contract v1.7.1). */
 const CONTROL_RESERVE = 64 * 1024;
 /** Contract v1.7.2 fixes this step independently of the receiver's ACK interval. */
@@ -214,18 +220,17 @@ describe("the relay frames' reserve (#42)", () => {
     // The acker, light, takes the last light write's room: the window is 2 bytes short of full.
     acker.client.socket.send(new Uint8Array(LIGHT_SESSION_BYTES - MUX_HEADER_BYTES));
     await dataFrames(host, 1);
-    // The host paces it: one byte to the client, whose ack of everything sent becomes one 9-byte CREDIT, and so on.
-    const fitting = Math.floor((CONTROL_RESERVE + 2) / CREDIT_BYTES);
-    const step = async (sent: number): Promise<void> => {
-      host.probe.socket.send(encodeData(acker.id, Uint8Array.of(sent % 256)));
-      expect(await acker.client.next()).toEqual(Uint8Array.of(sent % 256));
-      acker.client.socket.send(`a:${sent + 1}`);
-      if (sent > fitting) return;
-      // The first cumulative ACK includes the one-byte answer that activated the session.
-      expect(await host.frame()).toEqual({ type: MuxType.Credit, sessionId: acker.id, bytes: sent === 1 ? 2 : 1 });
-      return step(sent + 1);
-    };
-    await step(1);
+    // A request in no known shape costs the relay one 9-byte reply of its own, and no client has a part in it.
+    const slot = "AB3";
+    const malformed = muxHeader(MuxType.PairSlot, 0, PAIR_SLOT_LENGTH);
+    malformed.set(new TextEncoder().encode(slot), MUX_HEADER_BYTES);
+    const refusal = decodeMux(encodePairSlotAck(slot, PairSlotAckStatus.Malformed));
+    const fitting = Math.floor((CONTROL_RESERVE + 2) / PAIR_SLOT_ACK_BYTES);
+    for (const _ of times(fitting)) host.probe.socket.send(malformed);
+    const replies = await Promise.all(times(fitting).map(() => host.frame()));
+    expect(replies.every((reply) => Bun.deepEquals(reply, refusal))).toBe(true);
+    expect(uplinkOpen(host)).toBe(true);
+    host.probe.socket.send(malformed);
     expect(await host.probe.closed).toEqual({ code: CloseCode.IdleTimeout, reason: "the receiver is too far behind" });
   }, 120_000);
 });
