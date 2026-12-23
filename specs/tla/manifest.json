@@ -336,6 +336,15 @@
       "spec": "specs/tla/skill-browser-focus.tla.ts",
       "watch": ["skills/doriterm/scripts/src/browser-host.ts"],
       "description": "An agent gets a browser pane once the person left it, and not when they left and came back"
+    },
+    {
+      "id": "skill-recorded-output",
+      "spec": "specs/tla/skill-recorded-output.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/recorded-command*.ts",
+        "skills/doriterm/scripts/src/bunshin/in-turn.ts"
+      ],
+      "description": "Every reader of a recorded command gets each byte once: overlapping status() calls repeat nothing and a wait skips nothing"
     }
   ]
 }

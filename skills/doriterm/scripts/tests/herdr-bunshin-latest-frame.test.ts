@@ -20,6 +20,18 @@ describe("a final latest read is answered again, as bunshin's latest frame", () 
     expect(core.calls.slice(before)).toEqual([]);
   });
 
+  test("status() answers all it had not read when output() saw the end", async () => {
+    const { core, handle } = await started("echo one; read x; echo two");
+    core.answerNext("terminal.read", { text: "one", complete: true, how: "history" });
+    const stream = handle.output();
+    await stream.next();
+    await handle.write("\n");
+    await Array.fromAsync(stream);
+    const status = await handle.status();
+
+    expect([status.state, status.output]).toEqual(["exited", "one\r\ntwo\r\n"]);
+  });
+
   test("wait({ until }) answers from a final latest read without reading", async () => {
     const { core, handle } = await started("echo done");
     await handle.wait();
@@ -38,7 +50,7 @@ describe("a final latest read is answered again, as bunshin's latest frame", () 
     // The latest read's own output: all of it when the command had ended by the first read,
     // else only what the last read added. Never empty, which is what a fresh read would give.
     expect(["done\r\n", "\r\n"]).toContain(exited.status.output);
-    expect(exited.status).toEqual(await handle.status());
+    expect((await handle.status()).output).toBe("done\r\n");
   });
 
   test("after kill, status() and wait({ until }) answer bunshin's killed snapshot without reading", async () => {
