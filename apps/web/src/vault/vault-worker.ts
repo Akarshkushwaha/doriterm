@@ -1,10 +1,12 @@
 /// <reference lib="webworker" />
 // The browser's vault keyholder: the device key and every tier key it opens live only in this worker. The page asks it
-// to open, seal and wrap; it never sends a key back.
+// to open, seal and wrap; it never sends a key back. In the iOS and Android apps the page starts it with the device key.
 import { localKeyholder, serveKeyholder } from "@doriface/vault";
 import { deviceStore } from "../storage/idb.ts";
-import { answerOn } from "./vault-channel.ts";
-import { loadVaultKey } from "./vault-key.ts";
+import { answerOn, startedWith } from "./vault-channel.ts";
+import { deviceKeyOfApp, loadVaultKey } from "./vault-key.ts";
 
-const serve = loadVaultKey(deviceStore, self.crypto.subtle).then((key) => serveKeyholder(localKeyholder(key)));
+const serve = startedWith(self)
+  .then((given) => (given === undefined ? loadVaultKey(deviceStore, self.crypto.subtle) : deviceKeyOfApp(given)))
+  .then((key) => serveKeyholder(localKeyholder(key)));
 answerOn(self, serve);

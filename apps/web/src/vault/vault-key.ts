@@ -1,10 +1,11 @@
 import { generateKeyPair } from "@doriface/crypto";
 import type { DeviceKey } from "@doriface/vault";
+import { bech32 } from "@scure/base";
 import { generateSecretKey, recipientOf, unseal } from "typevault/core";
 import { keepsStoredKeys } from "../connection/device-key.ts";
 import type { KeyValueStore } from "../storage/idb.ts";
+import { VAULT_KEY as KEY } from "./app-vault-key.ts";
 
-const KEY = "vault-key";
 const ALGORITHM = { name: "X25519" } as const;
 
 type StoredWebCrypto = { readonly kind: "webcrypto"; readonly privateKey: CryptoKey };
@@ -42,6 +43,16 @@ async function create(storage: KeyValueStore, subtle: SubtleCrypto | null): Prom
   const stored: StoredText = { kind: "text", identity };
   await storage.put(KEY, stored);
   return stored;
+}
+
+/** The worker's side of `appVaultKey`: the same key as the age identity that opens what is sealed to this phone. */
+export async function deviceKeyOfApp(privateKey: Uint8Array): Promise<DeviceKey> {
+  const identity = bech32.encodeFromBytes("AGE-SECRET-KEY-", privateKey).toUpperCase();
+  return {
+    recipient: await recipientOf(identity),
+    protection: "os-keystore",
+    unseal: (sealed) => unseal([identity], sealed),
+  };
 }
 
 /**
