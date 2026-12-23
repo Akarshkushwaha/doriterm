@@ -27,11 +27,11 @@ export const readUiDoc = async (rpc: Rpc, machine: string): Promise<UiDoc> => {
 export const editUiDoc = async (
   rpc: Rpc,
   machine: string,
-  edit: (value: Raw) => Raw | null,
+  edit: (value: Raw) => Raw | null | Promise<Raw | null>,
 ): Promise<boolean> =>
   untilWritten(async () => {
     const doc = await readUiDoc(rpc, machine);
-    const next = edit(doc.value);
+    const next = await edit(doc.value);
     if (next === null) return false;
     await rpc("doc.set", { name: UI_DOC, version: doc.version, value: next, ...onOf(machine) });
     return true;

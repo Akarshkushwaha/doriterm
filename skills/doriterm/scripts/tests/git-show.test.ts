@@ -3,6 +3,7 @@ import { gitShow } from "../src/git-show.ts";
 import { inspectorApi } from "../src/inspector.ts";
 import { fileJournal } from "../src/journal.ts";
 import { rawOf } from "../src/json.ts";
+import type { Rpc } from "../src/rpc.ts";
 import { docsCore } from "./support/docs-core.ts";
 import { scratchDir } from "./support/scratch.ts";
 
@@ -61,4 +62,35 @@ test("without beside the diff gets its own tab; a path outside the work tree is 
     '"name":"a.txt"',
   );
   await expect(show("/etc/passwd")).rejects.toMatchObject({ code: "usage" });
+});
+
+test("of two shows at once, Changes selects the file the pane shows, whichever write is last", async () => {
+  const { core, show } = window();
+  const paneTaken = Promise.withResolvers<void>();
+  const otherDone = Promise.withResolvers<void>();
+  // The first show has its pane, and writes Changes only after the second one is through.
+  let paneWritten = false;
+  const rpc: Rpc = async (method, params = {}, signal) => {
+    const ui = params["name"] === "doriterm.ui";
+    if (paneWritten && ui) await otherDone.promise;
+    const reply = await core.rpc(method, params, signal);
+    if (method === "doc.set" && !ui) {
+      paneWritten = true;
+      paneTaken.resolve();
+    }
+    return reply;
+  };
+  const journal = fileJournal(`${scratchDir()}/journal.json`);
+  const first = gitShow({ rpc, journal }, inspectorApi(rpc))("src/app.ts", { beside: "t2" });
+  await paneTaken.promise;
+
+  await show("README.md");
+  otherDone.resolve();
+  await first;
+
+  const file = { folder: "/srv/site", path: "README.md", mode: "inline" };
+  expect(rawOf(core.ui()["inspector"])["sp1"]).toMatchObject({ changes: file });
+  expect(diffBlocks(await core.rpc("doc.get", { name: "herdr-app" }))).toEqual([
+    '"mod":"doriterm.changes","props":{"folder":"/srv/site","mode":"inline","path":"README.md"}',
+  ]);
 });
