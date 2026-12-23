@@ -20,7 +20,7 @@ const setup = () => {
   const deps = depsFor(core);
   const panes = panesApi(deps, panelsApi(core.rpc, "t9").focus);
   const workspace = workspaceApi(deps, join(scratchDir(), "none.json"));
-  return { core, panes, palette: paletteApi({ rpc: core.rpc, caller: "t9" }, panes, workspace) };
+  return { core, panes, palette: paletteApi({ ...deps, caller: "t9" }, panes, workspace) };
 };
 
 test("actions lists the desktop palette; what changes one device's own view says what to do instead", async () => {
@@ -81,6 +81,25 @@ test.each(["pane.equalize", "tab.close"])("%s takes a pane address for its tab",
   const [web] = await panes.list();
   const change = await palette.run(id, { pane: web?.pane ?? "" });
   expect(change).toMatchObject({ machine: "local", written: true });
+});
+
+test.each([
+  ["pane.split:right", { pane: "t77" }],
+  ["tab.new", { space: "nope" }],
+])("a refused %s starts no shell", async (id, given) => {
+  const { core, palette } = setup();
+  await expect(palette.run(id, given)).rejects.toMatchObject({ kind: expect.any(String) });
+  expect(core.calls().filter((call) => call.method === "terminal.run")).toEqual([]);
+});
+
+test("a split whose pane goes while its shell starts ends that shell", async () => {
+  const { core, palette } = setup();
+  const before = core.addresses();
+  core.raceOnce(() => ({ spaces: [space("sp-home", "Home")] }));
+  await expect(palette.run("pane.split:right", { pane: "t2" })).rejects.toMatchObject({
+    code: "missing",
+  });
+  expect(core.addresses()).toEqual(before);
 });
 
 test("Open file, Devices, Sessions, Close pane and New space change the shared layout", async () => {

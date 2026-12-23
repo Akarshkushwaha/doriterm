@@ -2,12 +2,14 @@
 // actions.ts, workspace/shell-actions.ts), run against the window's layout. The app runs an action
 // on the pane in view; an agent names that pane. Actions that only change one device's own view
 // (its sidebar, text size, the palette itself) have no document the app follows, so they say so.
-import type { Change } from "./commit.ts";
+import { commit, type Change, type Deps } from "./commit.ts";
 import { DoritermError } from "./errors.ts";
-import { compact, rawOf, text } from "./json.ts";
+import { showNewShell } from "./new-shell.ts";
+import { placePanel, type PanelPlace } from "./panel-open.ts";
 import type { PaneOpened, PanesApi } from "./panes-api.ts";
 import type { Side } from "./panes.ts";
-import { onOf, type Rpc } from "./rpc.ts";
+import { LOCAL } from "./rpc.ts";
+import { terminalBlock } from "./vendor/doriterm-layout/layout/tree.ts";
 import { paneOf } from "./viewer-model.ts";
 import type { workspaceApi } from "./workspace.ts";
 
@@ -100,31 +102,32 @@ const need = (given: PaletteRun, key: keyof PaletteRun, id: string): string => {
 };
 
 export const paletteApi = (
-  deps: { readonly rpc: Rpc; readonly caller: string | undefined },
+  deps: Deps & { readonly caller: string | undefined },
   panes: PanesApi,
   workspace: WorkspaceApi,
 ) => {
-  /** A new shell in `folder` on the window's machine, as the app's New tab and Split start one. */
-  const shell = async (given: PaletteRun): Promise<string> => {
+  /** Shows a new shell in `folder`, as the app's New tab and Split do; a place refused starts none. */
+  const shell = async (given: PaletteRun, place: PanelPlace): Promise<PaneOpened> => {
     if (given.dryRun === true)
       throw new DoritermError(
         "usage",
         "a dry run cannot start the new shell this action shows",
         "start one with dt.run, then plan dt.panes.open or split with its terminal",
       );
-    const started = rawOf(
-      await deps.rpc(
-        "terminal.run",
-        compact({
-          cwd: given.folder,
-          ...(given.on === undefined ? {} : onOf(given.on)),
-          outlive_parent: true,
-          caller: deps.caller,
-        }),
-      ),
+    const machine = given.on ?? LOCAL;
+    const at = { ...place, ...(given.asked === undefined ? {} : { asked: given.asked }) };
+    const planned = terminalBlock("p-planned", "(new shell)");
+    await commit(deps, {
+      machine,
+      label: "place a new shell",
+      plan: (snap) => placePanel(snap, machine, planned, "", at).plan,
+      dryRun: true,
+    });
+    return showNewShell(
+      deps.rpc,
+      { machine, folder: given.folder, caller: deps.caller },
+      (terminal) => panes.open({ kind: "terminal", terminal, ...at, on: machine }),
     );
-    const address = text(started, "address") ?? "";
-    return address.slice(address.lastIndexOf("/") + 1);
   };
   const at = (given: PaletteRun) => ({
     ...(given.on === undefined ? {} : { on: given.on }),
@@ -135,15 +138,9 @@ export const paletteApi = (
     ...(given.asked === undefined ? {} : { asked: given.asked }),
   });
   const split = async (given: PaletteRun, side: Side, id: string): Promise<PaneOpened> =>
-    panes.split(need(given, "pane", id), { terminal: await shell(given), side, ...where(given) });
+    shell(given, { beside: need(given, "pane", id), side });
   const RUNS: Readonly<Record<string, (given: PaletteRun) => Promise<Change>>> = {
-    "tab.new": async (given) =>
-      panes.open({
-        kind: "terminal",
-        terminal: await shell(given),
-        ...(given.space === undefined ? {} : { space: given.space }),
-        ...where(given),
-      }),
+    "tab.new": (given) => shell(given, given.space === undefined ? {} : { space: given.space }),
     "app.open_file": (given) =>
       panes.open({
         kind: "viewer",

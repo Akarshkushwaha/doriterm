@@ -21,7 +21,7 @@ Holds for every section:
 |---|---|
 | `dt.workspace.spaces()` | spaces, tabs, their terminals; each terminal: `known`, `opener` (`person` or `agent`; undefined when the core no longer knows it), `protected` (true when a person opened it, and for one the core no longer knows) |
 | `dt.workspace.ensureSpace(name, { folder, before, after, at })` | creates the space when absent, at that place; with a place, an existing space moves there |
-| `dt.workspace.open(folder, { on, name, dryRun })` | opens an absolute folder (a git worktree, say) as a space, like the Worktrees tab. A space already showing it (its first terminal is in that folder, else its own folder is): nothing changes, the note names that space. Else a shell starts there and a new space holds its tab, one journaled change |
+| `dt.workspace.open(folder, { on, name, dryRun })` | opens an absolute folder (a git worktree, say) as a space, like the Worktrees tab. A space already showing it (its first terminal is in that folder, else its own folder is): nothing changes, the note names that space. Else a shell starts there and a new space holds its tab, one journaled change; a call overtaken by another ends its shell |
 | `dt.workspace.moveSpace(name, { before, after, at })` | moves a space; a place is required |
 | `dt.workspace.show(terminal, space, { name, before, after, at })` | shows a terminal as a tab, once, at that place; the person's own is refused |
 | `dt.workspace.hide(tab)` | removes the tab; the terminal keeps running |
@@ -130,7 +130,7 @@ An address that is not a restart-stopped terminal: `missing`. CLI: `sessions`. M
 
 `dt.palette.actions()` lists the desktop palette's actions: `{ id, label, instead? }`, the app's own ids (`pane.split:right`, `app.devices`, ...). `dt.palette.run(id, { pane, tab, space, name, path, url, folder, on, asked, dryRun })` runs one as the app would on the pane, tab or space in view, which an agent names (a `pane` address also names its window and tab):
 
-- `tab.new`, `pane.split:right|down`: start a shell in `folder` and show it. Dry run of a shell-starting action: `usage`.
+- `tab.new`, `pane.split:right|down`: start a shell in `folder` and show it; refused, none is left running. Dry run of a shell-starting action: `usage`.
 - `app.open_file` (`path`), `app.open_browser` (`url`), `app.open_files` (`folder`), `app.devices`, `app.sessions`: open those panes (beside `pane` when given).
 - `pane.close`, `pane.equalize`, `tab.close`, `tab.rename`, `space.new`, `space.rename`: change the layout, all through the calls above.
 - An action with `instead` is `unsupported`: either another call does it with both ends named (`dt.workspace.swapPanes(a, b)` for the swaps), or it changes only one device's own view (sidebar, text size, settings, the palette itself), which no document the app follows holds.

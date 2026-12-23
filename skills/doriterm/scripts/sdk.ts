@@ -167,7 +167,7 @@ export const connect = (options: ConnectOptions = {}) => {
     agents: { ...agentsApi(rpc, caller), ...waitingApi(rpc, caller) },
     workspace,
     panes,
-    palette: paletteApi({ rpc, caller }, panes, workspace),
+    palette: paletteApi({ ...windowDeps, caller }, panes, workspace),
     devices: devicesApi(windowDeps),
     sessions: sessionsApi(windowDeps, caller),
     viewer: viewerApi(windowDeps),
