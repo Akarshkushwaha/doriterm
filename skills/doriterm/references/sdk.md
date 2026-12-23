@@ -57,7 +57,7 @@ Fanout:
 - `box.stats()` → `{ os, cores, load1, loadPerCore, memory: { totalBytes, availableBytes }, disk: { totalBytes, availableBytes }, containers, bun, omo }`. Same keys on macOS and Linux; `containers`, `bun`, `omo` undefined where the tool is absent. Probe timed out, cut or missing a number: `bad_reply` (kind `bug`). Fleet-wide: `recipes.md`.
 - Git reads (not a repository: `wrong_state`):
   - `box.git.status(folder)` → `{ branch, ahead, behind, root, files }`; file `{ path, status, added, removed }`, status M A D R U ?.
-  - `box.git.diff(folder, { path })` → unified diff against HEAD.
+  - `box.git.diff(folder, { path })` → unified diff against HEAD; `path` as `status` gives it.
   - `box.git.worktrees.list(folder)` → worktrees, main first.
 - Git writes (the Changes panel's): `box.git.stage(folder, paths)`, `box.git.unstage(folder, paths)`, `box.git.discard(folder, paths)` → `{ saved }` (ref keeping what was dropped; `git restore --source=<saved> -- <path>` restores), `box.git.commit(folder, { message, paths })` → `{ sha }`, `box.git.checkout(folder, branch, { create })`, `box.git.worktrees.add(folder, path, { branch, create })`, `box.git.worktrees.remove(folder, path, { force })`.
   - Paths: relative to the work tree, never outside. Branch starting with `-` or failing `git check-ref-format`: `usage`.
