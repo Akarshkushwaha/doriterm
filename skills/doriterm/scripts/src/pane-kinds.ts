@@ -228,7 +228,7 @@ export const readBlock = (
 };
 
 /** The props that say what a panel shows, as the app's samePanelTarget reads them; the rest is its view. */
-const TARGET = ["path", "folder", "on", "url"];
+const TARGET = ["path", "folder", "on", "url", "via", "core"];
 
 /**
  * Whether a block is the pane to reuse for `spec`: the same terminal, or a panel of the same mod and

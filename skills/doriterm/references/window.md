@@ -5,7 +5,7 @@ Every call here reads or writes ONE machine's window layout. Handles and errors:
 Holds for every section:
 
 - **Journal**: each window write is one journal entry; `dt.workspace.undo()` takes it back.
-- **The person's own terminal**: a tab or pane showing it changes ONLY with `asked` (their own words, said in this session), and only in calls that take `asked`.
+- **The person's own terminal**: a tab or pane showing it changes ONLY with `asked` (their own words, said in this session), and only in calls that take `asked`. Two things are no such change: the view of a file or browser pane you name (page, zoom, find, selection), and a stopped session that comes back in the pane it had.
 - **CLI / MCP**: each section's calls also run as the CLI group and MCP tools it names.
 
 ## Workspaces
@@ -185,7 +185,7 @@ The app reads `expanded` when a tree first draws; a tree already on screen follo
 
 ## Changes: a file's diff
 
-`dt.git.show(path, { on, space, folder, mode, beside, side, asked, dryRun })` does what picking a file in the Changes inspector does: the space's inspector opens on Changes with that file selected (`doriterm.ui`), and its diff shows in one `doriterm.changes` pane `{ folder, path, mode }`; `mode`: `inline` (default) or `split`.
+`dt.git.show(path, { on, space, folder, mode, beside, side, asked, dryRun })` does what picking a file in the Changes inspector does: the space's inspector opens on Changes with that file selected (`doriterm.ui`), and its diff shows in one `doriterm.changes` pane (never one beside the person's own terminal without `asked`: the file then gets a pane elsewhere) `{ folder, path, mode }`; `mode`: `inline` (default) or `split`.
 
 - A diff pane already in the window shows the new file (no second pane). Otherwise it splits `beside` or gets its own tab.
 - `path`: relative to the work tree (default: the space's folder) or absolute inside it. Returns the change plus `pane` and the relative `path`. The pane write is journaled.

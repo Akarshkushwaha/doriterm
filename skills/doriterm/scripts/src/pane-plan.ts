@@ -17,7 +17,7 @@ import {
 } from "./pane-kinds.ts";
 import { asNode, blocksOf, type Node } from "./pane-tree.ts";
 import { findPane, mayChange, without } from "./panes.ts";
-import { liveTerminal } from "./targets.ts";
+import { liveTerminal, notOurs } from "./targets.ts";
 import { isProtected } from "./terminals.ts";
 import { freshId, idOf } from "./vendor/doriterm-layout/layout/node.ts";
 import { pathTo, replaceAt } from "./vendor/doriterm-layout/layout/tree.ts";
@@ -75,6 +75,8 @@ export const planOpen =
         const path = pathTo(root, idOf(shown));
         if (spec.kind !== "diff" || path === null) return kept;
         if (sameJson(rawOf(rawOf(shown["content"])["props"]), content["props"])) return kept;
+        // What a person reads beside their own terminal stays: the file gets a pane elsewhere.
+        if (place.asked === undefined && notOurs(snap, tab.terminals) !== undefined) continue;
         const to = replaceAt(root, path, (block) => ({ ...block, content }));
         return { ops: [{ kind: "tab.root", tab: tab.id, from: root, to }], notes: [] };
       }
