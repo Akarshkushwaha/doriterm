@@ -50,7 +50,7 @@ import { DesktopUpdateToasts } from "./update/desktop-update-toasts.tsx";
 import { startCrashReporting, startTelemetry } from "./telemetry/track.ts";
 import { reportCrash } from "./telemetry/crash-sink.ts";
 import { stepTerminalFont } from "./workspace/terminal-text-size.ts";
-import { restoreMembership } from "./mesh/membership-lifecycle.ts";
+import { restoreMembership, retryRestoreOnWake } from "./mesh/membership-lifecycle.ts";
 import { followMeshHeads } from "./mesh/roster-follow.ts";
 import { desktopSessionDeps, followRoster } from "./mesh/roster-refresh.ts";
 
@@ -139,7 +139,11 @@ if (desktop !== null)
 // The workspace route waits for bootState, so it never chooses Join a mesh from a connection not loaded yet (#3022).
 if (desktop === null) {
   void (keyVault?.opened ?? Promise.resolve())
-    .then(restoreMembership)
+    .then(() => {
+      // Only once the keys are open: a wake during the unlock prompt must not restore without them.
+      retryRestoreOnWake();
+      return restoreMembership();
+    })
     .then(() => {
       followRoster();
       followMeshHeads();
