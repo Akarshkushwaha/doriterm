@@ -1,16 +1,7 @@
 import type { BrowserEndpoint } from "@doriface/protocol/panels";
-import { Button, EmptyState } from "@doriface/ui";
+import { Button, EmptyState, useCommittedRef } from "@doriface/ui";
 import { Globe, Unplug } from "lucide-react";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type RefObject,
-} from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { openTerminalLink, remoteForwardBridge } from "../desktop/bridge.ts";
 import { BrowserBar } from "./browser-bar.tsx";
 import { addressToUrl, desktopBrowser, shownAddress, type PageState } from "./browser-bridge.ts";
@@ -57,12 +48,10 @@ function useViewOverBox(
   const [placed, setPlaced] = useState(false);
   const [still, setStill] = useState<Still | null>(null);
   const resizing = usePaneResizing();
-  // The view is created once at its first address; later ones go through `navigate`. A blank pane's first address is
-  // the one typed into it.
-  const first = useRef(url);
-  useLayoutEffect(() => {
-    if (first.current === "") first.current = url;
-  }, [url]);
+  // The desktop app makes the view at the address of its first show and ignores later ones, which go through `navigate`.
+  // So a show names the address on screen now: the pane may have begun at one it never loads (blank, or another
+  // machine's localhost, which this computer would answer with its own).
+  const address = useCommittedRef(url);
   const browser = useMemo(() => desktopBrowser(), []);
   useEffect(() => {
     const element = box.current;
@@ -78,7 +67,7 @@ function useViewOverBox(
       },
       (placement) => {
         if (placement.kind === "hide") void browser.hide(id);
-        else void browser.show(id, first.current, placement.box).then(() => live && setPlaced(true));
+        else void browser.show(id, address.current, placement.box).then(() => live && setPlaced(true));
       },
     );
     const place = (): void => placer.schedule();

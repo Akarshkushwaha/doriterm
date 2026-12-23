@@ -82,6 +82,16 @@
       "description": "Ordinary PTY output stays ordered across frames, visibility changes and drains, with credit only for written bytes"
     },
     {
+      "id": "fold-font-grid",
+      "spec": "specs/tla/fold-font-grid.tla.ts",
+      "watch": [
+        "apps/web/src/terminal/use-terminal-font.ts",
+        "apps/web/src/terminal/face-scales.ts",
+        "apps/web/src/terminal/grid-hold.ts"
+      ],
+      "description": "A font finishing during a quick unfold and fold cannot strand the last line above the bottom row"
+    },
+    {
       "id": "remote-copy",
       "spec": "specs/tla/remote-copy.tla.ts",
       "watch": ["apps/web/src/terminal/remote-copy.ts", "apps/web/src/terminal/use-terminal-attach.ts"],
@@ -122,6 +132,12 @@
       "spec": "specs/tla/auto-install.tla.ts",
       "watch": ["apps/desktop/src/main/auto-install.ts", "apps/desktop/src/main/main.ts"],
       "description": "An automatic install keeps one timer, restarts only while on and unused, and never for a release that failed before"
+    },
+    {
+      "id": "push-presence",
+      "spec": "specs/tla/push-presence.tla.ts",
+      "watch": ["apps/web/src/push/push-channel.ts", "apps/web/src/push/push-settings.ts"],
+      "description": "The host is told the pane in view again after a reconnect or a closed stream, and no stream stands without a pane"
     },
     {
       "id": "git-facts-rounds",
