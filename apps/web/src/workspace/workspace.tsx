@@ -20,7 +20,7 @@ import { PhoneShell } from "./phone-shell.tsx";
 import type { SessionVerb } from "./use-app-actions.ts";
 import { PIN_LABEL } from "./sidebar-model.ts";
 import { PinContext, type PinTerminal } from "./use-pin.ts";
-import { MachinesContext } from "./use-machines.ts";
+import { MachinesContext } from "../roster/use-machines.ts";
 import { afterEnd } from "./session-actions.ts";
 import { afterGrace } from "./use-dead-panes.ts";
 import { GitFactsContext } from "./git-facts.ts";

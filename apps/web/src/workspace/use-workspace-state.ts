@@ -5,7 +5,7 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { connectionStore } from "../connection/store.ts";
 import { usePhoneRoute } from "./use-phone-route.ts";
 import { usePanelActions } from "./use-pane-actions.ts";
-import { useMachines } from "./use-machines.ts";
+import { useMachines } from "../roster/use-machines.ts";
 import { phoneView, useSourceView } from "../transitions/source.ts";
 import { useWorkspaceCompact } from "../transitions/presentation.ts";
 import { machineIds } from "./tab-keys.ts";

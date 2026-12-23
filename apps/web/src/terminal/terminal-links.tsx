@@ -9,7 +9,7 @@ import { desktopBrowser } from "../browser/browser-bridge.ts";
 import { linkKind, linkTargetStore, usableTarget } from "../links/link-targets.ts";
 import { isFile } from "../viewer/read-file.ts";
 import { machineOf } from "../workspace/model.ts";
-import { useMachinesContext } from "../workspace/use-machines.ts";
+import { useMachinesContext } from "../roster/use-machines.ts";
 import { LiveTerminalsContext } from "../workspace/use-shown.ts";
 import { isBrowsing } from "./browse-mode.ts";
 import { confirmed, FileChecks } from "./file-links.ts";

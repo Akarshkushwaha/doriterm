@@ -12,7 +12,7 @@ import {
 } from "@doriface/protocol/layout";
 import { spaceKey, tabKey, type View } from "../layout/view.ts";
 import { looseTerminals } from "./adoption.ts";
-import { offlineReason } from "./machine-state.ts";
+import { offlineReason } from "../roster/machine-state.ts";
 import { machineOf } from "./model.ts";
 import { placeOf } from "./placement.ts";
 import { type MachineIds, tabKey as terminalKey } from "./tab-keys.ts";
