@@ -5,7 +5,6 @@ type Id = "a" | "b";
 
 let phase: "calling" | "open" | "stopped" = "calling";
 let deadline = true;
-let closedByCaller = false;
 let credit = 2;
 let unacked = 0;
 let left = { a: 3, b: 1 };
@@ -80,7 +79,6 @@ export function drain() {
 
 export function close() {
   if (phase !== "open") return;
-  closedByCaller = true;
   stop();
 }
 
@@ -95,7 +93,8 @@ export function connectionLost() {
 export const withinCredit = () => credit >= 0 && unacked + credit === 2;
 export const writesStayWhole = () => !(arrived + unsent).includes("aba") && !(arrived + unsent).includes("aaba");
 export const whatResolvedArrives = () =>
-  socket !== "half" || ((state.a !== "sent" || arrived.includes("aaa")) && (state.b !== "sent" || arrived.includes("b")));
+  socket !== "half" ||
+  ((state.a !== "sent" || arrived.includes("aaa")) && (state.b !== "sent" || arrived.includes("b")));
 export const nothingWaitsAfterTheEnd = () => phase !== "stopped" || (state.a !== "waiting" && state.b !== "waiting");
 export const theCallCanAlwaysEnd = () => phase !== "calling" || deadline;
 export const aStoppedStreamLetsGo = () => phase !== "stopped" || socket !== "up" || unsent !== "";
