@@ -14,6 +14,8 @@ export type FakeTerminal = {
   readonly state?: string;
   readonly pid?: number;
   readonly cwd?: string;
+  /** hc drops its row when its program ends (`hc run --rm`). */
+  readonly removeOnExit?: boolean;
 };
 
 export type FakeMachine = { readonly name: string; readonly state: string };
@@ -106,6 +108,9 @@ export const fakeCore = (setup: {
     state.terminals = state.terminals.map((each) => (each.address === next.address ? next : each));
     return wire(next);
   };
+  const drop = (gone: FakeTerminal): void => {
+    state.terminals = state.terminals.filter((each) => each.address !== gone.address);
+  };
   const relabel = (terminal: FakeTerminal, given: Raw): Raw => {
     // As in hc: a key set to "" removes that label.
     const labels = Object.entries(given).reduce<Record<string, string>>(
@@ -151,11 +156,15 @@ export const fakeCore = (setup: {
     if (method === "terminal.get") return wire(find(params["terminal"]));
     if (method === "terminal.label")
       return relabel(find(params["terminal"]), rawOf(params["labels"]));
-    if (method === "terminal.kill")
-      return replace({ ...find(params["terminal"]), state: "finished" });
+    if (method === "terminal.kill") {
+      const ended = find(params["terminal"]);
+      if (ended.removeOnExit !== true) return replace({ ...ended, state: "finished" });
+      drop(ended);
+      throw coreError("not_found", `${ended.address} was removed`);
+    }
     if (method === "terminal.rm") {
       const gone = find(params["terminal"]);
-      state.terminals = state.terminals.filter((each) => each.address !== gone.address);
+      drop(gone);
       return { removed: gone.address };
     }
     if (method === "terminal.run") {
