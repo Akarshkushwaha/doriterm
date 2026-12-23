@@ -130,9 +130,8 @@ A coordinator using this pattern also routes its own SIGINT/SIGTERM into this in
 
 `dt.events({ terminal, childrenOf, labels })`: async iterator over the core's event stream.
 
-- Yields `{ kind, value }`: `snapshot` first, then `event` per change, `missed` when the core says you fell behind (fresh `snapshot` follows), `notification` (with `method`) for anything newer than this SDK.
+- Yields `{ kind, value }`: `snapshot` first, then `event` per change, `missed` when you fell behind (events were dropped by the core or by a slow reader; `value.reason` says which; a fresh `snapshot` follows), `notification` (with `method`) for anything newer than this SDK.
 - Stop: `break` or `return()`; the socket closes at once.
-- Slow reader: backlog dropped, one `missed`, fresh `snapshot`.
 - Refused subscription: rejects with the core's kind. `bad_reply`: event before the first snapshot, a second answer, or an answer with no snapshot.
 - Stream ended by the core, or silent (no snapshot in 60 s, no line for 45 s): rejects `unreachable` (code `hc_stream_lost`). Resubscribe and re-read state.
 
