@@ -115,6 +115,7 @@ interface Harness {
   readonly root: () => DspNode | undefined;
   readonly waitFor: (predicate: (root: DspNode) => boolean, label: string) => Promise<DspNode>;
   readonly setEditorTextCalls: () => readonly string[];
+  readonly sentUserMessages: () => readonly string[];
 }
 
 function findNode(node: DspNode, id: string): Record<string, unknown> | undefined {
@@ -163,6 +164,7 @@ async function createHarness(options: {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
   const busHandlers = new Map<string, (event: unknown) => void>();
   const setEditorTextCalls: string[] = [];
+  const sentUserMessages: string[] = [];
   let inputListener: ((data: string) => unknown) | null = null;
 
   const session = new DspSession(
@@ -186,6 +188,7 @@ async function createHarness(options: {
     exec: async () => ({ code: 1, stdout: "", stderr: "" }),
     setModel: async () => true,
     setThinkingLevel: () => undefined,
+    sendUserMessage: (text: string) => sentUserMessages.push(text),
     getCommands: () => options.commands ?? [],
   });
 
@@ -286,6 +289,7 @@ async function createHarness(options: {
     root,
     waitFor,
     setEditorTextCalls: () => [...setEditorTextCalls],
+    sentUserMessages: () => [...sentUserMessages],
   };
 }
 
@@ -668,7 +672,7 @@ describe("doriterm-dsp tok/s meter", () => {
 });
 
 describe("doriterm-dsp pending questions", () => {
-  test("a multi-question prompt accumulates every pick into the composer instead of overwriting it, and clears on close", async () => {
+  test("a multi-question prompt accumulates every pick into the composer, submit sends it as the answer, and the card clears on close", async () => {
     const harness = await createHarness({ exposeFocusedEditor: true });
 
     harness.fireBusEvent("ask-user:asked", {
@@ -693,8 +697,9 @@ describe("doriterm-dsp pending questions", () => {
     harness.sendEvent({ ev: "action", id: questionsId, act: "submit", value: { q0: "A", q1: "C" } });
 
     // The second pick must extend the first question's answer, not overwrite the whole composer with just its own
-    // value, and submit (already given the full answers map) keeps both.
-    expect(harness.setEditorTextCalls()).toEqual(["A", "A, C", "A, C"]);
+    // value; submit (already given the full answers map) sends both as the answer and empties the composer.
+    expect(harness.setEditorTextCalls()).toEqual(["A", "A, C", ""]);
+    expect(harness.sentUserMessages()).toEqual(["A, C"]);
 
     harness.fireBusEvent("ask-user:closed", { requestId: "r1" });
     await harness.waitFor(

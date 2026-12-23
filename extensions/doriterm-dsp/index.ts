@@ -1182,8 +1182,13 @@ export default function (pi: ExtensionAPI) {
       typeof json["id"] === "string" &&
       isQuestionNode(json["id"])
     ) {
+      // A message sent while a blocking question waits becomes its answer (resolvedBy "typed_message"). The picks
+      // already filled the composer, so it is cleared here: nothing is left for the user to press Enter on.
       const text = askUserAnswerText(json["value"]);
-      if (text !== "") uiContext?.ui.setEditorText?.(text);
+      if (text !== "") {
+        uiContext?.ui.setEditorText?.("");
+        pi.sendUserMessage(text);
+      }
     }
     return { consume: true };
   };
