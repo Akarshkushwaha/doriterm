@@ -65,16 +65,18 @@ async function confirmEndHolding(page: Page, link: HcSocket, name: string, ...me
   return deliver;
 }
 
-test("an End whose removal is held still removes the terminal when the app leaves its screen and the page closes", async ({
+test("an End whose removal is held still removes the terminal when the user goes back and the page closes", async ({
   page,
 }) => {
   const { link, name, address } = await phoneOnTerminal(page, "end-back-close");
+  // Neither the terminal's stream nor the feed tells the page that the session is gone, which would close this screen by
+  // itself at a moment the test does not choose: the user always goes back first.
+  link.holdFromHost("finished_ms", '"method":"event"', '"method":"heartbeat"', '"method":"missed"');
   await confirmEndHolding(page, link, name, "terminal.rm");
   const ask = page.getByRole("dialog", { name: `End ${name}?` });
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(ask).toHaveCount(0);
-  // The app leaves the ended terminal for the list by itself, once a just-born terminal's grace (JUST_BORN_MS) is over.
-  await expect(page.locator(`[data-terminal="${address}"]`)).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Back to agents" }).click();
   await expect(agentsList(page)).toBeVisible();
   await page.close();
   await expect.poll(() => onCore(address), { timeout: 15_000, message: `${address} still on the core` }).toBe(false);
