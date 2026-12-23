@@ -80,6 +80,9 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   needs_hc: "unsupported",
   needs_update: "unsupported",
   machine_unknown: "not_found",
+  // The request was sent, so the other side may have carried it out.
+  hc_failed: "outcome_unknown",
+  host_failed: "outcome_unknown",
   hc_timeout: "timeout",
   host_timeout: "timeout",
   conflict: "busy",
