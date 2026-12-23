@@ -161,6 +161,16 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-bunshin-task-edit",
+      "spec": "specs/tla/skill-bunshin-task-edit.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/task-machine.ts",
+        "skills/doriterm/scripts/src/bunshin/files.ts",
+        "skills/doriterm/scripts/endpoint/ledger.ts"
+      ],
+      "description": "A task driven twice makes its file edit once, and both drives hear the same outcome"
     }
   ]
 }
