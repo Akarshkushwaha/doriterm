@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import type { Clock } from "./clock.ts";
 import type { OwnedPaths } from "./owned-paths.ts";
@@ -16,6 +16,12 @@ export const currentTree = (owned: OwnedPaths): string | undefined => {
   if (!existsSync(file)) return undefined;
   const name = readFileSync(file, "utf8").trim();
   return TREE_NAME.test(name) ? name : undefined;
+};
+
+/** A tree's age is the time since a client last called through it. */
+export const treeUsed = (tree: string, clock: Clock): void => {
+  const at = new Date(clock.now());
+  utimesSync(tree, at, at);
 };
 
 export const pruneTrees = (owned: OwnedPaths, own: string, clock: Clock): readonly string[] => {
