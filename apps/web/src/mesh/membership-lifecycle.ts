@@ -25,7 +25,9 @@ interface Port {
 }
 const tell = (port: Port | undefined): void => port?.postMessage({ type: "memberships-changed" });
 const announce = (): void => tell(meshBus);
-meshBus?.addEventListener("message", () => void reconcile().catch(view.setRestoreFailure));
+const showFailure = (error: unknown): void =>
+  view.setRestoreFailure(error instanceof Error ? error.message : String(error));
+meshBus?.addEventListener("message", () => void reconcile().catch(showFailure));
 
 /** Brings this page in line with the record: slots that hold no mesh go, meshes another tab joined come in. */
 export async function reconcile(): Promise<void> {
@@ -149,7 +151,7 @@ export async function restoreMembership(): Promise<void> {
     // Cleared only now: a retry under way keeps the failure on show instead of flashing Join a mesh.
     view.setRestoreFailure(undefined);
   } catch (error) {
-    view.setRestoreFailure(error instanceof Error ? error.message : String(error));
+    showFailure(error);
   }
 }
 
