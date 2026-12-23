@@ -5,6 +5,10 @@ export type PaletteMode = "all" | "files" | "changes";
 
 let mode: PaletteMode | null = null;
 const listeners = new Set<() => void>();
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
 
 function set(next: PaletteMode | null): void {
   if (next === mode) return;
@@ -28,11 +32,5 @@ export function closePalette(): void {
 /** The mode the palette is open in, or null while it is closed. It closes with the workspace that draws it. */
 export function usePaletteMode(): PaletteMode | null {
   useEffect(() => closePalette, []);
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => mode,
-  );
+  return useSyncExternalStore(subscribe, () => mode);
 }
