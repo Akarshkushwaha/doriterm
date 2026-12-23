@@ -11,6 +11,8 @@ let asked: { readonly port: number; readonly reply: PromiseWithResolvers<Answer>
 let made: PromiseWithResolvers<string>;
 let shows: string[] = [];
 let box: Mock<() => DOMRect>;
+/** What the desktop app says of the core that would open the port. */
+let support: unknown;
 let root: Root;
 let host: HTMLElement;
 
@@ -29,7 +31,9 @@ beforeEach(() => {
   box = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 640, 480));
   asked = [];
   shows = [];
+  support = { core: "here", net: true };
   Reflect.set(globalThis, "doriface", {
+    loopbackSupport: async () => support,
     browser: {
       show: async (_id: string, url: string) => {
         shows.push(url);
@@ -59,7 +63,7 @@ afterEach(async () => {
 });
 
 const paneAt = (url: string) => (
-  <BrowserPane id="p1" url={url} shown via="build-box" onNavigated={(next) => root.render(paneAt(next))} />
+  <BrowserPane id="p1" core="here" url={url} shown via="build-box" onNavigated={(next) => root.render(paneAt(next))} />
 );
 const show = (url: string): Promise<void> => act(async () => root.render(paneAt(url)));
 const offer = (): HTMLButtonElement | undefined =>
@@ -84,4 +88,45 @@ test("an address an older version saved from its forward opens nothing on this c
   await answer(0, 50001);
   await act(async () => expect(await made.promise).toBe("http://127.0.0.1:50001/login"));
   expect(shows).toEqual(["http://127.0.0.1:50001/login"]);
+});
+
+const NOT_YET = "Doriterm can't open another machine's localhost yet.";
+
+test.each([
+  ["its core cannot open ports", { core: "here", net: false }, NOT_YET],
+  [
+    "the page is connected to another core",
+    { core: "elsewhere", net: true },
+    "Doriterm opens another machine's localhost only while it is connected to this computer.",
+  ],
+  ["no core answered", null, "Doriterm couldn't reach herdr-core on this computer, which would open this page."],
+])("the pane offers no button and says why when %s", async (_, says, why) => {
+  support = says;
+  await show("http://localhost:5173/");
+  expect(offer()).toBeUndefined();
+  expect(host.textContent).toContain("localhost:5173 on build-box");
+  expect(host.textContent).toContain(why);
+});
+
+test("until the core has answered, the pane names the page and promises nothing", async () => {
+  const reply = Promise.withResolvers<unknown>();
+  support = reply.promise;
+  await show("http://localhost:5173/");
+  expect(offer()).toBeUndefined();
+  expect(host.textContent).toContain("localhost:5173 on build-box");
+  expect(host.textContent).not.toContain("Doriterm");
+  await act(async () => reply.resolve({ core: "here", net: true }));
+  expect(offer()).toBeDefined();
+});
+
+test("neither an older desktop app nor a browser tab offers the button", async () => {
+  Reflect.deleteProperty(Reflect.get(globalThis, "doriface"), "loopbackSupport");
+  await show("http://localhost:5173/");
+  expect(offer()).toBeUndefined();
+  expect(host.textContent).toContain(NOT_YET);
+  await act(async () => root.render(null));
+  Reflect.deleteProperty(globalThis, "doriface");
+  await show("http://localhost:5173/");
+  expect(offer()).toBeUndefined();
+  expect(host.textContent).toContain(NOT_YET);
 });
