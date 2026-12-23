@@ -86,3 +86,7 @@
 - In the agent SDK, `dt.browser.connect` refuses a misspelled option instead of ignoring it. (#5068)
 - In the agent skill, the checkout example no longer says that an existing file is missing. (#5069)
 - In the agent SDK, killing a `dt.bunshin` command twice on a machine without Bun keeps its output. (#5079)
+- In the agent SDK, `files.readBytes` and `files.fetch` answer `file_changed` for a small file that was rewritten at
+  the same size while it was read, as they do for a large one. (#5081)
+- In the agent SDK, `machines.fanout({ timeoutSeconds })`, a browser's `focusWaitMs` and `answerMs`, and an event
+  stream's own waits no longer end at once when they are longer than 24.8 days. (#5082)
