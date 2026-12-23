@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { bunshinClient } from "./src/bunshin/client.ts";
+import type * as BunshinModule from "./src/bunshin/client.ts";
 import { enroll, type EnrollOptions } from "./src/enroll.ts";
 import { browserHostApi } from "./src/browser-host.ts";
 import { browserOpen } from "./src/browser-open.ts";
@@ -131,9 +131,20 @@ export const connect = (options: ConnectOptions = {}) => {
     options.events ?? ((filter, signal) => hcEvents(filter, options.hc, undefined, { signal }));
   const subscriptions = ownedEvents(eventSource);
   const socket = () => hcSocketPath(options.hc);
-  const bunshin = bunshinClient(hcClient(rpc));
+  let bunshin: BunshinModule.BunshinClient | undefined;
+  let closed = false;
+  // A third of the SDK's import time, so it loads with the first dt.bunshin. A plain call needs the
+  // module at once: events() and the promises of machines.get() cannot wait for an import().
+  const bunshinOnUse = (): BunshinModule.BunshinClient => {
+    if (bunshin !== undefined) return bunshin;
+    const { bunshinClient }: typeof BunshinModule = import.meta.require("./src/bunshin/client.ts");
+    bunshin = bunshinClient(hcClient(rpc));
+    if (closed) void bunshin.close();
+    return bunshin;
+  };
   const close = async (): Promise<void> => {
-    const results = await Promise.allSettled([subscriptions.close(), bunshin.close()]);
+    closed = true;
+    const results = await Promise.allSettled([subscriptions.close(), bunshin?.close()]);
     const errors = results.flatMap((result) =>
       result.status === "rejected" ? [result.reason] : [],
     );
@@ -150,7 +161,9 @@ export const connect = (options: ConnectOptions = {}) => {
   const panes = panesApi(windowDeps, focus);
   const client = {
     hc,
-    bunshin,
+    get bunshin() {
+      return bunshinOnUse();
+    },
     close,
     [Symbol.asyncDispose]: close,
     machines: machinesApi(rpc, caller),
