@@ -7,6 +7,7 @@ import {
   quote,
   run,
   untilAborted,
+  type Ran,
   type Remote,
 } from "./remote.ts";
 
@@ -78,17 +79,24 @@ const collect = async (
       remote,
       `${file("out")}wc -c <${quote(`${dir}/out`)}; tail -c ${TAIL_BYTES} ${quote(`${dir}/out`)}`,
     ),
-    must(remote, `${file("err")}tail -c ${TAIL_BYTES} ${quote(`${dir}/err`)}`),
+    must(
+      remote,
+      `${file("err")}wc -c <${quote(`${dir}/err`)}; tail -c ${TAIL_BYTES} ${quote(`${dir}/err`)}`,
+    ),
   ]);
-  const firstLine = out.stdout.indexOf("\n");
-  const total = Number(out.stdout.slice(0, firstLine).trim());
+  // Each file is told as its size on a line of its own, then its last bytes.
+  const told = ({ stdout }: Ran) => {
+    const end = stdout.indexOf("\n");
+    return { cut: Number(stdout.slice(0, end).trim()) > TAIL_BYTES, text: stdout.slice(end + 1) };
+  };
+  const [printed, complained] = [told(out), told(err)];
   return {
     signal: null,
-    stderr: err.stdout,
-    stdout: out.stdout.slice(firstLine + 1),
+    stderr: complained.text,
+    stdout: printed.text,
     exitCode: pastLimit || rc.stdout.trim() === "" ? null : Number(rc.stdout.trim()),
     timedOut: pastLimit,
-    truncated: total > TAIL_BYTES,
+    truncated: printed.cut || complained.cut,
     durationMs,
   };
 };
