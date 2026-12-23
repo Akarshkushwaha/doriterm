@@ -134,6 +134,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-bunshin-unsaved",
+      "spec": "specs/tla/skill-bunshin-unsaved.tla.ts",
+      "watch": ["skills/doriterm/scripts/endpoint/ledger.ts"],
+      "description": "An op that ended is answered with its outcome while the store cannot take it, and announced once when it can"
     }
   ]
 }

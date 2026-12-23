@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, watch, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { WIRE_VERSION } from "../src/bunshin/wire.ts";
 import { list, rawOf } from "../src/json.ts";
 import { callWorker } from "../endpoint/call.ts";
 import { endpointPaths } from "../endpoint/paths.ts";
 import { startWorker } from "../endpoint/worker.ts";
-import { invokeRequest, table, virtualClock } from "./support/endpoint-rig.ts";
+import { heldHandler, invokeRequest, table, virtualClock } from "./support/endpoint-rig.ts";
 import { socketDir } from "./support/scratch.ts";
 
 describe("a worker's event feed", () => {
@@ -57,5 +59,73 @@ describe("a worker's event feed", () => {
     } finally {
       worker.stop(0);
     }
+  });
+
+  test("an op cut with its worker is a job event of the next one", async () => {
+    const paths = endpointPaths({ XDG_STATE_HOME: socketDir() }, "");
+    const time = virtualClock();
+    const held = heldHandler();
+    const up = (pid: number) =>
+      startWorker({
+        paths,
+        machineId: "m1",
+        tree: "test",
+        clock: time.clock,
+        handlers: table({ work: held.handler }),
+        pid,
+        execPath: process.execPath,
+        platform: process.platform,
+        leave: () => undefined,
+      });
+    const ask = (request: unknown) =>
+      callWorker(paths.socket, JSON.stringify(request), time.clock, 60_000);
+    const cut = invokeRequest();
+    const first = await up(1);
+    await ask(cut);
+    first?.stop(0);
+    const second = await up(2);
+
+    const reply = await ask({
+      kind: "events.read",
+      wire: WIRE_VERSION,
+      afterSeq: 0,
+      limit: 10,
+      waitMs: 0,
+    });
+    second?.stop(0);
+
+    expect(list(rawOf(reply), "events").map((event: unknown) => rawOf(event)["payload"])).toEqual([
+      { opId: cut.opId, machineId: "m1", outcome: "failed" },
+    ]);
+  });
+
+  test("a worker that stays up removes final snapshots a day old", async () => {
+    const paths = endpointPaths({ XDG_STATE_HOME: socketDir() }, "");
+    const time = virtualClock(Date.now());
+    const worker = await startWorker({
+      paths,
+      machineId: "m1",
+      tree: "test",
+      clock: time.clock,
+      handlers: table({}),
+      pid: 1,
+      execPath: process.execPath,
+      platform: process.platform,
+      leave: () => undefined,
+    });
+    const folder = join(paths.endpoint, "pty");
+    mkdirSync(folder, { recursive: true });
+    const removed = Promise.withResolvers<void>();
+    const watcher = watch(folder, () => {
+      if (!existsSync(join(folder, "t1.json"))) removed.resolve();
+    });
+    writeFileSync(join(folder, "t1.json"), "{}");
+
+    time.advance(2 * 86_400_000);
+    await removed.promise;
+    watcher.close();
+    worker?.stop(0);
+
+    expect(time.pending()).toBe(0);
   });
 });

@@ -8,7 +8,9 @@ import type { ArtifactStore } from "./artifacts.ts";
 import { pause, type Clock } from "./clock.ts";
 import { outcomeOf, wireErrorJson } from "./outcome.ts";
 import { resultBody } from "./result-body.ts";
-import type { Store } from "./store.ts";
+import type { Settlement, Store } from "./store.ts";
+
+const SAVE_AGAIN_MS = 5_000;
 
 export type Handler = (args: unknown) => Promise<unknown>;
 
@@ -17,7 +19,7 @@ export type LedgerDeps = {
   readonly artifacts: ArtifactStore;
   readonly clock: Clock;
   readonly machineId: string;
-  /** Runs after every op settles, with its row, so the worker can tell when it went idle. */
+  /** Runs once an op's outcome is saved, with its row, so the worker can tell when it went idle. */
   readonly onSettled?: (rowId: string) => void;
 };
 
@@ -59,22 +61,35 @@ export const ledger = (deps: LedgerDeps) => {
   const { store, artifacts, clock } = deps;
   const runs = new Map<string, Promise<void>>();
 
-  const settle = async (rowId: string, work: Promise<unknown>): Promise<void> => {
+  // Outcomes the store could not take (a full disk). They are answered from here and saved again
+  // later; until then the op counts as running, so no update cuts it.
+  const unsaved = new Map<string, Settlement>();
+
+  const settlementOf = async (work: Promise<unknown>): Promise<Settlement> => {
     try {
       const { body, artifact } = await resultBody(await work, artifacts, deps.machineId);
-      store.settle(rowId, { state: "done", body, artifact }, clock.now());
+      return { state: "done", body, artifact };
     } catch (error) {
-      store.settle(rowId, { state: "failed", error: wireErrorJson(failure(error)) }, clock.now());
+      return { state: "failed", error: wireErrorJson(failure(error)) };
     }
   };
 
+  const save = (rowId: string, settlement: Settlement): void => {
+    try {
+      store.settle(rowId, settlement, clock.now());
+    } catch {
+      unsaved.set(rowId, settlement);
+      clock.after(SAVE_AGAIN_MS, () => save(rowId, settlement));
+      return;
+    }
+    unsaved.delete(rowId);
+    deps.onSettled?.(rowId);
+  };
+
   const start = (rowId: string, handler: Handler, args: unknown): void => {
-    const run = settle(
-      rowId,
-      Promise.resolve().then(() => handler(args)),
-    ).finally(() => {
+    const run = settlementOf(Promise.resolve().then(() => handler(args))).then((settlement) => {
       runs.delete(rowId);
-      deps.onSettled?.(rowId);
+      save(rowId, settlement);
     });
     runs.set(rowId, run);
   };
@@ -113,7 +128,8 @@ export const ledger = (deps: LedgerDeps) => {
   const answer = (rowId: string): Outcome => {
     const row = store.op(rowId);
     if (row === undefined) throw new Error(`op ${rowId} left the store while it was asked for`);
-    return outcomeOf(row);
+    const settlement = unsaved.get(rowId);
+    return outcomeOf(settlement === undefined ? row : { ...row, ...settlement });
   };
 
   const purge = (): void => {
@@ -137,8 +153,9 @@ export const ledger = (deps: LedgerDeps) => {
       await settled(key, waitMs);
       return store.op(key) === undefined ? undefined : answer(key);
     },
-    recover: (): number => store.markCut(clock.now()),
-    running: (): number => runs.size,
+    /** Settles what an earlier worker left running, whose effect is unknown; names the rows. */
+    recover: (): readonly string[] => store.markCut(clock.now()),
+    running: (): number => runs.size + unsaved.size,
     purge,
   };
 };
