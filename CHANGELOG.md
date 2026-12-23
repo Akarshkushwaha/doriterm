@@ -2,6 +2,72 @@
 
 ## Unreleased
 
+## v0.1.146 - 2026-12-23
+
+### Workspace
+
+- An agent's approval card is shown only with its own terminal. (#4974)
+
+### Web app
+
+- A Markdown file in the viewer shows images from its own project. (#4958)
+
+### Reliability
+
+- When a stopped terminal is restored, a shell script or a shell command waits at the prompt for you, in the Sessions pane and in the agent SDK. (#4848)
+- In the agent SDK, `mesh.join()` takes the whole `doriterm join …` command, a quoted link or a web link. (#4857)
+
+### Desktop app
+
+- Linux: an AppImage update that fails while it is installed no longer deletes the app. While an update is being installed, the version you had is kept beside the app in a file whose name ends in `.previous.AppImage`. It goes away once the new version has started.
+- If the app is gone after an update on Linux, macOS or Windows, download it again from the release page. On Linux this can still happen with the update to this version; later updates keep the version you had.
+- Windows: an update that does not fit on the disk is refused before anything is changed. The installer says how much space it needs, and the version you had stays and starts again. Before, a full disk could leave you without the app.
+- Windows: an update needs about 790 MB of free space. With less, it is skipped and the version you had stays. An update that runs when you quit is skipped without a message.
+
+## v0.1.145 - 2026-12-23
+
+### Workspace
+
+- The Changes panel no longer says that agents need your OK for git when the connected herdr-core cannot check that. It now says that they can change the repository without asking you. (#5052)
+
+### Settings
+
+- A question about a speech engine no longer starts anything once you have picked another engine. (#5030)
+- The speech engine you choose now holds in every open tab. A dictation another service is hearing ends at once, and the
+  words it already heard are offered to edit.
+- Appearance and link choices are no longer undone by another open tab.
+
+### Browser
+
+- **Open through mesh** is offered only when herdr-core can open another machine's page. No released herdr-core can yet, so
+  the browser pane says that instead of showing a button that does nothing.
+
+## v0.1.144 - 2026-12-23
+
+### Terminal
+
+- A second browser that only loads a terminal, with nobody using it, no longer takes the terminal's size, so the text in
+  the app does not shrink. Thanks to @uhoyeun-code for the report. (#4794)
+
+### Phone
+
+- The last line stays at the bottom when a font finishes loading as you unfold a phone and quickly fold it back. (#4816)
+
+### Desktop window
+
+- Reloading the window while herdr-core is being installed and starting the install again joins the one that runs, and shows
+  its steps to the end, instead of starting a second install beside it. (#4768)
+
+### Notifications
+
+- Notification settings no longer stay busy forever when a machine stops answering. (#4977)
+- After a reconnect, notifications about the pane you are looking at are held back again. (#4990)
+
+### Browser
+
+- A site typed into a new browser pane that was set to another machine's localhost now opens. The pane used to load
+  this computer's own localhost instead. (#4984)
+
 ## v0.1.143 - 2026-12-23
 
 ### Terminal

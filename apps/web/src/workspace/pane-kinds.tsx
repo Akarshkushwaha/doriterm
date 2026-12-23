@@ -186,6 +186,7 @@ const browser: PaneKind = {
   body: (ctx) => (
     <BrowserPane
       id={`${ctx.tab}/${ctx.pane}`}
+      core={ctx.connection.hello.core.id}
       url={text(ctx.props, "url") ?? ""}
       via={text(ctx.props, "via")}
       zoom={readBrowserZoom(ctx.props?.["zoom"])}
