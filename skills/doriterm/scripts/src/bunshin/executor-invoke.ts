@@ -90,20 +90,23 @@ const run = async (deps: ExecutorDeps, call: ExecutorCall, requestId: string) =>
   notify(deps, { requestId, machineId: deps.machineId, op: call.op, opId: call.opId });
   const effect = effectOf(call.op);
   const later = effect === "read" ? deps.transport : onceSent(deps.transport, requestId);
-  let reply = await deps.transport({
-    kind: "invoke",
-    wire: WIRE_VERSION,
-    requestId,
-    op: call.op,
-    ...(call.args === undefined ? {} : { args: call.args }),
-    taskId: call.taskId,
-    opSeq: call.opSeq,
-    opId: call.opId,
-    effect,
-    taskScoped: call.taskScoped,
-    ...(deps.capabilityToken === undefined ? {} : { capabilityToken: deps.capabilityToken }),
-    waitMs: waitFor(),
-  });
+  let reply = await deps.transport(
+    {
+      kind: "invoke",
+      wire: WIRE_VERSION,
+      requestId,
+      op: call.op,
+      ...(call.args === undefined ? {} : { args: call.args }),
+      taskId: call.taskId,
+      opSeq: call.opSeq,
+      opId: call.opId,
+      effect,
+      taskScoped: call.taskScoped,
+      ...(deps.capabilityToken === undefined ? {} : { capabilityToken: deps.capabilityToken }),
+      waitMs: waitFor(),
+    },
+    deps.signal,
+  );
   for (;;) {
     if (!reply.ok) throw wireFailure(reply.error, requestId);
     if (reply.kind !== "invoke" && reply.kind !== "result") {

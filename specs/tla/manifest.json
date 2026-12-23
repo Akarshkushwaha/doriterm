@@ -238,6 +238,17 @@
         "skills/doriterm/scripts/endpoint/call.ts"
       ],
       "description": "An executor call that may have run is never reported as retryable, so a caller that follows retryable runs its command once"
+    },
+    {
+      "id": "skill-bunshin-fanout-deadline",
+      "spec": "specs/tla/skill-bunshin-fanout-deadline.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/executor.ts",
+        "skills/doriterm/scripts/src/bunshin/executor-invoke.ts",
+        "skills/doriterm/scripts/src/bunshin/endpoint-transport.ts",
+        "skills/doriterm/scripts/src/bunshin/fanout.ts"
+      ],
+      "description": "A fanout target reported as timed out starts no command afterwards"
     }
   ]
 }

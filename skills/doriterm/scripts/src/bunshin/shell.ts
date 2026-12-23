@@ -123,6 +123,7 @@ const viaTerminal = async (
     const input = quote(`${dir}/in`);
     await must(remote, `cat > ${input}`, { stdin: options.stdin ?? "" });
     const line = `sh -c ${quote(command)} <${input} >${quote(`${dir}/out`)} 2>${quote(`${dir}/err`)}; echo $? >${quote(`${dir}/rc`)}`;
+    remote.signal?.throwIfAborted();
     const terminal = await remote.hc.terminal.run({
       line,
       ...onOf(remote),
