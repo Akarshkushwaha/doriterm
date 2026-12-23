@@ -98,6 +98,8 @@ export interface DirectForwardBridge {
 export type ForwardSupport = "yes" | "not-yet" | "no-answer" | "other-core";
 
 export interface RemoteForwardBridge {
+  /** The permanent id of this computer's core; null when none answers, undefined from a shell that cannot tell. */
+  computer(): Promise<string | null | undefined>;
   /** Whether another machine's port can be opened here, for a page connected to the core `page`. */
   support(page: string): Promise<ForwardSupport>;
   forward(
@@ -111,6 +113,12 @@ export function remoteForwardBridge(scope: object = globalThis): RemoteForwardBr
   const method = bridgeMethod("forwardLoopback", scope);
   if (method === null) return null;
   return {
+    computer: async () => {
+      const ask = bridgeMethod("loopbackSupport", scope);
+      if (ask === null) return undefined;
+      const core: unknown = Reflect.get(Object(await ask()), "core");
+      return typeof core === "string" ? core : null;
+    },
     support: async (page) => {
       const ask = bridgeMethod("loopbackSupport", scope);
       // A shell from before it could tell opens no port with any core released so far.

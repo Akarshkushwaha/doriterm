@@ -46,12 +46,23 @@ const withPhone = (browser: Browser, run: (phone: Page) => Promise<void>): Promi
     await run(phone);
   });
 
-/** A wide browser window behind another one. Headless Chromium keeps every page focused, so the page is told it is not. */
+/** A wide browser window behind another one, until `use`. Headless Chromium keeps every page focused, so it is told. */
 const withUnusedBrowser = (browser: Browser, run: (behind: Page) => Promise<void>): Promise<void> =>
   withViewer(browser, { viewport: { width: 1920, height: 944 } }, async (behind) => {
-    await behind.addInitScript(() => Object.defineProperty(Document.prototype, "hasFocus", { value: () => false }));
+    await behind.addInitScript(() =>
+      Object.defineProperty(Document.prototype, "hasFocus", { value: () => Reflect.get(window, "inUse") === true }),
+    );
     await run(behind);
   });
+
+/** Someone comes to the browser window behind and presses into its terminal. */
+async function use(behind: Page, terminal: Locator): Promise<void> {
+  await behind.evaluate(() => {
+    Reflect.set(window, "inUse", true);
+    window.dispatchEvent(new Event("focus"));
+  });
+  await terminal.click();
+}
 
 test("a phone opening the terminal a desktop watches leaves the desktop's columns their own width (#2670)", async ({
   page,
@@ -162,6 +173,12 @@ test("a browser nobody uses that loads the same terminal leaves its size to the 
       expect(coreSize(address)).toBe(own);
       expect(await gridSize(desktop)).toBe(own);
       await expect(page.locator("[data-pty-fit-scale]")).toHaveCount(0);
+
+      // Once someone uses it, the terminal is that browser's to size.
+      await use(behind, other);
+      await expect
+        .poll(async () => coreSize(address) !== own && (await sizesAgree(address, other)), { timeout: 15_000 })
+        .toBe("agree");
     });
   } finally {
     endAgent("host", address);

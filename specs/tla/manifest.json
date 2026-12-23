@@ -76,6 +76,17 @@
       "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
     },
     {
+      "id": "relay-credit-window",
+      "spec": "specs/tla/relay-credit-window.tla.ts",
+      "watch": [
+        "packages/relay-client/src/send-window.ts",
+        "packages/relay-client/src/websocket-link.ts",
+        "packages/relay-client/src/session-link.ts",
+        "packages/crypto/src/record-batch.ts"
+      ],
+      "description": "A client inside its credit is never ended by the relay, and never stalls, whether the host credits every 64 or 256 KiB"
+    },
+    {
       "id": "output-pacer-credit",
       "spec": "specs/tla/output-pacer-credit.tla.ts",
       "watch": ["apps/web/src/terminal/output-pacer.ts"],

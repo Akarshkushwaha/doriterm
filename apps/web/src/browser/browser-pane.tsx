@@ -12,6 +12,7 @@ import { placementOf, ViewPlacer } from "./view-placement.ts";
 import { usePageKeys } from "./use-page-keys.ts";
 import { useBrowserKeys } from "./use-browser-keys.ts";
 import { PageFindBar } from "./page-find-bar.tsx";
+import { useMachinesContext } from "../roster/use-machines.ts";
 import { trackBrowserLoad } from "../telemetry/track.ts";
 
 /** The page as it looked when a drag began, at the box width it was captured at. */
@@ -124,7 +125,8 @@ export function BrowserPane({
   id,
   core,
   url,
-  via,
+  via: added,
+  home = null,
   zoom = null,
   shown,
   onNavigated,
@@ -138,6 +140,8 @@ export function BrowserPane({
   readonly core: string;
   readonly url: string;
   readonly via: string | null;
+  /** The permanent id of the core whose own localhost the page is, from a link in one of its terminals. */
+  readonly home?: string | null;
   /** The page zoom the pane's props carry (#3272), or null for 100%. */
   readonly zoom?: number | null;
   readonly shown: boolean;
@@ -154,10 +158,14 @@ export function BrowserPane({
   const [typed, setTyped] = useState(() => shownAddress(url));
   const [forwarded, setForwarded] = useState<{ readonly remote: string; readonly local: string } | null>(null);
   const current = page?.url ?? url;
+  const owner = useOwner(home);
+  const via = added ?? (owner?.kind === "other" ? owner.name : null);
   const route = browserRoute(current, via);
   const loadUrl = forwarded?.remote === current ? forwarded.local : null;
   const body = loadUrl === null ? paneBody(current, via, browser !== null) : { kind: "page" as const };
-  const loads = browser !== null && body.kind === "page";
+  // Until it is known whose computer this is, a localhost page is neither loaded nor said to be out of reach.
+  const waits = owner === null && browserRoute(current, "").kind === "remote-loopback";
+  const loads = browser !== null && body.kind === "page" && !waits;
   const { box, placed, still } = useViewOverBox(id, loadUrl ?? current, shown && loads);
   useAgentGrant(browser, id, grant, placed, onGranted);
   useEffect(() => {
@@ -242,7 +250,9 @@ export function BrowserPane({
           onClose={keys.closeFind}
         />
       )}
-      {body.kind !== "page" ? (
+      {waits ? (
+        <div className="min-h-0 flex-1" />
+      ) : body.kind !== "page" ? (
         <BrowserPlaceholder
           body={body}
           current={current}
@@ -267,6 +277,32 @@ export function BrowserPane({
       )}
     </section>
   );
+}
+
+type Owner = { readonly kind: "here" } | { readonly kind: "other"; readonly name: string };
+const HERE: Owner = { kind: "here" };
+
+/** Whether the core `home` runs on this computer, and else its machine's name; null until this computer has said. */
+function useOwner(home: string | null): Owner | null {
+  const { entries } = useMachinesContext();
+  const [asked, setAsked] = useState<{ readonly home: string; readonly here: boolean } | null>(null);
+  useEffect(() => {
+    if (home === null) return undefined;
+    let live = true;
+    // undefined: a browser tab, or a shell that does not say which core is its own.
+    const ask = async (): Promise<string | null | undefined> => remoteForwardBridge()?.computer();
+    void ask()
+      .catch(() => null)
+      .then((core) => live && setAsked({ home, here: core === undefined || core === home }));
+    return () => {
+      live = false;
+    };
+  }, [home]);
+  if (home === null) return HERE;
+  if (asked?.home !== home) return null;
+  return asked.here
+    ? HERE
+    : { kind: "other", name: entries.find((machine) => machine.core === home)?.name ?? "another computer" };
 }
 
 /** What the pane says instead of offering `Open through mesh`. */

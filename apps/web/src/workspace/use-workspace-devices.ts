@@ -21,7 +21,7 @@ export function useWorkspaceDevices(
     setConnectTab(tab);
     setAdding(true);
   }, []);
-  const { openDevices, openUrl, openFile, openFileTab, openDiffTab } = useOpenPanes(layout);
+  const { openDevices, openUrl, openFile, openFileTab, openDiffTab } = useOpenPanes(layout, connection.hello.core.id);
   const terminalsLoaded = fed.loaded;
   const terminalsError = fed.loaded ? null : fed.error;
   const retryTerminals = fed.retry;

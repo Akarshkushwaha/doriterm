@@ -144,7 +144,7 @@ export const TRANSIENT = "transient";
 
 /** Whether two panels show the same thing: the same file or folder on the same machine, the same page, or the panel itself. */
 export const samePanelTarget = (a: JsonObject | null, b: JsonObject | undefined): boolean =>
-  ["path", "folder", "on", "url"].every((key) => (a?.[key] ?? null) === (b?.[key] ?? null));
+  ["path", "folder", "on", "url", "via", "core"].every((key) => (a?.[key] ?? null) === (b?.[key] ?? null));
 const LOOSE = "loose:";
 /** hc's permanent machine ids by the names the layouts give the machines now, both ways. */
 export function layoutIds(layouts: readonly MachineLayout[]): MachineIds {
