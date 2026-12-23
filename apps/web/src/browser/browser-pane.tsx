@@ -1,17 +1,8 @@
 import type { BrowserEndpoint } from "@doriface/protocol/panels";
-import { Button, EmptyState } from "@doriface/ui";
+import { Button, EmptyState, useCommittedRef } from "@doriface/ui";
 import { Globe, Unplug } from "lucide-react";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type RefObject,
-} from "react";
-import { openTerminalLink, remoteForwardBridge } from "../desktop/bridge.ts";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import { type ForwardSupport, openTerminalLink, remoteForwardBridge } from "../desktop/bridge.ts";
 import { BrowserBar } from "./browser-bar.tsx";
 import { addressToUrl, desktopBrowser, shownAddress, type PageState } from "./browser-bridge.ts";
 import { browserRoute, forwardedUrl, paneBody, type PaneBody } from "./browser-route.ts";
@@ -57,12 +48,10 @@ function useViewOverBox(
   const [placed, setPlaced] = useState(false);
   const [still, setStill] = useState<Still | null>(null);
   const resizing = usePaneResizing();
-  // The view is created once at its first address; later ones go through `navigate`. A blank pane's first address is
-  // the one typed into it.
-  const first = useRef(url);
-  useLayoutEffect(() => {
-    if (first.current === "") first.current = url;
-  }, [url]);
+  // The desktop app makes the view at the address of its first show and ignores later ones, which go through `navigate`.
+  // So a show names the address on screen now: the pane may have begun at one it never loads (blank, or another
+  // machine's localhost, which this computer would answer with its own).
+  const address = useCommittedRef(url);
   const browser = useMemo(() => desktopBrowser(), []);
   useEffect(() => {
     const element = box.current;
@@ -78,7 +67,7 @@ function useViewOverBox(
       },
       (placement) => {
         if (placement.kind === "hide") void browser.hide(id);
-        else void browser.show(id, first.current, placement.box).then(() => live && setPlaced(true));
+        else void browser.show(id, address.current, placement.box).then(() => live && setPlaced(true));
       },
     );
     const place = (): void => placer.schedule();
@@ -133,6 +122,7 @@ function useViewOverBox(
  */
 export function BrowserPane({
   id,
+  core,
   url,
   via,
   zoom = null,
@@ -144,6 +134,8 @@ export function BrowserPane({
   onGranted = () => {},
 }: {
   readonly id: string;
+  /** The permanent id of the core this page is connected to: the one that names `via`. */
+  readonly core: string;
   readonly url: string;
   readonly via: string | null;
   /** The page zoom the pane's props carry (#3272), or null for 100%. */
@@ -197,6 +189,7 @@ export function BrowserPane({
     if (loads && browserRoute(next, via).kind === "direct") void browser.command(id, { kind: "navigate", url: next });
     else onNavigated(next);
   };
+  const forwards = useForwards(body.kind === "needs-forward", core);
   const openForward = async (): Promise<void> => {
     if (body.kind !== "needs-forward") return;
     const bridge = remoteForwardBridge();
@@ -250,7 +243,13 @@ export function BrowserPane({
         />
       )}
       {body.kind !== "page" ? (
-        <BrowserPlaceholder body={body} current={current} desktop={browser !== null} onForward={openForward} />
+        <BrowserPlaceholder
+          body={body}
+          current={current}
+          desktop={browser !== null}
+          forwards={forwards}
+          onForward={() => void openForward()}
+        />
       ) : (
         <div ref={box} data-slot="browser-view" className="relative min-h-0 flex-1 overflow-hidden bg-card">
           {still === null ? null : (
@@ -270,30 +269,66 @@ export function BrowserPane({
   );
 }
 
+/** What the pane says instead of offering `Open through mesh`. */
+const NO_FORWARD: Readonly<Record<Exclude<ForwardSupport, "yes">, string>> = {
+  "not-yet": "Doriterm can't open another machine's localhost yet.",
+  "no-answer": "Doriterm couldn't reach herdr-core on this computer, which would open this page.",
+  "other-core": "Doriterm opens another machine's localhost only while it is connected to this computer.",
+};
+
+/** Whether `Open through mesh` can work here, asked for each pane that needs it, as the core can be updated meanwhile. */
+function useForwards(needed: boolean, core: string): ForwardSupport | null {
+  const [forwards, setForwards] = useState<ForwardSupport | null>(null);
+  useEffect(() => {
+    if (!needed) return undefined;
+    let live = true;
+    // A browser tab has no desktop app that could open a port.
+    const ask = async (): Promise<ForwardSupport> => remoteForwardBridge()?.support(core) ?? "not-yet";
+    void ask()
+      .catch((): ForwardSupport => "no-answer")
+      .then((support) => live && setForwards(support));
+    return () => {
+      live = false;
+    };
+  }, [core, needed]);
+  return forwards;
+}
+
 function BrowserPlaceholder({
   body,
   current,
   desktop,
+  forwards,
   onForward,
 }: {
   readonly body: Exclude<PaneBody, { kind: "page" }>;
   readonly current: string;
   readonly desktop: boolean;
-  readonly onForward?: () => void;
+  /** Whether another machine's port can be opened here; null until that is known. */
+  readonly forwards: ForwardSupport | null;
+  readonly onForward: () => void;
 }) {
   if (body.kind === "needs-forward")
     return (
       <EmptyState
         icon={<Unplug aria-hidden />}
-        title="Remote localhost needs a forward"
-        description={`Doriterm will open ${body.machine}'s localhost:${body.port} here through its encrypted mesh forward when one is available.`}
+        title={`localhost:${body.port} on ${body.machine}`}
+        // Nothing until it is known: neither a promise that is taken back nor a no that turns into a yes.
+        {...(forwards === null
+          ? {}
+          : {
+              description:
+                forwards === "yes"
+                  ? `Doriterm opens ${body.machine}'s localhost here through your encrypted mesh.`
+                  : NO_FORWARD[forwards],
+            })}
         actions={
           <>
-            {onForward === undefined ? null : (
-              <Button variant="primary" onClick={() => void onForward()}>
+            {forwards === "yes" ? (
+              <Button variant="primary" onClick={onForward}>
                 Open through mesh
               </Button>
-            )}
+            ) : null}
             <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(current)}>
               Copy address
             </Button>
