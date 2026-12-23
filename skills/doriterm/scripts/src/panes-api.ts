@@ -5,7 +5,7 @@ import { commit, type Change, type Deps } from "./commit.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf } from "./doc.ts";
 import { fail } from "./errors.ts";
-import type { PanelPlace } from "./panel-open.ts";
+import { PLACE, type PanelPlace } from "./panel-open.ts";
 import { specOf, tabNameOf, type PaneSpec, type PaneTarget } from "./pane-kinds.ts";
 import { panesIn, type PaneRow } from "./pane-rows.ts";
 import { planClose, planOpen, type WhenShown } from "./pane-plan.ts";
@@ -36,7 +36,6 @@ export type PaneClose = {
 export type PaneOpened = Change & { readonly pane: string };
 
 const TARGET = ["kind", "terminal", "path", "from", "folder", "mode", "url"];
-const PLACE = ["beside", "side", "space", "asked"];
 
 /** Opens `spec` in `machine`'s window; the per-kind calls pass the label their journal keeps. */
 export const openPane = async (

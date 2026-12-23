@@ -2,7 +2,9 @@
 // `{ url }`), as clicking a link that opens in the browser pane does: dt.panes.open with kind
 // browser. The desktop app shows the page; drive it with dt.browser.connect.
 import type { Change, Deps } from "./commit.ts";
-import type { PanelPlace } from "./panel-open.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { fail } from "./errors.ts";
+import { PLACE, type PanelPlace } from "./panel-open.ts";
 import { specOf } from "./pane-kinds.ts";
 import { openPane } from "./panes-api.ts";
 import { LOCAL } from "./rpc.ts";
@@ -14,6 +16,7 @@ export type BrowserOpened = Change & { readonly pane: string };
 export const browserOpen =
   (deps: Deps) =>
   async (url: string, given: BrowserOpen = {}): Promise<BrowserOpened> => {
+    checkOptions(fail, "browser.open", given, [...PLACE, "on", "dryRun"]);
     const machine = given.on ?? LOCAL;
     return openPane(deps, {
       machine,

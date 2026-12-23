@@ -3,7 +3,8 @@
 // on the pane in view; an agent names that pane. Actions that only change one device's own view
 // (its sidebar, text size, the palette itself) have no document the app follows, so they say so.
 import type { Change } from "./commit.ts";
-import { DoritermError } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { compact, rawOf, text } from "./json.ts";
 import type { PaneOpened, PanesApi } from "./panes-api.ts";
 import type { Side } from "./panes.ts";
@@ -28,6 +29,18 @@ export type PaletteRun = {
   readonly asked?: string;
   readonly dryRun?: boolean;
 };
+const RUN = [
+  "pane",
+  "tab",
+  "space",
+  "name",
+  "path",
+  "url",
+  "folder",
+  "on",
+  "asked",
+  "dryRun",
+] as const satisfies readonly (keyof PaletteRun)[];
 export type PaletteAction = {
   readonly id: string;
   readonly label: string;
@@ -204,6 +217,7 @@ export const paletteApi = (
           `${id} is not run through the SDK`,
           action.instead ?? OWN_VIEW,
         );
+      checkOptions(fail, `palette.run ${id}`, given, RUN);
       return runs(given);
     },
   };

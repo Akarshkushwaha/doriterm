@@ -2,7 +2,8 @@
 // what they say. A change is a `tab.root` write like any pane change, so dt.workspace.undo() takes
 // it back. Shared by the viewers' controls and the browser pane's.
 import { commit, type Change, type Deps, type Plan, type Snapshot } from "./commit.ts";
-import { DoritermError } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { rawOf, text } from "./json.ts";
 import { findPane } from "./panes.ts";
 import { isJsonObject, type JsonObject } from "./vendor/doriterm-layout/json.ts";
@@ -16,6 +17,8 @@ export type Patch = {
   /** Props to remove (a cleared find). */
   readonly drop?: readonly string[];
 };
+
+export type DryRun = { readonly dryRun?: boolean };
 
 /** Names the panel for notes ("the pdf viewer"), or throws when this panel kind has no such control. */
 export type Accept = (mod: string | undefined) => string;
@@ -49,18 +52,19 @@ const planPatch =
   };
 
 /** Writes `patch` into the props of the panel at `pane` (if `accept` takes its kind) as one journaled pane change. */
-export const patchPanelProps = (
+export const patchPanelProps = async (
   deps: Deps,
   pane: string,
   patch: Patch,
   accept: Accept,
-  dryRun?: boolean,
+  given: DryRun,
 ): Promise<Change> => {
+  checkOptions(fail, patch.label, given, ["dryRun"]);
   const at = paneOf(pane);
   return commit(deps, {
     machine: at.machine,
     label: patch.label,
     plan: planPatch(at.pane, patch, accept),
-    dryRun: dryRun === true,
+    dryRun: given.dryRun === true,
   });
 };

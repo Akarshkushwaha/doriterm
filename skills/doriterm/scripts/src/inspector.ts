@@ -3,7 +3,8 @@
 // paths relative to `folder` (doriterm packages/protocol/src/panels). The app on every device
 // draws what the document says.
 import { readDoc, viewOf, type SpaceView } from "./doc.ts";
-import { DoritermError } from "./errors.ts";
+import { checkOptions } from "./dialect/refusals.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { isRaw, rawOf, text, type Raw } from "./json.ts";
 import { LOCAL, type Rpc } from "./rpc.ts";
 import { editUiDoc, readUiDoc } from "./ui-doc.ts";
@@ -99,6 +100,7 @@ const ancestors = (path: string): readonly string[] =>
 
 export const inspectorApi = (rpc: Rpc) => {
   const where = async (at: FilesAt) => {
+    checkOptions(fail, "an inspector or files call", at, ["on", "space", "folder"]);
     const machine = at.on ?? LOCAL;
     const space = await spaceOf(rpc, machine, at.space);
     const folder = at.folder ?? space.folder;
@@ -128,11 +130,10 @@ export const inspectorApi = (rpc: Rpc) => {
   return {
     inspector: {
       state: read,
-      show: (given: InspectorAt & { readonly tab?: InspectorTab } = {}) => {
-        const tab = given.tab ?? "files";
+      show: ({ tab = "files", ...at }: InspectorAt & { readonly tab?: InspectorTab } = {}) => {
         if (!INSPECTOR_TABS.includes(tab))
           throw usage(`tab ${tab}`, `use ${INSPECTOR_TABS.join(", ")}`);
-        return change(given, () => ({ open: true, tab }));
+        return change(at, () => ({ open: true, tab }));
       },
       hide: (at: InspectorAt = {}) => change(at, () => ({ open: false })),
     },

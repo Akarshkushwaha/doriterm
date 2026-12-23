@@ -3,8 +3,10 @@
 // closing one is a journaled window write like every dt.workspace call, so the app draws it on
 // every device and dt.workspace.undo() takes it back. open, close and list are dt.panes' own.
 import { commit, type Change, type Deps } from "./commit.ts";
-import type { PanelPlace } from "./panel-open.ts";
+import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf } from "./doc.ts";
+import { fail } from "./errors.ts";
+import { PLACE, type PanelPlace } from "./panel-open.ts";
 import { specOf, type PaneTarget } from "./pane-kinds.ts";
 import { planClose } from "./pane-plan.ts";
 import { openPane } from "./panes-api.ts";
@@ -51,6 +53,7 @@ export const viewerApi = (deps: Deps) => ({
   ...viewerText(deps),
   ...viewerSelect(deps),
   open: async (path: string, given: ViewerOpen = {}): Promise<ViewerOpened> => {
+    checkOptions(fail, "viewer.open", given, [...PLACE, "as", "from", "on", "dryRun"]);
     const machine = windowOf(given);
     const kind: PaneTarget["kind"] = given.as === undefined ? "viewer" : AS_KIND[given.as];
     const target = { kind, path, ...(given.from === undefined ? {} : { from: given.from }) };
@@ -62,7 +65,11 @@ export const viewerApi = (deps: Deps) => ({
       dryRun: given.dryRun,
     });
   },
-  close: (pane: string, given: { readonly asked?: string; readonly dryRun?: boolean } = {}) => {
+  close: async (
+    pane: string,
+    given: { readonly asked?: string; readonly dryRun?: boolean } = {},
+  ) => {
+    checkOptions(fail, "viewer.close", given, ["asked", "dryRun"]);
     const at = paneOf(pane, LOCAL);
     return commit(deps, {
       machine: at.machine,
@@ -72,6 +79,7 @@ export const viewerApi = (deps: Deps) => ({
     });
   },
   list: async (at: ViewerWindow = {}): Promise<readonly Viewer[]> => {
+    checkOptions(fail, "viewer.list", at, ["on"]);
     const machine = windowOf(at);
     return viewersIn(machine, viewOf((await readDoc(deps.rpc, machine)).value));
   },
