@@ -10,6 +10,8 @@ const KEY = "key-bar";
  */
 export class KeyBarStore {
   #settings: KeyBarSettings = defaultSettings();
+  /** What storage holds, as read or last written: behind `#settings` once a save has failed. */
+  #saved: KeyBarSettings = this.#settings;
   #queue: Promise<void>;
   #error: Error | null = null;
   #listeners = new Set<() => void>();
@@ -48,13 +50,15 @@ export class KeyBarStore {
   async #apply(change: (current: KeyBarSettings) => KeyBarSettings): Promise<void> {
     if (this.#error !== null) return;
     const next = change(this.#settings);
-    if (next === this.#settings) return;
+    if (next === this.#settings && next === this.#saved) return;
     this.#set(next);
     await this.#storage.put(KEY, next);
+    this.#saved = next;
   }
 
   async #load(): Promise<void> {
     this.#set(reviveSettings(await this.#storage.get(KEY)));
+    this.#saved = this.#settings;
   }
 
   #set(settings: KeyBarSettings): void {
