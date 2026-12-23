@@ -3,7 +3,7 @@
 // it back. Shared by the viewers' controls and the browser pane's.
 import { commit, type Change, type Deps, type Plan, type Snapshot } from "./commit.ts";
 import { DoritermError } from "./errors.ts";
-import { rawOf, text } from "./json.ts";
+import { rawOf, sameJson, text } from "./json.ts";
 import { findPane } from "./panes.ts";
 import { isJsonObject, type JsonObject } from "./vendor/doriterm-layout/json.ts";
 import { idOf } from "./vendor/doriterm-layout/layout/node.ts";
@@ -31,7 +31,7 @@ const planPatch =
     const drop = patch.drop ?? [];
     const kept = Object.fromEntries(Object.entries(before).filter(([key]) => !drop.includes(key)));
     const props: JsonObject = { ...kept, ...patch.props };
-    if (JSON.stringify(props) === JSON.stringify(before)) {
+    if (sameJson(props, before)) {
       return { ops: [], notes: [`${noun} already shows that ${patch.label}`] };
     }
     const path = pathTo(found.root, idOf(found.block));
