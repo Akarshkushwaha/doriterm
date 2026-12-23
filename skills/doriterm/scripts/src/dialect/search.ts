@@ -6,7 +6,7 @@ import { pathArg, quote } from "./shell-words.ts";
 
 const MAGIC = /[*?[{]/;
 
-/** The most matches one glob or grep returns, as bunshin's fs ops. */
+/** How many matches one glob or grep returns unless told otherwise, and the most of bunshin's fs ops. */
 export const SEARCH_LIMIT = 10_000;
 
 export type SearchOptions = { readonly limit?: number };
@@ -75,12 +75,12 @@ const depthOf = (pattern: string, base: string): string => {
 const limitOf = (fail: Fail, call: string, options: SearchOptions): number => {
   checkOptions(fail, call, options, ["limit"]);
   const limit = options.limit ?? SEARCH_LIMIT;
-  if (Number.isInteger(limit) && limit >= 1 && limit <= SEARCH_LIMIT) return limit;
+  if (Number.isSafeInteger(limit) && limit >= 1) return limit;
   throw fail(
     "usage",
     "bad_options",
-    `${call}: limit ${String(limit)} is out of range`,
-    `pass a whole number from 1 to ${SEARCH_LIMIT}, or leave it out for the most`,
+    `${call}: limit ${String(limit)} is no count`,
+    `pass a whole number from 1, or leave it out for ${SEARCH_LIMIT}`,
   );
 };
 

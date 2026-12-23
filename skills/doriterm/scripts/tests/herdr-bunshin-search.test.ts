@@ -88,7 +88,7 @@ describe("glob", () => {
     });
   });
 
-  test.each([0, 1.5, 10_001, Number.POSITIVE_INFINITY])("a limit of %p is usage", async (limit) => {
+  test.each([0, 1.5, Number.POSITIVE_INFINITY])("a limit of %p is usage", async (limit) => {
     const { box, home } = await seeded();
 
     for (const work of [box.files.glob("*", { limit }), box.files.grep(home, "a", { limit })])
@@ -132,6 +132,15 @@ describe("glob", () => {
 });
 
 describe("grep", () => {
+  test("a limit above the default returns that many", async () => {
+    const { box, home } = await seeded();
+    writeFileSync(join(home, "many"), "hit\n".repeat(10_050));
+
+    const grepped = await box.files.grep(join(home, "many"), "hit", { limit: 20_000 });
+
+    expect([grepped.matches.length, grepped.truncated]).toEqual([10_050, false]);
+  });
+
   test("a match carries bunshin's fields: path, byte offset of its line, snippet, utf8Lossy", async () => {
     const { box, home } = await seeded();
 
