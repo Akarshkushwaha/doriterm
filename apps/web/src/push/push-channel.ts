@@ -59,23 +59,36 @@ export class PushChannel {
       if (client !== undefined) this.#drop(client);
       return;
     }
+    this.present();
+  }
+
+  /** Tells the host the pane in view again: the connection is back, or notifications moved to another host. */
+  present(): void {
     void this.#present();
   }
 
   async #present(): Promise<void> {
+    const generation = this.#generation;
     const route = await loadPushRoute().catch(() => undefined);
-    if (route === undefined || this.#focus === null) return;
+    if (route === undefined || this.#focus === null || generation !== this.#generation) return;
     try {
       const client = await this.#connect(route);
-      if (this.#focus !== null) client.tell({ t: "focus", terminal: this.#focus });
+      if (this.#focus === null) this.#drop(client);
+      else client.tell({ t: "focus", terminal: this.#focus });
     } catch {
-      this.#timer = setTimeout(() => void this.#present(), REOPEN_MS);
+      if (generation === this.#generation) this.#presentLater();
     }
   }
 
-  /** Closes the stream, e.g. when the connection moved to another host; the next request opens a fresh one. */
+  #presentLater(): void {
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.present(), REOPEN_MS);
+  }
+
+  /** Closes the stream, e.g. when the connection dropped or moved to another host; `present` opens a fresh one. */
   reset(): void {
     this.#generation += 1;
+    clearTimeout(this.#timer);
     this.#opening = undefined;
     this.#openingRoute = undefined;
     const client = this.#client;
@@ -97,6 +110,8 @@ export class PushChannel {
         }
         this.#client = opened;
         this.#clientRoute = key;
+        // The host closed it, not `#drop`: the pane still in view is told on a new one.
+        void opened.ended.then(() => this.#hostClosed(opened));
         return opened;
       })
       .finally(() => {
@@ -108,6 +123,12 @@ export class PushChannel {
     this.#opening = started;
     this.#openingRoute = key;
     return started;
+  }
+
+  #hostClosed(client: PushStreamClient): void {
+    if (this.#client !== client) return;
+    this.#client = undefined;
+    this.#presentLater();
   }
 
   #drop(client: PushStreamClient): void {
