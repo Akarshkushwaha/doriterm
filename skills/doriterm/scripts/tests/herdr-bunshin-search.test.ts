@@ -186,6 +186,23 @@ describe("grep", () => {
     expect([found.matches.length, found.truncated]).toEqual([1, true]);
   });
 
+  test("grep answers with the matches it has while the file goes on without an end", async () => {
+    const { box, home } = await seeded();
+    const pipe = join(home, "endless");
+    const script =
+      'mkfifo "$1" && exec 3<>"$1" && printf "needle\\nneedle\\n" >&3 && echo && exec cat';
+    const writer = Bun.spawn(["sh", "-c", script, "sh", pipe], { stdin: "pipe", stdout: "pipe" });
+    try {
+      await writer.stdout.getReader().read();
+
+      const found = await box.files.grep(pipe, "needle", { limit: 1 });
+
+      expect(found).toMatchObject({ matches: [{ byteOffset: 0 }], truncated: true });
+    } finally {
+      writer.kill();
+    }
+  });
+
   test("a line that is not UTF-8 is flagged lossy", async () => {
     const { box, home } = await seeded();
     writeFileSync(join(home, "latin.txt"), Buffer.from([0x6e, 0x65, 0x65, 0x64, 0xe9, 0x0a]));
