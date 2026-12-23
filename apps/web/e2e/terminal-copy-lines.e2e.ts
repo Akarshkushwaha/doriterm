@@ -117,3 +117,27 @@ test("a selection over a row that the page changed still copies line by line", a
   await expect.poll(() => clipboard(page)).not.toBe("before");
   expect(await clipboard(page)).toMatch(/^one\nsecond two +!\n\nfourth$/);
 });
+
+test("a drag let go over the pane beside it copies this terminal's text to its end, and none of the other's", async ({
+  page,
+}) => {
+  const { terminal } = await fourLines(page);
+  await pressShortcut(page, "pane.split:right");
+  const panes = page.locator(".wterm");
+  await expect(panes).toHaveCount(2);
+  await expect(panes.last()).toContainText("$", { timeout: 15_000 });
+  const start = await terminal
+    .locator(".term-row")
+    .filter({ hasText: /^second two/ })
+    .last()
+    .boundingBox();
+  const beside = await panes.last().boundingBox();
+  if (start === null || beside === null) throw new Error("the two panes are not laid out");
+  await page.evaluate(() => navigator.clipboard.writeText("before"));
+  await page.mouse.move(start.x + 1, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(beside.x + beside.width / 2, beside.y + 12, { steps: 12 });
+  await page.mouse.up();
+  await pressShortcut(page, "terminal.copy");
+  await expect.poll(() => clipboard(page)).toMatch(/^second two\n\nfourth/);
+});
