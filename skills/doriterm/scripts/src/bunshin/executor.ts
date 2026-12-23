@@ -100,7 +100,10 @@ export const executorFirst = async <T>(
   onExecutor: () => Promise<T>,
   callerSide: () => Promise<T>,
 ): Promise<T> => {
-  const fallback = (): Promise<T> => onCallerSide(remote, operation, callerSide);
+  const fallback = async (): Promise<T> => {
+    remote.signal?.throwIfAborted();
+    return onCallerSide(remote, operation, callerSide);
+  };
   if (!executor.serves(machineId)) return fallback();
   try {
     return await onExecutor();
