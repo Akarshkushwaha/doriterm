@@ -100,6 +100,10 @@ export const replyError = (method: string, error: Raw): DoritermError => {
         "run with spawn and wait with term.wait, which take no slot; retry the exec after one ends",
     );
   }
+  // hc's own hint is a command line, which a script has no use for.
+  if (kind === "not_text") {
+    return coreError(kind, `hc ${method}: ${message}`, "files.readBytes(path) reads its bytes");
+  }
   return coreError(
     kind,
     `hc ${method}: ${message}`,

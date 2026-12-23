@@ -14,7 +14,7 @@ import {
 } from "./executor-results.ts";
 import type { Executor } from "./executor.ts";
 import { handleAddress } from "./machine-terminals.ts";
-import type { ReadHandle, ReadOptions } from "./files.ts";
+import { textOf, type ReadHandle, type ReadOptions } from "./files.ts";
 import { abortReason, type Remote } from "./remote.ts";
 import { shellArgs } from "./shell-args.ts";
 import { execResultOf, shellRequest, type ExecOptions } from "./exec.ts";
@@ -89,7 +89,7 @@ export const taskCalls = (binding: TaskBinding) => {
     fileOps: {
       readBytes: (path: string, options?: ReadOptions) => read("files.readBytes", path, options),
       readText: async (path: string, options?: ReadOptions) =>
-        new TextDecoder().decode(await read("files.read", path, options)),
+        textOf(path, await read("files.read", path, options)),
       readHandle: async (path: string, options?: ReadOptions) =>
         handleOf(await read("files.readHandle", path, options)),
       write: async (

@@ -111,6 +111,7 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   config: "usage",
   root_target: "usage",
   edit_failed: "usage",
+  not_text: "usage",
   invalid_params: "usage",
   unknown_option: "usage",
   bad_options: "usage",
