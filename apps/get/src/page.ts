@@ -35,7 +35,7 @@ const SECTIONS: readonly Section[] = [
       { key: "win-arm64.exe", label: "ARM64 (Snapdragon)" },
     ],
     notYet: {
-      text: "On Windows on ARM, Doriterm cannot open this computer's own terminal yet. The app can connect to another computer (not tested on ARM yet).",
+      text: "On Windows on ARM, Doriterm cannot open this computer's own terminal yet.",
       issue: 4744,
     },
   },
