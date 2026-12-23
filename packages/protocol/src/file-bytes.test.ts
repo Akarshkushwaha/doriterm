@@ -142,10 +142,7 @@ test("a Markdown image inside its project reads the file's bytes, through subfol
 
 /** A contained read on a machine whose home is `home`: unset when undefined. */
 function readWithHome(home: string | undefined, root: ReadRoot, path: string) {
-  const { HOME: _, ...rest } = process.env;
-  const done = Bun.spawnSync([...containedBytesArgv(root, path, 0, 100)], {
-    env: home === undefined ? rest : { ...rest, HOME: home },
-  });
+  const done = Bun.spawnSync([...containedBytesArgv(root, path, 0, 100)], { env: { ...process.env, HOME: home } });
   return { code: done.exitCode, out: new Uint8Array(done.stdout) };
 }
 

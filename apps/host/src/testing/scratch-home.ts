@@ -27,7 +27,8 @@ export const COMPILE_CACHE = {
  * Moves this test process, and every process it starts, into the home folder `home`. A host a test starts updates the
  * agent skill and the omo extension it finds in its home, which was the home of whoever ran the tests. Setting HOME
  * alone does not hold: `homedir()` and a `Bun.spawn` that names no `env` keep the environment bun started with, and a
- * child whose `env` leaves HOME out asks the system for the account's own.
+ * child whose `env` leaves HOME out asks the system for the account's own. A test that wants a child with no HOME says
+ * `HOME: undefined`.
  */
 export function moveHome(home: string): void {
   mkdirSync(home, { recursive: true });
