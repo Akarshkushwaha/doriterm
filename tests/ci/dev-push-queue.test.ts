@@ -261,6 +261,7 @@ test("a draft pull request runs no job and reports no merge check; ready for rev
     "capture-text.yml",
     "changelog.yml",
     "ci.yml",
+    "core-windows-arm64.yml",
     "deploy-get.yml",
     "deploy-landing.yml",
     "deploy-web-pr.yml",
