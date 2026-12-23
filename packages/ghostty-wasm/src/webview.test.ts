@@ -37,8 +37,9 @@ describe("@wterm/ghostty 0.6.1 core on the rebuilt wasm (browser)", () => {
   test("runs the scenario in a real page against the rebuilt and the stock wasm", async () => {
     if (server === undefined) throw new Error("server did not start");
     const browser = Bun.spawn([process.execPath, SCENARIO, server.url.href], { stdout: "pipe", stderr: "inherit" });
-    const result: unknown = JSON.parse(await new Response(browser.stdout).text());
-    expect(await browser.exited).toBe(0);
+    const [output, code] = await Promise.all([new Response(browser.stdout).text(), browser.exited]);
+    expect(code).toBe(0);
+    const result: unknown = JSON.parse(output);
     console.log(`webview scenario: ${JSON.stringify(result)}`);
 
     expect(result).toMatchObject({
