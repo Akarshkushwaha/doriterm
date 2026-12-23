@@ -31,14 +31,14 @@ import {
   newMounts,
   selectionOf,
 } from "./layout-model.ts";
-import { storedTerminalKey, tabAddress, tabKey as terminalKey, terminalKeyOn } from "./tab-keys.ts";
+import { storedTerminalKey, tabAddress, tabKey as terminalKey, terminalKeyOn } from "../layout/tab-keys.ts";
 import { usePaneMoves, type PaneMoves } from "./use-pane-moves.ts";
 import { splitLanding } from "./split-landing.ts";
 import type { TabMove } from "./tab-order.ts";
 import type { Leaving } from "./use-drop-pane.ts";
 import { useTabClose } from "./use-tab-close.ts";
 import { useTabOpening } from "./use-tab-opening.ts";
-import { type Panels, usePanels } from "./use-panels.ts";
+import { type Panels, usePanels } from "../panels/use-panels.ts";
 import { useTabMoves } from "./use-tab-moves.ts";
 import { type TerminalDrops, useTerminalDrops } from "./use-terminal-drops.ts";
 import { layoutsRestored, type MachineLayout, unreadReason } from "./use-layout-docs.ts";
