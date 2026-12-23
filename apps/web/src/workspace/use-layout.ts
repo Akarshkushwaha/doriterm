@@ -342,11 +342,13 @@ export function useLayout(
       if (layout === undefined || !layout.loaded || layout.readOnly !== null) afterReconnect.current.push(pending);
       else {
         pending.tries += 1;
-        // The session can be back a moment before its documents are read anew: an edit refused then is tried again on
-        // the next read, a few times, before it is said to have failed.
+        // The session can be back a moment before its documents are read anew: an edit refused then is tried again a few
+        // times, each once the document has been read again (LayoutDoc), before it is said to have failed.
         void layout.edit(change, "at once", pending.sent).catch((cause: unknown) => {
-          if (noteRefusal(pending, cause) && pending.tries < REPLAY_TRIES) afterReconnect.current.push(pending);
-          else failed(cause instanceof Error ? cause.message : String(cause));
+          if (noteRefusal(pending, cause) && pending.tries < REPLAY_TRIES) {
+            afterReconnect.current.push(pending);
+            setRefusals((count) => count + 1);
+          } else failed(cause instanceof Error ? cause.message : String(cause));
         });
       }
     }
