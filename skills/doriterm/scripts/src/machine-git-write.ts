@@ -41,7 +41,7 @@ export type WorktreeWrites = {
 const usage = (what: string, hint: string) => new DoritermError("usage", what, hint);
 
 const ROOT = `cd "$1" || exit 3
-git rev-parse --git-dir >/dev/null 2>&1 || exit 128
+git rev-parse --git-dir >/dev/null || exit 9
 cd "$(git rev-parse --show-toplevel)" || exit 3
 shift
 export GIT_LITERAL_PATHSPECS=1 GIT_TERMINAL_PROMPT=0 LC_ALL=C`;
