@@ -80,7 +80,7 @@ const onPath = (name: string, env: Env): boolean =>
     .filter((dir) => dir !== "")
     .some((dir) => isExecutable(join(dir, name)));
 
-/** The release a Doriterm key signed for this computer; none where herdr-core has no build for it. */
+/** herdr-core's own signed release for this computer; refused where it has no build. */
 async function signedBuild(
   options: HcInstallOptions,
   platform: NodeJS.Platform,
