@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { uploadArtifact } from "../src/bunshin/artifact-upload.ts";
 import type { EndpointTransport } from "../src/bunshin/endpoint-transport.ts";
@@ -169,6 +169,20 @@ describe("artifact.put", () => {
     }
   });
 });
+
+test.skipIf(!existsSync("/dev/full"))(
+  "an upload the disk has no room for leaves no file",
+  async () => {
+    const parts = rig(table({}));
+    // Every write to /dev/full is refused as on a full disk.
+    const upload = parts.artifacts.uploadPath(SHA);
+    symlinkSync("/dev/full", upload);
+
+    await parts.dispatch(put({ offset: 0, bytes: BYTES, final: true })).catch(() => undefined);
+
+    expect(leftovers(parts)).toEqual([]);
+  },
+);
 
 describe("the store's sweep", () => {
   test("removes what nothing placed for a day, an unfinished upload too, and keeps the rest", async () => {
