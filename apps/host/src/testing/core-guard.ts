@@ -1,9 +1,10 @@
 import { afterAll } from "bun:test";
 import { rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { stopLeftoverCoresNamed } from "./hc-session.ts";
 import { recordLeft, RUN_DIR, RUN_MARK, type RunProcess, stopRunProcesses } from "./run-cores.ts";
 import { makeRunDir, reapDeadRuns } from "./run-dir.ts";
+import { moveHome } from "./scratch-home.ts";
 
 // Direct `bun test` needs the same ownership boundary as the wrapper, even under a short custom TMPDIR (#1433).
 // A nested suite gets its own mark: its sweep must never stop the outer suite.
@@ -17,6 +18,8 @@ if (ownRun !== undefined) {
   process.env[RUN_DIR] = ownRun.dir;
   process.env["TMPDIR"] = ownRun.dir;
 }
+// Windows has no run dir; its scratch home goes with the temp folder.
+moveHome(join(process.env[RUN_DIR] ?? makeRunDir("dh-home-"), "home"));
 
 // Preloaded by bunfig.toml, so it runs once every test file has: a scratch herdr core still serving then would
 // outlive the run, detached from it, so the run fails after stopping it. Under `bun run test` it also records what the
