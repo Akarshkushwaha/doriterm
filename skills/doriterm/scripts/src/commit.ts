@@ -141,7 +141,8 @@ const afterWrite = async (
   return notes;
 };
 
-const change = async (deps: Deps, request: Request): Promise<Change> => {
+/** Plans, writes and records one change; the caller holds the turn (`inTurn`). */
+export const change = async (deps: Deps, request: Request): Promise<Change> => {
   const { machine, label } = request;
   for (let attempt = 1; ; attempt += 1) {
     const { doc, snap } = await snapshot(
@@ -182,7 +183,8 @@ const change = async (deps: Deps, request: Request): Promise<Change> => {
 /** The last write each client has in hand per machine; sent together they would refuse each other. */
 const inHand = new WeakMap<Rpc, Map<string, Promise<void>>>();
 
-const inTurn = async (
+/** Runs `work` once this client's writes before it, records included, are done. */
+export const inTurn = async (
   rpc: Rpc,
   machine: string,
   work: (waited: boolean) => Promise<Change>,
