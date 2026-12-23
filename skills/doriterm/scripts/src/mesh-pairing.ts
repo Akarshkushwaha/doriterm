@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { DoritermError } from "./errors.ts";
 import type { Control } from "./host.ts";
 import { count, parseJson, rawOf, text } from "./json.ts";
+import { textOfFile } from "./local-file.ts";
 import { fingerprintOf, hostIdOf, publicKey, relayWebSocketUrl } from "./pairing.ts";
 import { redactError, redactor } from "./redact.ts";
 
@@ -26,14 +27,14 @@ const KEY_CHARS = 43;
 
 const keyPair = async (stateDir: string) => {
   const path = join(stateDir, "host-keys.json");
-  const file = Bun.file(path);
-  if (!(await file.exists()))
+  const json = await textOfFile(path);
+  if (json === undefined)
     throw new DoritermError(
       "no_host_keys",
       `${path} does not exist`,
       "install or start doriface-host on this state dir first",
     );
-  const keys = rawOf(parseJson(await file.text()));
+  const keys = rawOf(parseJson(json));
   const [noiseSecret, signSecret] = [text(keys, "noiseSecret"), text(keys, "signSecret")];
   if (noiseSecret === undefined || signSecret === undefined)
     throw new DoritermError(
@@ -189,7 +190,12 @@ const readInvite = async (
   const info = await stat(real);
   if (!info.isFile()) throw unusable("is not a regular file");
   if (info.size > INVITE_MAX_BYTES) throw unusable("is too large to be an invite");
-  const target = joinTargetIn(await Bun.file(real).text());
+  const held = await Bun.file(real)
+    .text()
+    .catch((error: unknown) => {
+      throw unusable(`cannot be read (${String(error)})`);
+    });
+  const target = joinTargetIn(held);
   if (target === undefined) throw unusable("holds no mesh link, nor a pairing code alone");
   return { real, target };
 };

@@ -37,9 +37,9 @@ const EDGE: Readonly<Record<Side, Edge>> = {
   down: "bottom",
 };
 
-/** The edge of a pane that `side` names. `call` is named in the refusal of any other word. */
-export const edgeOf = (call: string, side: Side = "right"): Edge => {
-  checkChoice(fail, call, "side", side, Object.keys(EDGE));
+/** The edge of a pane that `side` names. */
+export const edgeOf = (side: Side = "right"): Edge => {
+  checkChoice(fail, "place", "side", side, Object.keys(EDGE));
   return EDGE[side];
 };
 
@@ -135,7 +135,7 @@ export const planMovePane = (
     throw usage("a pane cannot move beside itself", "name two different panes");
   mayChange(snap, from.tab, given.asked, "rearrange");
   mayChange(snap, to.tab, given.asked, "rearrange");
-  const edge = edgeOf("movePane", given.side);
+  const edge = edgeOf(given.side);
   if (from.tab.id === to.tab.id) {
     const next = movePane(from.root, idOf(from.block), idOf(to.block), edge, freshId("s"));
     return plan(replaced(from.tab, from.root, next, `cannot move ${source}`));

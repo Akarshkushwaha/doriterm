@@ -39,6 +39,7 @@ export type SdkCode =
   | "protected" // a person opened the terminal
   | "live" // the terminal still runs where only an ended one will do
   | "too_large" // a result did not fit and was not returned cut
+  | "file_unreadable" // a file on this machine exists and cannot be read
   | "file_changed" // a file changed while it was read in parts
   | "timeout" // a fanout callback did not finish within its timeoutSeconds
   // agents waiting on a person
@@ -91,6 +92,7 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   exec_slots_full: "busy",
   still_starting: "busy",
   file_changed: "busy",
+  file_unreadable: "wrong_state",
   op_conflict: "wrong_state",
   not_shared: "wrong_state",
   not_allowed: "wrong_state",

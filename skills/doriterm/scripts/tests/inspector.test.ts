@@ -29,7 +29,7 @@ test("expand, collapse, select and filter keep Files paths relative to the space
   await api.files.expand(["src", "/srv/site/docs"]);
   expect((await api.files.expand("src")).written).toBe(false);
   await api.files.collapse("docs");
-  await api.files.select("/srv/site/src/main.ts");
+  await api.files.select(["/srv/site/src/main.ts", "src/main.ts"]);
   const filtered = await api.files.filter("main");
   expect(filtered.files).toEqual({
     folder: "/srv/site",

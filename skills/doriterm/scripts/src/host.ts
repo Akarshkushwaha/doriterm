@@ -4,6 +4,7 @@ import { DoritermError, fail, hasCode } from "./errors.ts";
 import type { Machine } from "./machine.ts";
 import { setting } from "./hc-socket.ts";
 import { isRaw, parseJson, text, type Raw } from "./json.ts";
+import { textOfFile } from "./local-file.ts";
 import { exchange } from "./lines.ts";
 
 export type HostEnv = {
@@ -196,7 +197,7 @@ export const hostApi = (
   devices: async (options?: Readonly<Record<string, never>>): Promise<readonly Device[]> => {
     checkOptions(fail, "host.devices", options, []);
     const path = join(stateDir(), "devices.json");
-    const file = Bun.file(path);
-    return (await file.exists()) ? parseDevices(await file.text(), path) : [];
+    const json = await textOfFile(path);
+    return json === undefined ? [] : parseDevices(json, path);
   },
 });

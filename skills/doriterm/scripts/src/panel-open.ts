@@ -78,7 +78,7 @@ export const placePanel = (
   const next = placeBeside(
     target.root,
     idOf(target.block),
-    edgeOf("open", given.side),
+    edgeOf(given.side),
     block,
     freshId("s"),
   );

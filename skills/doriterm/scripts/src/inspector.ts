@@ -143,8 +143,9 @@ export const inspectorApi = (rpc: Rpc) => {
       ...(saved["places"] === undefined ? {} : withPlace(saved, state.files.folder)),
     },
   });
-  const paths = (folder: string, given: string | readonly string[]): readonly string[] =>
-    (typeof given === "string" ? [given] : given).map((each) => relativePath(folder, each));
+  const paths = (folder: string, given: string | readonly string[]): readonly string[] => [
+    ...new Set([given].flat().map((each) => relativePath(folder, each))),
+  ];
   return {
     inspector: {
       state: read,
