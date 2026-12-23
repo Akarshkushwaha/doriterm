@@ -72,18 +72,27 @@ test("list names the terminals a restart stopped, with the pane that showed them
   ]);
 });
 
-test("a name a program chose comes without what would act on the reader's terminal", async () => {
-  const osc = "\u001b]0;window title\u0007";
-  const { sessions } = setup([
-    ["sh", "-c", `${osc}omo run`],
-    ["\u001b[31mapi\u001b[0m\n"],
-    ["/bin/a\u001b]0;never ended"],
-    ["/usr/bin/env", "-i"],
-  ]);
+// The first five as in the app's own test (apps/web/src/sessions/command-label.test.ts).
+const NAMES: readonly (readonly [string, readonly string[]])[] = [
+  ["sh", ["env", "PS1=$ ", "sh"]],
+  ["terraform", ["/bin/sh", "-c", "terraform plan -out x"]],
+  ["printf", ["sh", "-c", "printf '\u001b]7501;msg=abc\u0007'; tail -f log"]],
+  ["bun", ["/usr/bin/env", "-i", "TERM=x", "bun", "run", "deploy"]],
+  ["omo", ["omo"]],
+  ["omo", ["sh", "-c", "\u001b]0;window title\u0007omo run"]],
+  ["api", ["\u001b[31mapi\u001b[0m\n"]],
+  ["a", ["/bin/a\u001b]0;never ended"]],
+  ["env", ["/usr/bin/env", "-i"]],
+  // The app cuts a name at 48 characters for its column; a script gets all of it.
+  ["x".repeat(60), ["x".repeat(60)]],
+];
+
+test("a session has the name the app gives it, whole and without control sequences", async () => {
+  const { sessions } = setup(NAMES.map(([, argv]) => argv));
 
   const names = (await sessions.list()).map((row) => row.name);
 
-  expect(names).toEqual(["omo", "api", "a", "env"]);
+  expect(names).toEqual(NAMES.map(([name]) => name));
 });
 
 test("only an agent or a shell given nothing to run re-runs; a script or a command is typed", async () => {
