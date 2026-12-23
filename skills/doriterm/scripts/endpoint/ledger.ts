@@ -6,6 +6,7 @@ import {
 } from "../src/bunshin/wire.ts";
 import type { ArtifactStore } from "./artifacts.ts";
 import { pause, type Clock } from "./clock.ts";
+import { NoExecSlotError } from "./exec-slots.ts";
 import { outcomeOf, wireErrorJson } from "./outcome.ts";
 import { resultBody } from "./result-body.ts";
 import type { Store } from "./store.ts";
@@ -41,7 +42,7 @@ const rowKey = (request: InvokeRequest): string =>
   request.effect === "read" ? request.requestId : request.opId;
 
 const failure = (error: unknown): WireError => ({
-  code: "invocation_failed",
+  code: error instanceof NoExecSlotError ? "exec_slots_full" : "invocation_failed",
   name: error instanceof Error ? error.name : "Error",
   message: error instanceof Error ? error.message : String(error),
   ...ownCode(error),

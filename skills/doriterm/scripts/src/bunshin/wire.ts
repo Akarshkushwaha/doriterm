@@ -42,6 +42,8 @@ export const WIRE_ERRORS = [
   "unsupported_capability",
   "invocation_failed",
   "indeterminate",
+  /** The machine's core had no free exec slot for the op, which ran nothing. */
+  "exec_slots_full",
   "ledger_mismatch",
   "capability_denied",
   "result_not_found",

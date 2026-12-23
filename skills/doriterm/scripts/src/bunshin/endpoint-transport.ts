@@ -3,8 +3,8 @@ import { parseJson } from "../json.ts";
 import { install, SDK_ROOT, type Placement } from "./endpoint-install.ts";
 import { parseEndpointReply } from "./endpoint-reply.ts";
 import { HubTransportError } from "./errors.ts";
-import type { Schedule } from "./fanout.ts";
 import { HC_EXEC_CAP_SECONDS, onOf, pathArg, quote, run, type Remote } from "./remote.ts";
+import { pauseFor, type Schedule } from "./schedule.ts";
 import {
   ENDPOINT_FOLDER,
   RESTART_EXIT_CODE,
@@ -87,21 +87,6 @@ export const endpointTransport =
       });
       return placed;
     };
-    const wait = async (ms: number, signal?: AbortSignal): Promise<void> => {
-      signal?.throwIfAborted();
-      const waiting = Promise.withResolvers<void>();
-      const abort = (): void => waiting.reject(signal?.reason);
-      const cancel = options.schedule(ms, () => waiting.resolve());
-      signal?.addEventListener("abort", abort, { once: true });
-      try {
-        signal?.throwIfAborted();
-        await waiting.promise;
-      } finally {
-        signal?.removeEventListener("abort", abort);
-        cancel();
-      }
-    };
-
     // A newer version's worker removes a tree nobody used for a week.
     const isGone = async (main: string, request: EndpointRequest): Promise<boolean> => {
       const looked = await run(remote, `test -e ${pathArg(main)}`).catch((error: unknown) => {
@@ -183,7 +168,7 @@ export const endpointTransport =
           if (code === "worker_lost") lost = reply;
           if (attempt === RETRIES) return lost ?? reply;
           await startWorker(signal);
-          await wait(delay, signal);
+          await pauseFor(options.schedule, delay, signal);
           delay = Math.min(delay * 2, LAST_RETRY_MS);
         }
       } catch (error) {

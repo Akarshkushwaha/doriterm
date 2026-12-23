@@ -7,7 +7,6 @@ import {
 } from "../src/bunshin/errors.ts";
 import { bunshinClient } from "../src/bunshin/client.ts";
 import { computeWireOpId } from "../src/bunshin/op-id.ts";
-import { CALL_WAIT_MAX_MS } from "../src/bunshin/wire.ts";
 import { coreError } from "../src/errors.ts";
 import { hcClient } from "../src/hc/client.ts";
 import type { Rpc } from "../src/rpc.ts";
@@ -49,7 +48,7 @@ describe("an unbound machine with an executor", () => {
     expect(sent.map((r) => r.opId)).toEqual(
       sent.map((r) => computeWireOpId("core-box", r.taskId, r.opSeq, r.op, r.args)),
     );
-    expect(first?.waitMs).toBe(6000);
+    expect(first?.waitMs).toBe(1000);
   });
 
   test("a machine renamed after its first call is reached by its new name", async () => {
@@ -75,7 +74,7 @@ describe("an unbound machine with an executor", () => {
     expect(reached).toEqual(["before", "after"]);
   });
 
-  test("asks again while the op is in flight, each wait capped", async () => {
+  test("waits on the machine for one second at most, then only looks whether the op settled", async () => {
     const { endpoint, box } = await boxWith({ shell: () => SHELL }, 5);
 
     const ran = await box.exec("sleep 1000", { timeoutSeconds: 3000 });
@@ -83,12 +82,12 @@ describe("an unbound machine with an executor", () => {
 
     expect(ran.stdout).toBe("remote\n");
     expect(asked).toEqual([
-      ["invoke", CALL_WAIT_MAX_MS],
-      ["result", CALL_WAIT_MAX_MS],
-      ["result", CALL_WAIT_MAX_MS],
-      ["result", CALL_WAIT_MAX_MS],
-      ["result", CALL_WAIT_MAX_MS],
-      ["result", 3_005_000 - 5 * CALL_WAIT_MAX_MS],
+      ["invoke", 1000],
+      ["result", 0],
+      ["result", 0],
+      ["result", 0],
+      ["result", 0],
+      ["result", 0],
     ]);
   });
 
@@ -154,6 +153,33 @@ describe("an unbound machine with an executor", () => {
     ]);
   });
 
+  test("a core too full to be asked is asked again until the op's outcome is known", async () => {
+    const { endpoint, box } = await boxWith({ shell: () => SHELL }, 1);
+    let refusals = 3;
+    endpoint.failWhen((request) =>
+      request.kind === "result" && refusals-- > 0
+        ? coreError("exec_slots_full", "16 execs are running already")
+        : undefined,
+    );
+
+    const ran = await box.exec("x");
+
+    expect(ran.stdout).toBe("remote\n");
+    expect(invokes(endpoint.requests)).toHaveLength(1);
+  });
+
+  test("an op whose core stayed full ran nothing: busy and retryable", async () => {
+    const { box } = await boxWith({
+      shell: () => {
+        throw new FakeOpError({ code: "exec_slots_full", message: "16 execs are running already" });
+      },
+    });
+
+    const thrown = await caught(box.exec("x"));
+
+    expect(thrown).toMatchObject({ kind: "busy", code: "exec_slots_full", retryable: true });
+  });
+
   test("a lost line mid-wait is machine_unavailable with the request id and the hc error", async () => {
     const { endpoint, box } = await boxWith({ shell: () => SHELL }, 2);
     const lost = coreError("unavailable", "the link to the machine dropped");
@@ -170,6 +196,7 @@ describe("an unbound machine with an executor", () => {
 
   test("a fanout deadline stops the wait with the signal's reason", async () => {
     const timers: (() => void)[] = [];
+    const paused = Promise.withResolvers<void>();
     const held = Promise.withResolvers<void>();
     const endpoint = fakeEndpoint(
       "core-box",
@@ -188,6 +215,7 @@ describe("an unbound machine with an executor", () => {
         now: () => endpoint.clock.now,
         schedule: (_ms, fire) => {
           timers.push(fire);
+          if (timers.length === 2) paused.resolve();
           return () => undefined;
         },
       },
@@ -202,6 +230,8 @@ describe("an unbound machine with an executor", () => {
       },
       { timeoutSeconds: 0.1 },
     );
+    await paused.promise;
+    timers[1]?.();
     await polled;
     timers[0]?.();
     await result;

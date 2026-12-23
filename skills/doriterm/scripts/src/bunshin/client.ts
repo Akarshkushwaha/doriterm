@@ -87,6 +87,7 @@ export const bunshinClient = (hc: Hc, given: BunshinOptions = {}) => {
     mode: given.executor ?? "auto",
     factory: given.transport ?? endpointTransport({ schedule }),
     now,
+    schedule,
     onRequest: given.onRequest,
     report: given.reportError,
   });
