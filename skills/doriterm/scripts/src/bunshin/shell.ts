@@ -190,17 +190,10 @@ export const runShell = async (
     : viaExec(remote, job.command, options);
 };
 
-/** The run behind the invoke ops `shell` and `exec.command`: past its time limit is an error. */
-export const shell = async (
-  remote: Remote,
-  input: ShellInput,
-  given: ShellOptions = {},
-  now: () => number = Date.now,
-): Promise<ShellResult> => {
-  const ran = await runShell(remote, input, given, now);
+/** What invoke("shell") answers: as bunshin's, a run past its time limit is an error. */
+export const shellAnswer = (ran: ShellResult, timeoutMs: number | undefined): ShellResult => {
   if (!ran.timedOut) return ran;
-  const asked = typeof input === "string" ? given : { ...input, ...given };
-  throw asked.timeoutMs === undefined
+  throw timeoutMs === undefined
     ? timedOut(
         ran.durationMs,
         `: hc ends an untimed shell at ${HC_EXEC_CAP_SECONDS} s; pass timeoutMs above ${HC_EXEC_CAP_SECONDS * 1000} to run it in a terminal, or use spawn()`,

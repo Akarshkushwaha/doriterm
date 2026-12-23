@@ -2,7 +2,7 @@ import { count, isRaw, list, rawOf, text, type Raw } from "../json.ts";
 import { ReadLimitError, BunshinError } from "./errors.ts";
 import type { ProcessInfo } from "./extras.ts";
 import type { GrepMatch } from "../dialect/search.ts";
-import type { ShellResult } from "./shell.ts";
+import { shellAnswer, type ShellResult } from "./shell.ts";
 
 // What the executor sends back is JSON from another machine: each result the machine handle
 // returns is parsed here, field by field, into the type the caller-side path returns.
@@ -49,6 +49,14 @@ export const shellResultOf = (value: unknown): ShellResult => {
     durationMs: need("shell", count(raw, "durationMs")),
   };
 };
+
+/** What invoke answers for a reply of `capability`: as it came, but a shell past its limit throws. */
+export const invokeAnswer =
+  (capability: string, given: unknown) =>
+  (value: unknown): unknown =>
+    capability === "shell"
+      ? shellAnswer(shellResultOf(value), count(rawOf(given), "timeoutMs"))
+      : value;
 
 export const processInfoOf = (value: unknown): ProcessInfo => {
   const raw = object("process.info", value);

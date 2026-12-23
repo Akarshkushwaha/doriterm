@@ -3,6 +3,7 @@ import { CapabilityUnavailableError, direct, session } from "./errors.ts";
 import {
   globResultOf,
   grepResultOf,
+  invokeAnswer,
   messageResultOf,
   processInfoOf,
   readBytesOf,
@@ -14,7 +15,7 @@ import type { Executor } from "./executor.ts";
 import type { ReadHandle, ReadOptions } from "./files.ts";
 import { abortReason, type Remote } from "./remote.ts";
 import { shellArgs } from "./shell-args.ts";
-import { execResultOf, shellRequest, timeoutAsResult, type ExecOptions } from "./exec.ts";
+import { execResultOf, shellRequest, type ExecOptions } from "./exec.ts";
 import type { ReplayJournalEntry, StepFn, TaskContext } from "./task-context.ts";
 
 // A task-scoped machine sends every op to the executor with the context's wire ordinal, so the
@@ -76,14 +77,11 @@ export const taskCalls = (binding: TaskBinding) => {
       },
       (value) => readBytesOf(value, path, options?.limitBytes ?? DEFAULT_READ_LIMIT),
     );
-  const same = (value: unknown): unknown => value;
   return {
     exec: async (command: string | readonly string[], options?: ExecOptions) => {
       const asked = shellRequest(command, options);
       if (options?.stdin !== undefined) throw notOnTask("exec with stdin");
-      return call("exec", "shell", shellArgs(asked), (value) =>
-        execResultOf(shellResultOf(value)),
-      ).catch(timeoutAsResult);
+      return call("exec", "shell", shellArgs(asked), (value) => execResultOf(shellResultOf(value)));
     },
     fileOps: {
       readBytes: (path: string, options?: ReadOptions) => read("files.readBytes", path, options),
@@ -119,7 +117,7 @@ export const taskCalls = (binding: TaskBinding) => {
     restartAgent: (args: { readonly reason?: string } = {}) =>
       call("restartAgent", "agent.restart", args, restartResultOf),
     invokeServed: (capability: string, args: unknown) =>
-      call(`invoke ${capability}`, capability, args, same),
+      call(`invoke ${capability}`, capability, args, invokeAnswer(capability, args)),
     step: <Result>(name: string, fn: StepFn<Result>): Promise<Result> => context.runStep(name, fn),
     taskJournal: (): readonly ReplayJournalEntry[] => context.snapshot(),
   };
