@@ -128,3 +128,7 @@
   and refused window calls name the right machine and value. (#5137)
 - In the agent SDK, reading a file above 10 MiB in a `dt.bunshin` task says that a task reads at most 10 MiB and how
   to read it instead. (#5142)
+- In the agent SDK, `git.show` and `panes.open` leave a diff pane beside the person's own terminal alone without their
+  words, and a page shown through another machine is not taken for the local page. (#5155)
+- In the agent SDK, a host file in a folder that cannot be entered is the error `file_unreadable`, not an empty
+  answer. (#5156)
