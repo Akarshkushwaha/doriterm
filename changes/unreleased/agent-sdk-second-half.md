@@ -122,3 +122,7 @@
 - In the agent SDK, `agents.waiting({ on })` with a machine named twice lists each waiting agent once. (#5133)
 - In the agent SDK, `files.glob` and `files.grep` on a `dt.bunshin` machine take a `limit` above 10,000, as
   `dt.machines` does, and a limit that is no count is `usage`. (#5134)
+- In the agent SDK, two `git.show` calls at the same moment leave the diff pane and the Changes list on the same file.
+  (#5136)
+- In the agent SDK, a host file or organize config that cannot be read is the error `file_unreadable` with its path,
+  and refused window calls name the right machine and value. (#5137)
