@@ -129,12 +129,16 @@ test("what onData throws ends the stream and rejects closed", async () => {
 
 test("a core that takes the call and never answers is hc_timeout, with the socket closed", async () => {
   const called = Promise.withResolvers<void>();
-  const ended = Promise.withResolvers<void>();
+  const late = Promise.withResolvers<string>();
   const path = await framedPeer({
     onCall: () => called.resolve(),
+    // The stuck core keeps its half open. A caller that only closed its own half still takes this.
     onEnd: (socket) => {
-      socket.end();
-      ended.resolve();
+      socket.on("error", () => late.resolve("refused"));
+      socket.write(new Uint8Array(64), (error) => {
+        late.resolve(error ? "refused" : "taken");
+        socket.destroy();
+      });
     },
   });
   jest.useFakeTimers();
@@ -147,5 +151,5 @@ test("a core that takes the call and never answers is hc_timeout, with the socke
   } finally {
     jest.useRealTimers();
   }
-  await ended.promise;
+  expect(await late.promise).toBe("refused");
 });

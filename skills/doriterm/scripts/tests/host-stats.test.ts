@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { availableParallelism, totalmem } from "node:os";
 import { join } from "node:path";
 import { connect } from "../sdk.ts";
@@ -39,6 +39,21 @@ const failureOf = (work: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => error,
   );
 
+/** This machine's stats with `programs` first on its PATH, and a limit that is up at once. */
+const statsWith = async (programs: Readonly<Record<string, string>>) => {
+  const core = localCore();
+  const bin = scratchDir();
+  await Promise.all(
+    // This sleep ends at once, so a probe's limit is up while its program still runs.
+    Object.entries({ ...programs, sleep: "exit 0" }).map(([name, body]) =>
+      writeFile(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }),
+    ),
+  );
+  const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}` };
+  const rpc: Rpc = (method, params = {}) => core.rpc(method, { ...params, env });
+  return { bin, stats: await (await connect({ rpc }).machines.get("box")).stats() };
+};
+
 describe("box.stats", () => {
   test("on this machine it reports what the operating system reports", async () => {
     const core = localCore();
@@ -54,20 +69,27 @@ describe("box.stats", () => {
   });
 
   test("a docker daemon that never answers leaves only containers undefined", async () => {
-    const core = localCore();
-    const bin = scratchDir();
-    // This sleep ends at once, so the probe's limit is up while docker still runs.
-    await Promise.all(
-      Object.entries({ docker: "exec tail -f /dev/null", sleep: "exit 0" }).map(([name, body]) =>
-        writeFile(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }),
-      ),
-    );
-    const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}` };
-    const rpc: Rpc = (method, params = {}) => core.rpc(method, { ...params, env });
-
-    const stats = await (await connect({ rpc }).machines.get("box")).stats();
+    const { stats } = await statsWith({ docker: "exec tail -f /dev/null" });
 
     expect(stats.containers).toBeUndefined();
+    expect(stats.cores).toBe(availableParallelism());
+  });
+
+  test("a docker that ignores the signal to end is killed (#5024)", async () => {
+    const { stats } = await statsWith({ docker: "trap '' TERM; exec tail -f /dev/null" });
+
+    expect(stats.containers).toBeUndefined();
+    expect(stats.cores).toBe(availableParallelism());
+  });
+
+  test("an omo that is a script whose child hangs does not hold the answer (#5024)", async () => {
+    const { bin, stats } = await statsWith({
+      omo: 'tail -f /dev/null & echo $! > "$(dirname "$0")/child"; wait',
+    });
+    const child = await readFile(join(bin, "child"), "utf8").catch(() => "");
+    if (child.trim() !== "") process.kill(Number(child), "SIGKILL");
+
+    expect(stats.omo).toBeUndefined();
     expect(stats.cores).toBe(availableParallelism());
   });
 

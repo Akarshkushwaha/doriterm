@@ -198,7 +198,10 @@ export const openStream = async (
   );
   const result = await reply.promise
     .catch((error: unknown) => {
-      stop(socket);
+      // Nothing was opened, so nothing is left to deliver. A half-closed socket would wait for the
+      // core to close its half, and a stuck core never does: it would keep the process alive (#5024).
+      open = false;
+      socket.terminate();
       throw error;
     })
     .finally(() => clearTimeout(timer));

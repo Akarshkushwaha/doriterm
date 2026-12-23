@@ -23,6 +23,8 @@ export type HostStats = {
 
 // docker and omo each take tens of milliseconds and either can hang, so they run side by side and
 // one that gives no answer in 10 s prints no line: a stuck daemon must not hide the load and memory.
+// After 10 s the program is killed, and so is the shell that reads its answer: a child the program
+// left, or a program that cannot be killed, still holds the pipe that shell reads (#5024).
 // macOS has no MemAvailable; free + inactive + speculative pages stand in for it, as Linux counts
 // reclaimable cache as available.
 export const STATS_SCRIPT = `os=$(uname -s); echo "os=$os"
@@ -38,17 +40,15 @@ else
 fi
 df -Pk / | awk 'NR==2 {print "diskTotalKb=" $2; print "diskAvailKb=" $4}'
 if command -v bun >/dev/null 2>&1; then echo "bun=$(bun --version)"; fi
-answer() {
-  "$@" 2>/dev/null & asked=$!
-  (trap 'kill $nap; exit' TERM; sleep 10 & nap=$!; wait $nap; kill $asked) >/dev/null 2>&1 & limit=$!
+limited() {
+  "$@" & asked=$!
+  (trap 'kill $nap; exit' TERM; sleep 10 & nap=$!; wait $nap; kill -9 $asked) >/dev/null 2>&1 & limit=$!
   wait $asked; code=$?; kill $limit 2>/dev/null; return $code
 }
-if command -v docker >/dev/null 2>&1; then
-  { ids=$(answer docker ps -q) && echo "containers=$(printf '%s\\n' "$ids" | grep -c .)"; } &
-fi
-if command -v omo >/dev/null 2>&1; then
-  { said=$(answer omo --version) && printf 'omo=%s\\n' "$said" | head -n 1; } &
-fi
+containers() { ids=$(limited docker ps -q) && echo "containers=$(printf '%s\\n' "$ids" | grep -c .)"; }
+omo_version() { said=$(limited omo --version) && printf 'omo=%s\\n' "$said" | head -n 1; }
+if command -v docker >/dev/null 2>&1; then limited containers 2>/dev/null & fi
+if command -v omo >/dev/null 2>&1; then limited omo_version 2>/dev/null & fi
 wait
 true`;
 
