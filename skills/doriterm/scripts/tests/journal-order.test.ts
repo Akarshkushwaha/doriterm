@@ -18,7 +18,8 @@ describe("two sessions that change the window at once", () => {
     const mayRecord = Promise.withResolvers<void>();
     const slow = workspaceApi(
       {
-        rpc: core.rpc,
+        // Its own connection, as a separate session has.
+        rpc: (method, params) => core.rpc(method, params),
         journal: {
           ...journal,
           record: async (...entry) => {
