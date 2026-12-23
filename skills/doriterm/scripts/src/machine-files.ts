@@ -114,8 +114,7 @@ export const rangeReader = (rpc: Rpc, on: Raw) => {
           );
         }
         await take(part);
-        // One range is one open file; more may come from two files that took turns at the path.
-        if (got > 0) after = stampAfter(decode(raw, "stderr").toString());
+        after = stampAfter(decode(raw, "stderr").toString());
         got += part.length;
         if (flag(raw, "truncated") && part.length > 0) ask = part.length;
         else if (part.length < ask) break;

@@ -1,4 +1,4 @@
-// files.readBytes in skills/doriterm/scripts/src/machine-files.ts: a file read in two ranges, each by a call of its own,
+// files.readBytes in skills/doriterm/scripts/src/machine-files.ts: a file read in one range or two, each by a call of its own,
 // while another program may replace it with one of the same size, twice at most. Left out: a change of size, which the
 // byte count catches, and a file system whose change time does not move when a file is written.
 let version = 0;
@@ -24,6 +24,14 @@ export function readFirst() {
   step = "second";
 }
 
+// The whole file came in one range.
+export function readAll() {
+  if (step !== "first") return;
+  first = version;
+  second = version;
+  step = "check";
+}
+
 export function readSecond() {
   if (step !== "second") return;
   second = version;
@@ -36,5 +44,5 @@ export function lookAgain() {
   step = version === before ? "returned" : "refused";
 }
 
-export const whatIsReturnedIsOneFile = () => step !== "returned" || first === second;
+export const whatIsReturnedIsTheFileLookedAt = () => step !== "returned" || (first === before && second === before);
 export const refusedOnlyWhenItChanged = () => step !== "refused" || version > 0;

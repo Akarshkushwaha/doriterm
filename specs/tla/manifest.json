@@ -264,7 +264,7 @@
       "id": "skill-read-ranges",
       "spec": "specs/tla/skill-read-ranges.tla.ts",
       "watch": ["skills/doriterm/scripts/src/machine-files.ts"],
-      "description": "A file read in several ranges is returned only when all of them came from one version of it"
+      "description": "A file read in one range or several is returned only when it is still the version looked at first"
     },
     {
       "id": "skill-pty-characters",
