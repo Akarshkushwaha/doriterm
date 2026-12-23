@@ -1,6 +1,5 @@
 import { type HcConnection, PUT_CHUNKS_FEATURE } from "@doriface/client";
-import { HcRpcError } from "@doriface/protocol";
-import { machineOf } from "../workspace/model.ts";
+import { HcRpcError, machineOf } from "@doriface/protocol";
 import { base64Of } from "./paste-files.ts";
 
 /** The first piece: small enough to cross a slow line in a fraction of a second. A file up to this size goes whole. */

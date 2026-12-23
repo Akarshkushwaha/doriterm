@@ -125,7 +125,7 @@ test("a file whose connection drops in the middle arrives whole, once", async ()
   expect(refused).toEqual([]);
   expect(texts.map((path) => sha(readFileSync(path)))).toEqual([sha(bytes)]);
   expect(names().filter((name) => name.includes("middle"))).toEqual(["middle.bin"]);
-}, 90_000);
+});
 
 test("a connection lost for good in the middle leaves nothing there, and the person is told that it was not sent", async () => {
   const page = await openPage();
@@ -141,7 +141,7 @@ test("a connection lost for good in the middle leaves nothing there, and the per
   await lost;
   expect((await sent).refused).toEqual(["lost.bin was not sent (could not resume the session)"]);
   expect(names().filter((name) => name.includes("lost"))).toEqual([]);
-}, 90_000);
+});
 
 /** Sends a file whose connection drops under its last call, lets `then` decide how it goes on, and says what came of it. */
 const lastCall = async (name: string, then: (page: Page) => Promise<void> | void) => {
@@ -155,15 +155,18 @@ const lastCall = async (name: string, then: (page: Page) => Promise<void> | void
   return within(sent, name, BACK_MS);
 };
 
-test("a connection that drops under the last call brings its answer back; lost for good, the file may have arrived", async () => {
+test("a connection that drops under the last call brings its answer back", async () => {
   const resumed = await lastCall("resumed.bin", async ({ secure }) => secure.resume(await dial()));
   expect(resumed.texts).toHaveLength(1);
   expect(names().filter((name) => name.includes("resumed"))).toEqual(["resumed.bin"]);
+});
+
+test("a connection lost for good under the last call: the file may have arrived", async () => {
   const gone = await lastCall("gone.bin", ({ secure }) => secure.abandon(new Error("could not resume the session")));
   expect(gone.refused).toEqual([
     "The connection was interrupted while gone.bin was being sent. It may have arrived, so check before you send it again.",
   ]);
-}, 120_000);
+});
 
 test("a key typed while two files of one name are sent waits behind no more than a piece; both arrive whole", async () => {
   const page = await openPage();
@@ -186,7 +189,7 @@ test("a key typed while two files of one name are sent waits behind no more than
   expect((await within(echoed.promise, "the echo", BACK_MS)) - (await typedAt.promise)).toBeLessThan(MIB);
   const { texts } = await within(sent, "both files", BACK_MS);
   expect(texts.map((path) => sha(readFileSync(path))).toSorted()).toEqual(files.map(sha).toSorted());
-}, 90_000);
+});
 
 test("a page that closes while it sends leaves no part of the file on the machine", async () => {
   const page = await openPage();
@@ -206,4 +209,4 @@ test("a page that closes while it sends leaves no part of the file on the machin
   };
   await within(left(), "the core removing the part", BACK_MS);
   expect(names().filter((name) => name.includes("closed"))).toEqual([]);
-}, 90_000);
+});
