@@ -47,7 +47,7 @@ const PY_CONTROL = [
   "print(json.dumps(v))",
 ].join("\n");
 
-const control = `py() { [ "\${DORIFACE_REMOTE_PY:-python3}" != none ] && command -v "\${DORIFACE_REMOTE_PY:-python3}" >/dev/null 2>&1; }
+const control = `py() { [ "\${DORIFACE_REMOTE_PY:-python3}" != none ] && "\${DORIFACE_REMOTE_PY:-python3}" -c '' >/dev/null 2>&1; }
 ask() { if py; then "\${DORIFACE_REMOTE_PY:-python3}" -c ${quote(PY_CONTROL)} "$1" "$2"; else return 9; fi; }`;
 
 // Both state dirs are asked within the 60 s the probe gets (PROBE_SECONDS in enroll.ts).

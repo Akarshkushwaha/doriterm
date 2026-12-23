@@ -44,8 +44,8 @@ export type Setup = {
   readonly remoteMesh?: string;
   readonly curl?: boolean | "fails";
   /**
-   * What this host's mesh-status answers, one per call, the last repeated; undefined is no mesh
-   * and an error is thrown as the answer.
+   * What this host's mesh-status answers: the first until the remote step ran, then one per call,
+   * the last repeated. undefined is no mesh, and an error is thrown as the answer.
    */
   readonly statuses?: readonly (MeshStatus | DoritermError | undefined)[];
   readonly noKeys?: boolean;
@@ -64,9 +64,9 @@ export type Setup = {
   readonly xdgState?: boolean;
   /**
    * The remote has python3, and its host is stopped, answers, or takes a request and never answers.
-   * "silent" notes the wait python would have sat through instead of waiting.
+   * "silent" notes the wait python would have sat through instead of waiting; "broken" cannot run.
    */
-  readonly python?: "stopped" | "answers" | "silent";
+  readonly python?: "stopped" | "answers" | "silent" | "broken";
   /** The host CLI there never ends. */
   readonly cliHangs?: boolean;
   /** Host keys on disk with no host binary to be found. */
@@ -91,7 +91,7 @@ exec(script)
 
 const pythonFor = (home: string, python: Setup["python"]): string => {
   if (python === undefined) return "none";
-  const real = realTool("python3");
+  const real = realTool(python === "broken" ? "false" : "python3");
   if (python !== "silent") return real;
   const [wrapper, script] = [join(home, "silent-python"), join(home, "silent.py")];
   writeFileSync(script, SILENT_PYTHON);
@@ -242,6 +242,7 @@ export const box = (setup: Setup): Box => {
     ]),
   ];
   let offers = 0;
+  let stepped = false;
   let clock = 0;
   return {
     home,
@@ -253,15 +254,18 @@ export const box = (setup: Setup): Box => {
     deps: {
       hc,
       status: () => {
-        const next = statuses.length > 1 ? statuses.shift() : statuses.at(0);
+        const next = stepped && statuses.length > 1 ? statuses.shift() : statuses[0];
         if (next instanceof DoritermError) return Promise.reject(next);
         return next === undefined
           ? Promise.reject(new DoritermError("no_mesh", "no mesh", "join one"))
           : Promise.resolve(next);
       },
-      offered: (use) => {
+      offered: async (use) => {
         offers += 1;
-        return use({ link: LINK, fingerprint: "AB12", expires: "2026-01-01T00:00:00.000Z" });
+        const done = await use({ link: LINK, fingerprint: "AB12", expires: "2026-01-01" });
+        stepped = true;
+        if (statuses.length > 1) statuses.shift();
+        return done;
       },
       sleep: () => {
         clock += 3000;

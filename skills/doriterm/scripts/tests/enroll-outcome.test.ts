@@ -67,6 +67,44 @@ describe("what enroll reports as the enrolled machine", () => {
     expect(await kindOf(enroll(remote.deps, "fresh.invalid"))).toBe("ambiguous");
   });
 
+  test("an earlier enrollment's machine, joined while this one waited for its turn, is not taken for its own", async () => {
+    const remote = box({
+      hostInstalled: false,
+      statuses: [mesh(founder), mesh(founder, member("earlier", "connected"))],
+    });
+    const { offered } = remote.deps;
+    // The turn comes after the other enrollment is done: this host already lists its machine.
+    const late: typeof offered = async (use) => {
+      await offered(async () => undefined);
+      return offered(use);
+    };
+
+    expect(await kindOf(enroll({ ...remote.deps, offered: late }, "fresh.invalid"))).toBe(
+      "enroll_failed",
+    );
+  });
+
+  test("an installer that runs out of its time is said to have", async () => {
+    const { deps } = box({ hostInstalled: false });
+    const { machine } = deps.hc;
+    const hc = {
+      ...deps.hc,
+      machine: {
+        ...machine,
+        exec: async (params: Parameters<typeof machine.exec>[0]) =>
+          params?.input === undefined
+            ? machine.exec(params)
+            : { ...(await machine.exec({ ...params, line: "true" })), code: null, timed_out: true },
+      },
+    };
+
+    const error = await failure(enroll({ ...deps, hc }, "fresh.invalid"));
+
+    expect(error instanceof DoritermError ? error.message : error).toBe(
+      "install+join on fresh.invalid did not end in 600 s",
+    );
+  });
+
   test("a member that never appears by the deadline is an error, not an empty success", async () => {
     const remote = box({ hostInstalled: true, statuses: [mesh(founder)] });
 

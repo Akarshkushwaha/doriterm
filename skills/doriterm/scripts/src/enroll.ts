@@ -162,16 +162,23 @@ export const enroll = async (
         );
       if (done.dryRun) return { ...done, action, member: undefined };
 
-      const before = new Set(mesh?.members.map((member) => member.hostId));
       const script =
         action === "join" ? joinScript(options.stateDir) : installScript(options.stateDir);
-      const hostId = await deps.offered(async ({ link }) => {
+      const joined = await deps.offered(async ({ link }) => {
+        // Read in this enrollment's turn: a machine the one before it joined is no newcomer.
+        const before = new Set((await meshNow(deps))?.members.map((member) => member.hostId));
         const ran = await exec(deps.hc, on, script, {
           stdin: `${link}\n`,
           seconds: INSTALL_SECONDS,
           env,
         });
-        if (ran.code === 0) return joinedHostId(ran.stdout);
+        if (ran.code === 0) return { before, hostId: joinedHostId(ran.stdout) };
+        if (ran.timedOut)
+          throw new DoritermError(
+            "enroll_failed",
+            `${action} on ${target} did not end in ${INSTALL_SECONDS} s`,
+            "look at what the installer waits for on that machine, then enroll it again",
+          );
         const said = lastLine(redactor(link)(`${ran.stdout}\n${ran.stderr}`));
         throw new DoritermError(
           "enroll_failed",
@@ -180,7 +187,6 @@ export const enroll = async (
         );
       });
       const deadline = deps.now() + waitSeconds * 1000;
-      const joined = { before, hostId };
       return { ...done, action, member: await awaitMember(deps, target, joined, deadline) };
     },
   );
