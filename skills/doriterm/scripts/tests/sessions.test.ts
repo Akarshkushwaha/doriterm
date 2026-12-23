@@ -92,6 +92,20 @@ test("a dry run starts nothing and writes nothing", async () => {
   expect(core.calls().map((call) => call.method)).not.toContain("doc.set");
 });
 
+test("an option a call does not take is refused before anything starts or goes; so is an unknown machine", async () => {
+  const { core, removed, sessions } = setup();
+  const unknown = { kind: "usage", code: "unknown_option" };
+  // As a caller without types passes them.
+  const call = (name: "list" | "restore" | "dismiss" | "peek", ...given: readonly unknown[]) =>
+    Reflect.apply(sessions[name], sessions, given);
+  await expect(call("restore", ["t4"], { dry_run: true })).rejects.toMatchObject(unknown);
+  await expect(call("dismiss", ["t4"], { dryRun: true })).rejects.toMatchObject(unknown);
+  await expect(call("peek", "t4", { line: 5 })).rejects.toMatchObject(unknown);
+  await expect(call("list", { machine: "build" })).rejects.toMatchObject(unknown);
+  expect([runs(core), removed]).toEqual([[], []]);
+  await expect(sessions.list({ on: "nope" })).rejects.toMatchObject({ code: "machine_unknown" });
+});
+
 test("dismiss removes the records; peek reads the last lines; a terminal no restart stopped is refused", async () => {
   const { removed, sessions } = setup();
   expect(await sessions.dismiss(["t4", "t6"])).toEqual({ dismissed: ["t4", "t6"] });

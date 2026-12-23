@@ -4,12 +4,14 @@
 // the prompt, never run) and puts it in the pane its stopped terminal held, through the journal;
 // dismiss removes their records; peek reads their last lines. Show the pane with dt.panes.open.
 import { commit, type Deps } from "./commit.ts";
+import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf } from "./doc.ts";
-import { DoritermError } from "./errors.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { panesIn } from "./pane-rows.ts";
 import { asNode, blocksOf, terminalOf } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
+import { machinesIn } from "./terminals.ts";
 import { idOf } from "./vendor/doriterm-layout/layout/node.ts";
 import { replacePane, terminalBlock } from "./vendor/doriterm-layout/layout/tree.ts";
 
@@ -90,6 +92,7 @@ const rowOf = (raw: Raw): Restorable | null => {
 export const sessionsApi = (deps: Deps, caller: string | undefined) => {
   const listed = async (on?: string): Promise<readonly Restorable[]> => {
     const reply = rawOf(await deps.rpc("terminal.list", { all: true }));
+    machinesIn(reply, on);
     const rows = list(reply, "terminals").flatMap((each) => rowOf(rawOf(each)) ?? []);
     return rows.filter((row) => on === undefined || row.machine === on);
   };
@@ -159,6 +162,7 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
   return {
     /** Terminals a restart stopped, with their folder, command and the pane that showed them. */
     list: async (at: { readonly on?: string } = {}): Promise<readonly Restorable[]> => {
+      checkOptions(fail, "sessions.list", at, ["on"]);
       const rows = await listed(at.on);
       const machines = [...new Set(rows.map((row) => row.machine))];
       const panes = await Promise.all(
@@ -183,6 +187,7 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
       addresses: readonly string[],
       given: { readonly dryRun?: boolean } = {},
     ): Promise<readonly Restored[]> => {
+      checkOptions(fail, "sessions.restore", given, ["dryRun"]);
       const done: Restored[] = [];
       for (const row of await pick(addresses))
         done.push(await restoreOne(row, given.dryRun === true));
@@ -191,13 +196,16 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     /** Removes their records: they leave Sessions on every device, and cannot be restored or peeked. */
     dismiss: async (
       addresses: readonly string[],
+      given: Readonly<Record<string, never>> = {},
     ): Promise<{ readonly dismissed: readonly string[] }> => {
+      checkOptions(fail, "sessions.dismiss", given, []);
       const rows = await pick(addresses);
       for (const row of rows) await deps.rpc("terminal.rm", { terminal: hcAddress(row.address) });
       return { dismissed: rows.map((row) => row.address) };
     },
     /** The last lines a terminal printed (default 40), read once; nothing is restored or sent. */
     peek: async (address: string, given: { readonly lines?: number } = {}) => {
+      checkOptions(fail, "sessions.peek", given, ["lines"]);
       const read = rawOf(
         await deps.rpc("terminal.read", {
           terminal: hcAddress(address),
