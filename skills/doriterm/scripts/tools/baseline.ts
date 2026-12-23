@@ -187,6 +187,7 @@ try {
   const small = join(root, "small.ts");
   const text = Array.from({ length: 400 }, (_, n) => `const value${n} = ${n};\n`).join("");
   const large = new Uint8Array(32 * MB).map((_, n) => n * 31);
+  await Bun.write(small, text);
   await Bun.write(join(root, "large.bin"), large);
   await Bun.write(join(root, "one.txt"), "0123456789abcde\n".repeat(MB / 16));
   await Promise.all(
