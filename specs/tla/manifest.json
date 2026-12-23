@@ -136,6 +136,12 @@
       "description": "Git facts advance with completed polls, never with an older response or a retired effect"
     },
     {
+      "id": "skill-agent-answer",
+      "spec": "specs/tla/skill-agent-answer.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/agents-answer.ts"],
+      "description": "The SDK's answer to a blocked terminal is taken, only for the words that were listed, and never reported closed while its question is open"
+    },
+    {
       "id": "skill-stream",
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
