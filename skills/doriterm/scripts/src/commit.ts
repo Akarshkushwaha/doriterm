@@ -4,6 +4,7 @@ import type { Journal } from "./journal.ts";
 import type { Raw } from "./json.ts";
 import { syncLabels } from "./labels.ts";
 import { apply, terminalsTouched, type Op } from "./ops.ts";
+import { stepsOf } from "./replay.ts";
 import type { Rpc } from "./rpc.ts";
 import { listing, type Listing, type Terminal } from "./terminals.ts";
 
@@ -79,15 +80,21 @@ type Applied = {
   readonly skipped: readonly string[];
 };
 
+const applyStep = (from: Applied, step: readonly Op[]): Applied =>
+  step.reduce((state, op) => {
+    const done = apply(state.value, op);
+    return { ...state, value: done.value, ops: [...state.ops, done.op] };
+  }, from);
+
 const applyAll = (value: Raw, ops: readonly Op[], tolerant: boolean): Applied =>
-  ops.reduce<Applied>(
-    (state, op) => {
+  stepsOf(ops).reduce<Applied>(
+    (state, step) => {
       try {
-        const done = apply(state.value, op);
-        return { ...state, value: done.value, ops: [...state.ops, done.op] };
+        return applyStep(state, step);
       } catch (error) {
         if (tolerant && hasCode(error, "op_conflict")) {
-          return { ...state, skipped: [...state.skipped, error.message] };
+          const whole = step.length > 1 ? "; the pane change was left out in both tabs" : "";
+          return { ...state, skipped: [...state.skipped, `${error.message}${whole}`] };
         }
         throw error;
       }

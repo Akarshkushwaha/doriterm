@@ -41,7 +41,7 @@ await dt.workspace.move(["threads tool schema", "dori bot hackathon"], "works", 
 await dt.workspace.moveSpace("works", { at: 0 });
 ```
 
-**Protected tabs**: a tab showing the person's own terminal, or one the core no longer knows, is NEVER changed. One exception: `move` with `asked` (the person's own words asking for that move) moves and reorders their tabs (never their terminals; hide, rename, show still refuse). The words are kept on the journal entry; `undo` and `redo` of that entry may move those tabs again. A tab whose terminal the core no longer knows still refuses.
+**Protected tabs**: a tab showing the person's own terminal, or one the core no longer knows, is NEVER changed. One exception: `move` with `asked` (the person's own words asking for that move) moves and reorders their tabs (never their terminals; hide, rename, show still refuse). The words are kept on the journal entry; `undo` and `redo` of an entry made with `asked` may change those tabs again. A tab whose terminal the core no longer knows still refuses.
 
 **After a write**: terminals in the touched tabs get `space=`, `workspace=`, `where=` labels; labels no longer true are removed. Document written = `written: true`; if the journal or labels then fail, `notes` says what failed and what it means. **Read `notes`.**
 
@@ -58,7 +58,7 @@ await dt.workspace.moveSpace("works", { at: 0 });
 
 **Undo**:
 
-- Replays the inverse of the last entry against the document as it is now. A step whose tab or space changed since, or that would touch the person's terminal, is left out and listed. Every step left out: nothing written, the entry is still passed over (`notes` says so), so the change before it can be undone next.
+- Replays the inverse of the last entry against the document as it is now. A step whose tab or space changed since, or that would touch the person's terminal, is left out and listed. A pane moved or swapped between two tabs is one step. Every step left out: nothing written, the entry is still passed over (`notes` says so), so the change before it can be undone next.
 - The journal (`~/.local/state/doriterm/journal.json`, last 50 changes per machine) is shared by every session here: read `history()` or run `undo({ dryRun: true })` first when another session may have changed the window.
 - Kind `bug` (code `journal`): a journal file that does not parse (names the file; nothing overwrites it), a journal folder that cannot be read or written, a filesystem without hard links (the lock needs them).
 

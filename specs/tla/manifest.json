@@ -14,6 +14,12 @@
       "description": "The paste probe accepts a printed marker across rows, never the command echo, and settles once"
     },
     {
+      "id": "skill-undo-pane-move",
+      "spec": "specs/tla/skill-undo-pane-move.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/replay.ts", "skills/doriterm/scripts/src/commit.ts"],
+      "description": "Undoing a pane move between two tabs never shows the pane twice or nowhere"
+    },
+    {
       "id": "roster-display",
       "spec": "specs/tla/roster-display.tla.ts",
       "watch": [
