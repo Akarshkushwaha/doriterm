@@ -106,6 +106,11 @@ const setup = (
     },
     forwardDirect: async (windowId) => ({ url: `ws://127.0.0.1:1/${windowId}` }),
     cancelDirectForward: () => true,
+    forwardLoopback: async (machine, port) => ({
+      machine,
+      localPort: port + 1,
+      url: `http://127.0.0.1:${port + 1}`,
+    }),
     dictation,
     takeGesture: () => true,
     readClipboard: async () => {
@@ -135,9 +140,15 @@ const setup = (
 };
 
 /** The app frame, with the replies it was sent on its own channels. */
-const replying = (): { event: IpcReplySender; sent: unknown[][] } => {
+const replying = (): { event: IpcReplySender; sent: unknown[][]; close: () => void } => {
   const sent: unknown[][] = [];
-  return { event: { ...app, sender: { id: 7, send: (...args: unknown[]) => void sent.push(args) } }, sent };
+  let gone = false;
+  const send = (...args: unknown[]): void => {
+    if (gone) throw new TypeError("Object has been destroyed");
+    sent.push(args);
+  };
+  const close = (): void => void (gone = true);
+  return { event: { ...app, sender: { id: 7, isDestroyed: () => gone, send } }, sent, close };
 };
 
 afterEach(() => void takePairingLink());
@@ -173,6 +184,7 @@ describe("IPC sender gate", () => {
         expect(handlers.cancelDirectForward(event, "ws://127.0.0.1:1/cap")).rejects.toThrow("refused IPC"),
         expect(handlers.pasteInvite(event)).rejects.toThrow("refused IPC"),
         expect(handlers.pasteText(event)).rejects.toThrow("refused IPC"),
+        expect(handlers.loopbackSupport(event)).rejects.toThrow("refused IPC"),
       ]),
     );
     expect(notices).toEqual([]);
@@ -216,6 +228,7 @@ describe("IPC sender gate", () => {
     expect(page.sent).toEqual([
       [Channel.hcInstallPhase, "download"],
       [Channel.hcInstallPhase, "verify"],
+      [Channel.hcInstallPhase, null],
     ]);
     const damaged = setup(undefined, undefined, null, async () => {
       throw new HcInstallError("verify", "the download is damaged (checksum mismatch)");
@@ -228,6 +241,51 @@ describe("IPC sender gate", () => {
     const refused = setup();
     await expect(refused.handlers.installHc(foreignFrame)).rejects.toThrow("refused IPC");
     expect(refused.hcInstalls()).toBe(0);
+  });
+
+  test("a page that asks again while an install runs joins it, and the next one starts afresh (#4768)", async () => {
+    const steps: ((phase: string) => void)[] = [];
+    const ends: ((installed: HcInstalled) => void)[] = [];
+    const { handlers, hcInstalls } = setup(undefined, undefined, null, (onPhase) => {
+      steps.push(onPhase);
+      return new Promise((resolve) => ends.push(resolve));
+    });
+    const page = replying();
+    const first = handlers.installHc(page.event);
+    steps[0]?.("download");
+    const second = handlers.installHc(page.event);
+    steps[0]?.("install");
+    ends[0]?.({ version: "0.1.18", path: "/h/.local/bin/herdr-core", action: "installed" });
+    const answer = { installed: { version: "0.1.18", path: "/h/.local/bin/herdr-core" } };
+    expect(await Promise.all([first, second])).toEqual([answer, answer]);
+    // The page that joined is told where the install is; one null closes it, with every step before it.
+    expect(page.sent.map(([, phase]) => phase)).toEqual(["download", "download", "install", null]);
+    expect(hcInstalls()).toBe(1);
+
+    const later = handlers.installHc(page.event);
+    ends[1]?.({ version: "0.1.19", path: "/h/.local/bin/herdr-core", action: "updated" });
+    expect(await later).toEqual({ installed: { version: "0.1.19", path: "/h/.local/bin/herdr-core" } });
+    expect(hcInstalls()).toBe(2);
+  });
+
+  test("a window closed during an install does not fail it for the window opened after it (#4768)", async () => {
+    const running = Promise.withResolvers<HcInstalled>();
+    const steps: ((phase: string) => void)[] = [];
+    const { handlers } = setup(undefined, undefined, null, (onPhase) => {
+      steps.push(onPhase);
+      return running.promise;
+    });
+    const closed = replying();
+    const first = handlers.installHc(closed.event);
+    steps[0]?.("download");
+    closed.close();
+    const page = replying();
+    const second = handlers.installHc(page.event);
+    steps[0]?.("install");
+    running.resolve({ version: "0.1.18", path: "/h/.local/bin/herdr-core", action: "installed" });
+    const answer = { installed: { version: "0.1.18", path: "/h/.local/bin/herdr-core" } };
+    expect(await Promise.all([first, second])).toEqual([answer, answer]);
+    expect(page.sent.map(([, phase]) => phase)).toEqual(["download", "install", null]);
   });
 
   test("the menus take only their own actions and short trigger text from the page, entry by entry", async () => {
@@ -423,6 +481,21 @@ describe("IPC sender gate", () => {
       refused.map(() => null),
     );
     expect(revokes).toEqual(["3FA94C0E"]);
+  });
+
+  test("remote loopback forwarding validates the machine and port at the IPC boundary", async () => {
+    const { handlers } = setup();
+    expect(await handlers.forwardLoopback(app, "build-box", 3000)).toEqual({
+      machine: "build-box",
+      localPort: 3001,
+      url: "http://127.0.0.1:3001",
+    });
+    expect(await handlers.forwardLoopback(app, "../../etc", 3000)).toEqual({
+      refused: "invalid remote loopback target",
+    });
+    expect(await handlers.forwardLoopback(app, "build-box", 0)).toEqual({
+      refused: "invalid remote loopback target",
+    });
   });
 });
 

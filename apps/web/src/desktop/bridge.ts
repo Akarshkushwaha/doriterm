@@ -90,6 +90,64 @@ export interface DirectForwardBridge {
   cancel(url: string): Promise<boolean>;
 }
 
+/**
+ * Whether this computer's core, which opens the ports, can open another machine's: `not-yet` when it lacks the call,
+ * `no-answer` when it could not be asked, `other-core` when the page is connected to another core, whose names for the
+ * machines this one need not share.
+ */
+export type ForwardSupport = "yes" | "not-yet" | "no-answer" | "other-core";
+
+export interface RemoteForwardBridge {
+  /** The permanent id of this computer's core; null when none answers, undefined from a shell that cannot tell. */
+  computer(): Promise<string | null | undefined>;
+  /** Whether another machine's port can be opened here, for a page connected to the core `page`. */
+  support(page: string): Promise<ForwardSupport>;
+  forward(
+    machine: string,
+    port: number,
+  ): Promise<{ readonly url: string; readonly localPort: number } | { readonly refused: string }>;
+  close(machine: string, localPort: number): Promise<boolean>;
+}
+
+export function remoteForwardBridge(scope: object = globalThis): RemoteForwardBridge | null {
+  const method = bridgeMethod("forwardLoopback", scope);
+  if (method === null) return null;
+  return {
+    computer: async () => {
+      const ask = bridgeMethod("loopbackSupport", scope);
+      if (ask === null) return undefined;
+      const core: unknown = Reflect.get(Object(await ask()), "core");
+      return typeof core === "string" ? core : null;
+    },
+    support: async (page) => {
+      const ask = bridgeMethod("loopbackSupport", scope);
+      // A shell from before it could tell opens no port with any core released so far.
+      if (ask === null) return "not-yet";
+      const answer: unknown = await ask();
+      const core: unknown = Reflect.get(Object(answer), "core");
+      if (typeof core !== "string") return "no-answer";
+      if (Reflect.get(Object(answer), "net") !== true) return "not-yet";
+      return core === page ? "yes" : "other-core";
+    },
+    forward: async (machine, port) => {
+      const answer: unknown = await method(machine, port);
+      if (
+        typeof answer === "object" &&
+        answer !== null &&
+        typeof Reflect.get(answer, "url") === "string" &&
+        typeof Reflect.get(answer, "localPort") === "number"
+      )
+        return { url: Reflect.get(answer, "url"), localPort: Reflect.get(answer, "localPort") };
+      const refused = typeof answer === "object" && answer !== null ? Reflect.get(answer, "refused") : undefined;
+      return { refused: typeof refused === "string" ? refused : "the desktop shell returned no forward" };
+    },
+    close: async (machine, localPort) => {
+      const close = bridgeMethod("closeLoopback", scope);
+      return close !== null && (await close(machine, localPort)) === true;
+    },
+  };
+}
+
 /** The shell's byte forwarder, or null outside the desktop app or in a build without it. */
 export function directForwardBridge(scope: object = globalThis): DirectForwardBridge | null {
   const setTarget = bridgeMethod("setDirectTarget", scope);
@@ -195,6 +253,20 @@ export function setDesktopBackground(color: string, scope: object = globalThis):
     painted.catch((error: unknown) => console.error(`window background: ${String(error)}`));
 }
 
+/**
+ * Whether this window is drawn over a material (macOS vibrancy, Windows 11 Mica) whose opacity the page sets: the desktop
+ * shell offers setWindowOpacity only there, so elsewhere the setting would change nothing.
+ */
+export function desktopTakesWindowOpacity(scope: object = globalThis): boolean {
+  return bridgeMethod("setWindowOpacity", scope) !== null;
+}
+
+/** Hands the workspace's opacity (a whole percent) to a window over a material, which keeps it for the next launch too. */
+export function setDesktopWindowOpacity(opacity: number, scope: object = globalThis): void {
+  const taken = bridgeMethod("setWindowOpacity", scope)?.(opacity);
+  if (taken instanceof Promise) taken.catch((error: unknown) => console.error(`window opacity: ${String(error)}`));
+}
+
 /** Runs `open` with each pairing link fragment the desktop app hands over; does nothing outside the desktop app. */
 export function onDesktopPairingLink(open: (fragment: string) => void, scope: object = globalThis): void {
   bridgeMethod(
@@ -284,8 +356,13 @@ export function desktopBridge(scope: object = globalThis): DesktopBridge | null 
   };
 }
 
+/** Why Install herdr-core failed. */
+export interface HcInstallFailure {
+  readonly error: string;
+}
+
 /** How Install herdr-core ended: the installed version, or the cause it failed with. */
-export type HcInstallOutcome = { readonly version: string } | { readonly error: string };
+export type HcInstallOutcome = { readonly version: string } | HcInstallFailure;
 
 /**
  * The shell's Install herdr-core (a verified download it installs for this user and keeps as the hc), or null when it

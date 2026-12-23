@@ -26,6 +26,11 @@ export interface Updater {
   autoDownload: boolean;
   /** Read by electron-updater the moment a download finishes, before the watch can have checked it. */
   autoInstallOnAppQuit: boolean;
+  /**
+   * On Windows, whether a release may come as a web installer that downloads its payload; electron-updater warns on
+   * every update while it is false, its default for now (#4089). Doriterm ships whole NSIS installers only.
+   */
+  disableWebInstaller: boolean;
   on(event: "update-available", listener: (info: AvailableUpdate) => void): unknown;
   on(event: "update-not-available", listener: () => void): unknown;
   on(event: "download-progress", listener: (progress: { readonly percent: number }) => void): unknown;
@@ -65,7 +70,7 @@ const RESULTS: Partial<Record<UpdateStatus["state"], UpdateResultOutcome>> = {
 /** Starts a timer and answers its cancel. */
 export type StartTimer = (run: () => void, ms: number) => () => void;
 
-const realTimer: StartTimer = (run, ms) => {
+export const realTimer: StartTimer = (run, ms) => {
   const handle = setTimeout(run, ms);
   return () => clearTimeout(handle);
 };
@@ -76,10 +81,16 @@ export interface WatchOptions {
   readonly origin?: string;
   readonly onReady: (ready: UpdateReady) => void;
   readonly onStatus: (status: UpdateStatus) => void;
+  /** The installer refused the staged release and the app keeps running; the release stays offered. */
+  readonly onRefused?: (refused: { readonly version: string; readonly message: string }) => void;
   readonly log: (line: string) => void;
   /** Hears each step an update reached, once per entry into it: never its version or its error's words. */
   readonly report?: (attributes: UpdateResultAttributes) => void;
   readonly timer?: StartTimer;
+  /** Linux: keeps the installed AppImage through its install (appimage-keeper.ts); `keep` throws to refuse one. */
+  readonly keeper?: { readonly keep: (file: string) => void; readonly restore: () => void } | undefined;
+  /** Windows: throws when the installer cannot be opened (installer-file.ts), while the app can still say so. */
+  readonly openInstaller?: ((file: string) => void) | undefined;
   /** Resolves only for a download that matches its release's signed checksums (update-verify.ts). */
   readonly verify: (update: DownloadedUpdate) => Promise<void>;
   /**
@@ -109,8 +120,16 @@ export function isBelow(version: string, floor: string): boolean {
 export class UpdateWatch {
   #status: UpdateStatus = { state: "idle" };
   #channel: UpdateChannel;
+  /** The channel whose feed the last check asked for. */
+  #asked: UpdateChannel;
   #cancelStall: () => void = () => undefined;
   #installing = false;
+  /** Inside electron-updater's quitAndInstall. */
+  #starting = false;
+  /** The finished download being checked against its release's signed checksums; nothing else starts meanwhile. */
+  #verifying: DownloadedUpdate | undefined;
+  /** The download that passed that check and is what quitAndInstall installs. */
+  #staged: DownloadedUpdate | undefined;
   readonly #updater: Updater;
   readonly #options: WatchOptions;
   readonly #timer: StartTimer;
@@ -119,6 +138,7 @@ export class UpdateWatch {
     this.#updater = updater;
     this.#options = options;
     this.#channel = options.channel;
+    this.#asked = options.channel;
     this.#timer = options.timer ?? realTimer;
   }
 
@@ -156,6 +176,11 @@ export class UpdateWatch {
     this.#set({ state: "failed", reason, message });
   }
 
+  /** Whether the check that is out reads a channel the person has left since: its answer says nothing about this one. */
+  get #outdated(): boolean {
+    return this.#status.state === "checking" && this.#asked !== this.#channel;
+  }
+
   #armStall(version: string): void {
     this.#cancelStall();
     this.#cancelStall = this.#timer(
@@ -179,7 +204,11 @@ export class UpdateWatch {
     const updater = this.#updater;
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
-    updater.on("update-not-available", () => this.#set({ state: "current" }));
+    updater.disableWebInstaller = true;
+    updater.on("update-not-available", () => {
+      // A check the stalled line let in can answer after the release it gave up on was verified: that release stays.
+      if (this.#status.state !== "ready" && !this.#outdated) this.#set({ state: "current" });
+    });
     updater.on("update-available", (info) => this.#available(info));
     updater.on("download-progress", (progress) => {
       if (this.#status.state !== "downloading") return;
@@ -188,8 +217,9 @@ export class UpdateWatch {
     });
     updater.on("update-downloaded", (info) => void this.#downloaded(info.version, info.downloadedFile));
     updater.on("error", (error) => {
-      if (this.#status.state === "downloading") this.#fail("download", error.message);
-      else if (this.#status.state === "checking") this.#fail("check", error.message);
+      if (this.#starting) this.#refused(error.message);
+      else if (this.#status.state === "downloading") this.#fail("download", error.message);
+      else if (this.#status.state === "checking" && !this.#outdated) this.#fail("check", error.message);
       else this.#options.log(`update: ${error.message}`);
     });
     this.#feed();
@@ -198,22 +228,46 @@ export class UpdateWatch {
 
   async #downloaded(version: string, file: string | undefined): Promise<void> {
     this.#cancelStall();
+    const names = (known: DownloadedUpdate | undefined): boolean => known?.version === version && known.file === file;
+    // electron-updater reports a finished download again when it is asked for it again. The one staged, or the one
+    // being verified, finishing again changes nothing: a second verification of the same file could fail and delete it
+    // under the release the first one staged.
+    if (names(this.#staged) || names(this.#verifying)) return;
+    // Any other finished download is the file quitAndInstall installs from now on, so a release staged before it is
+    // staged no longer: this one is offered only once it passes the same check.
+    if (this.#staged !== undefined) {
+      this.#staged = undefined;
+      this.#updater.autoInstallOnAppQuit = false;
+      this.#set({ state: "downloading", version, percent: 100 });
+    }
     if (typeof file !== "string" || file === "")
       return this.#fail("download", `the download of ${version} names no file`);
+    const update: DownloadedUpdate = { version, file };
+    this.#verifying = update;
+    let mismatch: string | null = null;
     try {
-      await this.#options.verify({ version, file });
+      await this.#options.verify(update);
     } catch (error) {
-      return this.#fail("download", error instanceof Error ? error.message : String(error));
+      mismatch = error instanceof Error ? error.message : String(error);
     }
+    // Another download finished while this one was checked: that one decides.
+    if (this.#verifying !== update) return;
+    this.#verifying = undefined;
+    if (mismatch !== null) return this.#fail("download", mismatch);
+    this.#cancelStall();
     if (this.#options.stage !== undefined) {
       this.#updater.autoInstallOnAppQuit = true;
       this.#options.stage();
     }
+    this.#staged = update;
     this.#set({ state: "ready", version });
     this.#options.onReady({ version });
   }
 
   #available(info: AvailableUpdate): void {
+    // A check that was already out when the download finished can answer during the verification. Downloading what it
+    // offers would have electron-updater report the same file again, or replace it with another release's.
+    if (this.#status.state === "ready" || this.#verifying !== undefined || this.#outdated) return;
     const floor = info.minimumVersion;
     const current = this.#options.currentVersion;
     if (typeof floor === "string" && isBelow(current, floor)) {
@@ -230,22 +284,36 @@ export class UpdateWatch {
     });
   }
 
-  /** One check; skipped while one runs, while a download runs, and once a release is staged. */
+  /**
+   * One check; skipped while one runs, while a download runs or is being verified, and once a release is staged. The
+   * stalled line leaves a finished download's verification pending under a state that would otherwise let a check in.
+   */
   check(): void {
     const { state } = this.#status;
     if (state === "checking" || state === "downloading" || state === "ready") return;
+    if (this.#verifying !== undefined) return;
+    this.#asked = this.#channel;
     this.#set({ state: "checking" });
     this.#updater.checkForUpdates().then(
-      // A check that settles without an answer event (no feed configured) leaves nothing pending.
-      () => this.#status.state === "checking" && this.#set({ state: "idle" }),
-      (error: unknown) => {
-        if (this.#status.state === "checking")
-          this.#fail("check", error instanceof Error ? error.message : String(error));
-      },
+      () => this.#settled(null),
+      (error: unknown) => this.#settled(error instanceof Error ? error.message : String(error)),
     );
   }
 
-  /** Reads the other channel's feed from the next check on, which runs at once unless a release is already staged. */
+  /** The check that was out has ended, with `failure` or without; the events it sent have been heard by now. */
+  #settled(failure: string | null): void {
+    if (this.#status.state !== "checking") return;
+    const outdated = this.#outdated;
+    // A check that settles without an answer event (no feed configured) leaves nothing pending.
+    if (outdated || failure === null) this.#set({ state: "idle" });
+    else this.#fail("check", failure);
+    if (outdated) this.check();
+  }
+
+  /**
+   * Reads the other channel's feed from the next check on, which runs at once unless a release is already staged, or as
+   * soon as a check that is still out for the channel before has settled.
+   */
   setChannel(channel: UpdateChannel): void {
     this.#channel = channel;
     this.#feed();
@@ -253,13 +321,57 @@ export class UpdateWatch {
     this.check();
   }
 
-  /** Quits and installs the staged update; false when none is staged. */
-  install(): boolean {
-    if (this.#status.state !== "ready") return false;
+  /**
+   * Quits and installs the staged update; false when none is staged, it is already installing or it was refused. `quietly` (an
+   * automatic install) skips the Windows installer's window and relaunches into the new release.
+   */
+  install(quietly = false): boolean {
+    if (this.#status.state !== "ready" || this.#installing) return false;
+    const started = this.#start(() =>
+      quietly ? this.#updater.quitAndInstall(true, true) : this.#updater.quitAndInstall(),
+    );
+    if (started) this.#report("installed");
+    return started;
+  }
+
+  /**
+   * Whether the install started. electron-updater answers a refusal with its error event before quitAndInstall returns,
+   * and a throw counts as one too; an error heard later, a check that was still out, says nothing about the install.
+   */
+  #start(quitAndInstall: () => void): boolean {
     this.#installing = true;
-    this.#report("installed");
-    this.#updater.quitAndInstall();
-    return true;
+    this.#starting = true;
+    try {
+      if (this.#staged !== undefined) {
+        this.#options.openInstaller?.(this.#staged.file);
+        this.#options.keeper?.keep(this.#staged.file);
+      }
+      quitAndInstall();
+    } catch (error) {
+      // A refusal it had already told of by its event is not told twice.
+      if (this.#installing) this.#refused(error instanceof Error ? error.message : String(error));
+    } finally {
+      this.#starting = false;
+    }
+    if (!this.#installing) this.#options.keeper?.restore();
+    return this.#installing;
+  }
+
+  /**
+   * macOS: Squirrel.Mac could not take the staged release, now or while Restart to update waited for it. With the switch
+   * off, electron-updater's next quitAndInstall hands the file over again instead of waiting for a fetch that ended.
+   */
+  stageFailed(message: string): void {
+    this.#updater.autoInstallOnAppQuit = false;
+    if (this.#installing) this.#refused(message);
+    else this.#options.log(`update stage: ${message}`);
+  }
+
+  /** The app was not replaced, by a folder it may not write to for one: the release can be asked for again. */
+  #refused(message: string): void {
+    this.#installing = false;
+    this.#options.log(`update install: ${message}`);
+    if (this.#status.state === "ready") this.#options.onRefused?.({ version: this.#status.version, message });
   }
 
   /**
@@ -268,7 +380,6 @@ export class UpdateWatch {
    */
   quitting(exitCode: number): void {
     if (this.#status.state !== "ready" || this.#installing || exitCode !== 0) return;
-    this.#installing = true;
-    this.#updater.quitAndInstall(true, false);
+    this.#start(() => this.#updater.quitAndInstall(true, false));
   }
 }
