@@ -40,21 +40,33 @@ export interface DictationOptions {
   readonly unavailableReason?: VoiceError;
   /** Where a recognizer can run on Apple's servers (the macOS app), how the person answers for that. */
   readonly server?: ServerChoice;
+  /** Calls the listener whenever the choice of engine may have changed; returns how to stop. */
+  readonly watch?: (listener: () => void) => () => void;
   readonly now?: () => number;
 }
 
 const IDLE: DictationState = { kind: "idle" };
 
+/** The session under way: where it recognizes, what it heard so far, and how to stop watching the choice of engine. */
+interface Live {
+  readonly session: Recognizer;
+  readonly recognizer: RecognizerClass;
+  readonly local: boolean;
+  readonly words: () => string;
+  readonly unwatch: () => void;
+}
+
 /**
  * One dictation into one terminal, from the mic to the transcript typed at its cursor. Audio goes only where the
- * browser's recognizer sends it, and to its speech service only once the user allowed that; nothing here keeps it.
+ * browser's recognizer sends it, and to its speech service only once the user allowed that; nothing here keeps it. A
+ * session on a service ends as soon as that service is no longer the one chosen, here or in another tab.
  */
 export class Dictation {
   /** Read afresh at each use, so a setting changed since (Choose Soniox) applies to the next start. */
   readonly #resolve: () => DictationOptions;
   #state: DictationState = IDLE;
   readonly #listeners = new Set<() => void>();
-  #session: Recognizer | null = null;
+  #live: Live | null = null;
   /** What the question on screen would start on the browser's service, this device or Apple's servers. */
   #asked: RecognizerClass | null = null;
   /** Bumped by every new start, cancel and close, so an install or a session that outlived its turn changes nothing. */
@@ -135,7 +147,7 @@ export class Dictation {
   stop(): void {
     if (this.#state.kind !== "listening") return;
     this.#set({ kind: "transcribing", since: this.#state.since });
-    this.#session?.stop();
+    this.#live?.session.stop();
   }
 
   /** Cancel: drop the audio and every word heard; nothing is offered or typed. */
@@ -146,9 +158,7 @@ export class Dictation {
   /** Back to the mic alone from any state, ending a session or an install still under way. */
   close(): void {
     this.#next();
-    const session = this.#session;
-    this.#session = null;
-    session?.abort();
+    this.#release()?.abort();
     this.#set(IDLE);
   }
 
@@ -167,6 +177,36 @@ export class Dictation {
   #stillAsked(): RecognizerClass | null {
     const { support } = this.#options;
     return support.kind === "ok" && support.recognizer === this.#asked ? this.#asked : null;
+  }
+
+  /** Whether speech in `lang` may go to this recognizer's service, as the person's choice stands now. */
+  #mayHear(recognizer: RecognizerClass, lang: string): boolean {
+    const { support, engine, server } = this.#options;
+    if (support.kind !== "ok" || support.recognizer !== recognizer) return false;
+    return engine() === "service" || server?.allowed(lang) === true;
+  }
+
+  /**
+   * The service listening is no longer the one chosen: aborted, never stopped, since a stop may still send what was
+   * recorded. The words already heard are offered like any transcript.
+   */
+  #withdraw(): void {
+    const live = this.#live;
+    if (live === null || live.local || this.#mayHear(live.recognizer, live.session.lang)) return;
+    // Reading the choice can itself bring a change that ended this session.
+    if (this.#live !== live) return;
+    const transcript = live.words().trim();
+    this.#next();
+    this.#release()?.abort();
+    this.#set(transcript === "" ? IDLE : { kind: "ready", transcript });
+  }
+
+  /** Lets go of the session under way, so nothing it still says is heard, and returns it. */
+  #release(): Recognizer | null {
+    const live = this.#live;
+    this.#live = null;
+    live?.unwatch();
+    return live?.session ?? null;
   }
 
   #next(): number {
@@ -215,8 +255,11 @@ export class Dictation {
   }
 
   #listen(Recognizer: RecognizerClass, local: boolean): void {
+    const lang = this.#options.language();
+    // The choice may have changed while a question or a check was answered.
+    if (!local && !this.#mayHear(Recognizer, lang)) return this.close();
     const session = new Recognizer();
-    session.lang = this.#options.language();
+    session.lang = lang;
     // One utterance: the recognizer ends the session itself when the speech ends (#194 Q5), with no timer of our own.
     session.continuous = false;
     session.interimResults = true;
@@ -224,7 +267,7 @@ export class Dictation {
     let text = "";
     let failure: VoiceError | null = null;
     let detail: unknown;
-    const current = () => this.#session === session;
+    const current = () => this.#live?.session === session;
     session.addEventListener("speechstart", () => {
       if (current() && this.#state.kind === "listening") this.#set({ ...this.#state, heard: true });
     });
@@ -246,7 +289,7 @@ export class Dictation {
     });
     session.addEventListener("end", () => {
       if (!current()) return;
-      this.#session = null;
+      this.#release();
       const transcript = text.trim();
       if (failure !== null) {
         const reason = failure;
@@ -254,13 +297,14 @@ export class Dictation {
       }
       return this.#set(transcript === "" ? { kind: "error", reason: "no-speech" } : { kind: "ready", transcript });
     });
-    this.#session = session;
+    const unwatch = this.#options.watch?.(() => this.#withdraw()) ?? (() => undefined);
+    this.#live = { session, recognizer: Recognizer, local, words: () => text, unwatch };
     this.#set({ kind: "listening", since: (this.#options.now ?? Date.now)(), heard: false, text: "" });
     try {
       session.start();
     } catch (cause) {
       if (!(cause instanceof DOMException)) throw cause;
-      this.#session = null;
+      this.#release();
       this.#set({ kind: "error", reason: "service" });
     }
   }

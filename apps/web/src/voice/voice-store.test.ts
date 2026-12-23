@@ -35,7 +35,17 @@ test("on-device only, chosen in one tab, outlives a language another tab picks",
   expect(second.value.engine).toBe("device");
 });
 
-test("a dictation under way keeps the engine it started with; the next one uses what another tab chose", async () => {
+test("a tab the browser has not told yet never writes the old service back, whatever it saves", async () => {
+  const [first, second] = [await openTab(), await openTab()];
+  first.update({ engine: "device" });
+  // No storage event: this tab still shows the old choice as it saves its own.
+  expect(second.value.engine).toBe("service");
+  second.update({ languages: ["en-US"] });
+  second.update({ languages: ["en-US", "ja-JP"] });
+  expect(saved()).toEqual({ engine: "device", languages: ["en-US", "ja-JP"] });
+});
+
+test("a dictation under way on the service ends as another tab's choice of on-device only arrives", async () => {
   const [first, second] = [await openTab(), await openTab()];
   const made: Fake[] = [];
   class Recognizer extends Fake {
@@ -50,14 +60,13 @@ test("a dictation under way keeps the engine it started with; the next one uses 
     language: () => "ko-KR",
     engine: () => second.value.engine,
     remember: () => undefined,
+    watch: second.subscribe,
   });
   await dictation.start();
   first.update({ engine: "device" });
   window.dispatchEvent(Object.assign(new Event("storage"), { key: VOICE_KEY }));
-  expect(second.value.engine).toBe("device");
-  expect(dictation.state.kind).toBe("listening");
-  expect(made.map((each) => [each.processLocally, each.aborted])).toEqual([[false, false]]);
-  dictation.close();
+  expect(dictation.state).toEqual({ kind: "idle" });
+  expect(made.map((each) => [each.processLocally, each.aborted, each.stopped])).toEqual([[false, true, false]]);
   await dictation.start();
   expect(made.map((each) => each.processLocally)).toEqual([false, true]);
 });

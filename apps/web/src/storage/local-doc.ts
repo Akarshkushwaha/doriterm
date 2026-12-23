@@ -50,6 +50,12 @@ export class LocalDocStore<T extends object> {
     this.#set(next);
   }
 
+  /** Takes what storage holds now, for a decision that must not wait for the browser to tell of another tab's change. */
+  refresh(): void {
+    const now = { ...this.#stored(), ...this.#unsaved };
+    if (JSON.stringify(now) !== JSON.stringify(this.#value)) this.#set(now);
+  }
+
   /** What storage holds; this tab's own value when it holds nothing or refuses the read, never the defaults instead. */
   #stored(): T {
     const storage = this.#storage();
