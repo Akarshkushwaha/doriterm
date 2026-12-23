@@ -128,10 +128,10 @@ An address that is not a restart-stopped terminal: `missing`. CLI: `sessions`. M
 
 ## Command palette
 
-`dt.palette.actions()` lists the desktop palette's actions: `{ id, label, instead? }`, the app's own ids (`pane.split:right`, `app.devices`, ...). `dt.palette.run(id, { pane, tab, space, name, path, url, folder, on, asked, dryRun })` runs one as the app would on the pane, tab or space in view, which an agent names:
+`dt.palette.actions()` lists the desktop palette's actions: `{ id, label, instead? }`, the app's own ids (`pane.split:right`, `app.devices`, ...). `dt.palette.run(id, { pane, tab, space, name, path, url, folder, on, asked, dryRun })` runs one as the app would on the pane, tab or space in view, which an agent names (a `pane` address also names its window and tab):
 
 - `tab.new`, `pane.split:right|down`: start a shell in `folder` and show it. Dry run of a shell-starting action: `usage`.
-- `app.open_file` (`path`), `app.open_browser` (`url`), `app.devices`, `app.sessions`: open those panes (beside `pane` when given).
+- `app.open_file` (`path`), `app.open_browser` (`url`), `app.open_files` (`folder`), `app.devices`, `app.sessions`: open those panes (beside `pane` when given).
 - `pane.close`, `pane.equalize`, `tab.close`, `tab.rename`, `space.new`, `space.rename`: change the layout, all through the calls above.
 - An action with `instead` is `unsupported`: either another call does it with both ends named (`dt.workspace.swapPanes(a, b)` for the swaps), or it changes only one device's own view (sidebar, text size, settings, the palette itself), which no document the app follows holds.
 

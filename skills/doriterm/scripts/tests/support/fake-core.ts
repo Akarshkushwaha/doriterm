@@ -3,7 +3,7 @@ import type { Deps } from "../../src/commit.ts";
 import { coreError } from "../../src/errors.ts";
 import { fileJournal } from "../../src/journal.ts";
 import { isRaw, rawOf, text, type Raw } from "../../src/json.ts";
-import type { Rpc } from "../../src/rpc.ts";
+import { addressOn, LOCAL, type Rpc } from "../../src/rpc.ts";
 import { asHcAnswers, execReply, machineRow, statusReply, terminalRow } from "./hc-shapes.ts";
 import { scratchDir } from "./scratch.ts";
 
@@ -65,8 +65,6 @@ export const space = (id: string, name: string, tabs: readonly Raw[] = []): Raw 
   folder: "",
   tabs,
 });
-
-const LOCAL = "local";
 
 export const fakeCore = (setup: {
   readonly spaces?: readonly Raw[];
@@ -186,7 +184,7 @@ export const fakeCore = (setup: {
     }
     if (method === "terminal.run") {
       const started: FakeTerminal = {
-        address: `t${state.terminals.length + 100}`,
+        address: addressOn(text(params, "on") ?? LOCAL, `t${state.terminals.length + 100}`),
         cwd: text(params, "cwd") ?? "/home/me",
       };
       state.terminals = [...state.terminals, started];

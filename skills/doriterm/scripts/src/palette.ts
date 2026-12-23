@@ -9,12 +9,14 @@ import { compact, rawOf, text } from "./json.ts";
 import type { PaneOpened, PanesApi } from "./panes-api.ts";
 import type { Side } from "./panes.ts";
 import { onOf, type Rpc } from "./rpc.ts";
+import { paneOf } from "./viewer-model.ts";
 import type { workspaceApi } from "./workspace.ts";
 
 type WorkspaceApi = ReturnType<typeof workspaceApi>;
 
 /** What an action acts on, where the app takes it from the pane, tab or space in view. */
 export type PaletteRun = {
+  /** The terminal it shows, or its address, which names the window and the tab too. */
   readonly pane?: string;
   readonly tab?: string;
   readonly space?: string;
@@ -173,13 +175,14 @@ export const paletteApi = (
       panes.open({
         kind: "files",
         folder: need(given, "folder", "app.open_files"),
+        ...beside(given),
         ...where(given),
       }),
     "pane.split:right": (given) => split(given, "right", "pane.split:right"),
     "pane.split:down": (given) => split(given, "down", "pane.split:down"),
     "pane.close": (given) => panes.close(need(given, "pane", "pane.close"), where(given)),
     "pane.equalize": (given) =>
-      workspace.equalize(need(given, "pane", "pane.equalize"), where(given)),
+      workspace.equalize(given.tab ?? need(given, "pane", "pane.equalize"), where(given)),
     "tab.close": (given) =>
       workspace.hide(given.tab ?? need(given, "pane", "tab.close"), at(given)),
     "tab.rename": (given) =>
@@ -195,8 +198,8 @@ export const paletteApi = (
         need(given, "name", "space.rename"),
         at(given),
       ),
-    "app.devices": (given) => panes.open({ kind: "devices", ...where(given) }),
-    "app.sessions": (given) => panes.open({ kind: "sessions", ...where(given) }),
+    "app.devices": (given) => panes.open({ kind: "devices", ...beside(given), ...where(given) }),
+    "app.sessions": (given) => panes.open({ kind: "sessions", ...beside(given), ...where(given) }),
   };
   return {
     /** Every action the desktop palette lists, with `instead` on those the SDK does not run. */
@@ -218,9 +221,16 @@ export const paletteApi = (
           action.instead ?? OWN_VIEW,
         );
       checkOptions(fail, `palette.run ${id}`, given, RUN);
-      return runs(given);
+      return runs(located(given));
     },
   };
+};
+
+/** A pane's address says which window and tab the action runs in, whatever `on` says. */
+const located = (given: PaletteRun): PaletteRun => {
+  if (given.pane === undefined) return given;
+  const { machine, tab } = paneOf(given.pane);
+  return tab === undefined ? given : { ...given, on: machine, tab: given.tab ?? tab };
 };
 
 const beside = (given: PaletteRun) => (given.pane === undefined ? {} : { beside: given.pane });
