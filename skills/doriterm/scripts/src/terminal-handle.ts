@@ -139,7 +139,9 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
       const reply = rawOf(
         await rpc("terminal.send", params).catch(async (error: unknown) => {
           // A send whose outcome is lost keeps its key, so it is read, not resent.
-          if (claim !== undefined && typedNothing(error)) await releaseKey(rpc, terminal, claim);
+          // A key that cannot be freed stays taken; why the send was refused says more than that does.
+          if (claim !== undefined && typedNothing(error))
+            await releaseKey(rpc, terminal, claim).catch(() => undefined);
           throw error;
         }),
       );

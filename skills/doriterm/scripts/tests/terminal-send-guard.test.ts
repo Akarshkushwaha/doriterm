@@ -143,6 +143,21 @@ describe("a keyed send", () => {
     expect(sends(core)).toHaveLength(1);
   });
 
+  test("a refusal is told also when its key cannot be freed", async () => {
+    const core = lanes({}, { status: "blocked" });
+    let labels = 0;
+    const rpc: Rpc = async (method, params) => {
+      if (method === "terminal.label" && ++labels === 2) throw coreError("unavailable", "gone");
+      return core.rpc(method, params);
+    };
+
+    const refused = await failureOf(
+      terminalHandle(rpc, "build/t7").send("do T-7", { key: "T-7.1" }),
+    );
+
+    expect([labels, hasCode(refused, "blocked")]).toEqual([2, true]);
+  });
+
   test("a sender that lost the race to a refused one does not hold the key", async () => {
     const core = lanes({}, { status: "blocked" });
     const send = () => terminalHandle(core.rpc, "build/t7").send("do T-7", { key: "T-7.1" });
