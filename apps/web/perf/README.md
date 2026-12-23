@@ -17,6 +17,7 @@ Each `*.perf.ts` test wraps one interaction in `measure(page, name, action)` and
 | `inpDelayMs`, `inpProcessingMs`, `inpPresentationMs` | INP split into input delay, handlers and the wait for paint (they sum to `inpMs`) | all that report it |
 | `longFrames`                                         | long animation frames (LoAF; frames over 50 ms where LoAF is missing)             | all                |
 | `blockingMs`                                         | LoAF blocking time: frame time past 50 ms during which input waited               | Chromium (LoAF)    |
+| `readyMs`                                            | a wait's length: navigation to prompt, or connection drop to typed output         | all                |
 | `heapMB`                                             | JS heap after a full garbage collection                                           | Chromium           |
 
 Each run's JSON also keeps `attribution` (#3459 M4): the INP interaction's event and target with the scripts of the
@@ -27,7 +28,8 @@ has an Attribution table: per build and scenario, the slowest round's INP and th
 Profiles: `chromium-phone` (393x852 @3x, touch, 4x CPU throttle, `PERF_THROTTLE` changes it) and `webkit-phone` (same size, 1x).
 
 Scenarios: `agents-fling`, `settings-{Keybindings,Terminal,Appearance,Machines}-scroll`, `agent-open`, `agent-back`,
-`edge-swipe-back` (Chromium), `space-tab-open`, `terminal-open`, `jump-open`, `keybar-hscroll`, `keybar-taps`.
+`edge-swipe-back` (Chromium), `space-tab-open`, `terminal-open`, `jump-open`, `keybar-hscroll`, `keybar-taps`, `cold-load`,
+`reconnect`.
 
 ## Running
 
