@@ -134,6 +134,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-read-ranges",
+      "spec": "specs/tla/skill-read-ranges.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/machine-files.ts"],
+      "description": "A file read in several ranges is returned only when all of them came from one version of it"
     }
   ]
 }

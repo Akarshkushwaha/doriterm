@@ -156,9 +156,9 @@ export const fileRefApi = (rpc: Rpc) => ({
       );
     }
     const ranges = rangeReader(rpc, { on: text(machine, "name") ?? "" });
-    const size = await ranges.size(ref.path);
-    if (size !== ref.size) throw changed(ref, `${size} bytes`);
-    await receive(ref, to, (take) => ranges.read(ref.path, size, take));
+    const state = await ranges.state(ref.path);
+    if (state.size !== ref.size) throw changed(ref, `${state.size} bytes`);
+    await receive(ref, to, (take) => ranges.read(ref.path, state, take));
     return done(to);
   },
 });

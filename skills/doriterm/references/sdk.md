@@ -65,7 +65,7 @@ Fanout:
   - Core without: stage, unstage, discard, `worktrees.add` run git via `machine.exec` with fixed flags. Commit, checkout, `worktrees.remove`: `unsupported` (`needs_hc`), since only hc can check the grant; a person does those from the Changes panel.
 - Files:
   - `box.files.read(path, { startLine, endLine })` → text: whole file (any number of replies) or lines `startLine..endLine` (1-based, inclusive). Line count changed mid-read: `busy` (code `file_changed`). A rewrite keeping the count goes unseen (hc's reply has nothing else to compare).
-  - `box.files.readBytes(path)` → whole file's bytes, any size, one reply per range. Size changed mid-read: `busy` (`file_changed`).
+  - `box.files.readBytes(path)` → whole file's bytes, any size, one reply per range. Changed mid-read: `busy` (`file_changed`).
   - `box.files.write(path, content)` → `{ path, bytes }`. Replaces the file, creates missing parents.
   - `box.files.edit(path, { oldText, newText, replaceAll })`, or an array of edits. Each `oldText` must occur exactly once in the original file, unless `replaceAll: true`. All apply or none. Missing, repeated or empty `oldText`: `usage`, file untouched.
   - `box.files.list(path)` → `[{ name, kind, bytes }]` by name; `kind`: `file`, `dir`, `link`, `other`.

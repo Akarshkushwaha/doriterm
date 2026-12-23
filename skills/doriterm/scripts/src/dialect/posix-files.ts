@@ -31,10 +31,16 @@ export const DELETE_SCRIPT = [
   `if [ -d "$1" ] && [ ! -L "$1" ]; then [ "$2" = r ] || exit ${IS_DIR}; rm -rf -- "$1"; else rm -f -- "$1"; fi`,
 ].join("\n");
 
-// `files.readBytes`: the size first, then the bytes from `$2` (1-based) on, at most `$3` of them,
-// so each range fits one exec reply.
-export const SIZE_SCRIPT = [`[ -e "$1" ] || exit ${MISSING}`, 'wc -c < "$1"'].join("\n");
-export const RANGE_SCRIPT = 'tail -c +"$2" -- "$1" | head -c "$3"';
+// One state of a file told from another: its device, inode and last change; nothing where stat is missing.
+const STAMP =
+  '{ stat -L -c "%d %i %y" -- "$1" || stat -L -f "%d %i %Fm" -- "$1"; } 2>/dev/null || true';
+
+// `files.readBytes`: the size and the stamp first, then the bytes from `$2` (1-based) on, at most
+// `$3` of them, so each range fits one exec reply; the stamp after a range comes on stderr.
+export const STATE_SCRIPT = [`[ -e "$1" ] || exit ${MISSING}`, 'wc -c < "$1" || exit', STAMP].join(
+  "\n",
+);
+export const RANGE_SCRIPT = `tail -c +"$2" -- "$1" | head -c "$3" || exit\n{ ${STAMP}; } >&2`;
 
 const KIND = { f: "file", d: "dir", l: "link", o: "other" } as const;
 
@@ -78,10 +84,16 @@ export const entriesOf = (fail: Fail, path: string, ran: Ran): readonly FileEntr
   return entries.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 };
 
-export const sizeOf = (fail: Fail, path: string, ran: Ran): number => {
+export type FileState = { readonly size: number; readonly stamp: string };
+
+export const stateOf = (fail: Fail, path: string, ran: Ran): FileState => {
   if (ran.exitCode !== 0) throw failed(fail, path, ran, false);
-  return Number(ran.stdout.trim());
+  const [size = "", stamp = ""] = ran.stdout.trim().split("\n");
+  return { size: Number(size), stamp };
 };
+
+/** The stamp a range's reply ends its stderr with. */
+export const stampAfter = (stderr: string): string => stderr.trim().split("\n").at(-1) ?? "";
 
 export const deleted = (fail: Fail, path: string, ran: Ran, recursive: boolean): void => {
   if (ran.exitCode !== 0) throw failed(fail, path, ran, recursive);
