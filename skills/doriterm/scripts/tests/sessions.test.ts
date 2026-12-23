@@ -5,7 +5,7 @@ import type { Raw } from "../src/json.ts";
 import { sessionsApi } from "../src/sessions.ts";
 import { workspaceApi } from "../src/workspace.ts";
 import { depsFor, fakeCore, space, tab } from "./support/fake-core.ts";
-import { terminalRow } from "./support/hc-shapes.ts";
+import { machineRow, terminalRow } from "./support/hc-shapes.ts";
 import { scratchDir } from "./support/scratch.ts";
 
 const stopped = (address: string, argv: readonly string[], reason: string): Raw =>
@@ -137,6 +137,59 @@ test("restore answers for every address: a refused start, a refused placement an
     { stopped: "t6", address: "t11", placed: false, error: { code: "unavailable" } },
   ]);
   expect(runs(core).map((params) => params["cwd"])).toEqual(["/srv/t4", "/srv/t5", "/srv/t6"]);
+});
+
+test("a pane this window borrows from the terminal's machine is listed and gets the restored terminal", async () => {
+  const borrowed = (machine: string, terminal: string): Raw => ({
+    mod: "doriterm.terminal",
+    props: { machine, terminal },
+  });
+  const root = (content: Raw): Raw => ({
+    id: "tb-api",
+    type: "row",
+    children: [{ id: "p-api", type: "block", content }],
+  });
+  const row = terminalRow("build/t4", {
+    argv: ["bash"],
+    cwd: "/srv",
+    state: "finished",
+    reason: "server_stop",
+  });
+  const core = fakeCore({
+    // This machine's own t4 and another machine's are other terminals: their panes stay.
+    spaces: [
+      space("sp-home", "Home", [
+        tab("tb-own", "own", "t4"),
+        { id: "tb-far", name: "far", root: root(borrowed("core-far", "t4")) },
+        { id: "tb-api", name: "api", root: root(borrowed("core-build", "t4")) },
+      ]),
+    ],
+    remoteSpaces: { build: [] },
+    answers: {
+      "terminal.list": () => ({
+        terminals: [row],
+        hidden_finished: 0,
+        machines: [machineRow("build")],
+      }),
+      "terminal.run": () => terminalRow("build/t9"),
+    },
+  });
+  const sessions = sessionsApi(depsFor(core), undefined);
+  expect(await sessions.list()).toMatchObject([{ pane: "local/tb-api/p-api" }]);
+  expect(await sessions.restore(["build/t4"])).toMatchObject([
+    { address: "build/t9", placed: true },
+  ]);
+  expect(core.value()).toMatchObject({
+    spaces: [
+      {
+        tabs: [
+          tab("tb-own", "own", "t4"),
+          { id: "tb-far", root: root(borrowed("core-far", "t4")) },
+          { id: "tb-api", root: root(borrowed("core-build", "t9")) },
+        ],
+      },
+    ],
+  });
 });
 
 test("a dry run starts nothing and writes nothing", async () => {

@@ -39,7 +39,7 @@ export function run(outcome: "started" | "refused" | "lostAfterStart" | "lostBef
   next();
 }
 
-// placeIn(): written or refused, the row keeps its new address.
+// placeIn() for each window that can show it, as one step: written or refused, the row keeps its new address.
 export function place() {
   if (placing === "none") return;
   placing = "none";
