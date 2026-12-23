@@ -7,7 +7,7 @@
  *
  * /kept-assets.json says what the live build serves under /assets/: each file's sha256, and for a file an earlier build
  * left, when it goes. This build's own files always win. A file that does not arrive, or arrives with other bytes, is
- * left out with a warning: an old file never stops a deploy.
+ * left out with a warning, and so is every file not here after STEP_MS: an old file never stops a deploy.
  *
  * Usage: bun .github/scripts/keep-assets.ts <https origin>
  */
@@ -22,6 +22,8 @@ export const KEEP_MS = 24 * 60 * 60 * 1000;
 export const MAX_KEPT = 10_000;
 const FETCHES = 32;
 const ANSWER_MS = 30_000;
+/** For everything read from the origin, its list included. */
+const STEP_MS = 2 * 60 * 1000;
 
 /** A name the build gives a file: nothing that could be written outside dist/assets. */
 const ASSET = /^assets\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*$/;
@@ -47,11 +49,19 @@ function parseList(value: unknown): Kept[] {
   });
 }
 
+/** Ends one request after ANSWER_MS, or with the whole step. */
+const within = (deadline: AbortSignal): AbortSignal => AbortSignal.any([deadline, AbortSignal.timeout(ANSWER_MS)]);
+
 /** What the origin serves now; empty before the first build with a list, whose place the app's page answers. */
-async function liveList(fetcher: Fetch, origin: string, log: (line: string) => void): Promise<Kept[]> {
+async function liveList(
+  fetcher: Fetch,
+  origin: string,
+  deadline: AbortSignal,
+  log: (line: string) => void,
+): Promise<Kept[]> {
   const url = `${origin}/${LIST}`;
   try {
-    const response = await fetcher(url, { cache: "no-store", signal: AbortSignal.timeout(ANSWER_MS) });
+    const response = await fetcher(url, { cache: "no-store", signal: within(deadline) });
     if (response.ok && (response.headers.get("content-type") ?? "").includes("json"))
       return parseList(await response.json());
     log(`::warning title=Keep assets::${url} -> ${response.status}: it lists no files, so none are kept`);
@@ -66,9 +76,11 @@ export async function keepAssets(options: {
   readonly origin: string;
   readonly now: number;
   readonly fetcher: Fetch;
+  /** Ends the requests still out and asks for no more; what has arrived by then is kept. */
+  readonly deadline: AbortSignal;
   readonly log: (line: string) => void;
 }): Promise<void> {
-  const { dist, origin, now, fetcher, log } = options;
+  const { dist, origin, now, fetcher, deadline, log } = options;
   const own: Kept[] = readdirSync(join(dist, "assets"), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => {
@@ -77,7 +89,7 @@ export async function keepAssets(options: {
       return { path, sha256: sha256(readFileSync(file)), until: null };
     });
   const built = new Set(own.map(({ path }) => path));
-  const wanted = (await liveList(fetcher, origin, log))
+  const wanted = (await liveList(fetcher, origin, deadline, log))
     .filter(({ path }) => !built.has(path))
     .map(({ path, sha256: hash, until }) => ({ path, sha256: hash, until: until ?? now + KEEP_MS }))
     .filter(({ until }) => until > now)
@@ -85,12 +97,14 @@ export async function keepAssets(options: {
     .slice(0, MAX_KEPT);
 
   const kept: Kept[] = [];
+  let refused = 0;
   const queue = wanted.values();
   const take = async (): Promise<void> => {
     for (const file of queue) {
+      if (deadline.aborted) return;
       try {
         // oxlint-disable-next-line no-await-in-loop -- FETCHES of these loops share the queue
-        const response = await fetcher(`${origin}/${file.path}`, { signal: AbortSignal.timeout(ANSWER_MS) });
+        const response = await fetcher(`${origin}/${file.path}`, { signal: within(deadline) });
         if (!response.ok) throw new Error(`status ${response.status}`);
         // oxlint-disable-next-line no-await-in-loop -- as above
         const bytes = new Uint8Array(await response.arrayBuffer());
@@ -100,11 +114,15 @@ export async function keepAssets(options: {
         writeFileSync(target, bytes);
         kept.push(file);
       } catch (error) {
+        if (deadline.aborted) return;
+        refused += 1;
         log(`::warning title=Keep assets::${file.path} is not kept: ${String(error)}`);
       }
     }
   };
   await Promise.all(Array.from({ length: FETCHES }, take));
+  const late = wanted.length - kept.length - refused;
+  if (late > 0) log(`::warning title=Keep assets::${late} files had not arrived in time and are not kept`);
   writeFileSync(join(dist, LIST), `${JSON.stringify({ files: [...own, ...kept] })}\n`);
   log(`${own.length} files of this build, ${kept.length} of earlier builds`);
 }
@@ -115,5 +133,12 @@ if (import.meta.main) {
     console.error("usage: bun .github/scripts/keep-assets.ts <https origin>");
     process.exit(2);
   }
-  await keepAssets({ dist: DIST, origin, now: Date.now(), fetcher: realIo.fetch, log: (line) => console.log(line) });
+  await keepAssets({
+    dist: DIST,
+    origin,
+    now: Date.now(),
+    fetcher: realIo.fetch,
+    deadline: AbortSignal.timeout(STEP_MS),
+    log: (line) => console.log(line),
+  });
 }
