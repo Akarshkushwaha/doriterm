@@ -10,7 +10,8 @@ import { DoritermError, fail } from "./errors.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { asNode, type Node } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
-import { machinesIn, parseTerminal } from "./terminals.ts";
+import { wordsOf } from "./targets.ts";
+import { isProtected, machinesIn, parseTerminal } from "./terminals.ts";
 import {
   panesOf,
   remoteTerminalBlock,
@@ -40,6 +41,8 @@ export type Restorable = {
   readonly endedMs: number | null;
   /** A bare shell or an agent re-runs; anything else is typed at the new shell's prompt, not run. */
   readonly rerun: boolean;
+  /** A person opened it: restored or dismissed only with their words in `asked`. */
+  readonly protected: boolean;
   /** The pane that showed it, when a tab still does. */
   readonly pane?: string;
 };
@@ -111,7 +114,17 @@ const rowOf = (raw: Raw): Restorable | null => {
     command,
     endedMs: count(raw, "finished_ms") ?? null,
     rerun: rerunsSafely(command),
+    protected: isProtected({ name: text(raw, "name") }),
   };
+};
+
+const mayAct = (row: Restorable, asked: string | undefined, action: string): void => {
+  if (row.protected && asked === undefined)
+    throw new DoritermError(
+      "protected",
+      `${row.address} was opened by a person; refusing to ${action} it`,
+      `${action} it only when the person asked: pass their words in { asked }`,
+    );
 };
 
 /** A window that can show a stopped terminal: its machine's own or, with `core`, one that borrows it. */
@@ -172,11 +185,13 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
       return stopped;
     });
   };
-  const placeIn = (window: Window, stopped: string, restored: string, dryRun: boolean) =>
+  type Given = { readonly dryRun: boolean; readonly asked: string | undefined };
+  const placeIn = (window: Window, stopped: string, restored: string, given: Given) =>
     commit(deps, {
       machine: window.machine,
       label: `restore ${stopped}`,
-      dryRun,
+      dryRun: given.dryRun,
+      ...(given.asked === undefined ? {} : { asked: given.asked }),
       plan: (snap) => {
         const shown = paneShowing(snap.spaces, stopped, window.core);
         if (shown === undefined)
@@ -197,15 +212,16 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     return parseTerminal(await deps.rpc("terminal.run", params)).address;
   };
   /** Its failure is part of the result: thrown, it would hide what the call already started. */
-  const restoreOne = async ({ row, windows }: Stopped, dryRun: boolean): Promise<Restored> => {
+  const restoreOne = async ({ row, windows }: Stopped, given: Given): Promise<Restored> => {
     const typed = row.rerun ? null : row.command.map(quote).join(" ");
     let address: string | null = null;
     let placed = false;
     try {
-      if (!dryRun) address = await start(row);
+      mayAct(row, given.asked, "restore");
+      if (!given.dryRun) address = await start(row);
       const restored = localOf(address ?? "<restored>");
       for (const window of windows) {
-        const change = await placeIn(window, localOf(row.address), restored, dryRun);
+        const change = await placeIn(window, localOf(row.address), restored, given);
         placed ||= change.ops.length > 0;
       }
       return { stopped: row.address, address, placed, typed };
@@ -237,21 +253,23 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     /** Starts each again in its folder and puts it in each pane its stopped terminal held, one by one. */
     restore: async (
       addresses: readonly string[],
-      given: { readonly dryRun?: boolean } = {},
+      given: { readonly dryRun?: boolean; readonly asked?: string } = {},
     ): Promise<readonly Restored[]> => {
-      checkOptions(fail, "sessions.restore", given, ["dryRun"]);
+      checkOptions(fail, "sessions.restore", given, ["dryRun", "asked"]);
+      const how = { dryRun: given.dryRun === true, asked: wordsOf(given.asked) };
       const done: Restored[] = [];
-      for (const stopped of await pick(addresses))
-        done.push(await restoreOne(stopped, given.dryRun === true));
+      for (const stopped of await pick(addresses)) done.push(await restoreOne(stopped, how));
       return done;
     },
     /** Removes their records: they leave Sessions on every device, and cannot be restored or peeked. */
     dismiss: async (
       addresses: readonly string[],
-      given: Readonly<Record<string, never>> = {},
+      given: { readonly asked?: string } = {},
     ): Promise<{ readonly dismissed: readonly string[] }> => {
-      checkOptions(fail, "sessions.dismiss", given, []);
+      checkOptions(fail, "sessions.dismiss", given, ["asked"]);
+      const asked = wordsOf(given.asked);
       const rows = (await pick(addresses)).map(({ row }) => row);
+      for (const row of rows) mayAct(row, asked, "dismiss");
       for (const row of rows) await deps.rpc("terminal.rm", { terminal: hcAddress(row.address) });
       return { dismissed: rows.map((row) => row.address) };
     },

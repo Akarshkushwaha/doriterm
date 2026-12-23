@@ -56,6 +56,7 @@ test("list names the terminals a restart stopped, with the pane that showed them
       command: ["bash"],
       endedMs: 5,
       rerun: true,
+      protected: false,
       pane: "local/tb-api/p-tb-api",
     },
     {
@@ -66,6 +67,7 @@ test("list names the terminals a restart stopped, with the pane that showed them
       command: ["env", "PORT=3000", "bun", "run", "dev"],
       endedMs: 5,
       rerun: false,
+      protected: false,
     },
   ]);
 });

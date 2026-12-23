@@ -6,6 +6,11 @@ import { s } from "../vendor/surface/schema.ts";
 const addresses = s.array(s.string(), {
   description: "Terminal addresses from sessions_list (t4, machine/t4).",
 });
+const asked = s.optional(
+  s.string({
+    description: "The person's own words asking for this; needed for a terminal they opened.",
+  }),
+);
 
 export const sessionsOps = (dt: Doriterm) => ({
   list: op({
@@ -18,20 +23,24 @@ export const sessionsOps = (dt: Doriterm) => ({
   restore: op({
     description:
       "Start each again in its folder, in the pane its stopped terminal held (workspace_undo takes the pane back). A bare shell or an agent re-runs; any other command is only typed back for the person, never run.",
-    input: s.object({ addresses, dryRun: s.optional(s.boolean()) }),
+    input: s.object({ addresses, dryRun: s.optional(s.boolean()), asked }),
     annotations: { idempotent: false, destructive: false },
-    run: async ({ addresses: picked, dryRun }) =>
-      (await dt.sessions.restore(picked, dryRun === undefined ? {} : { dryRun })).map((row) =>
-        "error" in row ? { ...row, error: describeError(row.error) } : row,
-      ),
+    run: async ({ addresses: picked, dryRun, asked: words }) =>
+      (
+        await dt.sessions.restore(picked, {
+          ...(dryRun === undefined ? {} : { dryRun }),
+          ...(words === undefined ? {} : { asked: words }),
+        })
+      ).map((row) => ("error" in row ? { ...row, error: describeError(row.error) } : row)),
     exitStatus: (rows) => (rows.some((row) => "error" in row) ? 1 : 0),
   }),
   dismiss: op({
     description:
       "Remove their records, so they leave Sessions on every device; they can no longer be restored or peeked at.",
-    input: s.object({ addresses }),
+    input: s.object({ addresses, asked }),
     annotations: { idempotent: false, destructive: true },
-    run: ({ addresses: picked }) => dt.sessions.dismiss(picked),
+    run: ({ addresses: picked, asked: words }) =>
+      dt.sessions.dismiss(picked, words === undefined ? {} : { asked: words }),
   }),
   peek: op({
     description: "The last lines a terminal printed (default 40); nothing is restored or sent.",

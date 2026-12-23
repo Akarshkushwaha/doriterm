@@ -77,3 +77,5 @@
   shows its file. (#5060)
 - In the agent SDK, opening a pane in a space whose name two spaces share is refused. It used to pick the first one.
   (#5061)
+- In the agent SDK, `dt.sessions.restore` and `dismiss` leave the terminals you opened yourself alone unless the agent
+  passes your own words asking for it. (#5064)
