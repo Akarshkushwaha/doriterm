@@ -324,6 +324,12 @@
       "spec": "specs/tla/skill-mesh-offer.tla.ts",
       "watch": ["skills/doriterm/scripts/src/mesh.ts", "skills/doriterm/scripts/src/enroll.ts"],
       "description": "One client's enrollments and invites open the host's single offer in turn, so no enrollment joins with a link the next one voided"
+    },
+    {
+      "id": "skill-bunshin-unsaved",
+      "spec": "specs/tla/skill-bunshin-unsaved.tla.ts",
+      "watch": ["skills/doriterm/scripts/endpoint/ledger.ts"],
+      "description": "An op that ended is answered with its outcome while the store cannot take it, and announced once when it can"
     }
   ]
 }

@@ -6,14 +6,14 @@ import type { Store } from "./store.ts";
 /**
  * bunshin publishes one job event when a durable request settles, `{ opId, machineId, outcome }`
  * with the journal's terminal state (hub-core mesh/durable-invoke-settlement.ts:32-37,
- * durable-invoke-lifecycle.ts:180: `completed` without an error, else `failed`).
+ * durable-invoke-lifecycle.ts:180: `completed` without an error, else `failed`, which a cut op is too:
+ * its result carries `indeterminate`).
  */
 export const jobPublisher =
   (store: Store, log: EventLog, machineId: string) =>
   (rowId: string): void => {
     const row = store.op(rowId);
-    if (row === undefined) return;
-    if (row.state !== "done" && row.state !== "failed") return;
+    if (row === undefined || row.state === "running") return;
     const outcome = row.state === "done" ? "completed" : "failed";
     log.append("job", { opId: row.opId, machineId, outcome });
   };

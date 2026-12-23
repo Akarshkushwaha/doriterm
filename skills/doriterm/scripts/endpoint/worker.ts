@@ -26,6 +26,7 @@ import { revocationsAt } from "./tokens/revocations.ts";
 import { pruneTrees, treeWatch } from "./tree-update.ts";
 
 const PROBE_MS = 2000;
+const PRUNE_EVERY_MS = 3_600_000;
 
 export type WorkerOptions = {
   readonly paths: EndpointPaths;
@@ -113,6 +114,14 @@ export const startWorker = async (options: WorkerOptions): Promise<Worker | unde
   const log = openEventLog(paths.store, clock);
   const publishJob = jobPublisher(store, log, options.machineId);
   const events = eventsReader(log, clock);
+  // The op is settled and saved: an event the log cannot take changes nothing about it.
+  const announce = (rowId: string): void => {
+    try {
+      publishJob(rowId);
+    } catch (error) {
+      reportError(error);
+    }
+  };
   let check = (): void => {};
   const book = ledger({
     store,
@@ -120,22 +129,29 @@ export const startWorker = async (options: WorkerOptions): Promise<Worker | unde
     clock,
     machineId: options.machineId,
     onSettled: (rowId) => {
-      publishJob(rowId);
+      announce(rowId);
       check();
     },
   });
-  book.recover();
+  book.recover().forEach(announce);
   book.purge();
   pruneTrees(owned, options.tree, clock);
+  let stopped = false;
   // Final pty snapshots outlive their recorders; a day after the last change they go.
   const roots = { state: paths.state, sockets: paths.sockets };
-  void pruneSnapshots(roots, clock, recorderDial(roots, clock)).catch(reportError);
-  let stopped = false;
+  let cancelPrune = (): void => {};
+  const prune = (): void => {
+    if (stopped) return;
+    void pruneSnapshots(roots, clock, recorderDial(roots, clock)).catch(reportError);
+    cancelPrune = clock.after(PRUNE_EVERY_MS, prune);
+  };
+  prune();
   let answering = 0;
   const stop = (code: number): void => {
     if (stopped) return;
     stopped = true;
     watch.stop();
+    cancelPrune();
     // The path goes before the listener stops, so a client never finds it refusing (#59).
     owned.remove(socket);
     server.stop();

@@ -143,10 +143,13 @@ export const openStore = (path: string) => {
       );
     },
     /** Rows a worker left `running` were cut mid-run; their effect is unknown. */
-    markCut: (nowMs: number): number =>
+    markCut: (nowMs: number): readonly string[] =>
       db
-        .query("UPDATE ops SET state = 'indeterminate', settled_at = ? WHERE state = 'running'")
-        .run(nowMs).changes,
+        .query(
+          "UPDATE ops SET state = 'indeterminate', settled_at = ? WHERE state = 'running' RETURNING row_id",
+        )
+        .all(nowMs)
+        .map((raw) => text(rawOf(raw), "row_id") ?? ""),
     /** Drops rows settled at or before `cutoff` and answers the artifacts no row holds any more. */
     purge: (cutoffMs: number): readonly string[] =>
       db
