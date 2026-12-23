@@ -31,3 +31,12 @@ test("the outcome of an automatic install is a toast of its own with nothing to 
   expect([installed?.type, installed?.id, installed?.restart]).toEqual(["success", undefined, false]);
   expect([failed?.type, failed?.id, failed?.restart]).toEqual(["warning", undefined, false]);
 });
+
+test("an update that did not fit names the space it needs and the space there was, beside the update's own toast", () => {
+  const toast = updateToast({ kind: "no-space", version: "0.2.0", needsMb: 778, freeMb: 500, drive: "C:" });
+  expect([toast?.type, toast?.id, toast?.restart]).toEqual(["warning", undefined, false]);
+  expect(toast?.description).toContain("needs 778 MB");
+  expect(toast?.description).toContain("500 MB were free");
+  const nowhere = updateToast({ kind: "no-space", version: "0.2.0", needsMb: 778, freeMb: 500, drive: null });
+  expect(nowhere?.description).toContain("needs 778 MB of free space, and");
+});
