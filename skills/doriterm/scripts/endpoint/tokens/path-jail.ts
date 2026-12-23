@@ -30,6 +30,8 @@ export const nodeJailFs = (cwd: () => string = () => process.cwd()): JailFs => (
 const PATH_KEYS: ReadonlyMap<string, string> = new Map([
   ["fs.read", "path"],
   ["fs.write", "path"],
+  // herdr-bunshin's own op; bunshin has no fs.edit.
+  ["fs.edit", "path"],
   ["fs.stat", "path"],
   ["fs.list", "path"],
   ["fs.grep", "path"],

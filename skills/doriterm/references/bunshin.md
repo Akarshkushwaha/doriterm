@@ -22,7 +22,7 @@ Import `connect` from `scripts/herdr-bunshin.ts`. Below: `bunshin` = that client
   - `read(path, { startLine, endLine })`: UTF-8 text. Binary or invalid UTF-8: `usage` / `not_text`; use `readBytes` for binaries.
   - `readBytes(path, { limitBytes })`, `readHandle(path)`.
   - `write(path, content)`: atomic, creates missing parents; large content goes as a checked artifact.
-  - `edit(path, { oldText, newText, replaceAll })`: the rules of `box.files.edit`.
+  - `edit(path, { oldText, newText, replaceAll })`: the rules of `box.files.edit`. In a task it is one `fs.edit`, so a token needs that op.
   - `list(path)`, `delete(path, { recursive })`, `glob(pattern)`, `grep(path, pattern)`.
   - A folder moves as one archive: `tar -czf` it on one side, `write` or `readBytes` the archive, `tar -xzf` it on the other side with `m.exec`.
 - **Policy.** `bunshin.setPolicy(machineId, policy)`, `bunshin.getPolicy(machineId)` keep tags, alias and `pathAppend` on the device; rows, `bunshin.machines.fanout(targets, fn, { tag })` and `m.exec` follow them.
