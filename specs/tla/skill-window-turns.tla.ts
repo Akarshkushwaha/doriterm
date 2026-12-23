@@ -1,7 +1,7 @@
 // Five window writes one client makes at once: inTurn and change in skills/doriterm/scripts/src/commit.ts.
-// Each reads the document, plans, and writes at the version it read; four lost races end it with a conflict.
-// Another session writes up to three times in between. Left out: what the changes are, and that the other
-// session's own writes can lose to a long row of these.
+// Each reads the document, plans, and writes at the version it read, and starts again when another write came first.
+// Other sessions write up to three times in between. A call gives up after 60 lost races (src/doc-write.ts), here after
+// four, one more than the others can cost it. Left out: what the changes are, and the pause before a new start.
 type Call = 0 | 1 | 2 | 3 | 4;
 
 let version = 0;

@@ -1,3 +1,4 @@
+import { untilWritten } from "./doc-write.ts";
 import { readDoc, viewOf, writeDoc, type AppDoc, type SpaceView } from "./doc.ts";
 import { DoritermError, hasCode } from "./errors.ts";
 import type { Journal, Written } from "./journal.ts";
@@ -38,8 +39,6 @@ export type Change = {
   readonly skipped: readonly string[];
   readonly written: boolean;
 };
-
-const WRITE_ATTEMPTS = 4;
 
 export const localPart = (address: string): string => address.slice(address.lastIndexOf("/") + 1);
 
@@ -144,40 +143,23 @@ const afterWrite = async (
 /** Plans, writes and records one change; the caller holds the turn (`inTurn`). */
 export const change = async (deps: Deps, request: Request): Promise<Change> => {
   const { machine, label } = request;
-  for (let attempt = 1; ; attempt += 1) {
-    const { doc, snap } = await snapshot(
-      deps.rpc,
-      machine,
-      attempt === 1 ? request.listed : undefined,
-    );
+  const { notes, next, wrote } = await untilWritten(async (first) => {
+    const { doc, snap } = await snapshot(deps.rpc, machine, first ? request.listed : undefined);
     const planned = request.plan(snap);
-    const base = { machine, label, notes: planned.notes };
-    const next = applyAll(doc.value, planned.ops, request.tolerant === true);
-    if (request.dryRun === true || next.ops.length === 0) {
-      return { ...base, ops: next.ops, skipped: next.skipped, written: false };
-    }
+    const applied = applyAll(doc.value, planned.ops, request.tolerant === true);
+    const plan = { notes: planned.notes, next: applied };
+    if (request.dryRun === true || applied.ops.length === 0) return { ...plan, wrote: undefined };
     const sentAt = Date.now();
-    let version: number;
-    try {
-      version = await writeDoc(deps.rpc, machine, { version: doc.version, value: next.value });
-    } catch (error) {
-      if (hasCode(error, "conflict") && attempt < WRITE_ATTEMPTS) continue;
-      throw error;
-    }
-    const notes = await afterWrite(deps, request, {
-      ops: next.ops,
-      asked: request.asked,
-      version,
-      sentAt,
+    const version = await writeDoc(deps.rpc, machine, {
+      version: doc.version,
+      value: applied.value,
     });
-    return {
-      ...base,
-      notes: [...base.notes, ...notes],
-      ops: next.ops,
-      skipped: next.skipped,
-      written: true,
-    };
-  }
+    return { ...plan, wrote: { version, sentAt } };
+  });
+  const { ops, skipped } = next;
+  if (wrote === undefined) return { machine, label, notes, ops, skipped, written: false };
+  const after = await afterWrite(deps, request, { ops, asked: request.asked, ...wrote });
+  return { machine, label, notes: [...notes, ...after], ops, skipped, written: true };
 };
 
 /** The last write each client has in hand per machine; sent together they would refuse each other. */
