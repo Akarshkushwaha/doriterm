@@ -42,7 +42,7 @@ test("writing to a core that takes nothing fails at once instead of waiting for 
 /**
  * An unrecognized APC command (Doriterm's own DSP surface protocol, `ESC _ dsp;...`, is one) carrying UTF-8 text
  * used to leak onto the grid once its payload held a multibyte character: a continuation byte in the C1 range
- * (0x80-0x97) ended the "unknown APC" string early through ghostty's "anywhere" C1 transitions, so the rest of the
+ * (0x80-0x9F) ended the "unknown APC" string early through ghostty's "anywhere" C1 transitions, so the rest of the
  * payload printed as literal ground-state text. Fixed in patches/ghostty/0009 (parse_table.zig's `sos_pm_apc_string`
  * state now treats high bytes as payload, matching the existing `dcs_passthrough` and `osc_string` carve-outs).
  */
