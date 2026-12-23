@@ -36,17 +36,17 @@ export type Viewer = {
 
 export const LIST_VIEWERS = "dt.viewer.list() names each open viewer by its pane address";
 
-/** A pane address's machine and pane id; a bare id or terminal is a pane of `on`'s window. */
+/** A pane address's machine, tab and pane id; a bare id or terminal is a pane of `on`'s window. */
 export const paneOf = (
   target: string,
   on: string = LOCAL,
-): { readonly machine: string; readonly pane: string } => {
+): { readonly machine: string; readonly tab?: string; readonly pane: string } => {
   const parts = target.split("/");
   if (parts.length !== 3) return { machine: on, pane: target };
-  const [machine = "", , pane = ""] = parts;
-  if (machine === "" || pane === "")
+  const [machine = "", tab = "", pane = ""] = parts;
+  if (machine === "" || tab === "" || pane === "")
     throw new DoritermError("usage", `${target} is not a pane address`, LIST_VIEWERS);
-  return { machine, pane };
+  return { machine, tab, pane };
 };
 
 /** The viewers among a window's panes (dt.panes.list's rows of kind file, image and pdf). */

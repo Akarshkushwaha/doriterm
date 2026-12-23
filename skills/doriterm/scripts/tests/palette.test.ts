@@ -10,7 +10,12 @@ import { scratchDir } from "./support/scratch.ts";
 const setup = () => {
   const core = fakeCore({
     spaces: [space("sp-home", "Home", [tab("tb-web", "web", "t2")])],
-    terminals: [{ address: "t2", name: "web" }],
+    remoteSpaces: { build: [space("sp-build", "Home", [tab("tb-api", "api", "t1")])] },
+    terminals: [
+      { address: "t2", name: "web" },
+      { address: "build/t1", name: "api" },
+    ],
+    machines: [{ name: "build", state: "connected" }],
   });
   const deps = depsFor(core);
   const panes = panesApi(deps, panelsApi(core.rpc, "t9").focus);
@@ -45,9 +50,37 @@ test("New tab and Split start a shell in the folder and show it, as the app does
   expect(rows.filter((row) => row.kind === "terminal").map((row) => row.tab)).toEqual([
     "web",
     "web",
-    "t101",
+    "t102",
   ]);
   await expect(palette.run("tab.new", { dryRun: true })).rejects.toMatchObject({ code: "usage" });
+});
+
+test("a pane address runs the action in its own window, and a split's shell starts on that machine", async () => {
+  const { core, panes, palette } = setup();
+  const [api] = await panes.list({ on: "build" });
+  const pane = api?.pane ?? "";
+  await palette.run("pane.split:right", { pane });
+  await palette.run("app.devices", { pane });
+  await palette.run("app.open_file", { pane, path: "/srv/a.txt" });
+  const [shell] = core.calls().filter((call) => call.method === "terminal.run");
+  expect(shell?.params["on"]).toBe("build");
+  const rows = await panes.list({ on: "build" });
+  expect(rows.map((row) => `${row.tab}:${row.kind}`).toSorted()).toEqual([
+    "api:devices",
+    "api:file",
+    "api:terminal",
+    "api:terminal",
+  ]);
+  expect((await panes.list()).map((row) => row.tab)).toEqual(["web"]);
+});
+
+test.each(["pane.equalize", "tab.close"])("%s takes a pane address for its tab", async (id) => {
+  const { core, panes, palette } = setup();
+  await palette.run("app.sessions", { pane: "t2" });
+  await workspaceApi(depsFor(core), join(scratchDir(), "none.json")).resizePane("t2", 0.8);
+  const [web] = await panes.list();
+  const change = await palette.run(id, { pane: web?.pane ?? "" });
+  expect(change).toMatchObject({ machine: "local", written: true });
 });
 
 test("Open file, Devices, Sessions, Close pane and New space change the shared layout", async () => {
