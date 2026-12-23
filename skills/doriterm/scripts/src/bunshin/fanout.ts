@@ -1,9 +1,9 @@
 import type { FanoutResult as DialectFanoutResult } from "../dialect/fanout.ts";
 import { FanoutDuplicateTargetError, FanoutOptionsError, FanoutTimeoutError } from "./errors.ts";
 import { bindToSignal, type StandaloneMachine } from "./machine.ts";
-import type { Schedule } from "./schedule.ts";
+import type { Schedule } from "../schedule.ts";
 
-export { realSchedule, type Schedule } from "./schedule.ts";
+export { realSchedule, type Schedule } from "../schedule.ts";
 
 export type FanoutTarget = StandaloneMachine | string;
 export type FanoutOptions = {

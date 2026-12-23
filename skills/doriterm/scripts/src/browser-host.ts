@@ -5,6 +5,7 @@ import { openStream, type HcStream } from "./hc-stream.ts";
 import { isRaw, type Raw } from "./json.ts";
 import { needsHc } from "./net.ts";
 import { LOCAL, onOf, type Rpc } from "./rpc.ts";
+import { realSchedule } from "./schedule.ts";
 import { holdAt, readUiDoc } from "./ui-doc.ts";
 
 const FOCUS_WAIT_MS = 5 * 60 * 1000;
@@ -84,17 +85,15 @@ const untilUnfocused = async (
   ms: number,
 ): Promise<void> => {
   const late = Promise.withResolvers<never>();
-  const timer = setTimeout(
-    () =>
-      late.reject(
-        new DoritermError(
-          "held",
-          `a person kept ${pane} focused for ${ms} ms`,
-          "try again when they leave it",
-          "wrong_state",
-        ),
+  const cancel = realSchedule(ms, () =>
+    late.reject(
+      new DoritermError(
+        "held",
+        `a person kept ${pane} focused for ${ms} ms`,
+        "try again when they leave it",
+        "wrong_state",
       ),
-    ms,
+    ),
   );
   const ended = stream.closed.then((reason) => {
     throw new DoritermError(
@@ -110,7 +109,7 @@ const untilUnfocused = async (
     while (focus.focused() ?? stream.result["focused"] === true)
       await Promise.race([focus.change(), late.promise, ended, lost]);
   } finally {
-    clearTimeout(timer);
+    cancel();
     // Whichever of these settles later has nobody left to tell.
     for (const other of [ended, lost]) other.catch(() => undefined);
   }

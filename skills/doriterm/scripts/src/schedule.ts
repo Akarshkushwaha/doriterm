@@ -1,4 +1,4 @@
-import { MAX_TIMER_MS } from "../lines.ts";
+import { MAX_TIMER_MS } from "./lines.ts";
 
 /** Runs `fire` after `ms` unless the returned cancel is called first. */
 export type Schedule = (ms: number, fire: () => void) => () => void;

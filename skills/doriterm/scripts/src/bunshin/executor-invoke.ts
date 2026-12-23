@@ -6,7 +6,7 @@ import { lostAfterSending, type EndpointTransport } from "./endpoint-transport.t
 import { HubTransportError, InvokeDeadlineError } from "./errors.ts";
 import { invokeBudgetMs } from "./invoke-deadline.ts";
 import { untilAborted } from "./remote.ts";
-import { pauseFor, type Schedule } from "./schedule.ts";
+import { pauseFor, type Schedule } from "../schedule.ts";
 import {
   requestIdFor,
   SLOT_WAIT_MS,

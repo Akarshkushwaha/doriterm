@@ -3,6 +3,7 @@ import { hcSocketPath, processWhere, type HcOptions, type HcWhere } from "./hc-s
 import { isRaw, rawOf, type Raw } from "./json.ts";
 import { openLines, reasonOf, wireLine, type Line } from "./lines.ts";
 import { hcAddress, hcUnreachable, replyError } from "./rpc.ts";
+import { realSchedule } from "./schedule.ts";
 import type { Labels } from "./terminals.ts";
 
 export type EventFilter = {
@@ -59,10 +60,7 @@ const DONE: IteratorReturnResult<undefined> = { done: true, value: undefined };
 export type Timers = { readonly start: (fire: () => void, ms: number) => () => void };
 
 const realTimers: Timers = {
-  start: (fire, ms) => {
-    const timer = setTimeout(fire, ms);
-    return () => clearTimeout(timer);
-  },
+  start: (fire, ms) => realSchedule(ms, fire),
 };
 
 export type StreamTuning = {

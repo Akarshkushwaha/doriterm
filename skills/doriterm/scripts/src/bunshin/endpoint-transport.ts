@@ -4,7 +4,7 @@ import { install, SDK_ROOT, type Placement } from "./endpoint-install.ts";
 import { parseEndpointReply } from "./endpoint-reply.ts";
 import { HubTransportError } from "./errors.ts";
 import { HC_EXEC_CAP_SECONDS, onOf, pathArg, quote, run, type Remote } from "./remote.ts";
-import { pauseFor, type Schedule } from "./schedule.ts";
+import { pauseFor, type Schedule } from "../schedule.ts";
 import {
   ENDPOINT_FOLDER,
   RESTART_EXIT_CODE,

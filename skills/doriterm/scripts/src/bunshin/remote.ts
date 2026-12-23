@@ -1,4 +1,4 @@
-import type { Schedule } from "./schedule.ts";
+import type { Schedule } from "../schedule.ts";
 import type { Hc } from "../hc/client.ts";
 import type { RunScript } from "../dialect/search.ts";
 import type { DevicePolicy } from "./policy.ts";

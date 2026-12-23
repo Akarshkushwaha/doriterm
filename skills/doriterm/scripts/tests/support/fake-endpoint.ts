@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { BunshinOptions } from "../../src/bunshin/client.ts";
-import type { Schedule } from "../../src/bunshin/schedule.ts";
+import type { Schedule } from "../../src/schedule.ts";
 import { canonicalizeJson } from "../../src/bunshin/jcs.ts";
 import type { EndpointTransport } from "../../src/bunshin/endpoint-transport.ts";
 import { fakeEventLog } from "./fake-event-log.ts";

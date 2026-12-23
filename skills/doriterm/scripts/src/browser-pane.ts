@@ -7,6 +7,7 @@ import { BROWSER_MOD } from "./pane-kinds.ts";
 import { asNode, blocksOf } from "./pane-tree.ts";
 import { isRaw, rawOf, text, type Raw } from "./json.ts";
 import { LOCAL, type Rpc } from "./rpc.ts";
+import { realSchedule } from "./schedule.ts";
 import { editUiDoc, holdAt, readUiDoc, UI_DOC } from "./ui-doc.ts";
 import { idOf } from "./vendor/doriterm-layout/layout/node.ts";
 
@@ -71,10 +72,10 @@ const holdOf = async (rpc: Rpc, parts: PaneParts): Promise<Raw | undefined> => {
 const answerOf = async (deps: Deps, parts: PaneParts, key: string, ms: number): Promise<number> => {
   let late = false;
   const stream = deps.events();
-  const timer = setTimeout(() => {
+  const cancel = realSchedule(ms, () => {
     late = true;
     void stream[Symbol.asyncDispose]();
-  }, ms);
+  });
   try {
     // The subscription is open before the first read, so an answer written in between still wakes this loop.
     await stream.next();
@@ -119,7 +120,7 @@ const answerOf = async (deps: Deps, parts: PaneParts, key: string, ms: number): 
       "unreachable",
     );
   } finally {
-    clearTimeout(timer);
+    cancel();
     await stream[Symbol.asyncDispose]();
   }
 };

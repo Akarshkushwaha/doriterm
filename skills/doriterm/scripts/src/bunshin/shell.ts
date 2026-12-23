@@ -11,7 +11,7 @@ import {
   type Ran,
   type Remote,
 } from "./remote.ts";
-import { pauseFor, realSchedule } from "./schedule.ts";
+import { pauseFor, realSchedule } from "../schedule.ts";
 
 export type ShellOptions = {
   readonly cwd?: string;

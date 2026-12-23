@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { connect } from "../sdk.ts";
 import { LIST_SCRIPT } from "../src/dialect/posix-files.ts";
 import { DoritermError } from "../src/errors.ts";
-import { machinesApi, type After } from "../src/machines.ts";
+import { machinesApi } from "../src/machines.ts";
+import type { Schedule } from "../src/schedule.ts";
 import { localCore } from "./support/local-core.ts";
 import { scratchDir } from "./support/scratch.ts";
 
@@ -253,7 +254,7 @@ describe("the machine registry (#24 section 5)", () => {
   test("fanout's timeoutSeconds turns a late machine into a timeout rejection", async () => {
     const timers: { ms: number; fire: () => void }[] = [];
     const armed = Promise.withResolvers<void>();
-    const after: After = (ms, fire) => {
+    const after: Schedule = (ms, fire) => {
       timers.push({ ms, fire });
       armed.resolve();
       return () => undefined;
