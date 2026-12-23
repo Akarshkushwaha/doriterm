@@ -62,6 +62,9 @@ allow("update-check", "ubuntu-24.04-arm", "update");
 allow("update-check", "windows-2025", "connect");
 allow("update-check", "windows-11-arm", "connect");
 allow("update-check", "ubuntu-24.04", "other-computer");
+// Doriterm's own herdr-core for Windows on ARM needs MSVC to build and an ARM machine to run it and its tests (#4744).
+allow("core-windows-arm64", "windows-2022", "build");
+allow("core-windows-arm64", "windows-11-arm", "use test");
 // The public release needs Windows ARM hardware and a clean Ubuntu smoke test. Both Macs build on Apple silicon (#3846).
 allow("release", "windows-11-arm", "desktop smoke-windows");
 allow("release", "ubuntu-24.04", "smoke-linux");

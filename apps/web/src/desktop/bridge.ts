@@ -329,10 +329,9 @@ export function desktopBridge(scope: object = globalThis): DesktopBridge | null 
   };
 }
 
-/** Why Install herdr-core failed. `noBuild`: herdr-core has none for this app's Windows on ARM build (#4744). */
+/** Why Install herdr-core failed. */
 export interface HcInstallFailure {
   readonly error: string;
-  readonly noBuild?: true;
 }
 
 /** How Install herdr-core ended: the installed version, or the cause it failed with. */
@@ -357,9 +356,7 @@ export function desktopHcInstaller(
       typeof installed === "object" && installed !== null ? Reflect.get(installed, "version") : undefined;
     const message: unknown = typeof failed === "object" && failed !== null ? Reflect.get(failed, "message") : undefined;
     if (typeof version === "string") return { version };
-    if (typeof message !== "string") return { error: "the desktop app gave no answer" };
-    const noBuild = typeof failed === "object" && failed !== null && Reflect.get(failed, "phase") === "target";
-    return noBuild ? { error: message, noBuild } : { error: message };
+    return { error: typeof message === "string" ? message : "the desktop app gave no answer" };
   };
 }
 

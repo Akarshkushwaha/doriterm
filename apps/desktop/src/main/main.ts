@@ -68,6 +68,7 @@ import {
   readSavedDesktopTelemetry,
   syncDesktopTelemetry,
 } from "./telemetry.ts";
+import { shippedCore } from "./shipped-core.ts";
 import { loadSpeech, speechAddonPath } from "./speech.ts";
 import { registerAppScheme, serveApp } from "./protocol.ts";
 import { launchUntilReady } from "./startup.ts";
@@ -532,7 +533,8 @@ function ready(): void {
     installUpdate: () => updates?.install() ?? false,
     // Kept as the chosen hc, so a Retry starts the one just installed even where another hc comes first on PATH.
     installHc: async (onPhase) => {
-      const installed = await installHc({ home: context.home, env: process.env, onPhase });
+      const shipped = app.isPackaged ? shippedCore(platform, process.arch, process.resourcesPath) : undefined;
+      const installed = await installHc({ home: context.home, env: process.env, onPhase, shipped });
       saveHc(savedFile("hc.json"), installed.path);
       return installed;
     },
