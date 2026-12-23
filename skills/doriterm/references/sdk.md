@@ -48,7 +48,7 @@ Fanout:
 
 `box`:
 
-- `box.exec(command, { cwd, env, stdin, timeoutSeconds })` runs to the end → `{ exitCode, signal, stdout, stderr, timedOut, truncated, elapsedMs }`. What it left in the background (`nohup ... &`) ends with it: use `box.spawn`.
+- `box.exec(command, { cwd, env, stdin, timeoutSeconds, signal })` runs to the end → `{ exitCode, signal, stdout, stderr, timedOut, truncated, elapsedMs }`. Aborting `signal` (a Doriterm machine's only) ends the command. What it left in the background (`nohup ... &`) ends with it: use `box.spawn`.
   - String = machine's shell. Array = argv, no shell.
   - Non-zero exit = result, not error.
   - hc ends the command and everything it started after 60 s (default), 600 s max. Output cap 8 MiB (`truncated: true`).
@@ -241,9 +241,9 @@ Every error has a non-empty `hint` naming what to call or check next; a core err
 - The guard runs under all of it: the person's terminals are `protected` here too.
 - Command line: `bun cli.ts <group> <command> --flag value`.
   - Commands and flags are kebab-case (`workspace ensure-space --dry-run`; its MCP tool stays `workspace_ensureSpace`). A camelCase command is refused with a hint naming the kebab form.
-  - List flag repeats (`--tabs a --tabs b`). Whole input: `--json '{...}'` or `--input file` (`-` = stdin). `--help` works at every level and names each command's MCP tool.
-  - Result prints as JSON. Failure: `error: <kind>: <message>` plus a hint on stderr, exit 1 (2 for a usage error).
-- MCP stdio: `bun cli.ts mcp`. Client config: `{ "command": "bun", "args": ["<home>/.agents/skills/doriterm/scripts/cli.ts", "mcp"] }`.
+  - List flag repeats (`--tabs a --tabs b`). Whole input: `--json '{...}'` or `--input file` (`-` = stdin), except where a command has its own `--input` (`hc machine exec`: base64 stdin). `--help` works at every level and names each command's MCP tool.
+  - Result prints as JSON. Failure: `error: <kind>: <message>` plus a hint on stderr, exit 1 (2 for a usage error). `machines exec` prints the whole result and exits 1 when a machine was rejected or skipped, or the command failed.
+- MCP stdio: `bun cli.ts mcp`. Client config: `{ "command": "bun", "args": ["<home>/.agents/skills/doriterm/scripts/cli.ts", "mcp"] }`. Cancelling a call sends no reply; `machines_exec` and every `hc_*` call hang up on hc, which ends an exec, and other tools run to their end. Closing stdin cancels nothing.
 - MCP HTTP: `bun cli.ts mcp --http --token-env NAME [--port 0] [--path /mcp]` prints its URL on stderr, serves until SIGINT or SIGTERM. Loopback only. Every request needs `Authorization: Bearer <$NAME>` (`--token-env` is required). Foreign `Origin`: refused.
 - `--read-only`: only tools that change nothing. `--only`, `--exclude`: comma-separated tool-name patterns with `*` (`--only 'hc_terminal_*,workspace_*'`).
 - Protocol: MCP 2026-07-28 (stateless: `server/discover`, `_meta` on every request, HTTP `Mcp-Method`/`Mcp-Name` headers checked) plus the `initialize`-based revisions back to 2024-11-05, so older clients connect. Tool results carry the JSON as text and, for objects, as `structuredContent`. An SDK error is a tool result with `isError` and the error's kind and hint.

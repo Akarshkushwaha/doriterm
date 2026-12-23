@@ -351,6 +351,12 @@
       "spec": "specs/tla/skill-bunshin-shared-feed.tla.ts",
       "watch": ["skills/doriterm/scripts/src/bunshin/fleet-events-machine.ts"],
       "description": "One poll per machine gives each source of a client every event past its place once, and ends with the last source"
+    },
+    {
+      "id": "skill-surface-cancel",
+      "spec": "specs/tla/skill-surface-cancel.tla.ts",
+      "watch": ["skills/doriterm/scripts/vendor/surface/mcp.ts", "skills/doriterm/scripts/vendor/surface/stdio.ts"],
+      "description": "A cancelled MCP call gets no reply, every other call gets one, and closing stdin drops none"
     }
   ]
 }

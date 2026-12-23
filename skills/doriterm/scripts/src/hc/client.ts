@@ -63,7 +63,8 @@ export const hcClient = (transport: Rpc) => {
   return {
     ...bindHc(typed),
     call: typed,
-    callAny: (method: string, params: Raw = {}): Promise<unknown> => rpc(method, params),
+    callAny: (method: string, params: Raw = {}, signal?: AbortSignal): Promise<unknown> =>
+      rpc(method, params, signal),
     methods: async (): Promise<readonly string[]> => (await live()).methods,
     supports: async (method: string): Promise<boolean> => (await live()).methods.includes(method),
     coverage: async (): Promise<Coverage> => {
