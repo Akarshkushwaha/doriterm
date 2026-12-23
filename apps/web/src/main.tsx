@@ -47,7 +47,7 @@ import { DesktopUpdateToasts } from "./update/desktop-update-toasts.tsx";
 import { startCrashReporting, startTelemetry } from "./telemetry/track.ts";
 import { reportCrash } from "./telemetry/crash-sink.ts";
 import { stepTerminalFont } from "./workspace/terminal-text-size.ts";
-import { restoreMembership } from "./mesh/membership-lifecycle.ts";
+import { restoreMembership, retryRestoreOnWake } from "./mesh/membership-lifecycle.ts";
 import { followMeshHeads } from "./mesh/roster-follow.ts";
 import { desktopSessionDeps, followRoster } from "./mesh/roster-refresh.ts";
 
@@ -129,6 +129,7 @@ if (desktop !== null)
   connectionStore.restartsLocalHost({ start: () => desktop.startLocalHost(), failure: startFailure });
 // The workspace route waits for bootState, so it never chooses Join a mesh from a connection not loaded yet (#3022).
 if (desktop === null) {
+  retryRestoreOnWake();
   void restoreMembership()
     .then(() => {
       followRoster();

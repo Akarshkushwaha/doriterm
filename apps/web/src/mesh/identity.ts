@@ -11,6 +11,7 @@ import {
 } from "../connection/device-key.ts";
 import { deviceStore, type KeyValueStore } from "../storage/idb.ts";
 import { authorityOf, checkedSigner, checkedStatic } from "../storage/key-authority.ts";
+import { readStoredKey } from "../storage/stored-key.ts";
 
 export interface BrowserIdentity {
   readonly device: StaticKey;
@@ -22,8 +23,8 @@ const pending = new WeakMap<KeyValueStore, Promise<BrowserIdentity>>();
 /** Check surviving private material before a connection or join is allowed to generate replacement keys. */
 export function hasBrowserIdentity(storage: KeyValueStore = deviceStore): Promise<boolean> {
   return withIdentityLock(async () => {
-    if (!isStored(await storage.get("device-key"))) return false;
-    const sign = await storage.get("mesh-sign-key");
+    if (!isStored(await readStoredKey(storage, "device-key"))) return false;
+    const sign = await readStoredKey(storage, "mesh-sign-key");
     if (storedKey(sign)) return true;
     if (typeof sign !== "object" || sign === null || Reflect.get(sign, "kind") !== "ed25519") return false;
     const secretKey: unknown = Reflect.get(sign, "secretKey");
