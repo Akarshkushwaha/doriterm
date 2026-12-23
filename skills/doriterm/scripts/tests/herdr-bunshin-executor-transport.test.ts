@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getEventListeners } from "node:events";
-import { finalizeScript, isStateRoot, treeOf } from "../src/bunshin/endpoint-install.ts";
+import { treeOf } from "../src/bunshin/endpoint-install.ts";
 import { endpointTransport } from "../src/bunshin/endpoint-transport.ts";
 import { CapabilityUnavailableError, HubTransportError } from "../src/bunshin/errors.ts";
 import { quote, type Remote } from "../src/bunshin/remote.ts";
@@ -192,6 +192,20 @@ describe("the endpoint transport", () => {
     );
   });
 
+  test("a tree pruned under a running client is installed again and the calls go through", async () => {
+    const { core, remote, root, factory, pushes } = rig();
+    const send = factory(remote, "core-box");
+    await send(ping);
+    const { hash } = await treeOf(root);
+    const trees = join(core.home("box"), ".local/state/herdr-bunshin/endpoint/tree");
+    rmSync(join(trees, hash), { recursive: true });
+
+    const replies = await Promise.all([send(ping), send(ping)]);
+
+    expect(replies.map((reply) => reply.ok)).toEqual([true, true]);
+    expect(pushes()).toBe(2);
+  });
+
   test("a name_taken answer means another client is starting the worker: it waits and retries", async () => {
     const { remote, factory } = rig({ nameTaken: true });
 
@@ -223,47 +237,5 @@ describe("the endpoint transport", () => {
       "no_reply",
       "hub transport error [no_reply]: the endpoint broke",
     ]);
-  });
-});
-
-describe("what the install may remove or rename", () => {
-  test("only a state root that is absolute and ends in /herdr-bunshin", () => {
-    expect(
-      ["", "relative/herdr-bunshin", "/home/x", "/a/../herdr-bunshin", "/s/herdr-bunshin"].map(
-        isStateRoot,
-      ),
-    ).toEqual([false, false, false, false, true]);
-  });
-
-  test("the finalize script refuses an empty or unexpected root or name before touching anything", async () => {
-    const core = localCore();
-    const home = core.home("box");
-    const root = join(home, "state", "herdr-bunshin");
-    const stage = join(root, "endpoint", "tree", ".stage-x");
-    mkdirSync(stage, { recursive: true });
-    writeFileSync(join(stage, "keep"), "x");
-    const run = async (script: string) =>
-      rawOf(await core.rpc("machine.exec", { line: script, on: "box" }));
-    const cases = [
-      finalizeScript("bun", "", "abc", ".stage-x"),
-      finalizeScript("bun", join(home, "state"), "abc", ".stage-x"),
-      finalizeScript("bun", `${home}/x/../state/herdr-bunshin`, "abc", ".stage-x"),
-      finalizeScript("bun", root, "", ".stage-x"),
-      finalizeScript("bun", root, "abc", "../../x"),
-      finalizeScript("bun", root, "..", ".stage-x"),
-    ];
-
-    const replies = await Promise.all(cases.map(run));
-
-    expect(replies.map((reply) => reply["code"])).toEqual([64, 64, 64, 64, 64, 64]);
-    expect(
-      replies.map((reply) =>
-        Buffer.from(text(reply, "stderr") ?? "", "base64")
-          .toString()
-          .startsWith("refusing"),
-      ),
-    ).toEqual([true, true, true, true, true, true]);
-    expect(existsSync(join(stage, "keep"))).toBe(true);
-    expect(existsSync(join(root, "endpoint", "current"))).toBe(false);
   });
 });

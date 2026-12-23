@@ -150,6 +150,16 @@
         "skills/doriterm/scripts/src/bunshin/fanout.ts"
       ],
       "description": "A fanout target reported as timed out starts no command afterwards"
+    },
+    {
+      "id": "skill-bunshin-tree-prune",
+      "spec": "specs/tla/skill-bunshin-tree-prune.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/endpoint-transport.ts",
+        "skills/doriterm/scripts/endpoint/tree-update.ts",
+        "skills/doriterm/scripts/endpoint/main.ts"
+      ],
+      "description": "A client whose endpoint tree was pruned installs it again within the same call, and a tree in use is never pruned"
     }
   ]
 }

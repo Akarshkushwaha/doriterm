@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RESTART_EXIT_CODE, WIRE_VERSION } from "../src/bunshin/wire.ts";
 import { callWorker } from "../endpoint/call.ts";
 import type { Handlers } from "../endpoint/handlers.ts";
 import { endpointPaths, type EndpointPaths } from "../endpoint/paths.ts";
-import { IDLE_CHECK_MS, TREE_KEEP_MS } from "../endpoint/tree-update.ts";
+import { realClock } from "../endpoint/clock.ts";
+import { ownedPaths } from "../endpoint/owned-paths.ts";
+import { IDLE_CHECK_MS, pruneTrees, TREE_KEEP_MS } from "../endpoint/tree-update.ts";
 import { startWorker } from "../endpoint/worker.ts";
+import { SDK_ROOT } from "../src/bunshin/endpoint-install.ts";
+import { call, endpointEnv } from "./support/endpoint-procs.ts";
 import { heldHandler, invokeRequest, table, virtualClock } from "./support/endpoint-rig.ts";
 import { socketDir } from "./support/scratch.ts";
 
@@ -108,6 +112,23 @@ describe("the worker moves to a newer tree only when idle", () => {
 });
 
 describe("the prune at start", () => {
+  test("keeps an old tree a client still calls through", async () => {
+    const env = endpointEnv();
+    const paths = endpointPaths(env, "");
+    const old = new Date(Date.now() - TREE_KEEP_MS - 60_000);
+    for (const name of ["cccc", "dddd"]) {
+      for (const folder of ["endpoint", "src", "schema"]) {
+        cpSync(join(SDK_ROOT, folder), join(treeDir(paths, name), folder), { recursive: true });
+      }
+      utimesSync(treeDir(paths, name), old, old);
+    }
+    await call(env, ping, join(treeDir(paths, "cccc"), "endpoint", "main.ts"));
+
+    const gone = pruneTrees(ownedPaths(paths.state), OWN, realClock);
+
+    expect(gone).toEqual(["dddd"]);
+  });
+
   test("removes old trees and keeps the worker's own, the current one and young ones", async () => {
     const aged = (paths: EndpointPaths, name: string, mtimeMs: number): void => {
       mkdirSync(treeDir(paths, name), { recursive: true });
