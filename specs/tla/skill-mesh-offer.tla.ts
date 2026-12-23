@@ -53,5 +53,6 @@ export function fail(id: "a" | "b") {
 }
 
 export const noEnrollmentJoinsWithAVoidedLink = () => !refused;
-export const theTurnIsHeldOnlyWhileInUse = () => turn === "free" || (turn !== "i" && (phase[turn] === "using" || phase[turn] === "joined"));
+export const theTurnIsHeldOnlyWhileInUse = () =>
+  turn === "free" || (turn !== "i" && (phase[turn] === "using" || phase[turn] === "joined"));
 export const eachEnrollmentKnowsItsMachine = () => !ambiguous;
