@@ -119,5 +119,3 @@ export const dispatcher = (deps: DispatchDeps) => {
     return { reply: { ok: true, kind: "result", requestId, outcome, worker } };
   };
 };
-
-export type Dispatch = ReturnType<typeof dispatcher>;
