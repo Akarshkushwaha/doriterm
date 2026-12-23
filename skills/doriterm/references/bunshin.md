@@ -2,7 +2,7 @@
 
 Import `connect` from `scripts/herdr-bunshin.ts`. Below: `bunshin` = that client, `m` = `await bunshin.machines.get(name)`. Error kinds and the shared dialect: `sdk.md`.
 
-`herdr-bunshin.ts` is a fleet client over hc: machines with an executor, tasks, durable results, events, policies, capability tokens. `dt.bunshin` is the same client; `connect({ executor, onRequest, eventQueueLimit, reportError })` makes another.
+`herdr-bunshin.ts` is a fleet client over hc: machines with an executor, tasks, durable results, events, policies, capability tokens. `dt.bunshin` is the same client; `connect({ executor, onRequest, eventQueueLimit, reportError })` makes another. A machine `events()` cannot read goes to `reportError`, else to `process.on("warning")`; the stream goes on.
 
 - **Executor.** On first use the client installs a small Bun program on each machine through hc and runs it in a terminal named `herdr-bunshin` (`~/.local/state/herdr-bunshin`). It keeps what a call must leave behind: the op ledger, durable results, artifacts, the device policy, pty recordings, the event log, the machine's token key. A machine without Bun 1.5 runs calls caller-side as plain hc RPC; what needs the executor throws `CapabilityUnavailableError` saying so. `connect({ executor: "off" })` keeps every call caller-side.
 - **Fleet.** `bunshin.machines.list()`, `bunshin.machines.get(idOrAlias)`, `bunshin.machines.find({ os, arch, tag })`, `bunshin.machines.fanout(targets, fn, { concurrency, dedup, timeoutSeconds, cancelOnTimeout, tag })`, `bunshin.events({ topics, machineIds })`.

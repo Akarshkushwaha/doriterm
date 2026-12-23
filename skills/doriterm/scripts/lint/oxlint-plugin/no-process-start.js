@@ -19,7 +19,7 @@ const BUN = new Set([
   "sleep",
   "write",
 ]);
-const PROCESS = new Set(["env", "getuid", "kill", "pid"]);
+const PROCESS = new Set(["emitWarning", "env", "getuid", "kill", "pid"]);
 const MEMBERS = { Bun: BUN, process: PROCESS };
 const CONSTRUCTOR = "a mention of constructor (it reaches the Function constructor)";
 // Names that reach everything else: the global object, a module loader, or code built at run time.
