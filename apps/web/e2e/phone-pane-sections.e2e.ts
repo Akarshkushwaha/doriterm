@@ -101,7 +101,10 @@ test("at 1440 px Sessions' Peek opens the running terminal as a pane, never a di
     await expect(terminal).toBeHidden();
     await row.getByRole("button", { name: "Peek" }).click();
     await expect(terminal).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // A notice is a dialog to a screen reader too: the terminal that was in view did end with its machine.
+    const notices = page.getByRole("region", { name: "Notifications" }).getByRole("dialog");
+    await expect.poll(async () => (await page.getByRole("dialog").count()) - (await notices.count())).toBe(0);
+    await expect(notices.filter({ hasText: "was closed elsewhere" })).toHaveCount(0);
   } finally {
     hcOn("host", ["kill", live]);
   }
