@@ -112,6 +112,12 @@
       "spec": "specs/tla/git-facts-rounds.tla.ts",
       "watch": ["apps/web/src/workspace/git-facts.ts"],
       "description": "Git facts advance with completed polls, never with an older response or a retired effect"
+    },
+    {
+      "id": "skill-stream",
+      "spec": "specs/tla/skill-stream.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
+      "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
     }
   ]
 }
