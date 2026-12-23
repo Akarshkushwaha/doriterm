@@ -16,6 +16,8 @@ import { scratchDir } from "./support/scratch.ts";
 
 // A stand-in endpoint: `call` answers worker_down until `serve` has run once, then pings back.
 const MAIN = `
+import "../src/a.ts";
+import "../schema/hc.openrpc.json";
 const state = (process.env.XDG_STATE_HOME ?? process.env.HOME + "/.local/state") + "/herdr-bunshin/endpoint";
 const up = state + "/up";
 const [command] = process.argv.slice(2);
@@ -38,6 +40,7 @@ const sdkRoot = (): string => {
   for (const [path, body] of [
     ["endpoint/main.ts", MAIN],
     ["src/a.ts", "export const a = 1;\n"],
+    ["src/window.ts", "export {};\n"],
     ["schema/hc.openrpc.json", "{}\n"],
     ["schema/other.json", "{}\n"],
     ["tests/x.ts", "export {};\n"],
@@ -176,8 +179,10 @@ describe("the endpoint transport", () => {
       ),
     ).toEqual([true, true, true]);
     expect(
-      ["tests", "README.md", "schema/other.json"].map((p) => existsSync(join(tree, p))),
-    ).toEqual([false, false, false]);
+      ["tests", "README.md", "schema/other.json", "src/window.ts"].map((p) =>
+        existsSync(join(tree, p)),
+      ),
+    ).toEqual([false, false, false, false]);
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({
       name: WORKER_TERMINAL,

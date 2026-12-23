@@ -134,6 +134,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-bunshin-install-tree",
+      "spec": "specs/tla/skill-bunshin-install-tree.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/bunshin/endpoint-install.ts"],
+      "description": "A machine's endpoint tree holds the code its name was computed from, also when the skill folder is updated under a running process"
     }
   ]
 }

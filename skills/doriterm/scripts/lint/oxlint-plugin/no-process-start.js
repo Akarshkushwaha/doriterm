@@ -13,6 +13,7 @@ const BUN = new Set([
   "CryptoHasher",
   "Glob",
   "TOML",
+  "Transpiler",
   "connect",
   "file",
   "randomUUIDv7",
