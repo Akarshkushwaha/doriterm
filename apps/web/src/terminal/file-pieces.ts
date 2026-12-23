@@ -1,0 +1,97 @@
+import { type HcConnection, PUT_CHUNKS_FEATURE } from "@doriface/client";
+import { HcRpcError } from "@doriface/protocol";
+import { machineOf } from "../workspace/model.ts";
+import { base64Of } from "./paste-files.ts";
+
+/** The first piece: small enough to cross a slow line in a fraction of a second. A file up to this size goes whole. */
+export const FIRST_PIECE_BYTES = 64 << 10;
+/** The largest piece: as base64 in its call it still fits the relay's 512 KiB window, so its answer takes one round trip. */
+export const MAX_PIECE_BYTES = 368 << 10;
+export const MIN_PIECE_BYTES = 4 << 10;
+/** How long one piece may hold the line: a key typed meanwhile waits at most about this (#5063). */
+const PIECE_MS = 350;
+
+/**
+ * The next piece's size, by the rule herdr-core has between cores (`put::next_piece`): what the last one showed the line
+ * carries in {@link PIECE_MS}, at most twice the last. `roundTripMs` is the quickest answer so far, so the rest of
+ * `tookMs` was sending.
+ */
+export function nextPiece(size: number, tookMs: number, roundTripMs: number): number {
+  const sendingMs = Math.max(1, tookMs - roundTripMs);
+  const carried = Math.floor((size * PIECE_MS) / sendingMs);
+  return Math.max(MIN_PIECE_BYTES, Math.min(MAX_PIECE_BYTES, size * 2, carried));
+}
+
+export type PieceCalls = Pick<HcConnection, "call" | "callByName" | "closed" | "features">;
+
+export interface PutFile {
+  readonly terminal: string;
+  readonly name: string;
+  readonly bytes: Uint8Array;
+}
+
+/** Each connection's latest piece: the next one, of whichever file, goes once it is answered. */
+const lanes = new WeakMap<PieceCalls, Promise<void>>();
+const over = (): void => undefined;
+
+function inTurn<T>(connection: PieceCalls, send: () => Promise<T>): Promise<T> {
+  const sent = (lanes.get(connection) ?? Promise.resolve()).then(send);
+  lanes.set(connection, sent.then(over, over));
+  return sent;
+}
+
+const newTransfer = (): string => {
+  const random = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(random, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+/**
+ * Puts one file beside its terminal and resolves to where it landed. A core that takes pieces gets them one at a time,
+ * so typing never waits behind a whole file, and what is on the way always fits what a session keeps for a reconnect.
+ * The file appears there only with the last call, which `lastCall` announces: until then, a send that fails sent nothing.
+ *
+ * It goes whole, in one call, to a core without pieces, to a terminal on another machine (the core takes pieces only
+ * for its own) and when the core has no room for one more transfer.
+ */
+export async function putFile(connection: PieceCalls, file: PutFile, lastCall: () => void): Promise<string> {
+  const { terminal, name, bytes } = file;
+  const whole = async (): Promise<string> => {
+    const data = base64Of(bytes);
+    lastCall();
+    return (await connection.call("terminal.put", { terminal, name, data })).path;
+  };
+  if (!connection.features.has(PUT_CHUNKS_FEATURE) || machineOf(terminal) !== undefined) return whole();
+  if (bytes.byteLength <= FIRST_PIECE_BYTES) return inTurn(connection, whole);
+
+  const transfer = newTransfer();
+  const begunAt = performance.now();
+  try {
+    await connection.callByName("terminal.put_begin", { terminal, name, bytes: bytes.byteLength, transfer });
+  } catch (error) {
+    if (error instanceof HcRpcError && error.kind === "unavailable") return inTurn(connection, whole);
+    throw error;
+  }
+  try {
+    let roundTripMs = performance.now() - begunAt;
+    let size = FIRST_PIECE_BYTES;
+    for (let offset = 0; offset < bytes.byteLength;) {
+      const piece = bytes.subarray(offset, offset + size);
+      const params = { transfer, offset, data: base64Of(piece) };
+      // oxlint-disable-next-line no-await-in-loop -- the core refuses a piece that overtakes the one before it
+      const tookMs = await inTurn(connection, async () => {
+        const sentAt = performance.now();
+        await connection.callByName("terminal.put_chunk", params);
+        return performance.now() - sentAt;
+      });
+      roundTripMs = Math.min(roundTripMs, tookMs);
+      size = nextPiece(size, tookMs, roundTripMs);
+      offset += piece.byteLength;
+    }
+    lastCall();
+    return (await connection.callByName("terminal.put_finish", { transfer })).path;
+  } catch (error) {
+    // Without a connection the core drops the pieces itself. The send's own failure is what the person is told.
+    if (!connection.closed) connection.callByName("terminal.put_abort", { transfer }).catch(() => undefined);
+    throw error;
+  }
+}
