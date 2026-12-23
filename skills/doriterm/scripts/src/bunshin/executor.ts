@@ -24,7 +24,8 @@ export type ExecutorOptions = {
 export const isNoBun = (error: unknown): boolean =>
   error instanceof CapabilityUnavailableError && error.capability === "executor";
 
-/** One client's executors: a transport per machine, the machines found without Bun, and the ad hoc
+/** One client's executors: a transport per machine and hc name (a renamed machine is reached by its new
+ *  one, and its old name may be another's), the machines found without Bun, and the ad hoc
  *  wire counter bunshin keeps per connection (client.ts:124-128, 266-274). */
 export const executorFleet = (options: ExecutorOptions) => {
   const transports = new Map<string, EndpointTransport>();
@@ -33,10 +34,11 @@ export const executorFleet = (options: ExecutorOptions) => {
   let nextWireSeq = 0;
 
   const transportFor = (remote: Remote, machineId: string): EndpointTransport => {
-    const known = transports.get(machineId);
+    const key = JSON.stringify([machineId, remote.on]);
+    const known = transports.get(key);
     if (known !== undefined) return known;
     const made = options.factory(remote, machineId);
-    transports.set(machineId, made);
+    transports.set(key, made);
     return made;
   };
 
