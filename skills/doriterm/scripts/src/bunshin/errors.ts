@@ -121,13 +121,10 @@ export class CommandHandleLostError extends BunshinError {
 export class ReadLimitError extends BunshinError {
   readonly path: string;
   readonly limitBytes: number;
-  constructor(path: string, limitBytes: number) {
-    super(
-      "too_large",
-      "read_limit",
-      "invalid fs.read result: read result is truncated; increase limitBytes",
-      { hint: "pass a larger limitBytes, or read it in parts with m.files.readHandle(path)" },
-    );
+  constructor(path: string, limitBytes: number, hint = "pass a larger limitBytes") {
+    super("too_large", "read_limit", `${path} holds more than the limit of ${limitBytes} bytes`, {
+      hint,
+    });
     this.path = path;
     this.limitBytes = limitBytes;
     this.name = "ReadLimitError";

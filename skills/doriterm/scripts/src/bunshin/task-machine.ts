@@ -13,6 +13,7 @@ import {
   writeResultOf,
 } from "./executor-results.ts";
 import type { Executor } from "./executor.ts";
+import { READ_LIMIT } from "./fs-args.ts";
 import { handleAddress } from "./machine-terminals.ts";
 import { textOf, type ReadHandle, type ReadOptions } from "./files.ts";
 import { abortReason, type Remote } from "./remote.ts";
@@ -23,7 +24,11 @@ import type { ReplayJournalEntry, StepFn, TaskContext } from "./task-context.ts"
 // A task-scoped machine sends every op to the executor with the context's wire ordinal, so the
 // executor's ledger can answer a repeated call from what it stored.
 
-const DEFAULT_READ_LIMIT = 64 * 1024 * 1024;
+// The ledger keeps a read's whole answer, so the executor's fs.read has a lower limit than a read
+// outside a task.
+const { max: MOST_READ } = READ_LIMIT;
+const READ_OUTSIDE =
+  "a task reads at most 10 MiB of a file: read it on the machine without withTask";
 // hc carries at most 8 MB of stdin; the request line around the bytes needs room too.
 const EXEC_INPUT_BYTES = 8 * 1024 * 1024 - 64 * 1024;
 
@@ -74,17 +79,19 @@ export const taskCalls = (binding: TaskBinding) => {
     path: string,
     options: ReadOptions | undefined,
     as: (bytes: Uint8Array) => T,
-  ) =>
-    call(
+  ) => {
+    const limit = Math.min(options?.limitBytes ?? MOST_READ, MOST_READ);
+    return call(
       operation,
       "fs.read",
       {
         path,
-        ...(options?.limitBytes === undefined ? {} : { limit_bytes: options.limitBytes }),
+        ...(options?.limitBytes === undefined ? {} : { limit_bytes: limit }),
         offload: "never",
       },
-      (value) => as(readBytesOf(value, path, options?.limitBytes ?? DEFAULT_READ_LIMIT)),
+      (value) => as(readBytesOf(value, path, limit, limit < MOST_READ ? undefined : READ_OUTSIDE)),
     );
+  };
   return {
     exec: async (command: string | readonly string[], options?: ExecOptions) => {
       const asked = shellRequest(command, options);

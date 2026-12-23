@@ -29,12 +29,12 @@ type LimitRule = {
 const MAX_ENTRIES = 10_000;
 const READ_BYTES = 10 * 1024 * 1024;
 
-export const READ_LIMIT: LimitRule = {
+export const READ_LIMIT = {
   key: "limit_bytes",
   fallback: READ_BYTES,
   max: READ_BYTES,
   operation: "fs.read",
-};
+} as const satisfies LimitRule;
 export const LIST_LIMIT: LimitRule = {
   key: "limit",
   fallback: 1_000,

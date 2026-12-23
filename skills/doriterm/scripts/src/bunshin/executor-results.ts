@@ -117,11 +117,16 @@ export const restartResultOf = (value: unknown) => {
 };
 
 /** As bunshin's composed readBytes: a cut file is refused, never handed back in part. */
-export const readBytesOf = (value: unknown, path: string, limitBytes: number): Uint8Array => {
+export const readBytesOf = (
+  value: unknown,
+  path: string,
+  limitBytes: number,
+  hint?: string,
+): Uint8Array => {
   const raw = object("fs.read", value);
   const bytes = rawOf(raw["bytes"]);
   if (raw["truncated"] === true || bytes["kind"] !== "full") {
-    if (raw["truncated"] === true) throw new ReadLimitError(path, limitBytes);
+    if (raw["truncated"] === true) throw new ReadLimitError(path, limitBytes, hint);
     throw new ExecutorResultError("fs.read");
   }
   return new Uint8Array(Buffer.from(need("fs.read", text(bytes, "base64")), "base64"));

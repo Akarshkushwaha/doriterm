@@ -20,7 +20,7 @@ Import `connect` from `scripts/herdr-bunshin.ts`. Below: `bunshin` = that client
 - **Terminal tools** (`m.exec_command`, `m.write_stdin`, `m.wait_for_command` with `last_seq`, `m.kill_terminal`) read any terminal by address, refuse to type into, kill or remove the person's own (`protected`), and never remove a terminal this client did not start.
 - **Files**, all under `m.files`:
   - `read(path, { startLine, endLine })`: UTF-8 text. Binary or invalid UTF-8: `usage` / `not_text`; use `readBytes` for binaries.
-  - `readBytes(path, { limitBytes })`, `readHandle(path)`.
+  - `readBytes(path, { limitBytes })`, `readHandle(path)`: up to 64 MiB unless `limitBytes` says more; larger: `too_large` (code `read_limit`). In a task, never more than 10 MiB: read a larger file on `m` itself.
   - `write(path, content)`: atomic, creates missing parents; large content goes as a checked artifact.
   - `edit(path, { oldText, newText, replaceAll })`: the rules of `box.files.edit`. In a task it is one `fs.edit`, so a token needs that op.
   - `list(path)`, `delete(path, { recursive })`, `glob(pattern)`, `grep(path, pattern)`.
