@@ -134,6 +134,12 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-file-fetch",
+      "spec": "specs/tla/skill-file-fetch.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/file-ref.ts"],
+      "description": "Fetches of one file into one path at once all succeed, and the path never holds half of it"
     }
   ]
 }
