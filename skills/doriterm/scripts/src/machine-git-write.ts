@@ -47,15 +47,25 @@ shift
 export GIT_LITERAL_PATHSPECS=1 GIT_TERMINAL_PROMPT=0 LC_ALL=C`;
 const STAGE = `${ROOT}\ngit add -A -- "$@"`;
 const UNSTAGE = `${ROOT}\ngit reset -q -- "$@" >/dev/null`;
-// The dropped changes go to a stash entry first and from there to a ref of their own, so nothing
-// is lost; an older stash entry of the person's is never touched when there was nothing to drop.
+// `refs/stash` belongs to every worktree of the repository and to the person, so it is never used.
+// What is dropped becomes a commit (its second parent holds what was staged) under a ref of its own
+// before a file changes. `read-tree -m -u` then takes the files from that commit back to HEAD, and
+// refuses, changing nothing, when one of them was edited after it was saved.
 const DISCARD = `${ROOT}
-before=$(git rev-parse -q --verify refs/stash)
-git stash push -q --include-untracked -m doriterm-discard -- "$@" || exit 1
-after=$(git rev-parse -q --verify refs/stash)
-[ "$after" = "$before" ] && exit 0
+export GIT_AUTHOR_NAME=doriterm GIT_AUTHOR_EMAIL=doriterm@localhost
+export GIT_COMMITTER_NAME=doriterm GIT_COMMITTER_EMAIL=doriterm@localhost
+head=$(git rev-parse --verify HEAD) && staged=$(git write-tree) || exit 1
+index=$(git rev-parse --git-path "doriterm-discard.$$")
+trap 'rm -f "$index"' EXIT
+apart() { GIT_INDEX_FILE="$index" git "$@"; }
+apart read-tree "$head" && apart add -A -- "$@" && tree=$(apart write-tree) || exit 1
+[ "$tree" = "$(git rev-parse "$head^{tree}")" ] && git diff --cached --quiet "$head" -- "$@" && exit 0
+staged=$(git commit-tree "$staged" -p "$head" -m "staged before doriterm-discard") || exit 1
+saved=$(git commit-tree "$tree" -p "$head" -p "$staged" -m doriterm-discard) || exit 1
 ref="refs/doriterm/discarded/$(date -u +%Y%m%dT%H%M%SZ)-$$"
-git update-ref "$ref" "$after" && git stash drop -q && printf '%s' "$ref"`;
+git update-ref "$ref" "$saved" "" && apart read-tree -m -u "$saved" "$head" || exit 1
+git reset -q -- "$@" >/dev/null || { echo "the dropped changes are in $ref" >&2; exit 1; }
+printf '%s' "$ref"`;
 const WORKTREE_ADD = `${ROOT}
 git check-ref-format --branch "$2" >/dev/null 2>&1 || exit 6
 if [ "$3" = 1 ]; then git worktree add -q -b "$2" "$1"; else git worktree add -q "$1" "$2"; fi`;
