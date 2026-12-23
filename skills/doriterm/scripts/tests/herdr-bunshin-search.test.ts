@@ -64,6 +64,37 @@ describe("glob", () => {
     expect(braces.matches).toEqual(["src/a.ts", "top.ts"]);
   });
 
+  test("a name that starts with a dot is found in the working folder", async () => {
+    const { box, home } = await seeded();
+    mkdirSync(join(home, ".git"));
+    for (const name of [".env", ".env.local", ".git/a.yml"]) writeFileSync(join(home, name), "");
+
+    const found = await Promise.all(
+      [".env*", ".env", "./.env", ".git*/*.yml"].map(
+        async (pattern) => (await box.files.glob(pattern)).matches,
+      ),
+    );
+
+    expect(found).toEqual([[".env", ".env.local"], [".env"], ["./.env"], [".git/a.yml"]]);
+  });
+
+  test("a brace names folders without a listing of what lies below them", async () => {
+    const { box, home } = await seeded({ stdoutBytes: 400 });
+    for (let at = 0; at < 100; at += 1) writeFileSync(join(home, "src", "deep", `${at}.ts`), "");
+
+    expect(await box.files.glob("{src,lib}/*.ts")).toMatchObject({
+      matches: ["src/a.ts"],
+      truncated: false,
+    });
+  });
+
+  test.each([0, 1.5, 10_001, Number.POSITIVE_INFINITY])("a limit of %p is usage", async (limit) => {
+    const { box, home } = await seeded();
+
+    for (const work of [box.files.glob("*", { limit }), box.files.grep(home, "a", { limit })])
+      await expect(work).rejects.toMatchObject({ kind: "usage" });
+  });
+
   test("a folder that is a link is searched under the link's name", async () => {
     const { box, home } = await seeded();
     symlinkSync("src", join(home, "link"));
