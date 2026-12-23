@@ -9,7 +9,10 @@ import {
   checkExpected,
   checkKeyable,
   checkOccupant,
+  claimKey,
+  releaseKey,
   sentLabel,
+  typedNothing,
   type Occupant,
 } from "./send-guard.ts";
 import {
@@ -44,7 +47,10 @@ export type SendOutcome = {
   readonly started: boolean | undefined;
   readonly turn: number;
   readonly wait: WaitOutcome | undefined;
-  /** True when the terminal had already taken this send's key; nothing was typed. */
+  /**
+   * True when another send has this one's key; nothing was typed. That send may have failed or died
+   * before typing, so read the terminal before relying on it.
+   */
   readonly duplicate: boolean;
 };
 export type TerminalHandle = {
@@ -107,13 +113,10 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
       const sent = options.key === undefined ? undefined : sentLabel(options.key);
       const terminal = await ownedOrRefuse(rpc, address, "send to");
       checkOccupant(terminal, options.expect);
-      if (sent !== undefined) {
-        checkKeyable(terminal);
-        if (terminal.labels[sent] !== undefined) {
-          return { started: undefined, turn: terminal.turn, wait: undefined, duplicate: true };
-        }
-        // Marked before typing: a send whose outcome is lost stays taken, so it is read, not resent.
-        await rpc("terminal.label", { ...target, labels: { [sent]: "1" } });
+      if (sent !== undefined) checkKeyable(terminal);
+      const claim = sent === undefined ? undefined : await claimKey(rpc, terminal, sent);
+      if (sent !== undefined && claim === undefined) {
+        return { started: undefined, turn: terminal.turn, wait: undefined, duplicate: true };
       }
       const params = compact({
         ...target,
@@ -124,7 +127,13 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
         timeout: options.timeoutSeconds,
         caller,
       });
-      const reply = rawOf(await rpc("terminal.send", params));
+      const reply = rawOf(
+        await rpc("terminal.send", params).catch(async (error: unknown) => {
+          // A send whose outcome is lost keeps its key, so it is read, not resent.
+          if (claim !== undefined && typedNothing(error)) await releaseKey(rpc, terminal, claim);
+          throw error;
+        }),
+      );
       const started = reply["started"];
       return {
         started: typeof started === "boolean" ? started : undefined,

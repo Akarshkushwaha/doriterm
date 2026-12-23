@@ -2,15 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { DoritermError, hasCode, isKind } from "../src/errors.ts";
 import { coreError } from "../src/errors.ts";
 import { terminalHandle, type SendOptions } from "../src/terminal-handle.ts";
-import { fakeCore } from "./support/fake-core.ts";
+import { fakeCore, type FakeTerminal } from "./support/fake-core.ts";
 
 const LANE = { lane: "relay-fix", "dori.task": "T-7" };
 
-const lanes = (answers: Parameters<typeof fakeCore>[0]["answers"] = {}) =>
+const lanes = (
+  answers: Parameters<typeof fakeCore>[0]["answers"] = {},
+  terminal: Partial<FakeTerminal> = {},
+) =>
   fakeCore({
-    terminals: [{ address: "build/t7", name: "relay-fix", labels: LANE, pid: 4100 }],
+    terminals: [{ address: "build/t7", name: "relay-fix", labels: LANE, pid: 4100, ...terminal }],
     answers,
   });
+
+type Status = NonNullable<FakeTerminal["status"]>;
 
 const sends = (core: ReturnType<typeof lanes>) =>
   core.calls().filter((call) => call.method === "terminal.send");
@@ -76,7 +81,51 @@ describe("a keyed send", () => {
 
     expect([first.duplicate, again.duplicate]).toEqual([false, true]);
     expect(sends(core)).toHaveLength(1);
-    expect(core.labelsOf("build/t7")).toMatchObject({ "dori.sent.T-7.1": "1" });
+  });
+
+  test("senders racing with one key type it once; the others are duplicates", async () => {
+    const core = lanes();
+    const send = () => terminalHandle(core.rpc, "build/t7").send("do T-7", { key: "T-7.1" });
+
+    const outcomes = await Promise.all([send(), send(), send()]);
+
+    expect(outcomes.filter((outcome) => !outcome.duplicate)).toHaveLength(1);
+    expect(sends(core)).toHaveLength(1);
+  });
+
+  test.each<{ why: string; status: Status; ready: Status; options: SendOptions }>([
+    { why: "blocked", status: "blocked", ready: "idle", options: {} },
+    { why: "status_mismatch", status: "idle", ready: "working", options: { ifStatus: "working" } },
+  ])("the core refused as $why leaves its key free for the retry", async (row) => {
+    const core = lanes({}, { status: row.status });
+    const term = terminalHandle(core.rpc, "build/t7");
+    const options = { ...row.options, key: "T-7.1" };
+
+    const refused = await failureOf(term.send("do T-7", options));
+    core.report("build/t7", row.ready);
+    const retry = await term.send("do T-7", options);
+
+    expect(hasCode(refused, row.why)).toBe(true);
+    expect(retry).toMatchObject({ started: true, duplicate: false });
+  });
+
+  test("a sender that lost the race to a refused one does not hold the key", async () => {
+    const core = lanes({}, { status: "blocked" });
+    const send = () => terminalHandle(core.rpc, "build/t7").send("do T-7", { key: "T-7.1" });
+
+    await Promise.allSettled([send(), send()]);
+    core.report("build/t7", "idle");
+
+    expect(await send()).toMatchObject({ started: true, duplicate: false });
+  });
+
+  test("a key an older SDK marked is still taken", async () => {
+    const core = lanes({}, { labels: { "dori.sent.T-7.1": "1" } });
+
+    const again = await terminalHandle(core.rpc, "build/t7").send("do T-7", { key: "T-7.1" });
+
+    expect(again.duplicate).toBe(true);
+    expect(sends(core)).toHaveLength(0);
   });
 
   test("another key is typed", async () => {

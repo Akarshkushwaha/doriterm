@@ -12,6 +12,8 @@ export type FakeTerminal = {
   readonly name?: string;
   readonly labels?: Readonly<Record<string, string>>;
   readonly state?: string;
+  /** What its program last said of itself; a silent program has none. */
+  readonly status?: "idle" | "working" | "blocked";
   readonly pid?: number;
   readonly cwd?: string;
 };
@@ -32,6 +34,8 @@ export type FakeCore = {
   readonly labelsOf: (address: string) => Readonly<Record<string, string>>;
   /** The address now holds a terminal a person opened (`opened-*`). */
   readonly claim: (address: string) => void;
+  /** The program in it reports this status. */
+  readonly report: (address: string, status: NonNullable<FakeTerminal["status"]>) => void;
   readonly addresses: () => readonly string[];
   readonly edit: (change: (value: Raw) => Raw) => void;
   readonly raceOnce: (change: (value: Raw) => Raw) => void;
@@ -99,6 +103,7 @@ export const fakeCore = (setup: {
       name: terminal.name ?? null,
       labels: terminal.labels ?? {},
       state: terminal.state ?? "live",
+      status: terminal.status === undefined ? null : { state: terminal.status },
       cwd: terminal.cwd ?? "/home/me",
       pid: terminal.pid ?? null,
     });
@@ -116,6 +121,18 @@ export const fakeCore = (setup: {
       { ...terminal.labels },
     );
     return replace({ ...terminal, labels });
+  };
+  // As in hc: these refusals come before anything is typed, and `force` lifts only the first.
+  const send = (terminal: FakeTerminal, params: Raw): Raw => {
+    if (terminal.state === "finished") throw coreError("finished", "it has finished");
+    if (terminal.status === "blocked" && params["force"] !== true) {
+      throw coreError("blocked", "it is blocked");
+    }
+    const wanted = params["if"];
+    if (wanted !== undefined && wanted !== terminal.status) {
+      throw coreError("status_mismatch", `it is ${terminal.status ?? "silent"}`);
+    }
+    return { started: true, turn: 1 };
   };
   const answer = (method: string, params: Raw): unknown => {
     if (method === "doc.get") {
@@ -166,7 +183,7 @@ export const fakeCore = (setup: {
       state.terminals = [...state.terminals, started];
       return wire(started);
     }
-    if (method === "terminal.send") return { started: true, turn: 1 };
+    if (method === "terminal.send") return send(find(params["terminal"]), params);
     if (method === "terminal.keys") return { turn: 1 };
     if (method === "terminal.interrupt") return { outcome: "interrupted", key: "ctrl+c" };
     if (method === "server.status") return statusReply();
@@ -193,6 +210,9 @@ export const fakeCore = (setup: {
     claim: (address) => {
       const terminal = find(address);
       replace({ ...terminal, name: `opened-${terminal.address}` });
+    },
+    report: (address, status) => {
+      replace({ ...find(address), status });
     },
     addresses: () => state.terminals.map((terminal) => terminal.address),
     edit: (change) => {
