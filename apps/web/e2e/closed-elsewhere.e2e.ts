@@ -2,7 +2,8 @@
 // for the one that is gone must not run there (#5151): it gets the keyboard once the person clicks it or stops for a moment.
 import type { Page } from "@playwright/test";
 import { startShell } from "./agents.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, pressNewTab, test } from "./fixtures.ts";
+import { routeHcSocket } from "./hc-socket.ts";
 import { paneOf, type SeedSpace, seedSpaces } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
@@ -86,6 +87,39 @@ test("a click gives the next terminal the keyboard at once", async ({ page }) =>
   await page.keyboard.type("ef");
   await expect(paneOf(page, at.next)).toContainText("$ ef");
   await expect(notice(page)).not.toContainText("was not sent");
+});
+
+test("the keys go neither to the next terminal nor to a new one that was starting meanwhile", async ({ page }) => {
+  const link = await routeHcSocket(page);
+  const at = await typing(page);
+  const answer = link.holdFromHost('"result":{"address"');
+  await pressNewTab(page.getByRole("button", { name: "New tab", exact: true }));
+  await expect(page.locator("[data-type-ahead]")).toBeFocused();
+  // The person goes back to the terminal they were in and types on there; then another device closes it.
+  await paneOf(page, at.here).click();
+  await page.keyboard.type("cd");
+  await expect(paneOf(page, at.here)).toContainText("$ abcd");
+  endIt(at);
+  const typeOn = async (): Promise<string> => {
+    await page.keyboard.press("c");
+    return (await notice(page).textContent()) ?? "";
+  };
+  await expect.poll(typeOn, { intervals: [50], timeout: 15_000 }).toContain(ENDED);
+  // The new one answers while the person still types: it opens behind and is not given what they type either.
+  answer();
+  const countWhileTyping = async (): Promise<number> => {
+    await page.keyboard.press("c");
+    return tabs(page).count();
+  };
+  await expect.poll(countWhileTyping, { intervals: [50], timeout: 15_000 }).toBe(2);
+  await page.keyboard.press("d");
+  await expect(notice(page)).toContainText("What you typed was not sent");
+  await expect(input(page, at.next)).toBeFocused();
+  await page.keyboard.type("ef");
+  await expect(paneOf(page, at.next)).toContainText("$ ef");
+  await tabs(page).last().click();
+  await page.keyboard.type("gh");
+  await expect(page.locator("[data-terminal]").filter({ hasText: "$ gh" })).toBeVisible();
 });
 
 test("a program that ends by itself hands the keyboard on at once, and nothing is said", async ({ page }) => {
