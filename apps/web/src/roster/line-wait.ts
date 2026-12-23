@@ -102,3 +102,12 @@ export function useLineOwner(down: ReadonlyMap<string, string | null>): Lines {
 export const LinesContext = createContext<Lines>({ of: () => null, refused: () => false });
 
 export const useLines = (): Lines => useContext(LinesContext);
+
+/**
+ * Why this page reaches no machine at all, once that has lasted long enough to look so; else null. What was last read of
+ * the machines is no news then, so no list claims a live connection (#476).
+ */
+export function useCutOff(): string | null {
+  const own = useLines().of(null);
+  return own?.looksOff === true ? own.why : null;
+}

@@ -19,7 +19,6 @@ import { type HeaderButton, MachineGroup } from "./machine-group.tsx";
 import { MachineNotice } from "./machine-notice.tsx";
 import { stateLabel, type MachineEntry } from "../roster/machine-entries.ts";
 import { MachinesListError } from "./machines-list-error.tsx";
-import { useConnectionNotice } from "./reconnect-status.tsx";
 import { removable } from "./machine-removal.ts";
 import { SpaceList, type SpaceReorder } from "./space-list.tsx";
 import { SpaceNameInput } from "./space-name-input.tsx";
@@ -31,7 +30,7 @@ import { RAIL_GROUP_GAP } from "./sidebar-split.tsx";
 import { useMachineReorder } from "./use-machine-reorder.tsx";
 import { useSpaceSelection } from "./space-selection.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
-import { useLines } from "../roster/line-wait.ts";
+import { useCutOff, useLines } from "../roster/line-wait.ts";
 
 export interface SpacesGroupProps {
   /** Opens a machine's first terminal, from its header. */
@@ -191,7 +190,7 @@ function SpacesLists({
   const lines = useLines();
   const waitOf = (machine: MachineEntry) => lines.of(machine.local ? null : machine.name);
   // While this device's own link is down, the machine list it last read is not news: no row claims a live link (#476).
-  const linkDown = useConnectionNotice() !== null;
+  const linkDown = useCutOff() !== null;
   const header = (machine: MachineEntry, tabs: number | undefined, button: HeaderButton | undefined) => (
     <MachineHeader
       {...(button === undefined ? {} : { buttonProps: button })}
@@ -225,7 +224,7 @@ function SpacesLists({
       // A pane's title, unlike a group heading inside a list, sits centred on its buttons' line, under no section above.
       className={rail || phone ? "[&>header]:sr-only" : "[&>header]:items-center"}
     >
-      {/* While the link is down the connection notice says it once; the failed list would only repeat it (#545). */}
+      {/* While the link is down the rows and the connection notice say it; the failed list would only repeat it (#545). */}
       {machines.listError === undefined || linkDown ? null : (
         <MachinesListError cause={machines.listError} className="mx-1 mt-1" />
       )}
