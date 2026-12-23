@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## v0.1.141 - 2026-12-23
+
+### Terminal
+
+- Submitting a question card with one single-choice question in a natively drawn omo session now answers the question.
+  Other cards still leave the picked text in the composer. (#4777)
+
+### Phone
+
+- A phone that joined its mesh with a release from before 27 November and has not opened the app since says that its keys
+  cannot be read right now, instead of showing Join a mesh, when it starts while it cannot read them. It opens the mesh
+  again once they can be read. (#4784)
+
 ## v0.1.140 - 2026-12-23
 
 ### Terminal
