@@ -23,6 +23,11 @@ export const INLINE_RESULT_MAX_BYTES = 65_536;
 /** bunshin keeps a settled result for 24 h and an unsettled one 120 s past its deadline. */
 export const SETTLED_RETENTION_MS = 86_400_000;
 export const IN_FLIGHT_GRACE_MS = 120_000;
+/**
+ * How long a call waits for a free exec slot, at the caller and again at the worker. Longer than a
+ * caller holds its own slot while it waits (HOLD_MS in executor-invoke.ts).
+ */
+export const SLOT_WAIT_MS = 5_000;
 export const ARTIFACT_CHUNK_BYTES = 4 * 1024 * 1024;
 /** hc ends a `machine.exec` at 600 s, so one call waits for a settlement at most this long. */
 export const CALL_WAIT_MAX_MS = 540_000;

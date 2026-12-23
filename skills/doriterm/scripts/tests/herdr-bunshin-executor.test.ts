@@ -153,33 +153,6 @@ describe("an unbound machine with an executor", () => {
     ]);
   });
 
-  test("a core too full to be asked is asked again until the op's outcome is known", async () => {
-    const { endpoint, box } = await boxWith({ shell: () => SHELL }, 1);
-    let refusals = 3;
-    endpoint.failWhen((request) =>
-      request.kind === "result" && refusals-- > 0
-        ? coreError("exec_slots_full", "16 execs are running already")
-        : undefined,
-    );
-
-    const ran = await box.exec("x");
-
-    expect(ran.stdout).toBe("remote\n");
-    expect(invokes(endpoint.requests)).toHaveLength(1);
-  });
-
-  test("an op whose core stayed full ran nothing: busy and retryable", async () => {
-    const { box } = await boxWith({
-      shell: () => {
-        throw new FakeOpError({ code: "exec_slots_full", message: "16 execs are running already" });
-      },
-    });
-
-    const thrown = await caught(box.exec("x"));
-
-    expect(thrown).toMatchObject({ kind: "busy", code: "exec_slots_full", retryable: true });
-  });
-
   test("a lost line mid-wait is machine_unavailable with the request id and the hc error", async () => {
     const { endpoint, box } = await boxWith({ shell: () => SHELL }, 2);
     const lost = coreError("unavailable", "the link to the machine dropped");

@@ -7,7 +7,14 @@ import { HubTransportError, InvokeDeadlineError } from "./errors.ts";
 import { invokeBudgetMs } from "./invoke-deadline.ts";
 import { untilAborted } from "./remote.ts";
 import { pauseFor, type Schedule } from "./schedule.ts";
-import { requestIdFor, WIRE_VERSION, type Settled, type WireError } from "./wire.ts";
+import {
+  requestIdFor,
+  SLOT_WAIT_MS,
+  WIRE_VERSION,
+  type EndpointReply,
+  type Settled,
+  type WireError,
+} from "./wire.ts";
 
 export type SentRequest = {
   readonly requestId: string;
@@ -89,22 +96,28 @@ const run = async (deps: ExecutorDeps, call: ExecutorCall, requestId: string) =>
   };
   notify(deps, { requestId, machineId: deps.machineId, op: call.op, opId: call.opId });
   const effect = effectOf(call.op);
-  // The machine has the call by now. A full core turned only the question away; anything else that
-  // stops a question about a mutation leaves open whether it ran.
-  const later: EndpointTransport = async (request, signal) => {
+  // A request a full core turned away reached nobody, so it is asked again until `giveUpAt`.
+  const whileFull = async (
+    giveUpAt: number,
+    ...asked: Parameters<EndpointTransport>
+  ): Promise<EndpointReply> => {
     for (;;) {
       try {
-        return await deps.transport(request, signal);
+        return await deps.transport(...asked);
       } catch (error) {
-        if (!(error instanceof DoritermError)) throw error;
-        if (!hasCode(error, "exec_slots_full") || left() <= 0) {
-          throw effect === "read" ? error : lostAfterSending(error, requestId);
-        }
+        if (!hasCode(error, "exec_slots_full") || deps.now() >= giveUpAt) throw error;
       }
       await pause();
     }
   };
-  let reply = await deps.transport(
+  // The machine has the call by now: what stops a question about a mutation leaves open whether it ran.
+  const later: EndpointTransport = (...asked) =>
+    whileFull(deadlineAt, ...asked).catch((error: unknown) => {
+      if (effect === "read" || !(error instanceof DoritermError)) throw error;
+      throw lostAfterSending(error, requestId);
+    });
+  let reply = await whileFull(
+    startedAt + SLOT_WAIT_MS,
     {
       kind: "invoke",
       wire: WIRE_VERSION,

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { Clock } from "../endpoint/clock.ts";
-import { SLOT_WAIT_MS } from "../endpoint/exec-slots.ts";
 import { localHandlers } from "../endpoint/handlers.ts";
 import { coreError } from "../src/errors.ts";
 import { toBase64 } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
 import { asHcAnswers, execReply } from "./support/hc-shapes.ts";
 import { invokeRequest, line, rig, table } from "./support/endpoint-rig.ts";
+import { SLOT_WAIT_MS } from "../src/bunshin/wire.ts";
 
 /** A worker whose core refuses each exec `full` names; a wait moves its clock and is over. */
 const workerOn = (full: (exec: number, waitedMs: number) => boolean) => {

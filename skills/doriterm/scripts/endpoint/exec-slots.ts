@@ -1,10 +1,9 @@
 import { hasCode } from "../src/errors.ts";
+import { SLOT_WAIT_MS } from "../src/bunshin/wire.ts";
 import type { Rpc } from "../src/rpc.ts";
 import { pause, type Clock } from "./clock.ts";
 
 const RETRY_MS = 50;
-// Longer than a caller holds its own slot while it waits (HOLD_MS in src/bunshin/executor-invoke.ts).
-export const SLOT_WAIT_MS = 5_000;
 
 /** The op started nothing: its core had no exec slot free for SLOT_WAIT_MS. */
 export class NoExecSlotError extends Error {
