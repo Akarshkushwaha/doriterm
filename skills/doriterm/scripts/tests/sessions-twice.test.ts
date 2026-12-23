@@ -6,12 +6,13 @@ import { terminalRow } from "./support/hc-shapes.ts";
 import { stoppedRows } from "./support/stopped-rows.ts";
 
 /** t4 went with its core. `starts` is what each start of its program does, in order. */
-const stopped = (...starts: readonly (() => void)[]) => {
+const stopped = (...starts: readonly (() => void)[]) => stoppedAs(null, starts);
+const stoppedAs = (name: string | null, starts: readonly (() => void)[]) => {
   const ended = new Set<unknown>();
   const left = [...starts];
   const runs: string[] = [];
   const row = (address: string, state: string, reason: string | null) =>
-    terminalRow(address, { argv: ["bash"], cwd: "/", state, reason });
+    terminalRow(address, { name, argv: ["bash"], cwd: "/", state, reason });
   const core = fakeCore({
     spaces: [space("sp", "Home", [tab("tb", "api", "t4")])],
     answers: {
@@ -87,6 +88,25 @@ test("a start that was refused may be tried again; one whose reply was lost may 
   expect(await refused.restore()).toMatchObject([{ address: "t10" }]);
   expect(await lost.restore()).toMatchObject([REFUSED]);
   expect(lost.runs).toEqual([]);
+});
+
+test("a start nobody heard of is made again on request, the person's own with their words", async () => {
+  const lost = () => {
+    throw coreError("hc_timeout", "no answer in 30 s");
+  };
+  const { runs, restore, sessions } = stoppedAs("opened-abc", [lost]);
+  const asked = "bring my shell back";
+  await sessions.restore(["t4"], { asked });
+
+  const [refused] = await sessions.restore(["t4"], { asked });
+  const again = await sessions.restore(["t4"], { asked, again: true });
+
+  expect(refused).toMatchObject(REFUSED);
+  expect(refused?.error).toMatchObject({ hint: expect.stringContaining("again: true") });
+  expect(again).toMatchObject([{ address: "t10" }]);
+  expect(await sessions.restore(["t4"], { asked, again: true })).toMatchObject([REFUSED]);
+  expect((await restore())[0]?.error).toMatchObject({ code: "protected" });
+  expect(runs).toEqual(["t10"]);
 });
 
 test("a session named twice, or dismissed by two callers at once, is dismissed for each", async () => {

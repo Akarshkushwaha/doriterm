@@ -8,15 +8,6 @@ const CLAIM = "dori.restore/";
 const STARTING = "starting";
 
 export type Stopped = { readonly address: string; readonly labels: Labels };
-export type Claim = {
-  /** The program runs in `terminal` now. */
-  readonly started: (terminal: string) => Promise<void>;
-  /** Nothing was started: the next restore may. */
-  readonly free: () => Promise<void>;
-};
-
-const besides = ({ address }: Stopped, id: string): string =>
-  `${address.slice(0, address.lastIndexOf("/") + 1)}${id}`;
 
 const isLive = async (rpc: Rpc, address: string): Promise<boolean> => {
   try {
@@ -27,19 +18,22 @@ const isLive = async (rpc: Rpc, address: string): Promise<boolean> => {
   }
 };
 
-/** Throws when the stopped terminal's program runs again, or another caller is starting it. */
-export const refuseRestored = async (rpc: Rpc, stopped: Stopped, own?: string): Promise<void> => {
-  for (const [label, value] of Object.entries(stopped.labels)) {
-    if (!label.startsWith(CLAIM) || label === own) continue;
-    const { address } = stopped;
+/** Throws when the program runs again, or another caller is starting it; claims in `not` do not count. */
+const refuseRestored = async (
+  rpc: Rpc,
+  { address, labels }: Stopped,
+  not: readonly string[],
+): Promise<void> => {
+  for (const [label, value] of Object.entries(labels)) {
+    if (!label.startsWith(CLAIM) || not.includes(label)) continue;
     if (value === STARTING)
       throw new DoritermError(
         "already_restored",
-        `another caller is starting ${address} again`,
-        "read dt.terminals.list() in a moment; if nobody started it, " +
-          `dt.terminal("${address}").label({ "${label}": "" }) frees it`,
+        `another caller is starting ${address} again, or never told how that went`,
+        "read dt.terminals.list() in a moment: it may run already. If it does not, " +
+          `dt.sessions.restore(["${address}"], { again: true }) starts it`,
       );
-    const runs = besides(stopped, value);
+    const runs = `${address.slice(0, address.lastIndexOf("/") + 1)}${value}`;
     if (await isLive(rpc, runs))
       throw new DoritermError(
         "already_restored",
@@ -49,30 +43,48 @@ export const refuseRestored = async (rpc: Rpc, stopped: Stopped, own?: string): 
   }
 };
 
+const mayHaveRun = (error: unknown): boolean =>
+  !(error instanceof DoritermError) || ["outcome_unknown", "timeout"].includes(error.kind);
+
 /**
- * Claims a stopped terminal for one restore, before its program starts. hc applies label writes one
- * at a time and answers with every label, so of callers at once only the first sees its claim alone.
+ * Runs `start`, which starts a stopped terminal's program and resolves its new address, once for all
+ * callers. The stopped terminal is claimed first: hc applies label writes one at a time and answers
+ * with every label, so of callers at once only the first sees its claim alone. `again` gives up the
+ * claims that never told how their start went. A dry run only looks, and resolves null.
  */
-export const claimRestore = async (rpc: Rpc, stopped: Stopped): Promise<Claim> => {
-  await refuseRestored(rpc, stopped);
-  const label = `${CLAIM}${crypto.randomUUID()}`;
-  const terminal = hcAddress(stopped.address);
-  const mark = (value: string) => rpc("terminal.label", { terminal, labels: { [label]: value } });
-  // The claim is a mark beside the work: what became of the program says more than its failure.
-  const told = (value: string): Promise<void> =>
-    mark(value).then(
-      () => undefined,
-      () => undefined,
-    );
-  const { labels } = parseTerminal(await mark(STARTING));
+export const startOnce = async (
+  rpc: Rpc,
+  stopped: Stopped,
+  given: { readonly dryRun: boolean; readonly again: boolean },
+  start: () => Promise<string>,
+): Promise<string | null> => {
+  const untold = Object.keys(stopped.labels).filter(
+    (label) => given.again && label.startsWith(CLAIM) && stopped.labels[label] === STARTING,
+  );
+  await refuseRestored(rpc, stopped, untold);
+  if (given.dryRun) return null;
+  const own = `${CLAIM}${crypto.randomUUID()}`;
+  const mark = (labels: Labels) =>
+    rpc("terminal.label", { terminal: hcAddress(stopped.address), labels });
+  // A mark beside the work: what became of the program says more than its failure. Written twice it
+  // is the same mark, so one that failed is made once more.
+  const tell = (value: string): Promise<unknown> =>
+    mark({ [own]: value })
+      .catch(() => mark({ [own]: value }))
+      .catch(() => undefined);
+  const gone = Object.fromEntries(untold.map((label) => [label, ""]));
+  const { labels } = parseTerminal(await mark({ ...gone, [own]: STARTING }));
+  await refuseRestored(rpc, { ...stopped, labels }, [own]).catch(async (error: unknown) => {
+    await tell("");
+    throw error;
+  });
   try {
-    await refuseRestored(rpc, { ...stopped, labels }, label);
+    const address = await start();
+    await tell(address.slice(address.lastIndexOf("/") + 1));
+    return address;
   } catch (error) {
-    await told("");
+    // It may have started all the same: then the claim stays, and the program runs once.
+    if (!mayHaveRun(error)) await tell("");
     throw error;
   }
-  return {
-    started: (address) => told(address.slice(address.lastIndexOf("/") + 1)),
-    free: () => told(""),
-  };
 };

@@ -10,7 +10,7 @@ import { DoritermError, fail } from "./errors.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { asNode, type Node } from "./pane-tree.ts";
 import { hcAddress, LOCAL, onOf } from "./rpc.ts";
-import { claimRestore, refuseRestored } from "./session-claim.ts";
+import { startOnce } from "./session-claim.ts";
 import { programOf, rerunsSafely } from "./session-command.ts";
 import { wordsOf } from "./targets.ts";
 import {
@@ -63,9 +63,6 @@ export type Restored = {
   /** Why it did not start or, when `address` names it, why its pane was not changed. */
   readonly error?: unknown;
 };
-
-const mayHaveRun = (error: unknown): boolean =>
-  !(error instanceof DoritermError) || ["outcome_unknown", "timeout"].includes(error.kind);
 
 const quote = (word: string): string =>
   /^[\w./:=@%+-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
@@ -165,7 +162,11 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     // One terminal named twice is one: restored twice, its program would run twice.
     return [...new Set(picked)];
   };
-  type Given = { readonly dryRun: boolean; readonly asked: string | undefined };
+  type Given = {
+    readonly dryRun: boolean;
+    readonly again: boolean;
+    readonly asked: string | undefined;
+  };
   const placeIn = (window: Window, stopped: string, restored: string, given: Given) =>
     commit(deps, {
       machine: window.machine,
@@ -191,18 +192,6 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     });
     return parseTerminal(await deps.rpc("terminal.run", params)).address;
   };
-  const start = async (row: Restorable, labels: Labels): Promise<string> => {
-    const claim = await claimRestore(deps.rpc, { address: row.address, labels });
-    try {
-      const address = await run(row);
-      await claim.started(address);
-      return address;
-    } catch (error) {
-      // It may have started all the same: then the claim stays, and the program runs once.
-      if (!mayHaveRun(error)) await claim.free();
-      throw error;
-    }
-  };
   /** Its failure is part of the result: thrown, it would hide what the call already started. */
   const restoreOne = async ({ row, labels, windows }: Stopped, given: Given): Promise<Restored> => {
     const typed = row.rerun ? null : row.command.map(quote).join(" ");
@@ -210,8 +199,8 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     let placed = false;
     try {
       mayAct(row, given.asked, "restore");
-      if (given.dryRun) await refuseRestored(deps.rpc, { address: row.address, labels });
-      else address = await start(row, labels);
+      const stopped = { address: row.address, labels };
+      address = await startOnce(deps.rpc, stopped, given, () => run(row));
       const restored = localOf(address ?? "<restored>");
       for (const window of windows) {
         const change = await placeIn(window, localOf(row.address), restored, given);
@@ -246,10 +235,19 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     /** Starts each again in its folder and puts it in each pane its stopped terminal held, one by one. */
     restore: async (
       addresses: readonly string[],
-      given: { readonly dryRun?: boolean; readonly asked?: string } = {},
+      given: {
+        readonly dryRun?: boolean;
+        /** Start one whose earlier restore never told how it went; read the terminals first. */
+        readonly again?: boolean;
+        readonly asked?: string;
+      } = {},
     ): Promise<readonly Restored[]> => {
-      checkOptions(fail, "sessions.restore", given, ["dryRun", "asked"]);
-      const how = { dryRun: given.dryRun === true, asked: wordsOf(given.asked) };
+      checkOptions(fail, "sessions.restore", given, ["dryRun", "again", "asked"]);
+      const how = {
+        dryRun: given.dryRun === true,
+        again: given.again === true,
+        asked: wordsOf(given.asked),
+      };
       const done: Restored[] = [];
       for (const stopped of await pick(addresses)) done.push(await restoreOne(stopped, how));
       return done;

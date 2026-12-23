@@ -1,8 +1,9 @@
-// Two callers restore one stopped terminal: claimRestore() in skills/doriterm/scripts/src/session-claim.ts and start()
-// in src/sessions.ts. hc applies label writes one at a time and answers with every label, so a caller sees each claim
+// Two callers restore one stopped terminal: startOnce() in
+// skills/doriterm/scripts/src/session-claim.ts. hc applies label writes one at a time and answers with every label, so a caller sees each claim
 // that landed before its own, and judges by that answer. A claim says "starting", then names the terminal that runs the
 // program; whether that one still lives is asked afterwards. Left out: the first look at the listed labels, which only
-// refuses sooner, the app, which starts it without a claim, a third caller, and a claim a person frees by hand.
+// refuses sooner, the app, which starts it without a claim, a third caller, and `again: true`, by
+// which a caller who read the terminals gives up a claim that never told how its start went.
 type Who = "a" | "b";
 type Pc = "idle" | "answered" | "starting" | "losing" | "told";
 type Claim = "none" | "starting" | "running" | "ended";

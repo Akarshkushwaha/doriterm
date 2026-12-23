@@ -23,12 +23,23 @@ export const sessionsOps = (dt: Doriterm) => ({
   restore: op({
     description:
       "Start each again in its folder, in the pane its stopped terminal held (workspace_undo takes the pane back). A bare shell or an agent re-runs; any other command is only typed back for the person, never run.",
-    input: s.object({ addresses, dryRun: s.optional(s.boolean()), asked }),
+    input: s.object({
+      addresses,
+      dryRun: s.optional(s.boolean()),
+      again: s.optional(
+        s.boolean({
+          description:
+            "Start one whose earlier restore never told how it went. Read the terminals first: it may run.",
+        }),
+      ),
+      asked,
+    }),
     annotations: { idempotent: false, destructive: false },
-    run: async ({ addresses: picked, dryRun, asked: words }) =>
+    run: async ({ addresses: picked, dryRun, again, asked: words }) =>
       (
         await dt.sessions.restore(picked, {
           ...(dryRun === undefined ? {} : { dryRun }),
+          ...(again === undefined ? {} : { again }),
           ...(words === undefined ? {} : { asked: words }),
         })
       ).map((row) => ("error" in row ? { ...row, error: describeError(row.error) } : row)),
