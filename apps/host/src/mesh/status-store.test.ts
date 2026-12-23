@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { machine, MeshFixture, signPubOf } from "../testing/mesh-history.ts";
 import { planRevoke } from "./revoke-plan.ts";
 import { IDLE_MESH_HOOKS } from "./host-hooks.ts";
 import { meshStatus } from "./status.ts";
-import { meshSourcesOf, storedMeshStatus } from "./status-store.ts";
+import { meshSourcesOf, recordFactsOf, storedMeshStatus } from "./status-store.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -39,12 +39,30 @@ describe("mesh status and the revoke plan build every engine through the call's 
     const view = viewOf(file.records, cache);
     cache.engines = 0;
     const self = signPubOf(f);
-    meshStatus(meshSourcesOf(file, view, self, IDLE_MESH_HOOKS.live(), cache), new Date());
+    meshStatus(meshSourcesOf(file, recordFactsOf(file.records, self, cache), self, IDLE_MESH_HOOKS.live()), new Date());
     expect(cache.engines).toBeGreaterThan(0);
     cache.engines = 0;
     planRevoke(file.records, view, self, "a", true, cache);
     expect(cache.engines).toBeGreaterThan(0);
   });
+});
+
+test("a status read evaluates the records again only when they changed, and then shows the change", () => {
+  const { f, b, mesh } = meshAtF();
+  const revoked = () => storedMeshStatus(mesh.store, f.identity, IDLE_MESH_HOOKS)?.revoked.map((entry) => entry.hostId);
+  const evaluated = spyOn(ViewCache.prototype, "engineFor");
+  try {
+    expect(revoked()).toEqual([]);
+    const once = evaluated.mock.calls.length;
+    expect(revoked()).toEqual([]);
+    expect(evaluated.mock.calls.length).toBe(once);
+    mesh.revoke(f, b);
+    evaluated.mockClear();
+    expect(revoked()).toEqual([b.identity.hostId]);
+    expect(evaluated).toHaveBeenCalled();
+  } finally {
+    evaluated.mockRestore();
+  }
 });
 
 function meshAtF() {
