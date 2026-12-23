@@ -88,6 +88,10 @@ test("only an agent or a shell given nothing to run re-runs; a script or a comma
     ["xonsh"],
     ["elvish"],
     ["ion"],
+    ["C:\\Windows\\System32\\cmd.exe"],
+    ["powershell.exe", "-NoLogo"],
+    ["pwsh.exe", "-File", "deploy.ps1"],
+    ["cmd.exe", "/c", "deploy.bat"],
   ]);
   const rows = await sessions.list();
   expect(rows.filter((row) => row.rerun).map((row) => row.command.join(" "))).toEqual([
@@ -97,8 +101,10 @@ test("only an agent or a shell given nothing to run re-runs; a script or a comma
     "xonsh",
     "elvish",
     "ion",
+    "C:\\Windows\\System32\\cmd.exe",
+    "powershell.exe -NoLogo",
   ]);
-  expect(rows).toHaveLength(14);
+  expect(rows).toHaveLength(18);
 });
 
 test("restore re-runs a shell in its old pane and only types any other command; undo puts the pane back", async () => {
