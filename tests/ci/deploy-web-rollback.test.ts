@@ -100,10 +100,14 @@ test("a commit staging missed opens an issue, unless a newer dev commit replaced
   expect(missedIssue({ ...missed, newest: undefined })).toBeDefined();
 });
 
-test("a deploy past staging leaves an issue with the commit, who asked and the run", () => {
-  const issue = pastStagingIssue(HEAD, "somebody", rollback.runUrl);
-  expect(issue.title).toBe(`Deploy web: ${HEAD.slice(0, 12)} went to production past staging`);
+test("a deploy past staging leaves an issue with the commit, who asked, the run and what became of it", () => {
+  const past = { head: HEAD, actor: "somebody", rollbackOutcome: "skipped", runUrl: rollback.runUrl };
+  const issue = pastStagingIssue(past);
+  expect(issue.title).toBe(`Deploy web: ${HEAD.slice(0, 12)} was deployed to production past staging`);
   for (const part of [HEAD, "somebody", rollback.runUrl]) expect(issue.body).toContain(part);
+  expect(issue.body).toContain("did not roll it back");
+  for (const rollbackOutcome of ["success", "failure"])
+    expect(pastStagingIssue({ ...past, rollbackOutcome }).body).toContain(`the rollback ended: ${rollbackOutcome}`);
 });
 
 test("the issue is opened through the Issues API with the run's token", async () => {

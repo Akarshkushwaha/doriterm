@@ -239,6 +239,8 @@ test("production deploys only from dev, and only a build that passed staging, un
     Boolean(
       evaluate(withStatus(written?.if), { contexts: { inputs: {}, ...event, steps: { deploy: { outcome } } }, status }),
     );
+  // Last of all steps: the rollback acts on any failure before it, so an issue that cannot be opened undoes no deploy.
+  expect(production.steps.at(-1)).toBe(written);
   // Also when the readback then failed: users had it for a moment.
   expect([writes(emergency, "success"), writes(emergency, "success", "failure")]).toEqual([true, true]);
   expect([writes(emergency, "skipped"), writes(byHand, "success"), writes(push, "success")]).toEqual([
@@ -266,11 +268,10 @@ test("production deploys only from dev, and only a build that passed staging, un
   ]);
   expect([staging.env?.["DEPLOY_ENV"], production.env?.["DEPLOY_ENV"]]).toEqual(["staging", ""]);
   expect(production.env?.["DEPLOY_HOSTS"]).toBe("app.doriterm.com doriface.omo.dev");
-  expect(runs(production).slice(5, -3)).toEqual([
+  expect(runs(production).slice(5, -4)).toEqual([
     "bun .github/scripts/deploy-wrangler.ts deploy",
     "bun .github/scripts/probe-web.ts https://app.doriterm.com",
     "bun .github/scripts/probe-web.ts https://doriface.omo.dev",
-    "bun .github/scripts/deploy-web-rollback.ts past-staging",
   ]);
   // Under the production lock the gate decides again, so a commit older than what went live meanwhile is skipped; only
   // the check of the build job's bytes comes before it (#3832).
@@ -656,8 +657,7 @@ test("a deploy job replaced while it waits records no deployment; one that runs 
     expect(steps[record]?.if).toBe(decision);
     expect(steps[record]?.run).toBe(`bun .github/scripts/deploy-record.ts start ${name}`);
     expect(record).toBeLessThan(steps.findIndex((step) => step.id === "deploy"));
-    const finish = steps.at(-1);
-    expect(finish?.run).toBe("bun .github/scripts/deploy-record.ts finish");
+    const finish = steps.find((step) => step.run === "bun .github/scripts/deploy-record.ts finish");
     expect(finish?.if).toBe("always() && steps.record.outputs.id != ''");
   }
   expect((prWorkflow.jobs["staging"] as Deploying | undefined)?.environment).toEqual({

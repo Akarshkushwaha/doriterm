@@ -486,13 +486,6 @@ jobs:
         env:
           EXPECTED_SHA: ${{ needs.gate.outputs.sha }}
         run: bun .github/scripts/probe-web.ts https://doriface.omo.dev
-      - name: Write down that production went past staging
-        if: ${{ !cancelled() && inputs.past_staging && steps.deploy.outcome == 'success' }}
-        env:
-          HEAD_SHA: ${{ needs.gate.outputs.sha }}
-          ACTOR: ${{ github.triggering_actor }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bun .github/scripts/deploy-web-rollback.ts past-staging
       - name: Roll production back to the version it served before
         id: rollback
         if: failure() && steps.deploy.outcome == 'success' && steps.before.outputs.version != ''
@@ -523,6 +516,15 @@ jobs:
           JOB_STATUS: ${{ job.status }}
           ENVIRONMENT_URL: https://app.doriterm.com
         run: bun .github/scripts/deploy-record.ts finish
+      # After the rollback, which acts on any failure before it: an issue that cannot be opened must not undo a good deploy.
+      - name: Write down that production went past staging
+        if: always() && inputs.past_staging && steps.deploy.outcome == 'success'
+        env:
+          HEAD_SHA: ${{ needs.gate.outputs.sha }}
+          ACTOR: ${{ github.triggering_actor }}
+          ROLLBACK_OUTCOME: ${{ steps.rollback.outcome }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun .github/scripts/deploy-web-rollback.ts past-staging
 
   cleanup-artifact:
     name: Clean up web-dist artifact

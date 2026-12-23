@@ -118,14 +118,32 @@ export function missedIssue(missed: Missed): { title: string; body: string } | u
   };
 }
 
-/** The issue a production deploy past staging leaves behind: who asked, for what, and what is still to be done. */
-export function pastStagingIssue(head: string, actor: string, url: string): { title: string; body: string } {
+/** A production deploy past staging. */
+export interface PastStaging {
+  readonly head: string;
+  /** Who started the run. */
+  readonly actor: string;
+  /** The rollback step's outcome: "skipped" when the smoke check passed and nothing was rolled back. */
+  readonly rollbackOutcome: string;
+  readonly runUrl: string;
+}
+
+/** The issue such a deploy leaves behind: who asked, for what, and what became of it. */
+export function pastStagingIssue({ head, actor, rollbackOutcome, runUrl }: PastStaging): {
+  title: string;
+  body: string;
+} {
+  const after =
+    rollbackOutcome === "skipped"
+      ? "Production's own smoke check did not roll it back."
+      : `Production's own smoke check failed on it; the rollback ended: ${rollbackOutcome || "unknown"}.`;
   return {
-    title: `Deploy web: ${head.slice(0, 12)} went to production past staging`,
+    title: `Deploy web: ${head.slice(0, 12)} was deployed to production past staging`,
     body: [
-      `${actor} started Deploy web with past_staging. Production serves ${head}, a build staging never had. CI's Check passed on it.`,
+      `${actor} started Deploy web with past_staging, so ${head} was deployed to production without passing staging. CI's Check had passed on it.`,
       "",
-      `- Run: ${url}`,
+      `- Run: ${runUrl}`,
+      `- ${after}`,
       "",
       "Close this once staging works again and a commit has gone the usual way.",
     ].join("\n"),
@@ -133,7 +151,12 @@ export function pastStagingIssue(head: string, actor: string, url: string): { ti
 }
 
 async function reportPastStaging(): Promise<void> {
-  const issue = pastStagingIssue(env("HEAD_SHA"), env("ACTOR"), runUrl());
+  const issue = pastStagingIssue({
+    head: env("HEAD_SHA"),
+    actor: env("ACTOR"),
+    rollbackOutcome: env("ROLLBACK_OUTCOME"),
+    runUrl: runUrl(),
+  });
   console.log(`opened ${await openIssue(realIo, env("GITHUB_REPOSITORY"), env("GITHUB_TOKEN"), issue)}`);
 }
 
