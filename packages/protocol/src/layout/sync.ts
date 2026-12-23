@@ -1,5 +1,5 @@
 import { type JsonObject, type JsonValue } from "../json.ts";
-import { HcRpcError } from "../jsonrpc.ts";
+import { isConflict } from "../jsonrpc.ts";
 import { readDocument, type ReadDocument } from "./document.ts";
 
 export interface DocCalls {
@@ -26,7 +26,6 @@ export type EditShown = "at once" | "once saved";
 
 const CONFLICT_RETRIES = 8;
 const reasonOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
-const isConflict = (cause: unknown): boolean => cause instanceof HcRpcError && cause.kind === "conflict";
 const unwritable = (state: Exclude<DocState, { readonly phase: "ready" }>): string =>
   state.phase === "loading" ? "it is still loading" : state.reason;
 
