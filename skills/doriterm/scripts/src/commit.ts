@@ -1,6 +1,6 @@
 import { readDoc, viewOf, writeDoc, type AppDoc, type SpaceView } from "./doc.ts";
 import { DoritermError, hasCode } from "./errors.ts";
-import type { Journal } from "./journal.ts";
+import type { Journal, Written } from "./journal.ts";
 import type { Raw } from "./json.ts";
 import { syncLabels } from "./labels.ts";
 import { apply, terminalsTouched, type Op } from "./ops.ts";
@@ -97,12 +97,18 @@ const applyAll = (value: Raw, ops: readonly Op[], tolerant: boolean): Applied =>
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+type Write = Written & { readonly ops: readonly Op[] };
+
 /** Once the document is written the change happened: what fails after it is told, not thrown. */
-const afterWrite = async (deps: Deps, request: Request, ops: readonly Op[]): Promise<string[]> => {
+const afterWrite = async (
+  deps: Deps,
+  request: Request,
+  { ops, ...written }: Write,
+): Promise<string[]> => {
   const notes: string[] = [];
   if (request.record !== false) {
     await deps.journal
-      .record(request.machine, request.label, ops, request.asked)
+      .record(request.machine, request.label, ops, written)
       .catch((error: unknown) => {
         notes.push(
           `the change was written but not journaled (${reason(error)}); undo cannot revert it`,
@@ -135,13 +141,20 @@ export const commit = async (deps: Deps, request: Request): Promise<Change> => {
     if (request.dryRun === true || next.ops.length === 0) {
       return { ...base, ops: next.ops, skipped: next.skipped, written: false };
     }
+    const sentAt = Date.now();
+    let version: number;
     try {
-      await writeDoc(deps.rpc, machine, { version: doc.version, value: next.value });
+      version = await writeDoc(deps.rpc, machine, { version: doc.version, value: next.value });
     } catch (error) {
       if (hasCode(error, "conflict") && attempt < WRITE_ATTEMPTS) continue;
       throw error;
     }
-    const notes = await afterWrite(deps, request, next.ops);
+    const notes = await afterWrite(deps, request, {
+      ops: next.ops,
+      asked: request.asked,
+      version,
+      sentAt,
+    });
     return {
       ...base,
       notes: [...base.notes, ...notes],

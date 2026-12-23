@@ -12,7 +12,7 @@ Holds for every section:
 
 - Each machine's core holds the layout document the window draws: `value.spaces[]`, each `{ id, name, folder, tabs[] }`, each tab a tree whose leaves name a terminal on that machine. The core names it `herdr-app`: a document name, not a program this skill needs.
 - ONLY this document moves a tab; an hc label does not. Writes carry the document version: a write that loses a race replans on the newer one. The `herdr workspace` store (ids like `w46`) is a different store, NEVER the target.
-- Window-changing calls take `{ on, dryRun }` → `{ machine, label, ops, notes, skipped, written }`. `spaces({ on })` → the report in the table. `history({ on })` → the journal's two stacks `{ done, undone }`.
+- Window-changing calls take `{ on, dryRun }` → `{ machine, label, ops, notes, skipped, written }`. `spaces({ on })` → the report in the table. `history({ on })` → the journal's two stacks `{ done, undone }`, each in the order of the writes.
 - `machine` = older name for `on`, still works; the two naming different machines: `usage` (code `conflicting_options`).
 - A tab = tab id, terminal address or tab name. Roster-machine prefix (`build/t3`): acts on that machine's window. `usage`: targets on two machines in one call, or prefixed mixed with unprefixed.
 - With `on` named, a prefix that is not that machine is part of a tab name. `ambiguous` (use the tab id): without `on`, a prefixed target (`build/t3`) that is also a local tab's name; with `machine` named, a tab there named exactly the whole prefixed text; any name two tabs share.
