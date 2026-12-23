@@ -136,7 +136,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
     this.#batcher = this.recordBatching
       ? new RecordBatcher(
           (batch) => {
-            if (!this.#closed && this.#link !== undefined) this.#link.send(batch);
+            if (!this.#closed) this.#write(batch);
           },
           {
             windowMs: batchOptions.windowMs ?? 0,
@@ -217,7 +217,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
         if (this.#link === undefined && this.#ring.first > this.#detachedAt) {
           return this.fail(new SecureLinkError(CloseCode.IdleTimeout, "too much data while detached"));
         }
-        this.#link?.send(record);
+        this.#write(record);
       }
       return;
     }
@@ -229,6 +229,19 @@ export class SecuredLink implements SecureSession, ResumableSession {
       }
     }
     if (this.#link !== undefined) this.#batcher.push(records, immediate);
+  }
+
+  /**
+   * A closing link refuses a write shortly before it reports its close. The ring holds the record for a resume, and that
+   * close decides whether there is one (linkClosed). Without a resume the refusal is the caller's to handle, and so is a
+   * message too large for the link (RangeError), which stays open: skipping its record would leave a gap for the peer.
+   */
+  #write(message: Uint8Array): void {
+    try {
+      this.#link?.send(message);
+    } catch (error) {
+      if (!this.#resumable || error instanceof RangeError) throw error;
+    }
   }
 
   onData(listener: (bytes: Uint8Array) => void): Unsubscribe {
