@@ -11,22 +11,17 @@ export interface CellRect {
 
 const ROW = ".term-row";
 
-/** The cell span (or link) that is a direct child of `row` and holds `node`, or null for the row itself. */
+/**
+ * The cell span of `row` that holds `node`, or null for the row itself. A link holds spans of its own: the one in it is
+ * the cell, not the link, whose characters may take one cell and two.
+ */
 function cellOf(row: HTMLElement, node: Node): HTMLElement | null {
-  let element: Node | null = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
-  let child: HTMLElement | null = null;
-  while (element !== null && element !== row) {
-    if (element instanceof HTMLElement) {
-      const parent: Node | null = element.parentNode;
-      // A link holds spans of its own; the span inside it is the cell.
-      if (parent === row || (parent instanceof HTMLElement && parent.classList.contains("term-link"))) {
-        child = element;
-        if (parent === row) break;
-      }
-    }
-    element = element.parentNode;
+  for (let element: Node | null = node; element !== null && element !== row; element = element.parentNode) {
+    const parent: Node | null = element.parentNode;
+    const holdsCells = parent === row || (parent instanceof HTMLElement && parent.classList.contains("term-link"));
+    if (holdsCells && element instanceof HTMLElement) return element;
   }
-  return child;
+  return null;
 }
 
 function textBefore(cell: HTMLElement, node: Node, offset: number): number {
