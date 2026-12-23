@@ -292,6 +292,16 @@
       "spec": "specs/tla/skill-bunshin-install-tree.tla.ts",
       "watch": ["skills/doriterm/scripts/src/bunshin/endpoint-install.ts"],
       "description": "A machine's endpoint tree holds the code its name was computed from, also when the skill folder is updated under a running process"
+    },
+    {
+      "id": "skill-bunshin-tree-prune",
+      "spec": "specs/tla/skill-bunshin-tree-prune.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/endpoint-transport.ts",
+        "skills/doriterm/scripts/endpoint/tree-update.ts",
+        "skills/doriterm/scripts/endpoint/main.ts"
+      ],
+      "description": "A client whose endpoint tree was pruned installs it again within the same call, and a tree in use is never pruned"
     }
   ]
 }

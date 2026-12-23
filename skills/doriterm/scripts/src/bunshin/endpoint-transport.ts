@@ -4,7 +4,7 @@ import { install, SDK_ROOT, type Placement } from "./endpoint-install.ts";
 import { parseEndpointReply } from "./endpoint-reply.ts";
 import { HubTransportError } from "./errors.ts";
 import type { Schedule } from "./fanout.ts";
-import { HC_EXEC_CAP_SECONDS, onOf, quote, type Remote } from "./remote.ts";
+import { HC_EXEC_CAP_SECONDS, onOf, pathArg, quote, run, type Remote } from "./remote.ts";
 import {
   ENDPOINT_FOLDER,
   RESTART_EXIT_CODE,
@@ -102,13 +102,24 @@ export const endpointTransport =
       }
     };
 
+    // A newer version's worker removes a tree nobody used for a week.
+    const isGone = async (main: string, request: EndpointRequest): Promise<boolean> => {
+      const looked = await run(remote, `test -e ${pathArg(main)}`).catch((error: unknown) => {
+        if (!(error instanceof DoritermError) || !mutates(request)) throw error;
+        throw lostAfterSending(error, requestIdOf(request));
+      });
+      return looked.code === 1;
+    };
+
     const send = async (request: EndpointRequest, signal?: AbortSignal): Promise<EndpointReply> => {
       signal?.throwIfAborted();
-      const { bun, tree } = await placement();
+      const used = placement();
+      const { bun, tree } = await used;
       signal?.throwIfAborted();
+      const main = `${tree}/endpoint/main.ts`;
       const reply = await remote.hc.machine
         .exec({
-          argv: [bun, `${tree}/endpoint/main.ts`, "call"],
+          argv: [bun, main, "call"],
           ...onOf(remote),
           input: Buffer.from(`${JSON.stringify(request)}\n`).toString("base64"),
           timeout: execSeconds(request),
@@ -123,6 +134,11 @@ export const endpointTransport =
       if (parsed !== undefined) return parsed;
       const said = lastLine(Buffer.from(reply.stderr, "base64").toString("utf8"));
       const printed = lastLine(stdout);
+      if (printed === "" && (await isGone(main, request))) {
+        // Another call may have placed the tree again already.
+        if (placed === used) placed = undefined;
+        return { ok: false, error: { code: "worker_down", message: `${tree} is gone` } };
+      }
       // A call that printed nothing is explained by its stderr; one that printed a line this SDK
       // cannot read is explained by that line.
       const why =
