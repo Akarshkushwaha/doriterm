@@ -99,7 +99,7 @@ test("after the program ended its final snapshot answers frames and the socket i
       totalBytes: 6,
       lifecycle: { state: "exited", exitCode: 3, stdinOpen: false },
     });
-    expect(readFinalFrame(recorder.roots, "final", { lastSeq: 4 }).output).toBe("\r\n");
+    expect(readFinalFrame(recorder.roots, "final", { lastSeq: 4 })?.output).toBe("\r\n");
   } finally {
     await stop(recorder);
   }

@@ -118,6 +118,15 @@
       "spec": "specs/tla/skill-stream.tla.ts",
       "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
       "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-recorded-start",
+      "spec": "specs/tla/skill-recorded-start.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/endpoint/terminal-ops-start.ts",
+        "skills/doriterm/scripts/endpoint/pty/server.ts"
+      ],
+      "description": "A recorded command's first answer comes from its own recorder, never from what an earlier one left under the same terminal id"
     }
   ]
 }

@@ -33,7 +33,10 @@ const flush = (socket: Socket<Connection>): void => {
   conn.out = conn.out.subarray(Math.max(0, sent));
 };
 
-const send = (socket: Socket<Connection>, message: PtyReply): void => {
+const send = (
+  socket: Socket<Connection>,
+  message: PtyReply & { readonly start: string | undefined },
+): void => {
   const bytes = new TextEncoder().encode(`${JSON.stringify(message)}\n`);
   const conn = socket.data;
   const joined = new Uint8Array(conn.out.byteLength + bytes.byteLength);
@@ -56,11 +59,17 @@ export type PtyServer = {
  * so a client that finds it can talk and one that comes later finds nothing and reads the final
  * snapshot.
  */
-export const servePty = (roots: Roots, sessionName: string, session: Session): PtyServer => {
+export const servePty = (
+  roots: Roots,
+  sessionName: string,
+  session: Session,
+  start?: string,
+): PtyServer => {
   const paths = ptyPaths(roots, sessionName);
   mkdirSync(paths.socketsDir, { recursive: true, mode: 0o700 });
   removeOwned(roots, sessionName, "socket");
   removeOwned(roots, sessionName, "socketTemp");
+  removeOwned(roots, sessionName, "snapshot");
   const inFlight = new Set<Promise<void>>();
   const listener = listenAt(paths.socket, paths.socketTemp, (unix) =>
     Bun.listen<Connection>({
@@ -74,7 +83,9 @@ export const servePty = (roots: Roots, sessionName: string, session: Session): P
           const lines = (conn.pending + new TextDecoder().decode(chunk)).split("\n");
           conn.pending = lines.pop() ?? "";
           for (const line of lines.filter((each) => each.trim() !== "")) {
-            const done = conn.chain.then(async () => send(socket, await reply(session, line)));
+            const done = conn.chain.then(async () =>
+              send(socket, { start, ...(await reply(session, line)) }),
+            );
             conn.chain = done;
             inFlight.add(done);
             void done.finally(() => inFlight.delete(done));
@@ -86,7 +97,7 @@ export const servePty = (roots: Roots, sessionName: string, session: Session): P
   );
   const closed = (async (): Promise<FinalState> => {
     const final = await session.ended;
-    writeFinalSnapshot(roots, sessionName, session.handleId, final);
+    writeFinalSnapshot(roots, sessionName, session.handleId, final, start);
     removeOwned(roots, sessionName, "socket");
     await Promise.allSettled([...inFlight]);
     listener.stop(true);
