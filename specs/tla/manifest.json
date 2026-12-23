@@ -286,6 +286,12 @@
         "skills/doriterm/scripts/src/bunshin/artifact-upload.ts"
       ],
       "description": "Uploads of the same bytes at once, or a chunk sent twice, refuse no caller and store only the whole artifact"
+    },
+    {
+      "id": "skill-bunshin-install-tree",
+      "spec": "specs/tla/skill-bunshin-install-tree.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/bunshin/endpoint-install.ts"],
+      "description": "A machine's endpoint tree holds the code its name was computed from, also when the skill folder is updated under a running process"
     }
   ]
 }
