@@ -221,6 +221,12 @@
       "spec": "specs/tla/skill-new-shell.tla.ts",
       "watch": ["skills/doriterm/scripts/src/new-shell.ts", "skills/doriterm/scripts/src/workspace-open.ts"],
       "description": "A shell the SDK starts for a tab runs exactly when a tab shows it, also when two calls race or a reply is lost"
+    },
+    {
+      "id": "skill-file-fetch",
+      "spec": "specs/tla/skill-file-fetch.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/file-ref.ts"],
+      "description": "Fetches of one file into one path at once all succeed, and the path never holds half of it"
     }
   ]
 }
