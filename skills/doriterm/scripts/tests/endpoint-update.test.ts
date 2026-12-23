@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RESTART_EXIT_CODE, WIRE_VERSION } from "../src/bunshin/wire.ts";
 import { callWorker } from "../endpoint/call.ts";
@@ -10,6 +10,7 @@ import { ownedPaths } from "../endpoint/owned-paths.ts";
 import { IDLE_CHECK_MS, pruneTrees, TREE_KEEP_MS } from "../endpoint/tree-update.ts";
 import { startWorker } from "../endpoint/worker.ts";
 import { SDK_ROOT } from "../src/bunshin/endpoint-install.ts";
+import { TREE_GENERATION } from "../src/bunshin/tree-generation.ts";
 import { call, endpointEnv } from "./support/endpoint-procs.ts";
 import { heldHandler, invokeRequest, table, virtualClock } from "./support/endpoint-rig.ts";
 import { socketDir } from "./support/scratch.ts";
@@ -18,8 +19,18 @@ const OWN = "aaaa";
 
 const treeDir = (paths: EndpointPaths, name: string): string => join(paths.endpoint, "tree", name);
 
-const install = (paths: EndpointPaths, name: string, withFolder = true): void => {
-  if (withFolder) mkdirSync(treeDir(paths, name), { recursive: true });
+const install = (
+  paths: EndpointPaths,
+  name: string,
+  withFolder = true,
+  generation: number | "none" = TREE_GENERATION,
+): void => {
+  if (withFolder) mkdirSync(join(treeDir(paths, name), "src", "bunshin"), { recursive: true });
+  if (withFolder && generation !== "none")
+    writeFileSync(
+      join(treeDir(paths, name), "src", "bunshin", "tree-generation.ts"),
+      `export const TREE_GENERATION = ${generation};\n`,
+    );
   mkdirSync(paths.endpoint, { recursive: true });
   writeFileSync(join(paths.endpoint, "current"), `${name}\n`);
 };
@@ -91,6 +102,22 @@ describe("the worker moves to a newer tree only when idle", () => {
       install(rig.paths, "bbbb");
       expect(await rig.ask(ping)).toMatchObject({ ok: true, kind: "ping" });
       expect(await rig.gone).toBe(RESTART_EXIT_CODE);
+    } finally {
+      rig.worker.stop(0);
+    }
+  });
+
+  test.each([
+    ["of a lower generation", TREE_GENERATION - 1],
+    ["from before generations", "none"],
+  ] as const)("a tree %s, as an older client installs, is not moved to", async (_, generation) => {
+    const rig = await boot(table({}), (paths) => install(paths, OWN));
+    try {
+      install(rig.paths, "old", true, generation);
+      rig.time.advance(IDLE_CHECK_MS);
+      expect(await rig.ask(ping)).toMatchObject({ ok: true, kind: "ping" });
+      expect(rig.left).toEqual([]);
+      expect(readFileSync(join(rig.paths.endpoint, "current"), "utf8")).toBe(`${OWN}\n`);
     } finally {
       rig.worker.stop(0);
     }
