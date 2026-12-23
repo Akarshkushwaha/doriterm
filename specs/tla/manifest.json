@@ -203,6 +203,12 @@
       "spec": "specs/tla/skill-restore.tla.ts",
       "watch": ["skills/doriterm/scripts/src/sessions.ts"],
       "description": "dt.sessions.restore answers for every row it started, so a retry of the failed rows starts none twice"
+    },
+    {
+      "id": "skill-show-once",
+      "spec": "specs/tla/skill-show-once.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/workspace.ts"],
+      "description": "Sessions showing one terminal in different spaces, and the app adopting it, leave it in one tab"
     }
   ]
 }
