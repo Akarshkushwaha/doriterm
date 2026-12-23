@@ -39,6 +39,8 @@ export const parsePtyArgs = (args: readonly string[]): PtyArgs => {
   return { session: checkSession(session), start, size, argv };
 };
 
+const HANG_UPS = ["SIGHUP", "SIGTERM"] as const;
+
 const ownSize = (): PtySize => ({
   cols: process.stdout.isTTY ? process.stdout.columns : 80,
   rows: process.stdout.isTTY ? process.stdout.rows : 24,
@@ -63,6 +65,12 @@ export const runPty = async (args: readonly string[]): Promise<number> => {
   const raw = stdin.isTTY;
   const typed = (chunk: Buffer): void => session.type(chunk);
   const resized = (): void => session.resize(ownSize());
+  // Closing the terminal or `hc kill` ends the recorder: the program goes with it, and what it
+  // printed is still recorded. The terminal may be gone by then, so a write to it may fail.
+  const hungUp = (): void => void session.kill();
+  const unwritable = (): void => {};
+  process.stdout.on("error", unwritable);
+  for (const signal of HANG_UPS) process.on(signal, hungUp);
   if (raw) stdin.setRawMode(true);
   stdin.on("data", typed);
   if (process.stdout.isTTY && parsed.size.cols === undefined && parsed.size.rows === undefined) {
@@ -77,5 +85,7 @@ export const runPty = async (args: readonly string[]): Promise<number> => {
     if (raw) stdin.setRawMode(false);
     stdin.pause();
     process.off("SIGWINCH", resized);
+    for (const signal of HANG_UPS) process.off(signal, hungUp);
+    process.stdout.off("error", unwritable);
   }
 };
