@@ -35,6 +35,9 @@ describe("a path is resolved on the machine before the jail check", () => {
     expect(reasonOf("fs.write", { path: join(jail, "door", "new") }, jail)).toBe(
       "path_outside_jail",
     );
+    expect(reasonOf("fs.edit", { path: join(jail, "door", "secret") }, jail)).toBe(
+      "path_outside_jail",
+    );
   });
 
   test("a symlink outside the jail that points into it is inside", () => {
