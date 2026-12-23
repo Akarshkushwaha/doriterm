@@ -191,7 +191,7 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
           "end it with term.kill() first, or term.close() to kill and remove it at once",
         );
       }
-      await rpc("terminal.rm", target);
+      await unlessGone(rpc("terminal.rm", target));
     },
     close: async () => {
       const terminal = await ownedOrRefuse(rpc, address, "close");

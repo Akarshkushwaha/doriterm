@@ -102,6 +102,15 @@ describe("ending a terminal hc removes when its program ends", () => {
     expect(core.addresses()).toEqual([]);
   });
 
+  test("two removes that cross both resolve", async () => {
+    const { core, term } = job(false);
+    await term.kill();
+
+    await Promise.all([term.remove(), term.remove()]);
+
+    expect(core.addresses()).toEqual([]);
+  });
+
   test("an address that holds no terminal is still not_found", async () => {
     const { core } = job(true);
     const absent = connect({ rpc: core.rpc }).terminal("t9");
