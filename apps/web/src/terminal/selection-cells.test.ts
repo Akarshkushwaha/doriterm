@@ -26,7 +26,11 @@ beforeAll(() => {
   GlobalRegistrator.register();
   HTMLElement.prototype.getBoundingClientRect = box;
 });
-afterAll(() => GlobalRegistrator.unregister());
+afterAll(async () => {
+  // Element's own answer again, for the files that run after this one.
+  Reflect.deleteProperty(HTMLElement.prototype, "getBoundingClientRect");
+  await GlobalRegistrator.unregister();
+});
 
 /** Two rows of runs, wide characters and a one-cell character that is not ASCII, and a link with its own spans. */
 beforeEach(() => {
