@@ -1182,12 +1182,14 @@ export default function (pi: ExtensionAPI) {
       typeof json["id"] === "string" &&
       isQuestionNode(json["id"])
     ) {
-      // A message sent while a blocking question waits becomes its answer (resolvedBy "typed_message"). The picks
-      // already filled the composer, so it is cleared here: nothing is left for the user to press Enter on.
+      // A message sent while a blocking question waits becomes its answer (resolvedBy "typed_message"). The agent is
+      // still in its turn then, so sendUserMessage needs a delivery mode and queues the answer ahead of the input
+      // already waiting. The picks already filled the composer: it is cleared only after the send, so a send that
+      // throws leaves them for the user to press Enter on.
       const text = askUserAnswerText(json["value"]);
       if (text !== "") {
+        pi.sendUserMessage(text, { deliverAs: "steer", ahead: true });
         uiContext?.ui.setEditorText?.("");
-        pi.sendUserMessage(text);
       }
     }
     return { consume: true };
