@@ -167,6 +167,12 @@
         "skills/doriterm/scripts/endpoint/pty/server.ts"
       ],
       "description": "A recorded command's first answer comes from its own recorder, never from what an earlier one left under the same terminal id"
+    },
+    {
+      "id": "skill-agent-stop",
+      "spec": "specs/tla/skill-agent-stop.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/agents.ts"],
+      "description": "Stopping an agent ends its whole tree, no parent before its children, and returns with nothing still ending"
     }
   ]
 }
