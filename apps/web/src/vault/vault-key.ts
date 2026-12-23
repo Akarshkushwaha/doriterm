@@ -1,10 +1,11 @@
 import { generateKeyPair } from "@doriface/crypto";
-import type { DeviceKey } from "@doriface/vault";
+import { type DeviceKey, localKeyholder, serveKeyholder } from "@doriface/vault";
 import { bech32 } from "@scure/base";
 import { generateSecretKey, recipientOf, unseal } from "typevault/core";
 import { keepsStoredKeys } from "../connection/device-key.ts";
 import type { KeyValueStore } from "../storage/idb.ts";
 import { VAULT_KEY as KEY } from "./app-vault-key.ts";
+import { answerOn, type Port, startedWith } from "./vault-channel.ts";
 
 const ALGORITHM = { name: "X25519" } as const;
 
@@ -63,4 +64,15 @@ export async function deviceKeyOfApp(privateKey: Uint8Array): Promise<DeviceKey>
 export async function loadVaultKey(storage: KeyValueStore, subtle: SubtleCrypto | null): Promise<DeviceKey> {
   const held = storedOf(await storage.get(KEY));
   return deviceKeyOf(held ?? (await create(storage, subtle)));
+}
+
+/** The worker's side of `openVaultWorker`: answers with the key the page started it with, else with its own from `storage`. */
+export function serveVault(port: Port, storage: KeyValueStore, subtle: SubtleCrypto | null): void {
+  const key = startedWith(port).then((given) =>
+    given === undefined ? loadVaultKey(storage, subtle) : deviceKeyOfApp(given),
+  );
+  answerOn(
+    port,
+    key.then((held) => serveKeyholder(localKeyholder(held))),
+  );
 }

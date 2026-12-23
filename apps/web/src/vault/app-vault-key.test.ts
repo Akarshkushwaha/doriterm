@@ -1,13 +1,12 @@
 import { base64urlEncode, x25519FromSecret } from "@doriface/crypto";
-import { localKeyholder, remoteKeyholder, serveKeyholder } from "@doriface/vault";
 import { bech32 } from "@scure/base";
 import { expect, test } from "bun:test";
 import { seal } from "typevault/core";
 import { type KeyValueStore, memoryStore } from "../storage/idb.ts";
 import { keepKeysIn, KeysLockedError, KeyVault } from "../storage/key-vault.ts";
-import { appVaultKey, VAULT_KEY } from "./app-vault-key.ts";
-import { answerOn, callOver, startedWith, startKeyholder } from "./vault-channel.ts";
-import { deviceKeyOfApp, loadVaultKey } from "./vault-key.ts";
+import { appVaultKey, openVaultWorker, VAULT_KEY } from "./app-vault-key.ts";
+import type { Port } from "./vault-channel.ts";
+import { deviceKeyOfApp, loadVaultKey, serveVault } from "./vault-key.ts";
 
 const message = new TextEncoder().encode("tier key");
 
@@ -53,26 +52,58 @@ test("a vault key an earlier release left in the page's storage is replaced and 
   expect(await page.get(VAULT_KEY)).toBeUndefined();
 });
 
-test("the worker started with the app's key opens what is sealed to that key, and calls it os-keystore (#707)", async () => {
-  const privateKey = crypto.getRandomValues(new Uint8Array(32));
+/** The page's end of a real vault worker over a message channel, and what that worker read from the page's storage. */
+function workerOn(page: KeyValueStore) {
   const { port1, port2 } = new MessageChannel();
-  port1.start();
-  port2.start();
-  answerOn(
-    port2,
-    startedWith(port2).then(async (given) => {
-      if (given === undefined) throw new Error("the page sent no key");
-      return serveKeyholder(localKeyholder(await deviceKeyOfApp(given)));
-    }),
-  );
-  startKeyholder(port1, privateKey);
-  const holder = await remoteKeyholder(callOver(port1));
-  const key = await deviceKeyOfApp(privateKey);
-  expect(holder.recipient).toBe(key.recipient);
+  const read: string[] = [];
+  let started = 0;
+  const start = (): Port => {
+    started += 1;
+    port1.start();
+    port2.start();
+    const storage: KeyValueStore = {
+      get: (key) => {
+        read.push(key);
+        return page.get(key);
+      },
+      put: page.put,
+    };
+    serveVault(port2, storage, null);
+    return port1;
+  };
+  const close = (): void => {
+    port1.close();
+    port2.close();
+  };
+  return { start, read, started: () => started, close };
+}
+
+test("in the apps the worker opens the vault with the app's key and never loads one from the page's storage (#707)", async () => {
+  const { page, vault } = phone();
+  const worker = workerOn(page);
+  await expect(openVaultWorker(page, worker.start)).rejects.toBeInstanceOf(KeysLockedError);
+  expect(worker.started()).toBe(0);
+  await vault.unlock();
+  const holder = await openVaultWorker(page, worker.start);
+  const privateKey = await appVaultKey(page);
+  if (privateKey === undefined) throw new Error("the app gave no vault key");
   expect(holder.protection).toBe("os-keystore");
-  expect(await key.unseal(await seal([holder.recipient], message))).toEqual(message);
   // The age identity holds this very key, not one derived from it.
   expect(x25519FromSecret(privateKey).publicKey).toEqual(bech32.decodeToBytes(holder.recipient).bytes);
-  port1.close();
-  port2.close();
+  expect(await (await deviceKeyOfApp(privateKey)).unseal(await seal([holder.recipient], message))).toEqual(message);
+  expect(worker.read).toEqual([]);
+  worker.close();
+});
+
+test("in a browser the worker opens the vault with its own key from the page's storage", async () => {
+  const page = memoryStore();
+  const worker = workerOn(page);
+  const holder = await openVaultWorker(page, worker.start);
+  const own = await loadVaultKey(page, null);
+  expect({ recipient: holder.recipient, protection: holder.protection }).toEqual({
+    recipient: own.recipient,
+    protection: own.protection,
+  });
+  expect(worker.read).toContain(VAULT_KEY);
+  worker.close();
 });

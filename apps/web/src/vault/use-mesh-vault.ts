@@ -7,8 +7,7 @@ import { loadSignKey } from "../mesh/identity.ts";
 import { slotKeys } from "../mesh/identity-slots.ts";
 import { selectedContext, useSelectedMesh } from "../mesh/membership-state.ts";
 import { deviceStore } from "../storage/idb.ts";
-import { appVaultKey } from "./app-vault-key.ts";
-import { callOver, startKeyholder } from "./vault-channel.ts";
+import { openVaultWorker } from "./app-vault-key.ts";
 import { MeshVault, type MeshVaultSnapshot, type VaultScope, type VaultVouch } from "./mesh-vault.ts";
 import { vaultScope } from "./vault-scope.ts";
 
@@ -19,10 +18,10 @@ import { vaultScope } from "./vault-scope.ts";
 async function openKeyholder(): Promise<Keyholder> {
   const desktop = desktopKeyholderCall();
   if (desktop !== null) return remoteKeyholder(desktop);
-  const privateKey = await appVaultKey(deviceStore);
-  const worker = new Worker(new URL("./vault-worker.ts", import.meta.url), { type: "module", name: "vault" });
-  startKeyholder(worker, privateKey);
-  return remoteKeyholder(callOver(worker));
+  return openVaultWorker(
+    deviceStore,
+    () => new Worker(new URL("./vault-worker.ts", import.meta.url), { type: "module", name: "vault" }),
+  );
 }
 
 let keyholder: Promise<Keyholder> | undefined;

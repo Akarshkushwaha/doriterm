@@ -1,5 +1,7 @@
+import { type Keyholder, remoteKeyholder } from "@doriface/vault";
 import type { KeyValueStore } from "../storage/idb.ts";
 import { vaultOf } from "../storage/key-vault.ts";
+import { callOver, type Port, startKeyholder } from "./vault-channel.ts";
 
 export const VAULT_KEY = "vault-key";
 
@@ -16,4 +18,12 @@ export async function appVaultKey(storage: KeyValueStore): Promise<Uint8Array | 
   // A key an earlier release kept in the page's storage is never moved: the new one replaces it.
   await storage.put(VAULT_KEY, undefined);
   return privateKey;
+}
+
+/** The page's side of the vault worker: starts it with the app's key where the app keeps one, and calls it from then on. */
+export async function openVaultWorker(storage: KeyValueStore, start: () => Port): Promise<Keyholder> {
+  const privateKey = await appVaultKey(storage);
+  const worker = start();
+  startKeyholder(worker, privateKey);
+  return remoteKeyholder(callOver(worker));
 }
