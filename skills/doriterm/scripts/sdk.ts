@@ -109,9 +109,20 @@ export type ConnectOptions = {
   readonly home?: string;
   readonly skillStateDir?: string;
   readonly hostStateDir?: string;
+  /** Where a failed `dt.bunshin.events()` feed goes, and what its listeners throw. */
+  readonly reportError?: (error: unknown) => void;
 };
 
-const CONNECT_OPTIONS = ["hc", "rpc", "events", "caller", "home", "skillStateDir", "hostStateDir"];
+const CONNECT_OPTIONS = [
+  "hc",
+  "rpc",
+  "events",
+  "caller",
+  "home",
+  "skillStateDir",
+  "hostStateDir",
+  "reportError",
+];
 
 export const connect = (options: ConnectOptions = {}) => {
   checkOptions(fail, "connect", options, CONNECT_OPTIONS);
@@ -131,7 +142,10 @@ export const connect = (options: ConnectOptions = {}) => {
     options.events ?? ((filter, signal) => hcEvents(filter, options.hc, undefined, { signal }));
   const subscriptions = ownedEvents(eventSource);
   const socket = () => hcSocketPath(options.hc);
-  const bunshin = bunshinClient(hcClient(rpc));
+  const bunshin = bunshinClient(
+    hcClient(rpc),
+    options.reportError === undefined ? {} : { reportError: options.reportError },
+  );
   const close = async (): Promise<void> => {
     const results = await Promise.allSettled([subscriptions.close(), bunshin.close()]);
     const errors = results.flatMap((result) =>

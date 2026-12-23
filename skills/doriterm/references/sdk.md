@@ -12,7 +12,7 @@ await using bunshin = connectFleet();
 Transport: JSON-RPC over unix sockets (hc: core socket; host: `host.sock` in its state dir). Starts NO `hc`, `doriface-host`, ssh or tar.
 
 - Core socket order: `socket` option, `$HC_SOCKET`, `socket` key in `~/.config/herdr-core/config.toml`, hc's session default. `session` option: that session's own socket, skipping the middle two.
-- Second client (test core, other home, other host state dir): `connect({ hc: { socket, session }, rpc, events, caller, home, hostStateDir, skillStateDir })`.
+- Second client (test core, other home, other host state dir): `connect({ hc: { socket, session }, rpc, events, caller, home, hostStateDir, skillStateDir, reportError })`.
 - Undo journal `journal.json`: in `skillStateDir`, else `$DORITERM_SKILL_STATE`, else `~/.local/state/doriterm`. Host state dir order: `mesh.md`.
 - Names: `box` = `await dt.machines.get(name)`; `term` = `dt.terminal(address)`; `m` = `await bunshin.machines.get(name)` (herdr-bunshin). `box` and `m` share one dialect: `exec`, `spawn`, `files.*`.
 - Other files: `window.md`, `browser.md` (browsers, ports), `references/bunshin.md`, `gui.md` (remote GUI apps).

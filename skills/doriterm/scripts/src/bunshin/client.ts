@@ -74,9 +74,19 @@ export type BunshinOptions = {
   readonly transport?: TransportFactory;
   /** Called as each invoke request is first sent, so a caller can keep its id for resultOf. */
   readonly onRequest?: (sent: SentRequest) => void;
-  /** Where an error thrown by onRequest goes; reportError by default. */
+  /**
+   * Where a machine's failed event feed goes (printed on stderr by default: the stream retries, so it
+   * must not end the process), and an error thrown by onRequest or an event listener (reportError by
+   * default, which ends the process unless it is caught there).
+   */
   readonly reportError?: (error: unknown) => void;
 };
+
+/** The global reportError would end a Bun process over one machine that stopped (#5016). */
+const printFeedFailure = (error: unknown): void =>
+  console.error(
+    `bunshin events: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`,
+  );
 
 export const bunshinClient = (hc: Hc, given: BunshinOptions = {}) => {
   const now = given.now ?? Date.now;
@@ -168,7 +178,8 @@ export const bunshinClient = (hc: Hc, given: BunshinOptions = {}) => {
     executor,
     schedule,
     now,
-    report: given.reportError ?? reportError,
+    report: given.reportError ?? printFeedFailure,
+    reportListener: given.reportError ?? reportError,
     ...(given.eventQueueLimit === undefined ? {} : { queueLimit: given.eventQueueLimit }),
   });
 

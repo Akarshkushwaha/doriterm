@@ -22,7 +22,10 @@ export type FleetEventsDeps = {
   readonly executor: Executor;
   readonly schedule: Schedule;
   readonly now: () => number;
+  /** Where a failed roster read or machine feed goes: the stream retries and goes on. */
   readonly report: (error: unknown) => void;
+  /** Where what a subscriber throws goes; `report` by default. */
+  readonly reportListener?: (error: unknown) => void;
   /** Each iterator's queue bound; bunshin's is 1000. */
   readonly queueLimit?: number;
   readonly pollMs?: number;
@@ -142,7 +145,7 @@ export const fleetEvents = (deps: FleetEventsDeps) => {
 
     const sink = eventSink({
       limit: deps.queueLimit ?? CLIENT_EVENT_QUEUE_LIMIT,
-      report: deps.report,
+      report: deps.reportListener ?? deps.report,
       onActive: () => {
         if (closed) {
           sink.close();
