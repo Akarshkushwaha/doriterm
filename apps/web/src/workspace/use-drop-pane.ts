@@ -63,16 +63,14 @@ export function useDropPane(
       pending.current.add(address);
       return;
     }
-    // Whether the edit found the pane already out of the document: nothing is written, and it stays gone.
+    // Whether the edit last found the pane already out of the document: nothing is written, and it stays gone.
     let gone = false;
     const undo = leave(found);
     void layout
       .edit((doc) => {
         const tab = doc === null ? undefined : tabsOf(doc).find((each) => each.id === found.tab.id);
-        if (doc === null || tab === undefined || pathTo(tab.root, found.pane.id) === null) {
-          gone = true;
-          return null;
-        }
+        gone = tab === undefined || pathTo(tab.root, found.pane.id) === null;
+        if (doc === null || tab === undefined || gone) return null;
         // A tab's only pane is its root: removing it leaves no tree at all, so the tab goes with it (#354).
         const root = removePane(tab.root, found.pane.id);
         return root === null || panesOf(root).length === 0

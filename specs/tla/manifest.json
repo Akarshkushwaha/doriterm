@@ -20,6 +20,12 @@
       "description": "A layout edit whose answer was lost is never applied twice, also with another device writing"
     },
     {
+      "id": "layout-reload",
+      "spec": "specs/tla/layout-reload.tla.ts",
+      "watch": ["packages/protocol/src/layout/sync.ts", "apps/web/src/roster/docs.ts"],
+      "description": "Layout edits waiting when a page goes away are saved by the next page, never over another device's"
+    },
+    {
       "id": "usage-day",
       "spec": "specs/tla/usage-day.tla.ts",
       "watch": ["apps/web/src/telemetry/usage-day.ts"],
