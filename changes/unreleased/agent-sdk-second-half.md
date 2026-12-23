@@ -93,3 +93,7 @@
 - In the agent SDK, `files.read` in a `dt.bunshin` task refuses a file that is not text (`usage` / `not_text`) instead
   of returning changed characters, `dt.bunshin` reads and edits keep a file's byte order mark, and `dt.machines`
   answers the same refusal with `kind` `usage` and names `files.readBytes`. (#5083)
+- In the agent SDK, enrolling two machines one after the other no longer fails with `ambiguous` when this host misses
+  one status read in between. (#5087)
+- In the agent SDK, `workspace.show` refuses a terminal that has ended, `viewer.scrollTo` refuses a position that is
+  not finite, and the Files calls accept a path with a doubled slash after the folder. (#5088)
