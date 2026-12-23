@@ -1,13 +1,23 @@
 import { base64urlEncode } from "@doriface/crypto";
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { claimSlot } from "../mesh/enrollment.ts";
 import { hasBrowserIdentity, loadBrowserIdentity, resetBrowserIdentity } from "../mesh/identity.ts";
 import { DEFAULT_SLOT, slotKeys } from "../mesh/identity-slots.ts";
 import { KeyGate } from "../native/key-gate.tsx";
-import { memoryStore } from "./idb.ts";
+import { type KeyValueStore, memoryStore } from "./idb.ts";
 import { keepKeysIn, KeysLockedError, KeyVault, type NativeKeysPlugin } from "./key-vault.ts";
 
 const NAMES = ["device-key", "mesh-sign-key"] as const;
+
+const PAGE_STORAGE = ["indexedDB", "localStorage"] as const;
+const ownStorage = PAGE_STORAGE.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+afterEach(() => {
+  for (const [name, own] of ownStorage) {
+    if (own === undefined) Reflect.deleteProperty(globalThis, name);
+    else Object.defineProperty(globalThis, name, own);
+  }
+});
 
 /** The app's key store: `answers` are the owner's replies to its prompts, in order. */
 function phone(...answers: boolean[]) {
@@ -46,6 +56,36 @@ describe("the iOS and Android apps keep the identity keys outside the page's sto
     const second = await loadBrowserIdentity(slotKeys(next, DEFAULT_SLOT));
     expect(second.device.publicKey).toEqual(first.device.publicKey);
     expect(second.card.publicKey).toEqual(first.card.publicKey);
+  });
+
+  test("creating and storing both keys writes neither to the page's storage, in the first slot and in a further one", async () => {
+    const touched: string[] = [];
+    for (const name of PAGE_STORAGE) {
+      const use = (_: object, member: string | symbol) => {
+        touched.push(`${name}.${String(member)}`);
+        return () => undefined;
+      };
+      Object.defineProperty(globalThis, name, { configurable: true, value: new Proxy({}, { get: use }) });
+    }
+    const { sealed, vault } = phone(true);
+    const held = memoryStore();
+    const written: string[] = [];
+    const page: KeyValueStore = {
+      get: held.get,
+      put: (key, value) => {
+        written.push(key);
+        return held.put(key, value);
+      },
+    };
+    keepKeysIn(page, vault);
+    await vault.unlock();
+    const slots = [(await claimSlot(page, "tab-1")).slot, (await claimSlot(page, "tab-2")).slot];
+    await Promise.all(slots.map((slot) => loadBrowserIdentity(slotKeys(page, slot))));
+
+    expect(slots).toContain(DEFAULT_SLOT);
+    expect(sealed.size).toBe(4);
+    expect(written.filter((key) => /(device|mesh-sign)-key/.test(key))).toEqual([]);
+    expect(touched).toEqual([]);
   });
 
   test("a cancelled prompt leaves the keys unread and the app locked, and Try again opens it", async () => {
