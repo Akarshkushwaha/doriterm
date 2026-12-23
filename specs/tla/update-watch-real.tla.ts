@@ -47,6 +47,10 @@ let verifications: (Settle & { readonly release: Release })[] = [];
 let staged = false;
 let installs = 0;
 let downloadedBelowFloor = false;
+// The channel the check in flight reads, and the one the last answer came from.
+let askedChannel = "stable";
+let answeredChannel = "stable";
+let downloadedOtherChannel = false;
 // The update cache: the files on disk, those that passed their check, and the one quitAndInstall installs.
 let onDisk: readonly Release[] = [];
 let passed: readonly Release[] = [];
@@ -81,11 +85,13 @@ let updater: Updater = {
     if (check === undefined) {
       check = inFlight();
       checksAsked += 1;
+      askedChannel = watch.channel;
     }
     return check.promise;
   },
   downloadUpdate: () => {
     if (offered === "newer") downloadedBelowFloor = true;
+    if (answeredChannel !== watch.channel) downloadedOtherChannel = true;
     if (transfer === undefined) {
       const release = offeredRelease;
       transfer = { ...inFlight(), release };
@@ -132,6 +138,7 @@ watch.start();
 const answered = (answer: () => void, fails: boolean) => {
   const asked = check;
   if (asked === undefined) return;
+  answeredChannel = askedChannel;
   answer();
   check = undefined;
   if (fails) asked.reject(new Error("check"));
@@ -234,6 +241,7 @@ export const stagedReleaseStaysOffered = () => !staged || state() === "ready";
 // electron-updater installs on quit whenever autoInstallOnAppQuit is set: only a verified, staged release may be.
 export const quitInstallsOnlyStaged = () => !updater.autoInstallOnAppQuit || staged;
 export const anOfferedReleaseCanAlwaysBeAskedFor = () => !deadButton;
+export const anAnswerCountsForItsOwnChannel = () => !downloadedOtherChannel;
 export const neverDownloadsBelowFloor = () => !downloadedBelowFloor;
 export const stallTimerOnlyWhileDownloading = () =>
   stallTimers.length === 0 || (stallTimers.length === 1 && state() === "downloading");

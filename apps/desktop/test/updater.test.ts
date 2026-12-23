@@ -489,6 +489,25 @@ describe("UpdateWatch", () => {
     expect(w.calls.feeds.at(-1)).toBe("generic https://get.doriterm.com/desktop/beta");
     expect(w.calls.checks).toBe(2);
   });
+
+  test.each(["update-not-available", "update-available", "error"])(
+    "a channel chosen while a check is out is checked next, and the old channel's %s changes nothing",
+    async (answer) => {
+      const checks = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()];
+      let asked = 0;
+      const w = watch("0.1.16", () => checks[asked++]?.promise ?? Promise.resolve());
+      w.updates.start();
+      w.updates.setChannel("beta");
+      const again = w.entered("checking");
+      w.emit(answer, answer === "error" ? new Error("offline") : { version: "0.1.17" });
+      if (answer === "error") checks[0]?.reject(new Error("offline"));
+      else checks[0]?.resolve(null);
+      await again;
+      expect([w.calls.checks, w.calls.downloads, w.updates.status]).toEqual([2, 0, { state: "checking" }]);
+      w.emit("update-not-available");
+      expect(w.updates.status).toEqual({ state: "current" });
+    },
+  );
 });
 
 test("a version is below a floor by its numbers, and a prerelease is below its own release", () => {

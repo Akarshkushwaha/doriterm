@@ -118,6 +118,8 @@ export function isBelow(version: string, floor: string): boolean {
 export class UpdateWatch {
   #status: UpdateStatus = { state: "idle" };
   #channel: UpdateChannel;
+  /** The channel whose feed the last check asked for. */
+  #asked: UpdateChannel;
   #cancelStall: () => void = () => undefined;
   #installing = false;
   /** Inside electron-updater's quitAndInstall. */
@@ -134,6 +136,7 @@ export class UpdateWatch {
     this.#updater = updater;
     this.#options = options;
     this.#channel = options.channel;
+    this.#asked = options.channel;
     this.#timer = options.timer ?? realTimer;
   }
 
@@ -171,6 +174,11 @@ export class UpdateWatch {
     this.#set({ state: "failed", reason, message });
   }
 
+  /** Whether the check that is out reads a channel the person has left since: its answer says nothing about this one. */
+  get #outdated(): boolean {
+    return this.#status.state === "checking" && this.#asked !== this.#channel;
+  }
+
   #armStall(version: string): void {
     this.#cancelStall();
     this.#cancelStall = this.#timer(
@@ -197,7 +205,7 @@ export class UpdateWatch {
     updater.disableWebInstaller = true;
     updater.on("update-not-available", () => {
       // A check the stalled line let in can answer after the release it gave up on was verified: that release stays.
-      if (this.#status.state !== "ready") this.#set({ state: "current" });
+      if (this.#status.state !== "ready" && !this.#outdated) this.#set({ state: "current" });
     });
     updater.on("update-available", (info) => this.#available(info));
     updater.on("download-progress", (progress) => {
@@ -209,7 +217,7 @@ export class UpdateWatch {
     updater.on("error", (error) => {
       if (this.#starting) this.#refused(error.message);
       else if (this.#status.state === "downloading") this.#fail("download", error.message);
-      else if (this.#status.state === "checking") this.#fail("check", error.message);
+      else if (this.#status.state === "checking" && !this.#outdated) this.#fail("check", error.message);
       else this.#options.log(`update: ${error.message}`);
     });
     this.#feed();
@@ -257,7 +265,7 @@ export class UpdateWatch {
   #available(info: AvailableUpdate): void {
     // A check that was already out when the download finished can answer during the verification. Downloading what it
     // offers would have electron-updater report the same file again, or replace it with another release's.
-    if (this.#status.state === "ready" || this.#verifying !== undefined) return;
+    if (this.#status.state === "ready" || this.#verifying !== undefined || this.#outdated) return;
     const floor = info.minimumVersion;
     const current = this.#options.currentVersion;
     if (typeof floor === "string" && isBelow(current, floor)) {
@@ -282,18 +290,28 @@ export class UpdateWatch {
     const { state } = this.#status;
     if (state === "checking" || state === "downloading" || state === "ready") return;
     if (this.#verifying !== undefined) return;
+    this.#asked = this.#channel;
     this.#set({ state: "checking" });
     this.#updater.checkForUpdates().then(
-      // A check that settles without an answer event (no feed configured) leaves nothing pending.
-      () => this.#status.state === "checking" && this.#set({ state: "idle" }),
-      (error: unknown) => {
-        if (this.#status.state === "checking")
-          this.#fail("check", error instanceof Error ? error.message : String(error));
-      },
+      () => this.#settled(null),
+      (error: unknown) => this.#settled(error instanceof Error ? error.message : String(error)),
     );
   }
 
-  /** Reads the other channel's feed from the next check on, which runs at once unless a release is already staged. */
+  /** The check that was out has ended, with `failure` or without; the events it sent have been heard by now. */
+  #settled(failure: string | null): void {
+    if (this.#status.state !== "checking") return;
+    const outdated = this.#outdated;
+    // A check that settles without an answer event (no feed configured) leaves nothing pending.
+    if (outdated || failure === null) this.#set({ state: "idle" });
+    else this.#fail("check", failure);
+    if (outdated) this.check();
+  }
+
+  /**
+   * Reads the other channel's feed from the next check on, which runs at once unless a release is already staged, or as
+   * soon as a check that is still out for the channel before has settled.
+   */
   setChannel(channel: UpdateChannel): void {
     this.#channel = channel;
     this.#feed();
