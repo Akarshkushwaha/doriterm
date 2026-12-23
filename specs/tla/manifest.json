@@ -265,6 +265,12 @@
       "spec": "specs/tla/skill-read-ranges.tla.ts",
       "watch": ["skills/doriterm/scripts/src/machine-files.ts"],
       "description": "A file read in several ranges is returned only when all of them came from one version of it"
+    },
+    {
+      "id": "skill-pty-characters",
+      "spec": "specs/tla/skill-pty-characters.tla.ts",
+      "watch": ["skills/doriterm/scripts/endpoint/pty/session.ts", "skills/doriterm/scripts/endpoint/pty/buffer.ts"],
+      "description": "A reader that follows a command's output never gets half a character while the command still writes"
     }
   ]
 }
