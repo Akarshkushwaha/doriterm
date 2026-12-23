@@ -32,6 +32,7 @@ import { updaterId } from "./self-update/rollout.ts";
 import { scheduleSelfUpdate } from "./self-update/schedule.ts";
 import { selfUpdate } from "./self-update/self-update.ts";
 import { assertListenAllowed, parseListen } from "./listen.ts";
+import { startedByService } from "./started-by-service.ts";
 import { asStartupError, STARTUP_EXIT_CODES, StartupError, startupErrorLine } from "./startup-error.ts";
 import { defaultStateDir } from "./state/files.ts";
 import { resolveRelayTraffic } from "./relay/traffic.ts";
@@ -157,6 +158,9 @@ async function serve(args: readonly string[]): Promise<void> {
   assertListenAllowed(listen, values["unsafe-listen"]);
   // A terminal's token is its own (OSC 7577): one this host inherited never reaches the core or what it starts.
   delete process.env[TOKEN_VAR];
+  // The skill copies in a person's home are the installed host's: a built one, or a checkout this machine's service runs
+  // (docs/install.md). A checkout someone tries or tests must not replace them.
+  const installed = !runsFromSource() || startedByService();
   // Past this point the command line was accepted: a failure is the host's, never a reason to print the usage.
   const host = await startHost({
     listen,
@@ -170,8 +174,7 @@ async function serve(args: readonly string[]): Promise<void> {
     localOnly,
     pushTestOrigins: values["push-test-origin"]?.map(pushOrigin),
     skill: hostAgentSkill(stateDir),
-    // The copies in a person's home are the installed host's: a checkout being tried or tested must not replace them.
-    skillAtStart: runsFromSource() ? "leave" : "update",
+    skillAtStart: installed ? "update" : "leave",
     resume: !values["no-resume"],
     requirePq: values["require-pq"],
     log,
@@ -188,8 +191,8 @@ async function serve(args: readonly string[]): Promise<void> {
     log(`end-to-end encrypted at ${e2ee.url}${lan}; host ${e2ee.hostId}, fingerprint ${e2ee.fingerprint}`);
   }
   if (host.relayUrl !== undefined) log(`reachable through the relay ${host.relayUrl}`);
-  if (runsFromSource())
-    log("run from source: installed agent skills are left as they are; `skill install` updates them");
+  if (!installed)
+    log("started by hand from source: installed agent skills are left as they are; `skill install` updates them");
   if (localOnly) log("local-only: no relay; only this computer reaches this host");
   if (values["print-token"]) process.stdout.write(`${token}\n`);
   else if (given === "") log("generated a token; pass --print-token to see it");

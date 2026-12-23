@@ -89,12 +89,23 @@ async function startedAtHome(name: string, command: readonly string[], line: str
 }
 
 test.skipIf(process.platform === "win32")(
-  "a host run from source leaves an older host's skill and extension as they are (#4915)",
+  "a host started by hand from source leaves an older host's skill and extension as they are (#4915)",
   async () => {
-    const line = "run from source: installed agent skills are left as they are";
+    const line = "started by hand from source: installed agent skills are left as they are";
     const { log, changed } = await startedAtHome("source", [process.execPath, HOST_CLI], line);
     expect(log).toContain(line);
     expect(changed).toEqual([]);
+  },
+);
+
+test.skipIf(process.platform !== "linux")(
+  "a host the installed service runs from source updates an older host's skill and extension as it starts",
+  async () => {
+    // As systemd starts a unit: the pid it names is the one the program runs under.
+    const unit = ["sh", "-c", 'SYSTEMD_EXEC_PID=$$ exec "$@"', "sh", process.execPath, HOST_CLI];
+    const { log } = await startedAtHome("service", unit, "agent skill: updated doriterm-dsp");
+    expect(log).toContain("agent skill: updated doriterm in");
+    expect(log).toContain("agent skill: updated doriterm-dsp in");
   },
 );
 
