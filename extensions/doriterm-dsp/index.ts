@@ -10,12 +10,16 @@ const ST = `${ESC}\\`;
 const APC = `${ESC}_dsp`;
 const INTRODUCER = `${APC};`;
 const SURFACE = "omo";
+// A plain CR/LF in legacy mode, or a kitty-protocol CSI (ESC [ 13 u, with an optional modifier field) in extended mode.
+const ENTER_KEY = /^(?:\r|\n|\u001b\[13(?:;\d+)?u)$/;
+const isEnterKey = (data: string): boolean => ENTER_KEY.test(data);
 const SWALLOWS_APC = ["TMUX", "STY", "ZELLIJ"] as const;
 const CHUNK_CHARS = 48_000;
 const FRAME_DELAY_MS = 24;
 const BEACON_MS = 1500;
 const MAX_KEPT_BLOB_CHARS = 8 * 1024 * 1024;
 const ACK_TIMEOUT_MS = 1500;
+const HELLO_RETRY_MS = 2000;
 
 type Op = unknown[];
 interface Node {
@@ -84,7 +88,6 @@ const MODEL_ID = "dock/bar/model";
 const THINK_ID = "dock/bar/think";
 const ATTACHMENTS_ID = "dock/attachments";
 const SLASH_MENU_ID = "dock/slashmenu";
-const SLASH_MENU_MAX = 8;
 /**
  * omo's own built-in slash commands - `pi.getCommands()` covers only extension-registered commands, prompt
  * templates and skills, not these, and there is no extension-facing accessor for them either. Hand-copied from
@@ -261,6 +264,7 @@ export default function (pi: ExtensionAPI) {
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let ackTimer: ReturnType<typeof setTimeout> | null = null;
   let editorSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  let helloRetryTimer: ReturnType<typeof setTimeout> | null = null;
   let beacon: ReturnType<typeof setInterval> | null = null;
   let lastEditor = "";
   let lastCursor = 0;
@@ -550,8 +554,7 @@ export default function (pi: ExtensionAPI) {
         const leftPrefix = left.name.toLowerCase().startsWith(needle) ? 0 : 1;
         const rightPrefix = right.name.toLowerCase().startsWith(needle) ? 0 : 1;
         return leftPrefix !== rightPrefix ? leftPrefix - rightPrefix : left.name.localeCompare(right.name);
-      })
-      .slice(0, SLASH_MENU_MAX);
+      });
   };
 
   const closeSlashMenu = (): void => {
@@ -588,12 +591,22 @@ export default function (pi: ExtensionAPI) {
     slashMenu.open = true;
   };
 
-  /** Applies the highlighted (or clicked) command: prefills the composer the same way an ask-user pick does. */
+  /**
+   * Applies the highlighted (or clicked) command: a redirected command (today, /model and /thinking) opens its own
+   * dock popup directly instead of just prefilling the composer, so one Enter is enough - the same path a user
+   * typing the whole command and pressing Enter without ever opening the menu already takes.
+   */
   const pickSlashCommand = (index: number): void => {
     const item = slashMenu.items[index];
     if (item === undefined) return;
     slashMenu.dismissedFor = null;
     closeSlashMenu();
+    const redirect = SLASH_REDIRECTS.get(`/${item.name}`);
+    if (redirect !== undefined) {
+      uiContext?.ui.setEditorText?.("");
+      redirect();
+      return;
+    }
     uiContext?.ui.setEditorText?.(`/${item.name} `);
     syncEditor();
   };
@@ -786,6 +799,29 @@ export default function (pi: ExtensionAPI) {
     put("dock/editor", { focused: !picker.open });
   };
 
+  const openModelPicker = (): void => {
+    picker.open = true;
+    picker.query = "";
+    picker.cursor = 0;
+    const model = sessionCtx?.model;
+    picker.active = model === undefined ? "" : `${model.provider}/${model.id}`;
+    refreshChrome();
+  };
+
+  const openThinkPicker = (): void => {
+    put(THINK_ID, { open: true });
+    refreshChrome();
+  };
+
+  // /settings has no DSP-native equivalent yet (no extension->client navigation op exists), so it keeps today's
+  // raw-ANSI-overlay behavior; only these two, already-wired dock pickers are redirected.
+  // A Map, not a plain object: an object literal lookup also resolves an inherited Object.prototype property (a
+  // composer message of literally "constructor" or "__proto__" would otherwise match and get swallowed).
+  const SLASH_REDIRECTS = new Map<string, () => void>([
+    ["/model", openModelPicker],
+    ["/thinking", openThinkPicker],
+  ]);
+
   const refreshBranch = async (): Promise<void> => {
     const ctx = sessionCtx;
     if (ctx === null) return;
@@ -839,11 +875,11 @@ export default function (pi: ExtensionAPI) {
             k: "row",
             p: { wrap: true },
             c: [
-              { id: "dock/bar/badges", k: "row", p: {}, c: [] },
+              { id: "dock/bar/badges", k: "row", p: { wrap: true }, c: [] },
               {
                 id: "dock/bar/pick",
                 k: "row",
-                p: {},
+                p: { wrap: true },
                 c: [
                   {
                     id: MODEL_ID,
@@ -872,7 +908,7 @@ export default function (pi: ExtensionAPI) {
               {
                 id: "dock/bar/stats",
                 k: "row",
-                p: {},
+                p: { wrap: true },
                 c: [
                   stat("dock/bar/tps", "running", "- tok/s"),
                   stat("dock/bar/cache", "cache", "-"),
@@ -1052,6 +1088,14 @@ export default function (pi: ExtensionAPI) {
         return { consume: true };
       }
       if (opened && slashMenu.open && slashMenuKey(data)) return { consume: true };
+      if (opened && isEnterKey(data)) {
+        const redirect = SLASH_REDIRECTS.get((uiContext?.ui.getEditorText?.() ?? "").trim());
+        if (redirect !== undefined) {
+          uiContext?.ui.setEditorText?.("");
+          redirect();
+          return { consume: true };
+        }
+      }
       if (opened) {
         if (pendingCursorKeys.length >= 64) pendingCursorKeys.shift();
         pendingCursorKeys.push(data);
@@ -1068,6 +1112,8 @@ export default function (pi: ExtensionAPI) {
       return { consume: true };
     }
     if (verb === "r" && json["r"] === "hello" && json["v"] === 1) {
+      if (helloRetryTimer !== null) clearTimeout(helloRetryTimer);
+      helloRetryTimer = null;
       active = true;
       void open();
     } else if (verb === "e" && json["ev"] === "ack") acked();
@@ -1091,12 +1137,11 @@ export default function (pi: ExtensionAPI) {
     ) {
       removeAttachment(json["item"]);
     } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === MODEL_ID) {
-      picker.open = json["open"] === true;
-      picker.query = "";
-      picker.cursor = 0;
-      const model = sessionCtx?.model;
-      picker.active = model === undefined ? "" : `${model.provider}/${model.id}`;
-      refreshChrome();
+      if (json["open"] === true) openModelPicker();
+      else {
+        picker.open = false;
+        refreshChrome();
+      }
     } else if (
       verb === "e" &&
       json["ev"] === "change" &&
@@ -1105,6 +1150,12 @@ export default function (pi: ExtensionAPI) {
     ) {
       pi.setThinkingLevel(json["value"] as ThinkingLevel);
       refreshChrome();
+    } else if (verb === "e" && json["ev"] === "toggle" && json["id"] === THINK_ID) {
+      // Without this, the client's own close (a pick, or clicking away) never reaches the server's "open" prop - the
+      // generic toggle handler below only ever writes "collapsed", so a later openThinkPicker()'s put() would see
+      // "open" already true and skip writing it, leaving a once-closed picker unable to reopen via /thinking.
+      if (json["open"] === true) openThinkPicker();
+      else put(THINK_ID, { open: false });
     } else if (verb === "e" && json["ev"] === "toggle" && typeof json["id"] === "string") {
       const node = find(json["id"]);
       if (node !== undefined) node.p["collapsed"] = json["collapsed"] === true;
@@ -1169,7 +1220,18 @@ export default function (pi: ExtensionAPI) {
         hostTui = tui;
         if (terminal === null) {
           terminal = tui.terminal;
-          emit(`${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}${ESC}[c`);
+          // A session that starts with native-surfaces off never answers this first hello (the client gates its own
+          // byte-parsing on that live toggle), so without a retry this surface could never activate even after the
+          // user later turns the toggle on. Once active, open()'s own BEACON_MS broadcast makes a later off/on
+          // toggle self-heal on its own, so this retry only ever matters for the one, first handshake.
+          const hello = `${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}`;
+          const sendHello = (): void => {
+            emit(hello);
+            helloRetryTimer = setTimeout(sendHello, HELLO_RETRY_MS);
+          };
+          // ESC[c only once: a terminal answers it even when it ignores the hello, and the answer reaches omo as input.
+          emit(`${hello}${ESC}[c`);
+          helloRetryTimer = setTimeout(sendHello, HELLO_RETRY_MS);
         }
         return { render: () => [], invalidate: () => {} };
       },
@@ -1192,12 +1254,6 @@ export default function (pi: ExtensionAPI) {
     if (!active || event.message.role !== "assistant" || currentAssistant === null) return;
     showAssistant(currentAssistant, event.message.content, true);
     if (streamStart === 0) streamStart = Date.now();
-    const seconds = (Date.now() - streamStart) / 1000;
-    const written = finite((event.message as { usage?: { output?: unknown } }).usage?.output);
-    if (written > 0 && seconds > 0.5) {
-      tps = written / seconds;
-      refreshChrome();
-    }
   });
 
   pi.on("message_end", async (event, ctx) => {
@@ -1285,6 +1341,8 @@ export default function (pi: ExtensionAPI) {
     flushTimer = null;
     if (ackTimer !== null) clearTimeout(ackTimer);
     ackTimer = null;
+    if (helloRetryTimer !== null) clearTimeout(helloRetryTimer);
+    helloRetryTimer = null;
     if (!opened) return;
     if (beacon !== null) clearInterval(beacon);
     beacon = null;

@@ -2,6 +2,141 @@
 
 ## Unreleased
 
+## v0.1.137 - 2026-12-23
+
+### Terminal
+
+- Turning on "Draw omo natively" now takes effect in an omo session that is already running, instead of the next time omo
+  starts. Thanks to @rhdtl78. (#4681)
+
+### Phone
+
+- A phone in landscape shows terminal lines above the keys while the keyboard is open: the header makes room for them and
+  comes back when the keyboard closes. (#4745)
+
+### Native apps
+
+- The Android app no longer logs an error at every start, and saving notification settings works while notifications are
+  off. (#4740)
+
+### Windows
+
+- On Windows on ARM, **Use this computer** in the x64 app no longer reports a failed install when only the clean-up of
+  its download failed. The ARM64 app, which cannot run terminals there yet, says so and links the x64 setup. (#4744, #4746)
+
+### Website
+
+- get.doriterm.com shows the Homebrew command that installs the Mac app: `brew install --cask code-yeongyu/tap/doriterm`. (#4737)
+- The README and get.doriterm.com say that Doriterm cannot open the computer's own terminal on Windows on ARM yet. (#4744, #4748)
+
+### Desktop
+
+- Dictation in the Windows app starts. Every attempt used to end with "Speech recognition is turned off", whatever the
+  language. How well it hears a real microphone is still being tested, and Korean is not available there yet. (#749)
+- When the computer's speech recognizer fails to start, the app shows the recognizer's own message instead of saying that
+  speech recognition is turned off. (#749)
+
+## v0.1.136 - 2026-12-22
+
+### Machine mesh
+
+- Ending a session on another machine finishes sooner: its removal is sent together with the kill instead of after it,
+  once that machine runs this version too. (#1271)
+
+### Windows
+
+- Dictation is in the Windows app for the first time: every earlier release was missing the part that recognizes speech.
+  Speech stays on the computer. It is tested with recorded speech, not yet with a microphone. (#749, #4734)
+
+## v0.1.135 - 2026-12-22
+
+### Desktop window
+
+- On first start, the app no longer shows a "wants to join" card for itself for a moment. Another device that asks to join
+  still shows one. (#4731)
+
+### Windows
+
+- Known problem: dictation does not work in the Windows app, because the part that recognizes speech is missing from this
+  build, as it was from v0.1.133 and v0.1.134. The repair is planned for the next release. (#749)
+
+## v0.1.134 - 2026-12-22
+
+### Workspace
+
+- With Doriterm open in two tabs, changing a sidebar choice in one (a space colour, a folded machine or agent, the sort
+  order) no longer undoes what the other tab changed. Thanks to @Akarshkushwaha. (#4716)
+
+### Reliability
+
+- Reduced background process creation in the host by reusing one persistent `hc connect` connection for git-facts polling instead of spawning a new child every 5 s. Thanks to @jidohyun. (#4661)
+- Reduced background process creation in the host by reusing one persistent `hc connect` connection for mesh status publishing instead of spawning a new child every 10 s. Thanks to @jidohyun. (#4662)
+
+## v0.1.133 - 2026-12-22
+
+### Desktop window
+
+- When the app disconnects from the host on the same computer on purpose, the host now sees a normal close instead of one
+  without a reason. Thanks to @Akarshkushwaha. (#4718)
+
+## v0.1.132 - 2026-12-22
+
+### Desktop window
+
+- On a computer without herdr-core, **Use this computer** now installs it and opens the workspace, with the steps on screen,
+  instead of showing an error and asking for a second click. (#4720)
+
+### Settings
+
+- Settings > This device > Build no longer shows the last release's number for a newer build of the web app: it now says,
+  for example, `0.1.130-dev` with the commit. (#4697)
+
+## v0.1.131 - 2026-12-22
+
+### Terminal
+
+- The dock's tok/s meter no longer dips right after a new assistant message starts; it keeps the prior message's
+  final rate until the new one finishes and computes its own. Thanks to @rhdtl78. (#4679)
+- A long stat in the dock (a cost, a tok/s rate) at a narrow phone width now moves whole to a new line instead of
+  squeezing in place and breaking its own text mid-word. Thanks to @rhdtl78. (#4680)
+- Sending `/model` or `/thinking` in the native omo composer opens Doriterm's own picker instead of a panel that only the
+  plain terminal view could show. Thanks to @rhdtl78. (#4683)
+- The model picker's provider group list always shows an icon now - an unrecognized provider mark falls back to a
+  neutral glyph instead of a blank space. Thanks to @rhdtl78. (#4685)
+- A finished turn's own prompt and reply stay visible now; only a run of tool calls between messages folds, and
+  only once it is no longer the live turn. Thanks to @rhdtl78. (#4688)
+- An assistant reply's GFM table (a header row, a `| --- |` separator, then body rows) now renders as a real table
+  in the native omo composer instead of the raw pipe-and-dash syntax. Thanks to @rhdtl78. (#4694)
+- A new terminal no longer shrinks to 80 columns and 24 rows when its view opens before the machine has confirmed the
+  start: the page now opens one connection per new terminal, at its real size. (#4695)
+
+### Workspace
+
+- Dragging the line between two panes now shows both sides' shares, and the line lands on halves, thirds and the lines
+  of neighbouring rows and columns when it comes near them, so a 2x2 grid lines up. Hold Alt to move it freely. (#4703)
+
+### Desktop window
+
+- Dictation keeps the words it showed while listening when the recognizer ends with an empty result, instead of dropping
+  them with "Didn't catch anything". Thanks to @iamwoosunglee-boop. (#4706)
+
+## v0.1.130 - 2026-12-22
+
+### Terminal
+
+- The native omo composer's slash-command menu no longer stops at 8 matches: it sends every matching command and
+  scrolls vertically (with arrow keys, wheel, and touch), keeping the highlighted command in view. Follow-up to
+  #4676 by @rhdtl78. (#4684)
+- A pasted image in the native omo composer now shows as a labeled square card in a row above the input, instead
+  of sitting as bracket noise (`[Image #1]`) in the middle of the message; click a card to drop that one attachment. Thanks to @rhdtl78. (#4676)
+- The native omo composer now offers a slash-command menu: typing `/` and a few letters opens a live, filtered list
+  of omo's own commands and the session's own registered commands, navigable with the arrow keys and accepted with
+  Enter, Tab or a click. Thanks to @rhdtl78. (#4676)
+
+### Web app
+
+- Fix render-time ref mutations, repeated Popover document listener re-subscriptions, unmemoized list context values, and O(n^2) selection lookups in DSP components, and add fast-check property-based tests for terminal stream parsers and output pacing. Thanks to @jidohyun. (#4665)
+
 ## v0.1.129 - 2026-12-22
 
 ### CI
