@@ -1,4 +1,4 @@
-import { DoritermError } from "../errors.ts";
+import { DoritermError, hasCode } from "../errors.ts";
 import { rawOf, text } from "../json.ts";
 import { effectOf } from "./catalog.ts";
 import { resolveEnvelope, wireFailure } from "./durable-result.ts";
@@ -6,13 +6,8 @@ import { lostAfterSending, type EndpointTransport } from "./endpoint-transport.t
 import { HubTransportError, InvokeDeadlineError } from "./errors.ts";
 import { invokeBudgetMs } from "./invoke-deadline.ts";
 import { untilAborted } from "./remote.ts";
-import {
-  CALL_WAIT_MAX_MS,
-  requestIdFor,
-  WIRE_VERSION,
-  type Settled,
-  type WireError,
-} from "./wire.ts";
+import { pauseFor, type Schedule } from "./schedule.ts";
+import { requestIdFor, WIRE_VERSION, type Settled, type WireError } from "./wire.ts";
 
 export type SentRequest = {
   readonly requestId: string;
@@ -25,6 +20,7 @@ export type ExecutorDeps = {
   readonly transport: EndpointTransport;
   readonly machineId: string;
   readonly now: () => number;
+  readonly schedule: Schedule;
   readonly signal?: AbortSignal | undefined;
   readonly capabilityToken?: string | undefined;
   readonly onRequest?: ((sent: SentRequest) => void) | undefined;
@@ -49,14 +45,12 @@ const notify = (deps: ExecutorDeps, sent: SentRequest): void => {
   }
 };
 
-// The machine has the call: whatever stops a later question about a mutation, it may have run.
-const onceSent =
-  (transport: EndpointTransport, requestId: string): EndpointTransport =>
-  (request, signal) =>
-    transport(request, signal).catch((error: unknown) => {
-      if (!(error instanceof DoritermError)) throw error;
-      throw lostAfterSending(error, requestId);
-    });
+// A request that waits on the machine holds one of its core's exec slots, and the op may need one
+// itself. So only the first request waits, and not for long; then the caller pauses here and looks.
+const HOLD_MS = 1_000;
+const FIRST_PAUSE_MS = 100;
+const LAST_PAUSE_MS = 2_000;
+const PAUSE_SHARE = 10;
 
 const own = (error: Error, key: string, value: unknown): void => {
   Object.defineProperty(error, key, { value, enumerable: true, writable: false });
@@ -85,11 +79,31 @@ const settle = async (
 };
 
 const run = async (deps: ExecutorDeps, call: ExecutorCall, requestId: string) => {
-  const deadlineAt = deps.now() + invokeBudgetMs(call.op, call.args);
-  const waitFor = (): number => Math.min(CALL_WAIT_MAX_MS, Math.max(0, deadlineAt - deps.now()));
+  const startedAt = deps.now();
+  const deadlineAt = startedAt + invokeBudgetMs(call.op, call.args);
+  const left = (): number => Math.max(0, deadlineAt - deps.now());
+  const pause = (): Promise<void> => {
+    const share = (deps.now() - startedAt) / PAUSE_SHARE;
+    const ms = Math.min(Math.max(share, FIRST_PAUSE_MS), LAST_PAUSE_MS, left());
+    return pauseFor(deps.schedule, ms, deps.signal);
+  };
   notify(deps, { requestId, machineId: deps.machineId, op: call.op, opId: call.opId });
   const effect = effectOf(call.op);
-  const later = effect === "read" ? deps.transport : onceSent(deps.transport, requestId);
+  // The machine has the call by now. A full core turned only the question away; anything else that
+  // stops a question about a mutation leaves open whether it ran.
+  const later: EndpointTransport = async (request, signal) => {
+    for (;;) {
+      try {
+        return await deps.transport(request, signal);
+      } catch (error) {
+        if (!(error instanceof DoritermError)) throw error;
+        if (!hasCode(error, "exec_slots_full") || left() <= 0) {
+          throw effect === "read" ? error : lostAfterSending(error, requestId);
+        }
+      }
+      await pause();
+    }
+  };
   let reply = await deps.transport(
     {
       kind: "invoke",
@@ -103,7 +117,7 @@ const run = async (deps: ExecutorDeps, call: ExecutorCall, requestId: string) =>
       effect,
       taskScoped: call.taskScoped,
       ...(deps.capabilityToken === undefined ? {} : { capabilityToken: deps.capabilityToken }),
-      waitMs: waitFor(),
+      waitMs: Math.min(HOLD_MS, left()),
     },
     deps.signal,
   );
@@ -118,10 +132,11 @@ const run = async (deps: ExecutorDeps, call: ExecutorCall, requestId: string) =>
     }
     if (reply.outcome.state === "terminal") return settle(later, reply.outcome.settled, requestId);
     if (deps.signal?.aborted === true) return undefined;
-    if (waitFor() <= 0) {
+    if (left() <= 0) {
       throw new InvokeDeadlineError(`${call.op} did not settle before its deadline`, requestId);
     }
-    reply = await later({ kind: "result", wire: WIRE_VERSION, requestId, waitMs: waitFor() });
+    await pause();
+    reply = await later({ kind: "result", wire: WIRE_VERSION, requestId, waitMs: 0 });
   }
 };
 

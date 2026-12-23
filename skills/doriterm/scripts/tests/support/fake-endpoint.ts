@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { BunshinOptions } from "../../src/bunshin/client.ts";
+import type { Schedule } from "../../src/bunshin/schedule.ts";
 import { canonicalizeJson } from "../../src/bunshin/jcs.ts";
 import type { EndpointTransport } from "../../src/bunshin/endpoint-transport.ts";
 import { fakeEventLog } from "./fake-event-log.ts";
@@ -145,8 +146,16 @@ export const fakeEndpoint = (
     };
   };
 
+  // A pause moves the clock and is over, as a wait on the machine does.
+  const schedule: Schedule = (ms, fire) => {
+    clock.now += ms;
+    fire();
+    return () => undefined;
+  };
+
   return {
     transport,
+    schedule,
     factory: () => transport,
     requests,
     artifacts,
@@ -208,6 +217,7 @@ export const boxWith = async (
       executor: "auto",
       transport: endpoint.factory,
       now: () => endpoint.clock.now,
+      schedule: endpoint.schedule,
       ...options,
     },
   );

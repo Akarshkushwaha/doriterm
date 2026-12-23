@@ -177,6 +177,7 @@ const TRANSPORT_KINDS: Readonly<Record<string, Kind>> = {
   unsupported_capability: "unsupported",
   wire_version: "unsupported",
   restart_already_scheduled: "busy",
+  exec_slots_full: "busy",
 };
 
 const ASK_RESULT =

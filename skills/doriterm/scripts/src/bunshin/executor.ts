@@ -9,6 +9,7 @@ import {
 } from "./executor-invoke.ts";
 import { computeWireOpId, normalizeOperationArgs } from "./op-id.ts";
 import type { Remote } from "./remote.ts";
+import { realSchedule, type Schedule } from "./schedule.ts";
 
 export type ExecutorMode = "auto" | "off";
 
@@ -16,6 +17,8 @@ export type ExecutorOptions = {
   readonly mode: ExecutorMode;
   readonly factory: TransportFactory;
   readonly now: () => number;
+  /** The timer between two looks at a running op; the real one by default. */
+  readonly schedule?: Schedule;
   readonly onRequest?: ((sent: SentRequest) => void) | undefined;
   readonly report?: ((error: unknown) => void) | undefined;
 };
@@ -46,6 +49,7 @@ export const executorFleet = (options: ExecutorOptions) => {
     transport: transportFor(remote, machineId),
     machineId,
     now: options.now,
+    schedule: options.schedule ?? realSchedule,
     signal: remote.signal,
     capabilityToken: remote.capabilityToken,
     onRequest: options.onRequest,

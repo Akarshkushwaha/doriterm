@@ -160,6 +160,16 @@
         "skills/doriterm/scripts/endpoint/main.ts"
       ],
       "description": "A client whose endpoint tree was pruned installs it again within the same call, and a tree in use is never pruned"
+    },
+    {
+      "id": "skill-bunshin-exec-slots",
+      "spec": "specs/tla/skill-bunshin-exec-slots.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/executor-invoke.ts",
+        "skills/doriterm/scripts/endpoint/exec-slots.ts",
+        "skills/doriterm/scripts/endpoint/handlers.ts"
+      ],
+      "description": "As many bunshin commands at once as a core has exec slots all run: a waiting caller lets go of its slot before the worker stops waiting for one"
     }
   ]
 }
