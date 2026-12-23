@@ -103,7 +103,11 @@ class ChildLink implements ChildByteLink {
   }
 
   #killAfter(graceMs: number): void {
-    const grace = setTimeout(() => this.kill("SIGKILL"), graceMs);
+    const grace = setTimeout(() => {
+      this.kill("SIGKILL");
+      // A failed start's unwind looks for this child later than this and finds none to name, so it is named here.
+      console.error(`doriface-host: killed hc connect pid ${this.pid}, which outlived its closed stdin`);
+    }, graceMs);
     void this.#child.exited.finally(() => clearTimeout(grace));
   }
 

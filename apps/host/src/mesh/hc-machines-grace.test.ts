@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,12 +34,20 @@ async function closing(link: ChildByteLink): Promise<{ readonly error: Error | u
 const posix = process.platform === "win32" ? test.skip : test;
 
 posix("a closed hc connect that ignores its closed stdin is killed after the stop's grace (#5004)", async () => {
-  const link = spawnHcLink({ hc: stuckHc() });
-  const closed = closing(link);
-  link.close();
-  const { error, ms } = await closed;
-  expect(error?.message).toContain("exited with status");
-  expect(ms).toBeGreaterThanOrEqual(HC_STOP_GRACE_MS - 50);
+  const logged = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const link = spawnHcLink({ hc: stuckHc() });
+    const closed = closing(link);
+    link.close();
+    const { error, ms } = await closed;
+    expect(error?.message).toContain("exited with status");
+    expect(ms).toBeGreaterThanOrEqual(HC_STOP_GRACE_MS - 50);
+    expect(logged.mock.calls).toEqual([
+      [`doriface-host: killed hc connect pid ${link.pid}, which outlived its closed stdin`],
+    ]);
+  } finally {
+    logged.mockRestore();
+  }
 });
 
 posix("a closed hc connect that exits by itself is not waited for", async () => {
