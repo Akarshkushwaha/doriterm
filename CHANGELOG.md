@@ -11,6 +11,13 @@
 - When the connection is lost just after you typed, a notice says that the last keys may not have arrived. They are not
   sent a second time, and nothing typed after them reaches the terminal without them.
 
+### Desktop app
+
+- After the app was ended by force (a crash, Task Manager) just after "Use this computer", its next start opens this
+  computer's terminals again. Before, it could say "Cannot reach your host" at every start. An app that is already in that
+  state recovers when you start it. (#5208)
+- The background program the app starts for this computer ends with the app, also when the app is ended by force. (#5208)
+
 ## v0.1.151 - 2026-12-24
 
 ### Terminal
