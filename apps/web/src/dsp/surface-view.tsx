@@ -15,6 +15,9 @@ function region(root: DspNode, id: string): DspNode | undefined {
   return root.c.find((child) => child.id === id);
 }
 
+/** In a text that is being edited (kinds-doc.tsx) a press places the caret, and the focus stays there. */
+const inField = ({ target }: MouseEvent): boolean => target instanceof Element && target.closest("textarea") !== null;
+
 /**
  * A tap on what a program draws leaves the focus in the terminal (#5307). It would move otherwise: the phone's keyboard
  * closes, the rows move, and the click lands beside what was tapped. Touch only, since a tap selects no text and a mouse
@@ -27,7 +30,7 @@ function useTapsKeepKeyboard() {
       touched.current = event.pointerType === "touch";
     },
     onMouseDown: (event: MouseEvent): void => {
-      if (touched.current) event.preventDefault();
+      if (touched.current && !inField(event)) event.preventDefault();
     },
   };
 }
@@ -86,8 +89,8 @@ function SurfaceFrame({
         data-dsp-role={surface.role}
         aria-label={surface.title}
         {...taps}
-        onMouseUp={() => {
-          if (window.getSelection()?.isCollapsed !== false) onPointerEnd();
+        onMouseUp={(event) => {
+          if (!inField(event) && window.getSelection()?.isCollapsed !== false) onPointerEnd();
         }}
       >
         <Transcript main={region(surface.root, "main")} />

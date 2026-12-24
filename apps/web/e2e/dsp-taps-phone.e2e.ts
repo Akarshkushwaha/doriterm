@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { key, openPhoneTerminal, PHONE } from "./phone-key-bar.ts";
 
@@ -7,6 +8,7 @@ import { key, openPhoneTerminal, PHONE } from "./phone-key-bar.ts";
 // focus from the terminal closes the keyboard, the rows move, and the click lands beside what was tapped.
 test.use({ ...PHONE, serviceWorkers: "block" });
 
+const DOC = { id: "main/doc", k: "doc", p: { text: "alpha beta gamma delta", edit: true, title: "Notes" } };
 const NODES = [
   {
     id: "dock/q",
@@ -20,7 +22,7 @@ const NODES = [
   { id: "dock/list", k: "list", p: {}, c: [{ id: "row-a", k: "item", p: { label: "first row" } }] },
 ];
 const OPS = JSON.stringify([
-  ["add", "main", "s1", null, { id: "main", k: "col", c: [] }],
+  ["add", "main", "s1", null, { id: "main", k: "col", c: [DOC] }],
   ["add", "dock", "s1", null, { id: "dock", k: "col", c: NODES }],
 ]);
 /** Says each event it is sent on a line of its own. */
@@ -36,7 +38,7 @@ const PROGRAM = [
   "esac; done",
 ].join("\n");
 
-test("answers, buttons and rows a program draws take a tap, and the keyboard stays", async ({ page }) => {
+async function drawn(page: Page) {
   await page.addInitScript(() => localStorage.setItem("doriface.terminal.native-surfaces", "on"));
   const terminal = await openPhoneTerminal(page);
   const path = test.info().outputPath("taps.sh");
@@ -45,6 +47,12 @@ test("answers, buttons and rows a program draws take a tap, and the keyboard sta
   await page.keyboard.type(`bash ${path}`);
   await page.keyboard.press("Enter");
   const surface = page.locator("[data-dsp-surface]");
+  await expect(surface).toBeVisible({ timeout: 20_000 });
+  return { terminal, surface };
+}
+
+test("answers, buttons and rows a program draws take a tap, and the keyboard stays", async ({ page }) => {
+  const { terminal, surface } = await drawn(page);
   const taps = [
     [surface.getByRole("radio", { name: "blue" }), "got-answer"],
     [surface.getByRole("button", { name: "Run it" }), "got-button"],
@@ -62,4 +70,18 @@ test("answers, buttons and rows a program draws take a tap, and the keyboard sta
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(key(page, "Hide keyboard")).toBeVisible();
   }
+});
+
+test("a tap in the text of an open document places the caret there, and the editing goes on", async ({ page }) => {
+  const { surface } = await drawn(page);
+  await surface.getByText("alpha beta gamma delta").dblclick();
+  const text = surface.locator("textarea");
+  await expect(text).toBeFocused();
+  const caret = () => text.evaluate((field: HTMLTextAreaElement) => field.selectionStart);
+  await text.tap({ position: { x: 20, y: 20 } });
+  await expect(text).toBeFocused();
+  const near = await caret();
+  await text.tap({ position: { x: 120, y: 20 } });
+  await expect.poll(caret).toBeGreaterThan(near);
+  await expect(text).toBeFocused();
 });
