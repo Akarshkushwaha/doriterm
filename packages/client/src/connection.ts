@@ -218,7 +218,9 @@ export class HcConnection {
       () => this.#answered(method, sentAt),
     );
     try {
-      this.#wire.sendRpc(encodeRequest(id, method, params));
+      const request = encodeRequest(id, method, params);
+      this.#wire.sendRpc(request);
+      this.#wire.calls.sent(id, request.length);
     } catch (error) {
       if (this.#wire.isClosed) return promise;
       this.#wire.calls.forget(id);
@@ -259,6 +261,25 @@ export class HcConnection {
    */
   get rtt(): RttEstimate | undefined {
     return this.#rtt.estimate;
+  }
+
+  /**
+   * When (`performance.now()`) the core's side last showed that it is there: a frame, or the relay's credit for what was
+   * sent. On a link that gives no credit it is now for as long as a large request has no answer: that upload may be all
+   * that keeps the line quiet, and the feed's heartbeat still finds a dead one.
+   */
+  get heardAt(): number {
+    return this.#wire.heardAt;
+  }
+
+  /** The owner says that the session under this connection now goes on over a new socket. */
+  carriedOn(): void {
+    this.#rtt.carriedOn();
+  }
+
+  /** Whether a large request may still be on its way (PendingCalls.uploading). Credit comes in 64 KiB steps, so on a slow uplink its signs are far apart. */
+  get uploading(): boolean {
+    return this.#wire.calls.uploading;
   }
 
   onNotification(listener: (notification: JsonRpcNotification) => void): Unsubscribe {
