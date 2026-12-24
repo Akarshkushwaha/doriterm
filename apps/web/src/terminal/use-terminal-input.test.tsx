@@ -80,7 +80,7 @@ test("a key queued during a suspended switch sizes and predicts only on the visi
   }
 });
 
-test("a key carries the time it was pressed; a paste carries none, whether it comes as a paste or as an input event", async () => {
+test("what the renderer hands over is told apart: keys, pastes in either event, mouse reports and answers", async () => {
   const core = new FakeCore();
   const opening = HcConnection.open(core.client);
   await core.waitHello();
@@ -104,6 +104,7 @@ test("a key carries the time it was pressed; a paste carries none, whether it co
     return null;
   }
   // The renderer hands over both through one callback, inside the event that brought them.
+  field.addEventListener("mousedown", () => path?.typedInto("\u001b[<0;3;4M"));
   for (const type of ["keydown", "paste", "input"]) field.addEventListener(type, () => path?.typedInto(type));
   try {
     await act(async () =>
@@ -113,14 +114,22 @@ test("a key carries the time it was pressed; a paste carries none, whether it co
         </ToastProvider>,
       ),
     );
-    const before = Date.now();
     field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "a" }));
     field.dispatchEvent(new Event("paste", { bubbles: true }));
     field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
     field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
     path?.pasted("confirmed");
-    const times = path?.pending.current.map(({ typedAt }) => (typedAt === null ? null : typedAt >= before)) ?? [];
-    expect(times).toEqual([true, null, null, true, null]);
+    field.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    path?.answered("answer");
+    expect(path?.pending.current.map(({ kind }) => kind)).toEqual([
+      "key",
+      "paste",
+      "paste",
+      "key",
+      "paste",
+      "pointer",
+      "answer",
+    ]);
   } finally {
     await act(async () => root.unmount());
     connection.close();

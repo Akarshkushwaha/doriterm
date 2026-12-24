@@ -1,5 +1,13 @@
 import type { HcConnection, TerminalStream } from "@doriface/client";
-import { KEY_LATE_MS, sessionInput } from "../connection/session-input.ts";
+import {
+  ageMs,
+  type InputKind,
+  type InputNotices,
+  KEY_LATE_MS,
+  type Moment,
+  momentNow,
+  sessionInput,
+} from "../connection/session-input.ts";
 import type { UnprovenLinks } from "../connection/wake.ts";
 import type { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
@@ -22,8 +30,9 @@ export function streamSink(stream: Pick<TerminalStream, "write" | "writeAutomati
 export interface HeldEntry {
   readonly data: TerminalInput;
   readonly person: boolean;
-  /** When its key was pressed (`Date.now()`), or null for what is no key: a paste, and the terminal's own answers. */
-  readonly typedAt: number | null;
+  readonly kind: InputKind;
+  /** The keystroke, or when it was pasted or answered. */
+  readonly at: Moment;
 }
 
 /**
@@ -54,6 +63,8 @@ export interface MachineHold {
    * machine it waited for, if any.
    */
   readonly dropped: (why: Dropped, machine: string | undefined) => void;
+  /** Typed input went out, but the line stalled and may have delivered it too late; nothing was dropped. */
+  readonly cameLate?: () => void;
   /** Whether the person has dismissed the notice of what was not sent; absent, only a pause starts input again. */
   readonly dismissed?: () => boolean;
 }
@@ -103,7 +114,7 @@ export class HeldInput {
   /** Fires when the oldest typed key waiting is HOLD_MS old. */
   #aging: ReturnType<typeof setTimeout> | undefined;
   /** Set from a key not sent until input starts again: when the person last typed. */
-  #stoppedAt: number | null = null;
+  #stoppedAt: Moment | null = null;
   #expiry: ReturnType<typeof setTimeout> | undefined;
   /** The added machine the due drop waits for; undefined when it waits for this terminal's own stream (#2266 review 3). */
   #expiryFor: string | undefined;
@@ -125,10 +136,10 @@ export class HeldInput {
     );
   }
 
-  /** `typedAt`: when the key was pressed, or null for a paste or an answer. */
-  send(data: TerminalInput, person = true, typedAt: number | null = person ? Date.now() : null): void {
-    if (person && this.#stopped(data)) return;
-    const entry = { data, person, typedAt };
+  /** `at`: the keystroke, when it was not just now. */
+  send(data: TerminalInput, kind: InputKind = "key", at: Moment = momentNow()): void {
+    if ((kind === "key" || kind === "paste") && this.#stopped(data)) return;
+    const entry = { data, person: kind !== "answer", kind, at };
     if (this.ready()) {
       this.pending.push(entry);
       return this.flush();
@@ -142,7 +153,7 @@ export class HeldInput {
    * and what waited after it is not written either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
-    this.#stoppedAt ??= Date.now();
+    this.#stoppedAt ??= momentNow();
     this.#drop("unconfirmed", undefined);
   }
 
@@ -150,10 +161,12 @@ export class HeldInput {
    * Drops the first typed key that has waited HOLD_MS and all input behind it, and says so.
    */
   #dropLate(): void {
-    const now = Date.now();
-    const late = this.pending.findIndex(({ typedAt }) => typedAt !== null && now - typedAt >= HOLD_MS);
+    // A click or a scroll that comes late is wrong, too, and nothing to tell anybody.
+    const fresh = this.pending.filter(({ kind, at }) => kind !== "pointer" || ageMs(at) < HOLD_MS);
+    if (fresh.length < this.pending.length) this.pending.splice(0, Infinity, ...fresh);
+    const late = this.pending.findIndex(({ kind, at }) => kind === "key" && ageMs(at) >= HOLD_MS);
     if (late === -1) return;
-    this.#stoppedAt ??= now;
+    this.#stoppedAt ??= momentNow();
     this.pending.splice(late);
     if (this.pending.length === 0) this.#release();
     else this.#heldBytes = this.pending.reduce((bytes, entry) => bytes + sizeOf(entry), 0);
@@ -164,11 +177,13 @@ export class HeldInput {
   #stopped(data: TerminalInput): boolean {
     const last = this.#stoppedAt;
     if (last === null) return false;
-    const now = Date.now();
+    const text = textOf(data);
+    const dismissed = this.#hold?.dismissed?.() === true;
     const starts =
-      this.#hold?.dismissed?.() === true ||
-      (this.ready() && (INTERRUPT.has(textOf(data)) || (now - last >= FRESH_START_MS && !ENTER.has(textOf(data)))));
-    this.#stoppedAt = starts ? null : now;
+      !ENTER.has(text) && (dismissed || (this.ready() && (INTERRUPT.has(text) || ageMs(last) >= FRESH_START_MS)));
+    this.#stoppedAt = starts ? null : momentNow();
+    // The notice stands for as long as something is not sent.
+    if (!starts && dismissed) this.#hold?.dropped("expired", this.#awayMachine());
     return !starts;
   }
 
@@ -201,18 +216,21 @@ export class HeldInput {
   }
 
   /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
-  #write(sink: InputSink, { data, person, typedAt }: HeldEntry): boolean {
+  #write(sink: InputSink, { data, person, kind, at }: HeldEntry): boolean {
     const write = (): boolean => sink.write(data, person);
-    const session = person ? sessionInput.get(this.#connection()) : undefined;
-    return session === undefined ? write() : session.write(write, typedAt, this.#notSent);
+    const session = sessionInput.get(this.#connection());
+    return session === undefined ? write() : session.write(write, { kind, at }, this.#notices);
   }
 
-  /** The session ended, and the host has not got input written into it: nothing typed behind that is sent either. */
-  readonly #notSent = (): void => {
-    this.#stoppedAt ??= Date.now();
-    this.#release();
-    this.pending.length = 0;
-    this.#hold?.dropped("expired", undefined);
+  /** What became of input already written; when the host never got it, nothing typed behind it is sent either. */
+  readonly #notices: InputNotices = {
+    notSent: () => {
+      this.#stoppedAt ??= momentNow();
+      this.#release();
+      this.pending.length = 0;
+      this.#hold?.dropped("expired", undefined);
+    },
+    late: () => this.#hold?.cameLate?.(),
   };
 
   /** Writes what waited once this view's link is proved or its machine is back; returns the cleanup for the view. */
@@ -253,14 +271,14 @@ export class HeldInput {
   /** Books the drop of the oldest typed key waiting, if one waits. */
   #age(): void {
     clearTimeout(this.#aging);
-    const oldest = this.pending.find(({ typedAt }) => typedAt !== null)?.typedAt ?? null;
-    if (oldest === null) return;
+    const oldest = this.pending.find(({ kind }) => kind === "key");
+    if (oldest === undefined) return;
     this.#aging = setTimeout(
       () => {
         this.#dropLate();
         this.#age();
       },
-      Math.max(0, oldest + HOLD_MS - Date.now()),
+      Math.max(0, HOLD_MS - ageMs(oldest.at)),
     );
   }
 
@@ -299,7 +317,7 @@ export class HeldInput {
 
   #drop(why: Dropped, machine: string | undefined): void {
     this.#release();
-    if (this.pending.some(({ typedAt }) => typedAt !== null)) this.#stoppedAt ??= Date.now();
+    if (this.pending.some(({ kind }) => kind === "key")) this.#stoppedAt ??= momentNow();
     const lost = this.pending.splice(0).length;
     // A reattach may have taken what waited already; then nothing was lost here.
     if (lost > 0 || why !== "expired") this.#hold?.dropped(why, machine);

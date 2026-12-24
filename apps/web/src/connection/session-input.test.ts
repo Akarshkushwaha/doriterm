@@ -15,7 +15,11 @@ afterEach(() => jest.useRealTimers());
 function session() {
   let sent = 0;
   const connection = {} as HcConnection;
-  const input = new SessionInput(() => sent);
+  const answers: (() => void)[] = [];
+  const input = new SessionInput(
+    () => sent,
+    () => new Promise((answer) => answers.push(() => answer(undefined))),
+  );
   sessionInput.set(connection, input);
   const open: InputSink = { write: () => ((sent += 1), true) };
   const terminal = () => {
@@ -24,12 +28,17 @@ function session() {
       new UnprovenLinks(),
       () => connection,
       () => open,
-      { lines: new MachineLines(), machine: () => undefined, dropped: (why) => notices.push(why) },
+      {
+        lines: new MachineLines(),
+        machine: () => undefined,
+        dropped: (why) => notices.push(why),
+        cameLate: () => notices.push("late"),
+      },
     );
     held.watch();
     return { held, notices };
   };
-  return { input, terminal, other: () => (sent += 1) };
+  return { input, terminal, other: () => (sent += 1), answers };
 }
 
 test("keys typed 1 s and 38 s into a silence of 43 s: neither goes, and there is one notice", () => {
@@ -75,7 +84,7 @@ test("what stands before the old key still goes, and every terminal with input f
   jest.advanceTimersByTime(KEY_LATE_MS);
   second.held.send("fresh");
   second.held.send("fresh too");
-  third.held.send("answer", false);
+  third.held.send("answer", "answer");
   expect(input.endsAt(0)).toBe(2);
   expect([first.notices, second.notices, third.notices]).toEqual([["expired"], ["expired"], []]);
 });
@@ -83,18 +92,82 @@ test("what stands before the old key still goes, and every terminal with input f
 test("a paste alone is carried on after 45 s, whole", () => {
   const { input, terminal } = session();
   const { held, notices } = terminal();
-  held.send("a paste", true, null);
+  held.send("a paste", "paste");
   jest.advanceTimersByTime(45_000);
   expect([input.endsAt(0), notices]).toEqual([null, []]);
 });
 
-test("a key behind a paste that has not arrived is left as it was: the paste must not be cut off (#5183)", () => {
+test("a paste in front of a key that is too old, in its terminal or another: the paste goes, the key does not", () => {
   const { input, terminal } = session();
-  const { held, notices } = terminal();
-  held.send("a paste", true, null);
-  held.send("\r");
+  const [same, other] = [terminal(), terminal()];
+  same.held.send("a paste", "paste");
+  other.held.send("another paste", "paste");
+  same.held.send("\r");
   jest.advanceTimersByTime(45_000);
-  expect([input.endsAt(0), notices]).toEqual([null, []]);
-  // Once the host has the paste, the key alone is judged by its age again.
-  expect([input.endsAt(1), notices]).toEqual([1, ["expired"]]);
+  expect(input.endsAt(0)).toBe(2);
+  expect([same.notices, other.notices]).toEqual([["expired"], []]);
+});
+
+test("mouse reports alone end no session and are told to nobody", () => {
+  const { input, terminal, answers } = session();
+  const { held, notices } = terminal();
+  for (let at = 0; at < 45; at += 1) {
+    held.send("\u001b[<64;3;4M", "pointer");
+    jest.advanceTimersByTime(1_000);
+  }
+  expect([input.endsAt(0), notices, answers]).toEqual([null, [], []]);
+});
+
+/** Lets the answers given so far be acted on. */
+const settle = (): Promise<void> =>
+  Promise.resolve()
+    .then(() => undefined)
+    .then(() => undefined)
+    .then(() => undefined);
+
+test("a line that stalls and goes on by itself: the key it delivered late is told, once", async () => {
+  const { terminal, answers } = session();
+  const { held, notices } = terminal();
+  held.send("l");
+  held.send("\r");
+  jest.advanceTimersByTime(20_000);
+  answers[0]?.();
+  await settle();
+  expect(notices).toEqual(["late"]);
+  // Nothing was dropped, so what is typed next goes out at once.
+  held.send("x");
+  expect(held.pending).toEqual([]);
+});
+
+test("a line that answers in time says nothing, and typing on costs one question a second at most", async () => {
+  const { terminal, answers } = session();
+  const { held, notices } = terminal();
+  for (let at = 0; at < 30; at += 1) {
+    held.send("x");
+    jest.advanceTimersByTime(100);
+    answers.at(-1)?.();
+    // oxlint-disable-next-line no-await-in-loop -- one key after the other
+    await settle();
+  }
+  expect(notices).toEqual([]);
+  expect(answers.length).toBeLessThanOrEqual(4);
+});
+
+test("the terminal's own answers and a paste ask nothing", () => {
+  const { terminal, answers } = session();
+  const { held } = terminal();
+  held.send("\u001b[?62c", "answer");
+  held.send("a paste", "paste");
+  expect(answers).toEqual([]);
+});
+
+test("an answer that waited out a break says nothing: the host had the keys, or the resume has judged them", async () => {
+  const { input, terminal, answers } = session();
+  const { held, notices } = terminal();
+  held.send("l");
+  jest.advanceTimersByTime(20_000);
+  expect(input.endsAt(1)).toBeNull();
+  answers[0]?.();
+  await settle();
+  expect(notices).toEqual([]);
 });

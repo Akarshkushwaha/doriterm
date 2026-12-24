@@ -13,7 +13,7 @@ import { sendFiles } from "./file-send.ts";
 import { desktopHolder } from "../desktop/local-files.ts";
 import { scrollTerminal } from "./terminal-scroll-store.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
-import { MAY_BE_LOST, notSentNote, unsentInput } from "./unsent-notice.ts";
+import { MAY_BE_LATE, MAY_BE_LOST, notSentNote, unsentInput } from "./unsent-notice.ts";
 
 export interface TerminalInputPath {
   /**
@@ -77,6 +77,12 @@ export function notSent(why: Exclude<Dropped, "unconfirmed">, machine: string | 
     : `Typed input was not sent because too much was typed while ${machine} was reconnecting`;
 }
 
+/** The renderer writes a mouse report as it writes a key: SGR and the older `CSI M`, or urxvt's three numbers. */
+function isMouseReport(data: string): boolean {
+  if (data.startsWith("\u001b[<") || data.startsWith("\u001b[M")) return true;
+  return data.startsWith("\u001b[") && /^\d+;\d+;\d+M$/.test(data.slice(2));
+}
+
 /**
  * Whether the renderer is handing over a paste right now: it gives keys and pastes to the same callback, a paste inside
  * the browser's own paste event, or inside the input event of a keyboard that inserts its paste itself.
@@ -120,6 +126,11 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
               latest.current.address,
               why === "unconfirmed" ? MAY_BE_LOST : notSentNote(notSent(why, machine)),
             ),
+          cameLate: () => {
+            // What was not sent matters more: the person has to type that again.
+            const { address: at } = latest.current;
+            if (unsentInput.of(at) === null) unsentInput.note(at, MAY_BE_LATE);
+          },
           dismissed: () => unsentInput.of(latest.current.address) === null,
         },
       ),
@@ -130,13 +141,13 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   }, [held]);
   const pending = useRef(held.pending);
   const [order] = useState(() =>
-    inputOrder((data, person, typedAt) => {
+    inputOrder((data, kind, at) => {
       // The terminal's own answers neither size the host nor predict an echo: only the person's input does (D1, #1595).
-      if (person) {
+      if (kind !== "answer") {
         latest.current.inputStarts?.();
         latest.current.predict?.current?.(data);
       }
-      held.send(data, person, typedAt);
+      held.send(data, kind, at);
     }),
   );
   const send = order.send;
@@ -144,7 +155,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   const isPasting = usePasting(wt);
   const typedInto = (data: string): void => {
     const input = transformInput?.(data) ?? data;
-    if (input !== "") send(input, true, isPasting() ? null : undefined);
+    if (input !== "") send(input, isPasting() ? "paste" : isMouseReport(input) ? "pointer" : "key");
   };
   // Typed input from outside the renderer scrolls to the bottom, as wterm already does for keys typed into it. A
   // syllable still composing in the renderer's field goes first, as typed: the key must not overtake it (#652).
@@ -165,7 +176,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   const pasted = useCallback(
     (text: string): void => {
       typedFirst();
-      send(text, true, null);
+      send(text, "paste");
     },
     [typedFirst, send],
   );
@@ -214,7 +225,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     wt.element.addEventListener("input", onInput);
     return () => wt.element.removeEventListener("input", onInput);
   }, [wt, typesComposition]);
-  const answered = useCallback((data: string): void => send(data, false), [send]);
+  const answered = useCallback((data: string): void => send(data, "answer"), [send]);
   const unconfirmed = useCallback((): void => held.unconfirmed(), [held]);
   const drainTo = useCallback(
     (opened: Pick<TerminalStream, "write" | "writeAutomatic">): void => held.drainTo(streamSink(opened)),

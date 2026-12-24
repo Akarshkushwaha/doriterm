@@ -5,14 +5,42 @@ export const KEY_LATE_MS = 10_000;
 /** More inputs than can be on their way: a session keeps 1 MiB of records, and one is never smaller than 50 bytes. */
 const KEPT = 20_000;
 
+/**
+ * What an input is. A `key` is anything the person types: keys, the phone's keys and message field, dictation, an input
+ * method's text. A `paste` may arrive late (#5183). A `pointer` is a mouse report the renderer writes for a program that
+ * asked for them, an `answer` the terminal's own reply to a program: neither is told when it is not sent.
+ */
+export type InputKind = "key" | "paste" | "pointer" | "answer";
+
+/** A moment on both clocks: one stands still while the computer sleeps, the other can be set back. */
+export interface Moment {
+  readonly wall: number;
+  readonly ticks: number;
+}
+export const momentNow = (): Moment => ({ wall: Date.now(), ticks: performance.now() });
+/** How long ago a moment was, by the clock that says more. */
+export const ageMs = ({ wall, ticks }: Moment): number => Math.max(Date.now() - wall, performance.now() - ticks);
+
 /** One input written into a session: the records it went out in, when its key was pressed, and whom to tell. */
 interface Written {
   readonly first: number;
   readonly last: number;
-  /** `Date.now()` at the keystroke, or null for a paste, which may arrive late. */
-  readonly typedAt: number | null;
+  readonly kind: InputKind;
+  /** The keystroke, or when it was pasted. */
+  readonly at: Moment;
   readonly notSent: () => void;
 }
+
+/** Whom to tell about input typed into one terminal. */
+export interface InputNotices {
+  /** The host never got it, and will not. */
+  readonly notSent: () => void;
+  /** It reached the terminal, but too late: the line stalled and went on by itself, so nothing could hold it back. */
+  readonly late: () => void;
+}
+
+/** How long after an answer the next question may go out: a person's typing costs one small call a second at most. */
+const ASK_EVERY_MS = 1_000;
 
 /**
  * What the person typed into one session, by the records it went out in; never the text. A key written into a line that
@@ -22,12 +50,19 @@ interface Written {
  */
 export class SessionInput {
   readonly #sent: () => number;
+  readonly #ask: () => Promise<unknown>;
+  /** Keys written since the last question, and whether one is out. */
+  #unasked: { readonly at: Moment; readonly late: () => void }[] = [];
+  #asking = false;
+  /** How often the session was carried on or ended: a question from before says nothing about its keys (`#question`). */
+  #resumes = 0;
   #written: Written[] = [];
   #settled = false;
 
-  /** `sent`: how many records the session has sent. */
-  constructor(sent: () => number) {
+  /** `sent`: how many records the session has sent. `ask`: a small call the core answers at once. */
+  constructor(sent: () => number, ask: () => Promise<unknown>) {
     this.#sent = sent;
+    this.#ask = ask;
   }
 
   /** Whether the session ended knowing what the host got: everybody concerned has been told. */
@@ -35,24 +70,51 @@ export class SessionInput {
     return this.#settled;
   }
 
-  /** Runs `write`, and notes the records it sent as input typed at `typedAt`. */
-  write(write: () => boolean, typedAt: number | null, notSent: () => void): boolean {
+  /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
+  write(write: () => boolean, { kind, at }: Pick<Written, "kind" | "at">, { notSent, late }: InputNotices): boolean {
+    // Nobody is told about these, and a session is not ended for them.
+    if (kind === "pointer" || kind === "answer") return write();
     const first = this.#sent();
     const written = write();
-    if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, typedAt, notSent });
+    if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
+    if (written && kind === "key") {
+      this.#unasked.push({ at, late });
+      this.#question();
+    }
     return written;
+  }
+
+  /**
+   * Asks the core something right behind the keys just written. It gets them in that order, so its answer says that they
+   * are there: with one of them too old by then, it may have come late. Any other sign of the core would not do, since a
+   * program that prints gives them all the time.
+   */
+  #question(): void {
+    if (this.#asking || this.#unasked.length === 0) return;
+    this.#asking = true;
+    const keys = this.#unasked.splice(0);
+    const resumes = this.#resumes;
+    const answered = (): void => {
+      // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
+      if (this.#resumes !== resumes) return;
+      const late = keys.filter(({ at }) => ageMs(at) >= KEY_LATE_MS);
+      for (const tell of new Set(late.map((key) => key.late))) tell();
+    };
+    // A connection that ends first answers nothing: `endsAt`, or the terminal's own close, says what became of the keys.
+    void this.#ask()
+      .then(answered, () => undefined)
+      .then(() => setTimeout(() => ((this.#asking = false), this.#question()), ASK_EVERY_MS));
   }
 
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
+    this.#resumes += 1;
     this.#written = this.#written.filter(({ last }) => last >= received);
-    const now = Date.now();
-    const late = this.#written.findIndex(({ typedAt }) => typedAt !== null && now - typedAt >= KEY_LATE_MS);
+    const late = this.#written.findIndex(({ kind, at }) => kind === "key" && ageMs(at) >= KEY_LATE_MS);
     const behind = late === -1 ? [] : this.#written.slice(late);
     const [first] = behind;
-    // A key behind a paste that has not arrived goes with it as before (#5183 is to end that).
-    if (first === undefined || this.#written.slice(0, late).some(({ typedAt }) => typedAt === null)) return null;
+    if (first === undefined) return null;
     this.#settled = true;
     this.#written = [];
     for (const notSent of new Set(behind.map((each) => each.notSent))) notSent();

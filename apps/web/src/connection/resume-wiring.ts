@@ -17,6 +17,9 @@ export interface ResumeWiringHooks {
   readonly sight?: ReconnectSight | undefined;
 }
 
+/** A line silent for longer is given up long before (HEARTBEAT_TIMEOUT_MS): no answer later than this is waited for. */
+const STALL_MAX_MS = 120_000;
+
 /** A connection's session resume, as the store drives it: starts on a detach, is kicked by a wake, stops with the connection. */
 export interface ResumeWiring {
   readonly resumer: SessionResumer;
@@ -48,7 +51,10 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
     log: hooks.log,
     sight: hooks.sight,
   });
-  const input = new SessionInput(() => session.secure.counters.sent);
+  const input = new SessionInput(
+    () => session.secure.counters.sent,
+    async () => connection.call("server.status", {}, { timeoutMs: STALL_MAX_MS }),
+  );
   sessionInput.set(connection, input);
   session.secure.allowResume({ endsAt: input.endsAt });
   const unsubscribe = session.secure.onDetached((reason) => resumer.start(reason));

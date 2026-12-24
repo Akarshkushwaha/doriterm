@@ -79,7 +79,7 @@ describe("an attach's replay hold (D5)", () => {
       () => ({}) as HcConnection,
       () => null,
     );
-    held.send("\u001b[?62c", false);
+    held.send("\u001b[?62c", "answer");
     held.send("l");
     held.send("s");
     const out = stream(holds);

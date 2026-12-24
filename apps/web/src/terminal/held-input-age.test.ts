@@ -199,7 +199,7 @@ test("dismissing the notice starts input again at once", () => {
 test("a paste keeps its rule: it waits for a session being carried on, and goes in its place", () => {
   const terminal = typing();
   terminal.away();
-  terminal.held.send("pasted", true, null);
+  terminal.held.send("pasted", "paste");
   jest.advanceTimersByTime(45_000);
   terminal.back();
   expect([terminal.took, terminal.dropped]).toEqual([["pasted"], []]);
@@ -208,10 +208,52 @@ test("a paste keeps its rule: it waits for a session being carried on, and goes 
 test("a paste before a key that is not sent still goes; one behind it does not", () => {
   const terminal = typing();
   terminal.away();
-  terminal.held.send("before", true, null);
+  terminal.held.send("before", "paste");
   line(terminal, "x");
-  terminal.held.send("behind", true, null);
+  terminal.held.send("behind", "paste");
   jest.advanceTimersByTime(HOLD_MS);
   terminal.back();
   expect([terminal.took, terminal.dropped]).toEqual([["before"], ["expired"]]);
+});
+
+test("after the notice was dismissed Enter alone still does not go, and the notice comes back", () => {
+  const terminal = halfLine();
+  terminal.dismiss();
+  terminal.held.send("\r");
+  expect([terminal.took, terminal.dropped]).toEqual([[], ["expired", "expired"]]);
+});
+
+test("a clock set back while a key waits does not make it young again", () => {
+  jest.useRealTimers();
+  const terminal = typing();
+  terminal.away();
+  terminal.held.send("x", "key", { wall: Date.now() + 600_000, ticks: performance.now() - HOLD_MS });
+  terminal.back();
+  expect([terminal.took, terminal.dropped]).toEqual([[], ["expired"]]);
+});
+
+test("a mouse moved and scrolled over a terminal whose line is away: no notice, nothing late, and it stops no key", () => {
+  const terminal = typing();
+  terminal.away();
+  for (let at = 0; at < 45; at += 1) {
+    terminal.held.send("\u001b[<64;3;4M", "pointer");
+    jest.advanceTimersByTime(1_000);
+  }
+  const fresh = terminal.held.pending.length;
+  terminal.back();
+  expect([terminal.dropped, terminal.took.length <= 10, fresh > 0]).toEqual([[], true, true]);
+  terminal.took.length = 0;
+  line(terminal, "ls\r");
+  expect(terminal.took.join("")).toBe("ls\r");
+});
+
+test("moving the mouse after a key was not sent does not put off the start of new input", () => {
+  const terminal = halfLine();
+  for (let at = 0; at < 6; at += 1) {
+    jest.advanceTimersByTime(500);
+    terminal.held.send("\u001b[<35;3;4M", "pointer");
+  }
+  terminal.took.length = 0;
+  terminal.held.send("l");
+  expect(terminal.took).toEqual(["l"]);
 });

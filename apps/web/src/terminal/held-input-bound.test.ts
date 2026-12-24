@@ -105,7 +105,7 @@ test("a paste while a wake check runs waits for it untimed; if it fails, it gets
   const links = new UnprovenLinks();
   const { held, took, dropped, reattach, drop } = droppedConnection(links, true);
   links.start(link);
-  held.send("a", true, null);
+  held.send("a", "paste");
   jest.advanceTimersByTime(HOLD_MS);
   expect([took, dropped]).toEqual([[], []]);
   links.settle(link, false);
@@ -115,7 +115,7 @@ test("a paste while a wake check runs waits for it untimed; if it fails, it gets
   expect([took, dropped]).toEqual([["a"], []]);
   const later = droppedConnection(links, true);
   links.start(link);
-  later.held.send("b", true, null);
+  later.held.send("b", "paste");
   links.settle(link, false);
   later.drop();
   jest.advanceTimersByTime(HOLD_MS);
@@ -194,7 +194,7 @@ test("a machine's line back while a wake check runs: a paste that waited goes on
   jest.useFakeTimers();
   const { held, took, dropped, links, line } = rackInput();
   line("unreachable");
-  held.send("a", true, null);
+  held.send("a", "paste");
   jest.advanceTimersByTime(6_000);
   links.start(link);
   line("connected");
