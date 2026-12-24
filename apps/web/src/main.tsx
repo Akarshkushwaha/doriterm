@@ -47,6 +47,7 @@ import { recoverChunk, reloadAfterChunkFailure, trackPageExit } from "./update/c
 import { reloadIntoWaitingWorker, resumeUpdate } from "./update/reload-into-waiting.ts";
 import { updateStore } from "./update/update-store.ts";
 import { DesktopUpdateToasts } from "./update/desktop-update-toasts.tsx";
+import { readFirstQuestion } from "./telemetry/first-question.ts";
 import { startCrashReporting, startTelemetry } from "./telemetry/track.ts";
 import { reportCrash } from "./telemetry/crash-sink.ts";
 import { stepTerminalFont } from "./workspace/terminal-text-size.ts";
@@ -60,6 +61,7 @@ checkBaseline();
 startAppearance();
 startTelemetry(connectionStore);
 startCrashReporting();
+void readFirstQuestion();
 captureInstallPrompt();
 // Hover and layout motion follow the input of each event, not the device's primary pointer (#3459 P1).
 watchPointerKind(document.documentElement);
