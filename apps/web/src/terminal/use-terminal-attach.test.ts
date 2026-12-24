@@ -72,9 +72,9 @@ describe("an attach's replay hold (D5)", () => {
   test("what was typed while no stream was open goes to the new one in order, keys as typed and answers as automatic input", () => {
     const { holds } = attaching();
     const pending = [
-      { data: "\u001b[?62c", person: false },
-      { data: "l", person: true },
-      { data: "s", person: true },
+      { data: "\u001b[?62c", person: false, typedAt: null },
+      { data: "l", person: true, typedAt: 0 },
+      { data: "s", person: true, typedAt: 0 },
     ];
     const out = stream(holds);
     writeQueued(pending, out);

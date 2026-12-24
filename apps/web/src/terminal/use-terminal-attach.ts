@@ -56,6 +56,8 @@ interface AttachSources {
   readonly pending: RefObject<HeldEntry[]>;
   /** The connection ended and the last input may not have arrived (HeldInput.unconfirmed). */
   readonly unconfirmed: () => void;
+  /** Drops the typed keys among `pending` that waited too long (HeldInput.dropLate). */
+  readonly dropLate: () => void;
   readonly pacer: OutputPacer;
   readonly output: KittyPngTranscoder;
   /** Reads the live output for a program's surfaces while the native-surfaces setting is on. */
@@ -120,7 +122,8 @@ export interface Attachment {
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
   const { connection, address, pid, live, shown, wt, setWt, stream, pending, pacer, output } = sources;
-  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp, unconfirmed } = sources;
+  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp, unconfirmed, dropLate } =
+    sources;
   const toasts = useToastManager();
   // Read when a reattach is answered: the core's version as it is then, not when the effect last ran.
   const repaintingCore = useCommittedRef(useRepaintingCore(connection, address));
@@ -509,6 +512,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           onEndNow.current?.(address, end);
           if (end === "lost") settle(null);
         });
+        dropLate();
         writeQueued(pending.current, attached);
         focusWhenFree(ready);
         return attached;

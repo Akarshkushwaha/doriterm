@@ -191,7 +191,7 @@ export function TerminalView(props: TerminalViewProps) {
     predict,
     inputStarts,
   });
-  const { pending, answered, typedInto, typed, pasteFiles, unconfirmed, linkReady } = input;
+  const { pending, answered, typedInto, typed, pasted, pasteFiles, unconfirmed, dropLate, linkReady } = input;
   useRendererAnswers(wt, handle, answered);
   useTerminalPort(handle, typed, onPort, pasteFiles, softKeyboard);
   // A touch surface's field asks for no soft keyboard on its own: a press in the terminal leaves it down, and only the
@@ -240,6 +240,7 @@ export function TerminalView(props: TerminalViewProps) {
     stream,
     pending,
     unconfirmed,
+    dropLate,
     pacer,
     output,
     dsp: bridge,
@@ -361,7 +362,7 @@ export function TerminalView(props: TerminalViewProps) {
           paste={paste}
           onCancel={() => setPaste(null)}
           onPaste={(text) => {
-            typed(text);
+            pasted(text);
             setPaste(null);
             // The confirmed paste is the line now being typed: the terminal takes the keyboard back, as its keys do.
             askingForKeyboard(handle, softKeyboard);

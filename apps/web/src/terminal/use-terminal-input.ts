@@ -28,8 +28,10 @@ export interface TerminalInputPath {
   readonly answered: (data: string) => void;
   /** Input typed into the renderer, rewritten as the host asks (latched phone modifiers). */
   readonly typedInto: (data: string) => void;
-  /** Input from outside the renderer (the phone's keys, a bound key, a confirmed paste). */
+  /** Input from outside the renderer (the phone's keys, a bound key). */
   readonly typed: (data: TerminalInput) => void;
+  /** Several lines the person confirmed in the paste dialog. */
+  readonly pasted: (text: string) => void;
   /** Input from a bound key known only once `data` settles; what is typed meanwhile reaches the program after it. */
   readonly typedLater: (data: Promise<TerminalInput | null>) => void;
   /**
@@ -41,6 +43,8 @@ export interface TerminalInputPath {
   readonly pasteFiles: (files: readonly File[]) => void;
   /** The connection ended and the last input may not have arrived (HeldInput.unconfirmed). */
   readonly unconfirmed: () => void;
+  /** Drops the typed keys among `pending` that waited too long; called right before the view writes what is left. */
+  readonly dropLate: () => void;
   /** Input sent now would be written at once (the predictor's P6). */
   readonly linkReady: () => boolean;
 }
@@ -73,6 +77,27 @@ export function notSent(why: Exclude<Dropped, "unconfirmed">, machine: string | 
     : `Typed input was not sent because too much was typed while ${machine} was reconnecting`;
 }
 
+/**
+ * Whether the renderer is handing over a paste right now: it gives keys and pastes to the same callback, a paste inside
+ * the browser's own paste event, or inside the input event of a keyboard that inserts its paste itself.
+ */
+function usePasting(wt: WTerm | null): () => boolean {
+  const paste = useRef<Event | null>(null);
+  useEffect(() => {
+    if (wt === null) return undefined;
+    const note = (event: Event): void => {
+      if (event.type === "paste" || (event instanceof InputEvent && event.inputType === "insertFromPaste"))
+        paste.current = event;
+    };
+    for (const type of ["paste", "input"]) wt.element.addEventListener(type, note, true);
+    return () => {
+      for (const type of ["paste", "input"]) wt.element.removeEventListener(type, note, true);
+    };
+  }, [wt]);
+  // An event has a phase only while it is being dispatched.
+  return () => paste.current !== null && paste.current.eventPhase !== Event.NONE;
+}
+
 /** What a pane does with what the person types: one ordered path to the program, queued while no stream is open. */
 export function useTerminalInput(sources: InputSources): TerminalInputPath {
   const { wt, handle, stream, address, transformInput, typesComposition } = sources;
@@ -95,6 +120,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
               latest.current.address,
               why === "unconfirmed" ? MAY_BE_LOST : notSentNote(notSent(why, machine)),
             ),
+          dismissed: () => unsentInput.of(latest.current.address) === null,
         },
       ),
   );
@@ -104,20 +130,21 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   }, [held]);
   const pending = useRef(held.pending);
   const [order] = useState(() =>
-    inputOrder((data, person) => {
+    inputOrder((data, person, typedAt) => {
       // The terminal's own answers neither size the host nor predict an echo: only the person's input does (D1, #1595).
       if (person) {
         latest.current.inputStarts?.();
         latest.current.predict?.current?.(data);
       }
-      held.send(data, person);
+      held.send(data, person, typedAt);
     }),
   );
   const send = order.send;
   const linkReady = useCallback((): boolean => held.ready(), [held]);
+  const isPasting = usePasting(wt);
   const typedInto = (data: string): void => {
     const input = transformInput?.(data) ?? data;
-    if (input !== "") send(input);
+    if (input !== "") send(input, true, isPasting() ? null : undefined);
   };
   // Typed input from outside the renderer scrolls to the bottom, as wterm already does for keys typed into it. A
   // syllable still composing in the renderer's field goes first, as typed: the key must not overtake it (#652).
@@ -132,6 +159,13 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     (data: TerminalInput): void => {
       typedFirst();
       send(data);
+    },
+    [typedFirst, send],
+  );
+  const pasted = useCallback(
+    (text: string): void => {
+      typedFirst();
+      send(text, true, null);
     },
     [typedFirst, send],
   );
@@ -182,5 +216,18 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   }, [wt, typesComposition]);
   const answered = useCallback((data: string): void => send(data, false), [send]);
   const unconfirmed = useCallback((): void => held.unconfirmed(), [held]);
-  return { pending, answered, typedInto, typed, typedLater, typedLate, pasteFiles, unconfirmed, linkReady };
+  const dropLate = useCallback((): void => held.dropLate(), [held]);
+  return {
+    pending,
+    answered,
+    typedInto,
+    typed,
+    pasted,
+    typedLater,
+    typedLate,
+    pasteFiles,
+    unconfirmed,
+    dropLate,
+    linkReady,
+  };
 }

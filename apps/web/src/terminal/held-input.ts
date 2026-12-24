@@ -21,10 +21,20 @@ export function streamSink(stream: Pick<TerminalStream, "write" | "writeAutomati
 export interface HeldEntry {
   readonly data: TerminalInput;
   readonly person: boolean;
+  /** When its key was pressed (`Date.now()`), or null for what is no key: a paste, and the terminal's own answers. */
+  readonly typedAt: number | null;
 }
 
-/** How long input waits for its stream, link or machine's line before it is dropped: never sent stale (#1489, #2003). */
+/**
+ * How long input waits before it is dropped: never sent stale (#1489, #2003). A typed key's time is its own, from the
+ * keystroke (#5286); a paste's and an answer's starts once its stream, link or machine's line is known to be down.
+ */
 export const HOLD_MS = 10_000;
+/**
+ * How long the person must have typed nothing before a key is taken for new input after one was not sent: the rest of a
+ * line must not run without its beginning. As long as after a closed terminal (use-type-ahead.ts).
+ */
+export const FRESH_START_MS = 2_000;
 /** The most input, in bytes, that waits; more is dropped rather than sent late (#1489, #2003). */
 export const HOLD_BYTES = 4096;
 
@@ -43,10 +53,18 @@ export interface MachineHold {
    * machine it waited for, if any.
    */
   readonly dropped: (why: Dropped, machine: string | undefined) => void;
+  /** Whether the person has dismissed the notice of what was not sent; absent, only a pause starts input again. */
+  readonly dismissed?: () => boolean;
 }
 
 const encoder = new TextEncoder();
 const sizeOf = ({ data }: HeldEntry): number => (typeof data === "string" ? encoder.encode(data).length : data.length);
+
+const textOf = (data: TerminalInput): string => (typeof data === "string" ? data : new TextDecoder().decode(data));
+/** Enter alone, in the legacy encoding and the kitty one: it would run what already stands at the prompt. */
+const ENTER: ReadonlySet<string> = new Set(["\r", "\n", "\r\n", "\u001b[13u", "\u001b[13;1u", "\u001b[13;1:1u"]);
+/** Ctrl+C in both encodings: it clears a half-typed line. */
+const INTERRUPT: ReadonlySet<string> = new Set(["\u0003", "\u001b[99;5u", "\u001b[99;5:1u"]);
 
 /**
  * One terminal's typed input, written in the order typed (#1370), Ctrl+C included, whatever it waited for (#2303). A
@@ -64,6 +82,11 @@ const sizeOf = ({ data }: HeldEntry): number => (typeof data === "string" ? enco
  * was not sent. HOLD_MS is the input's, not its cause's: a machine's line back while the stream is still down keeps the
  * time already waited (#2303). A link being proved is not known down: its check has its own deadline
  * (WAKE_PROBE_MAX_MS), and HOLD_MS starts if it fails.
+ *
+ * A typed key is bound more tightly (#5286): it is written within HOLD_MS of the keystroke or not at all, whatever it
+ * waits for, a link being proved or a session being carried on included. Its age is read again right before the write,
+ * since no timer fires while the computer sleeps. Once a key is not sent, nothing typed behind it is, so a program never
+ * gets a line with its beginning missing: see {@link FRESH_START_MS}.
  */
 export class HeldInput {
   /** Typed and not written yet, oldest first: no stream was open, the link was being proved, or the machine was away. */
@@ -76,6 +99,10 @@ export class HeldInput {
   readonly #hold: MachineHold | undefined;
   /** Bytes waiting, and the drop due once HOLD_MS has passed; none while nothing waits. */
   #heldBytes = 0;
+  /** Fires when the oldest typed key waiting is HOLD_MS old. */
+  #aging: ReturnType<typeof setTimeout> | undefined;
+  /** Set from a key not sent until input starts again: when the person last typed. */
+  #stoppedAt: number | null = null;
   #expiry: ReturnType<typeof setTimeout> | undefined;
   /** The added machine the due drop waits for; undefined when it waits for this terminal's own stream (#2266 review 3). */
   #expiryFor: string | undefined;
@@ -97,8 +124,10 @@ export class HeldInput {
     );
   }
 
-  send(data: TerminalInput, person = true): void {
-    const entry = { data, person };
+  /** `typedAt`: when the key was pressed, or null for a paste or an answer. */
+  send(data: TerminalInput, person = true, typedAt: number | null = person ? Date.now() : null): void {
+    if (person && this.#stopped(data)) return;
+    const entry = { data, person, typedAt };
     if (this.ready()) {
       this.pending.push(entry);
       return this.flush();
@@ -112,7 +141,35 @@ export class HeldInput {
    * and what waited after it is not written either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
+    this.#stoppedAt ??= Date.now();
     this.#drop("unconfirmed", undefined);
+  }
+
+  /**
+   * Drops the first typed key that has waited HOLD_MS and all input behind it, and says so. The view calls it before it
+   * writes what waits itself; `flush` does before each of its writes.
+   */
+  dropLate(): void {
+    const now = Date.now();
+    const late = this.pending.findIndex(({ typedAt }) => typedAt !== null && now - typedAt >= HOLD_MS);
+    if (late === -1) return;
+    this.#stoppedAt ??= now;
+    this.pending.splice(late);
+    if (this.pending.length === 0) this.#release();
+    else this.#heldBytes = this.pending.reduce((bytes, entry) => bytes + sizeOf(entry), 0);
+    this.#hold?.dropped("expired", this.#awayMachine());
+  }
+
+  /** After a key was not sent, whether this one is not sent either; the notice of the first stands for them all. */
+  #stopped(data: TerminalInput): boolean {
+    const last = this.#stoppedAt;
+    if (last === null) return false;
+    const now = Date.now();
+    const starts =
+      this.#hold?.dismissed?.() === true ||
+      (this.ready() && (INTERRUPT.has(textOf(data)) || (now - last >= FRESH_START_MS && !ENTER.has(textOf(data)))));
+    this.#stoppedAt = starts ? null : now;
+    return !starts;
   }
 
   /** Writes what waits until the stream refuses one; the refused input stays first in line for the next stream. */
@@ -124,8 +181,11 @@ export class HeldInput {
     if (this.#flushing) return;
     this.#flushing = true;
     try {
-      for (let next = this.pending[0]; next !== undefined && sink.write(next.data, next.person); next = this.pending[0])
+      for (this.dropLate(); ; this.dropLate()) {
+        const [next] = this.pending;
+        if (next === undefined || !sink.write(next.data, next.person)) break;
         this.pending.shift();
+      }
     } finally {
       this.#flushing = false;
     }
@@ -148,6 +208,7 @@ export class HeldInput {
       proved();
       lines?.();
       this.#release();
+      clearTimeout(this.#aging);
     };
   }
 
@@ -165,6 +226,21 @@ export class HeldInput {
     if (this.#heldBytes > HOLD_BYTES) return this.#drop("overflow", machine);
     this.pending.push(entry);
     if (machine !== undefined || this.#sink() === null) this.#expireIn(machine);
+    this.#age();
+  }
+
+  /** Books the drop of the oldest typed key waiting, if one waits. */
+  #age(): void {
+    clearTimeout(this.#aging);
+    const oldest = this.pending.find(({ typedAt }) => typedAt !== null)?.typedAt ?? null;
+    if (oldest === null) return;
+    this.#aging = setTimeout(
+      () => {
+        this.dropLate();
+        this.#age();
+      },
+      Math.max(0, oldest + HOLD_MS - Date.now()),
+    );
   }
 
   /** What waits is dropped HOLD_MS from now, unless a drop is already due; it says what it waited for by then. */
@@ -202,6 +278,7 @@ export class HeldInput {
 
   #drop(why: Dropped, machine: string | undefined): void {
     this.#release();
+    if (this.pending.some(({ typedAt }) => typedAt !== null)) this.#stoppedAt ??= Date.now();
     const lost = this.pending.splice(0).length;
     // A reattach may have taken what waited already; then nothing was lost here.
     if (lost > 0 || why !== "expired") this.#hold?.dropped(why, machine);
