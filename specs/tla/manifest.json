@@ -190,7 +190,7 @@
       "id": "desktop-update",
       "spec": "specs/tla/desktop-update.tla.ts",
       "watch": ["apps/desktop/src/main/updater.ts"],
-      "description": "A verified release is staged once and installs at most once; one verification runs at a time, and no check or download starts while it is pending"
+      "description": "A verified release is staged once and stays offered; one install runs at a time, and a refused one can be asked for again; one verification runs at a time, and no check or download starts while it is pending; a check or a download of a channel left since counts for nothing"
     },
     {
       "id": "mac-app-keeper",
@@ -206,7 +206,7 @@
       "id": "update-watch-real",
       "spec": "specs/tla/update-watch-real.tla.ts",
       "watch": ["apps/desktop/src/main/updater.ts"],
-      "description": "The real UpdateWatch offers only a release whose file is on disk and passed its check, installs it at most once, verifies one file at a time, arms the stall timer only while downloading, and downloads nothing below the feed's floor"
+      "description": "The real UpdateWatch offers only a release whose file is on disk and passed its check, installs it at most once, offers nothing of a channel left since, verifies one file at a time, arms the stall timer only while downloading, and downloads nothing below the feed's floor"
     },
     {
       "id": "auto-install",
