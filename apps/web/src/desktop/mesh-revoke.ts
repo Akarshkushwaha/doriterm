@@ -6,10 +6,19 @@ export interface RevokeRef {
   readonly name: string;
 }
 
-/** The host's plan (`written: false`) or the revoke it wrote; or why it did not happen, in words to show. */
+/** Why a revoke did not happen, in words to show. */
+export interface Refusal {
+  readonly refused: string;
+  /** This computer is not in the mesh shown, so the machine has to be disconnected on one that is (#5259). */
+  readonly elsewhere?: true;
+  /** The host's raw words, kept behind Details. */
+  readonly details?: string;
+}
+
+/** The host's plan (`written: false`) or the revoke it wrote; or why it did not happen. */
 export type RevokeAnswer =
   | { readonly written: boolean; readonly subjects: readonly RevokeRef[]; readonly clients: readonly RevokeRef[] }
-  | { readonly refused: string };
+  | Refusal;
 
 export type MeshRevoke = (member: string, expect?: readonly string[]) => Promise<RevokeAnswer>;
 
@@ -28,6 +37,8 @@ const REFUSED: Readonly<Record<string, string>> = {
   invalid: "This machine cannot be disconnected from here.",
 };
 
+const NOT_MEMBER = "This computer is not in this mesh.";
+
 /** The shell's answer, read as an untrusted boundary. */
 export function revokeAnswerOf(value: unknown): RevokeAnswer {
   const field = (key: string): unknown =>
@@ -40,7 +51,12 @@ export function revokeAnswerOf(value: unknown): RevokeAnswer {
   const refused = field("refused");
   const reason = field("reason");
   if (typeof refused === "string" && REFUSED[refused] !== undefined) return { refused: REFUSED[refused] };
-  return { refused: typeof reason === "string" ? reason : "The desktop app returned no answer." };
+  if (refused === "not-member") return { refused: NOT_MEMBER, elsewhere: true };
+  const details = field("details");
+  return {
+    refused: typeof reason === "string" ? reason : "The desktop app returned no answer.",
+    ...(typeof details === "string" ? { details } : {}),
+  };
 }
 
 /**
