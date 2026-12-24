@@ -2,6 +2,155 @@
 
 ## Unreleased
 
+## v0.1.149 - 2026-12-24
+
+### Web app
+
+- Sending a file to a terminal on another machine no longer says the file was not sent when the line to that machine drops. It says the file may not have been sent, and that it is worth checking before sending it again. (#5071)
+- Select all and a block selected with Alt+drag now show in the terminal like any other selection, with the text readable. On a graphics card nothing was marked, and without one the text was covered. (#5127)
+
+### Desktop updates
+
+- Windows: when the downloaded installer cannot be opened, for example because another program has locked it, Restart to update says so and works again when you retry. Before, Doriterm quit without a word and stayed on the old version.
+
+## v0.1.148 - 2026-12-24
+
+### Web app
+
+- A page opened just before or during a release keeps working, instead of showing "Doriterm stopped drawing" when it needs a part of the app that the release replaced.
+
+### Desktop updates
+
+- Switching between stable and beta while Doriterm is already checking for an update now checks the channel you picked.
+- A finished update download is kept when the network drops just before it is checked, instead of being downloaded again.
+- Linux and macOS: when an update cannot be installed, Restart to update now says so and works again when you retry. On Linux that happens, for example, to an AppImage in a folder you cannot write to. Before, it did nothing until the next launch.
+
+### Reliability
+
+- In the agent SDK, a message with a `key` that was refused because the program was still starting is typed when it is
+  sent again. It used to be answered as a `duplicate` and never typed. The error is now `busy` / `still_starting`, not
+  `unreachable`. (#5104)
+
+### Desktop app
+
+- Connect a device, AI agent: once the agent has used its invite, the dialog says that it waits for your approval. Before, it said that this computer's host did not answer.
+- Windows: when an update that installs without a window, such as when you quit, did not fit on the disk, Doriterm says so once at its next start, with the space it needs and the space that was free. Before, it was refused without a word.
+
+## v0.1.147 - 2026-12-24
+
+### Terminal
+
+- A `localhost` link of another machine opens a small menu that names the machine, with **Open on this device anyway** and **Copy link**.
+- On a phone, the menu of a link stays above the key bar.
+
+### Workspace
+
+- Renaming a tab that shows its agent's title starts with that title, selected, instead of an empty field. Left unchanged, it
+  is not saved, so the tab goes on following its agent. Thanks to @jidankim for the report. (#5026)
+- A split or a closed tab is no longer lost when you make it just as a longer connection drop ends and the layout is being read again. "The layout was not saved" no longer appears then either, also when you changed nothing. (#5098)
+
+### Web app
+
+- With Copy on selection on, double-clicking a Korean word in a terminal no longer empties the clipboard, and a double-click always copies the whole word that is highlighted. Paths, addresses, names with a hyphen and mixed text used to be cut short. (#5103)
+- When the connection drops while a file is being sent to a terminal, the warning now says the file may have arrived. It used to say the file was not sent, which could be wrong.
+
+### Reliability
+
+- In the agent SDK, a `dt.bunshin` task that edited a file can be driven again: the edit answers its stored outcome. (#4968)
+- In the agent SDK, the folder limit of a task's capability token covers every file operation.
+- Sending a file to a terminal through the relay no longer fails or reconnects when something was sent shortly before.
+  (#5062)
+- A terminal stays open when the relay connection drops while you type or while output is on its way. Before, the app sometimes had to open it again. Large files, or many at once, can still fail when the connection drops while they are being sent. (#5089)
+
+### Desktop app
+
+- Windows: a first install that does not fit on the disk is refused before anything is changed, as an update already was. It needs about 1.3 GB of free space while it installs. Before, it stopped half way and left a folder behind.
+
+### Browser
+
+- A `localhost` link opens on the machine it belongs to; otherwise the browser pane names that machine.
+
+## v0.1.146 - 2026-12-23
+
+### Workspace
+
+- An agent's approval card is shown only with its own terminal. (#4974)
+
+### Web app
+
+- A Markdown file in the viewer shows images from its own project. (#4958)
+
+### Reliability
+
+- When a stopped terminal is restored, a shell script or a shell command waits at the prompt for you, in the Sessions pane and in the agent SDK. (#4848)
+- In the agent SDK, `mesh.join()` takes the whole `doriterm join …` command, a quoted link or a web link. (#4857)
+
+### Desktop app
+
+- Linux: an AppImage update that fails while it is installed no longer deletes the app. While an update is being installed, the version you had is kept beside the app in a file whose name ends in `.previous.AppImage`. It goes away once the new version has started.
+- If the app is gone after an update on Linux, macOS or Windows, download it again from the release page. On Linux this can still happen with the update to this version; later updates keep the version you had.
+- Windows: an update that does not fit on the disk is refused before anything is changed. The installer says how much space it needs, and the version you had stays and starts again. Before, a full disk could leave you without the app.
+- Windows: an update needs about 790 MB of free space. With less, it is skipped and the version you had stays. An update that runs when you quit is skipped without a message.
+
+## v0.1.145 - 2026-12-23
+
+### Workspace
+
+- The Changes panel no longer says that agents need your OK for git when the connected herdr-core cannot check that. It now says that they can change the repository without asking you. (#5052)
+
+### Settings
+
+- A question about a speech engine no longer starts anything once you have picked another engine. (#5030)
+- The speech engine you choose now holds in every open tab. A dictation another service is hearing ends at once, and the
+  words it already heard are offered to edit.
+- Appearance and link choices are no longer undone by another open tab.
+
+### Browser
+
+- **Open through mesh** is offered only when herdr-core can open another machine's page. No released herdr-core can yet, so
+  the browser pane says that instead of showing a button that does nothing.
+
+## v0.1.144 - 2026-12-23
+
+### Terminal
+
+- A second browser that only loads a terminal, with nobody using it, no longer takes the terminal's size, so the text in
+  the app does not shrink. Thanks to @uhoyeun-code for the report. (#4794)
+
+### Phone
+
+- The last line stays at the bottom when a font finishes loading as you unfold a phone and quickly fold it back. (#4816)
+
+### Desktop window
+
+- Reloading the window while herdr-core is being installed and starting the install again joins the one that runs, and shows
+  its steps to the end, instead of starting a second install beside it. (#4768)
+
+### Notifications
+
+- Notification settings no longer stay busy forever when a machine stops answering. (#4977)
+- After a reconnect, notifications about the pane you are looking at are held back again. (#4990)
+
+### Browser
+
+- A site typed into a new browser pane that was set to another machine's localhost now opens. The pane used to load
+  this computer's own localhost instead. (#4984)
+
+## v0.1.143 - 2026-12-23
+
+### Terminal
+
+- Editing a copy of a blank cell no longer changes empty spaces in other terminals. (#4812)
+
+### Workspace
+
+- Swapping panes or moving a divider as the connection drops for a moment is applied once, not twice. (#4811)
+
+### Reliability
+
+- In the agent SDK, a stream closed right after a write delivers all of it. Writes no longer mix, opening one
+  has a deadline, and an error thrown in `onData` reaches the caller. (#4805)
+
 ## v0.1.142 - 2026-12-23
 
 ### Terminal
@@ -417,6 +566,21 @@
   cryptography libraries. (#4615)
 - The post-quantum half of the handshake uses @noble/post-quantum 0.8.0, which does the same key exchange several times
   faster; devices and hosts on older builds connect as before. (#4618)
+
+## v0.1.114 - 2026-12-20
+
+### Terminal
+
+- Expanding tool results with inline PNG images in apps such as OmO now shows the images and the text that follows them sooner. (#4539)
+- Tabs and their drop targets now match the corners of terminal panes. (#4544)
+
+### Workspace
+
+- A slow Git refresh no longer switches a workspace back to an older branch or change count. (#4562)
+
+### Settings
+
+- The selection slides between options without moving their labels. Theme names have more room, and switches stay round. (#4544)
 
 ## v0.1.113 - 2026-12-20
 

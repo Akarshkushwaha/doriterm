@@ -88,6 +88,25 @@ describe("WebSocketLink", () => {
     link.close();
   });
 
+  test("with credit, a large send waits while a contract step or more is uncredited, since the relay would end the session", async () => {
+    const relay = fakeRelay();
+    const link = await openLink(relay, true);
+    const peer = await relay.peer;
+    const marker = new Promise<Uint8Array>((resolve) => link.onData(resolve));
+    peer.send("c:0");
+    peer.send(new Uint8Array([7]));
+    await marker;
+    const uncredited = 64 * 1024;
+    link.send(new Uint8Array(uncredited));
+    link.send(new Uint8Array(SESSION_WINDOW_BYTES));
+    const drained = link.drained().then(() => "sent");
+    await relay.next();
+    expect(await Promise.race([drained, Promise.resolve("held")])).toBe("held");
+    peer.send(`c:${uncredited}`);
+    expect((await relay.next()).length).toBe(SESSION_WINDOW_BYTES);
+    link.close();
+  });
+
   test("with credit, a text that is not c:<n> still closes with 1003, not as bad credit", async () => {
     const relay = fakeRelay();
     const link = await openLink(relay, true);

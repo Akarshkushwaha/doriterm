@@ -85,11 +85,13 @@ test("a doriterm.browser panel shows its page in a view laid over the pane, whic
       await page.getByRole("button", { name: "Use this computer" }).click({ timeout: 60_000 });
       await page.getByRole("button", { name: /^web 1 tabs?$/ }).click({ timeout: 60_000 });
       await expect(page.locator('[data-slot="browser-view"]')).toBeVisible({ timeout: 30_000 });
-      // Another machine's localhost is never loaded from this computer: its pane names the machine and says why.
+      // Another machine's localhost is never loaded from this computer: its pane names the machine.
       const remote = page.getByRole("region", { name: "localhost:5173 browser" });
       await expect(remote.getByText("via build-box")).toBeVisible();
-      await expect(remote.getByText("Remote localhost needs a forward")).toBeVisible();
-      await expect(remote.getByRole("button", { name: "Open through mesh" })).toBeVisible();
+      await expect(remote.getByRole("heading", { name: /^localhost:[0-9]+ on / })).toBeVisible();
+      // This computer's core, a real one, cannot open ports: the pane says so instead of offering a button.
+      await expect(remote.getByText("Doriterm can't open another machine's localhost yet.")).toBeVisible();
+      await expect(remote.getByRole("button", { name: "Open through mesh" })).toHaveCount(0);
       await expect(remote.getByRole("button", { name: "Copy address" })).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Address" }).first()).toHaveValue(/^127\.0\.0\.1:\d+$/);
       await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual([url]);

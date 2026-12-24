@@ -76,7 +76,10 @@ export interface SecureSession extends SecureLink {
  */
 export interface SecuredLinkBatchOptions {
   readonly windowMs?: number;
+  /** The largest batch this side takes. */
   readonly maxBatchBytes?: number;
+  /** The largest batch this side sends (default: `maxBatchBytes`). */
+  readonly maxSendBatchBytes?: number;
   readonly clock?: RecordBatcherClock;
 }
 
@@ -93,6 +96,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
   readonly resumeKeys: ResumeKeys;
   readonly #transport: Transport;
   readonly #maxBatchBytes: number;
+  readonly #maxSendBatchBytes: number;
   readonly #batcher: RecordBatcher | undefined;
   readonly #data = new Listeners<Uint8Array>();
   readonly #close = new Listeners<Error | undefined>();
@@ -133,14 +137,15 @@ export class SecuredLink implements SecureSession, ResumableSession {
     this.suite = info.suite;
     this.suiteRecord = info.suiteRecord;
     this.#maxBatchBytes = batchOptions.maxBatchBytes ?? MAX_BATCH_BYTES;
+    this.#maxSendBatchBytes = batchOptions.maxSendBatchBytes ?? this.#maxBatchBytes;
     this.#batcher = this.recordBatching
       ? new RecordBatcher(
           (batch) => {
-            if (!this.#closed && this.#link !== undefined) this.#link.send(batch);
+            if (!this.#closed) this.#write(batch);
           },
           {
             windowMs: batchOptions.windowMs ?? 0,
-            maxBatchBytes: this.#maxBatchBytes,
+            maxBatchBytes: this.#maxSendBatchBytes,
             availableBytes: () => this.#link?.availableWindow?.(),
             ...batchOptions.clock,
           },
@@ -217,7 +222,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
         if (this.#link === undefined && this.#ring.first > this.#detachedAt) {
           return this.fail(new SecureLinkError(CloseCode.IdleTimeout, "too much data while detached"));
         }
-        this.#link?.send(record);
+        this.#write(record);
       }
       return;
     }
@@ -229,6 +234,19 @@ export class SecuredLink implements SecureSession, ResumableSession {
       }
     }
     if (this.#link !== undefined) this.#batcher.push(records, immediate);
+  }
+
+  /**
+   * A closing link refuses a write shortly before it reports its close. The ring holds the record for a resume, and that
+   * close decides whether there is one (linkClosed). Without a resume the refusal is the caller's to handle, and so is a
+   * message too large for the link (RangeError), which stays open: skipping its record would leave a gap for the peer.
+   */
+  #write(message: Uint8Array): void {
+    try {
+      this.#link?.send(message);
+    } catch (error) {
+      if (!this.#resumable || error instanceof RangeError) throw error;
+    }
   }
 
   onData(listener: (bytes: Uint8Array) => void): Unsubscribe {
@@ -367,7 +385,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
       for (const record of records) link.send(record);
       return;
     }
-    for (const batch of packRecordBatches(records, this.#maxBatchBytes)) link.send(batch);
+    for (const batch of packRecordBatches(records, this.#maxSendBatchBytes)) link.send(batch);
   }
 
   /**

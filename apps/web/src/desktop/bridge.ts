@@ -90,7 +90,18 @@ export interface DirectForwardBridge {
   cancel(url: string): Promise<boolean>;
 }
 
+/**
+ * Whether this computer's core, which opens the ports, can open another machine's: `not-yet` when it lacks the call,
+ * `no-answer` when it could not be asked, `other-core` when the page is connected to another core, whose names for the
+ * machines this one need not share.
+ */
+export type ForwardSupport = "yes" | "not-yet" | "no-answer" | "other-core";
+
 export interface RemoteForwardBridge {
+  /** The permanent id of this computer's core; null when none answers, undefined from a shell that cannot tell. */
+  computer(): Promise<string | null | undefined>;
+  /** Whether another machine's port can be opened here, for a page connected to the core `page`. */
+  support(page: string): Promise<ForwardSupport>;
   forward(
     machine: string,
     port: number,
@@ -102,6 +113,22 @@ export function remoteForwardBridge(scope: object = globalThis): RemoteForwardBr
   const method = bridgeMethod("forwardLoopback", scope);
   if (method === null) return null;
   return {
+    computer: async () => {
+      const ask = bridgeMethod("loopbackSupport", scope);
+      if (ask === null) return undefined;
+      const core: unknown = Reflect.get(Object(await ask()), "core");
+      return typeof core === "string" ? core : null;
+    },
+    support: async (page) => {
+      const ask = bridgeMethod("loopbackSupport", scope);
+      // A shell from before it could tell opens no port with any core released so far.
+      if (ask === null) return "not-yet";
+      const answer: unknown = await ask();
+      const core: unknown = Reflect.get(Object(answer), "core");
+      if (typeof core !== "string") return "no-answer";
+      if (Reflect.get(Object(answer), "net") !== true) return "not-yet";
+      return core === page ? "yes" : "other-core";
+    },
     forward: async (machine, port) => {
       const answer: unknown = await method(machine, port);
       if (

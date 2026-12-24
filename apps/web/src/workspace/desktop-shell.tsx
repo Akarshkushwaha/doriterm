@@ -55,7 +55,7 @@ import { behindModal, useFocusSidebar } from "./use-focus-sidebar.ts";
 import { focusInPlace, SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
 import { useSidebarShown, useSidebarSize } from "./layout-store.ts";
 import { findTerminal } from "./layout-model.ts";
-import type { MachineIds } from "./tab-keys.ts";
+import type { MachineIds } from "../layout/tab-keys.ts";
 import { readDisplay } from "../terminal/display.ts";
 import { attachAhead, openingCallsOf } from "../terminal/opening-attach.ts";
 import type { Axis } from "@doriface/protocol/layout";

@@ -39,6 +39,7 @@ import { useReopenWhenMoved } from "./use-reopen-when-moved.ts";
 import type { HostSize } from "./host-size.ts";
 
 const encoder = new TextEncoder();
+const cursorShape = (): Uint8Array => encoder.encode(rendererOptions(terminalConfigStore.config).cursorSequence);
 
 /** What holds a terminal's paint: an attach replay settling (D5), or a synchronized update still coming in (#2040). */
 export type PaintHold = "replay" | "update";
@@ -257,7 +258,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
     const display = readDisplay(ready.element);
     // A reattach after a reconnect says so: the core applies its size only once this viewer is active again.
     // A touch view only watching joins the same way, so the device in use keeps its size (D1, host-size.ts).
-    const resumed = attachedBefore.current || hostSize.attachDeferred() ? { resumed: true } : {};
+    // So does the first attach of a page nobody is using: a browser that only loads must not size the terminal the
+    // person has in another window (#4794).
+    const unused = !attachedBefore.current && !hostSize.attachDeferred() && !document.hasFocus();
+    const resumed = attachedBefore.current || hostSize.attachDeferred() || unused ? { resumed: true } : {};
     // A reattach to a view the core has painted keeps the history it holds and asks for the screen alone, as hc does
     // when it reattaches a viewer on another core: 2,000 lines again played the history back, over a MiB that a slow
     // link hands over for longer than the replay's paint hold, so the view climbed through all of it (#1997). What
@@ -330,10 +334,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         // A watching view draws at the pty's grid (D1), before its first paint; later changes come from the stream's
         // SIZE_CONTROL notices where the attach negotiated them (#4098), else from the core's size events (usePtySize). The roster holds the newest size this page has heard: hc writes the size events an attach
         // causes ahead of its answer, and one heard since, as another viewer leaving, is newer than the answer (#2390).
-        // A reattach says whether this view is the one in use.
+        // A reattach says whether this view is the one in use, as does a first attach that joined without the size.
         const heard = rosterFor(connection).live.get(address);
         const inUse = isFocused.current && document.hasFocus() && ready.element.contains(document.activeElement);
-        const reattach = attachedBefore.current ? (inUse ? "in use" : "background") : null;
+        const reattach = attachedBefore.current || unused ? (inUse ? "in use" : "background") : null;
         hostSize.attached(attached, ready, {
           asked: { cols: askedCols, rows: askedRows },
           size: heard === undefined ? attached.size : { cols: heard.cols, rows: heard.rows },
@@ -414,8 +418,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         const deliver = (bytes: Uint8Array, credited = false): void => {
           // A cursor reset (the attach replay starts with one) means the default shape: the configured cursor-style,
           // put in right after the reset, never where the chunk ends, which may be inside an image still arriving.
-          const shape = encoder.encode(rendererOptions(terminalConfigStore.config).cursorSequence);
-          const shaped = resets.insert(bytes, shape);
+          const shaped = resets.insert(bytes, cursorShape);
           // The stream is owed credit for what it sent, not for the shape put in: each chunk hands back its own length.
           let owed = credited ? 0 : bytes.byteLength;
           pacer.push(shaped, (count) => {

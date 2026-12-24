@@ -12,6 +12,7 @@ import {
   switchTo,
   OFFLINE_TEST_TIMEOUT_MS,
 } from "./machine-switch.ts";
+import { openSettingsSection } from "./settings-sections.ts";
 import { stubSpeech } from "./speech-stub.ts";
 import { tabOf } from "./tab-strip.ts";
 
@@ -58,6 +59,29 @@ test("Dictate in the tab bar docks under the focused pane and types into it with
   await expect(pane.locator(`[data-terminal="${address}"]`).getByRole("textbox")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(() => hcOn("host", ["read", address])).toContain("desk-42");
+});
+
+test("a question about the browser's speech service, answered after another engine was picked in Settings, starts nothing", async ({
+  page,
+}) => {
+  const speech = await stubSpeech(page);
+  await page.goto("/");
+  await agentRow(page, NAME, false).click();
+  const pane = page.locator('[data-focused="true"]');
+  await expect(pane.locator(`[data-terminal="${address}"]`)).toContainText("$", { timeout: 15_000 });
+  await page.getByRole("button", { name: `Dictate into ${NAME}` }).click();
+  await expect(pane.getByRole("button", { name: "Allow" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await openSettingsSection(page, "Voice input");
+  await page.getByRole("button", { name: "On device", exact: true }).click();
+  await expect(page.getByRole("button", { name: "On device", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Close settings" }).click();
+
+  await pane.getByRole("button", { name: "Allow" }).click();
+  await expect(pane.getByRole("button", { name: "Allow" })).toHaveCount(0);
+  expect(await speech.started()).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem("doriface.voice"))).toContain('"engine":"device"');
 });
 
 test("moving focus to another tab ends the dictation, so nothing heard for one pane is typed into another", async ({

@@ -33,6 +33,7 @@ import { storageDirToPin } from "../config/storage.ts";
 import { restorePlacement } from "../config/window-state.ts";
 import { launchBackground, secureWebPreferences, windowOptions } from "../config/window.ts";
 import { Channel, parsePlatform } from "../shared/bridge.ts";
+import { AppImageKeeper } from "./appimage-keeper.ts";
 import { lastWindowClosed, saveRunInBackground, savedRunInBackground } from "./background.ts";
 import { openDeepLink, routeDeepLinksTo, takePairingLink } from "./deep-link.ts";
 import { DictationHost } from "./dictation.ts";
@@ -49,6 +50,7 @@ import { registerMeshRevokeIpc } from "./ipc-mesh-revoke.ts";
 import { registerOpenPathIpc } from "./ipc-open-path.ts";
 import { openVaultKey } from "./vault-key.ts";
 import { vaultPinFile } from "./vault-pin-file.ts";
+import { openInstaller } from "./installer-file.ts";
 import { keyChangeDialog, USE_NEW_KEY } from "./key-change-dialog.ts";
 import { vaultPolicy } from "./vault-policy.ts";
 import { localHostSignPub } from "./local-host-key.ts";
@@ -78,6 +80,8 @@ import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
 import { updatesOn } from "./update-mode.ts";
+import { takeNoSpaceNotice } from "./update-no-space.ts";
+import { pendingNotices } from "./update-notices.ts";
 import { realTimer, UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
 import {
   AutoInstall,
@@ -97,7 +101,7 @@ import { registerTelemetryIpc } from "./ipc-telemetry.ts";
 import { desktopSentryBuild, startDesktopCrashReporting } from "./crash-reporting.ts";
 import { isPanePage } from "./browser-views.ts";
 import { browserPanes } from "./browser-panes.ts";
-import { isUpdateChannel, type UpdateChannel, type UpdateNotice } from "../shared/update.ts";
+import { isUpdateChannel, type UpdateChannel } from "../shared/update.ts";
 
 const platform = parsePlatform(process.platform);
 const pinnedStorage = storageDirToPin(app.getPath("appData"), app.commandLine.hasSwitch("user-data-dir"));
@@ -221,6 +225,9 @@ function updateOrigin(): string {
   return override !== undefined && UPDATE_ORIGINS.includes(override) ? override : UPDATE_ORIGIN;
 }
 
+/** Linux: the AppImage this app runs from, kept through its updates. */
+let appImageKeeper: AppImageKeeper | undefined;
+
 function createWindow(path: string): BrowserWindow {
   const placementFile = savedFile("window-placement.json");
   const workAreas = screen.getAllDisplays().map((display) => display.workArea);
@@ -252,6 +259,7 @@ function createWindow(path: string): BrowserWindow {
   };
   window.webContents.on("did-start-loading", dropForwards);
   window.webContents.on("render-process-gone", dropForwards);
+  window.webContents.once("did-finish-load", () => appImageKeeper?.started());
   // A page reload or crash drops the panes it drew; their views go with them.
   window.webContents.on("did-start-loading", () => browserViews.closeAll());
   window.on("closed", () => {
@@ -355,12 +363,8 @@ function ready(): void {
   const feedOrigin = updateOrigin();
   const autoInstallFile = savedFile("auto-install.json");
   const attemptFile = savedFile("auto-install-attempt.json");
-  // Kept until the page takes it, so a notice sent before the window loads (Updated, at launch) still shows.
-  let updateNotice: UpdateNotice | null = null;
-  const notify = (notice: UpdateNotice): void => {
-    updateNotice = notice;
-    liveWindow()?.webContents.send(Channel.updateNotice);
-  };
+  const notices = pendingNotices(() => liveWindow()?.webContents.send(Channel.updateNotice));
+  const { notify } = notices;
   let attempt: InstallAttempt | undefined;
   const autoInstall = new AutoInstall({
     enabled: () => savedAutoInstall(autoInstallFile),
@@ -372,13 +376,23 @@ function ready(): void {
       if (!writeAttempt(attemptFile, next)) return false;
       attempt = next;
       if (updates?.install(true) === true) return true;
-      clearAttempt(attemptFile);
-      attempt = undefined;
+      // A refused attempt is kept as failed (onRefused); one that never reached the installer did not happen.
+      if (!attempt.failed) {
+        clearAttempt(attemptFile);
+        attempt = undefined;
+      }
       return false;
     },
     notice: notify,
     timer: realTimer,
   });
+  const appImage = platform === "linux" ? process.env["APPIMAGE"] : undefined;
+  if (app.isPackaged && appImage !== undefined && appImage !== "") {
+    appImageKeeper = new AppImageKeeper({ appImage, record: savedFile("appimage-update.json"), log: console.log });
+    appImageKeeper.launched();
+    // electron-updater deletes and replaces the file this names.
+    process.env["APPIMAGE"] = appImageKeeper.appImage;
+  }
   const updates =
     app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml")) && updatesOn(process.env)
       ? new UpdateWatch(electronUpdater.autoUpdater, {
@@ -386,6 +400,8 @@ function ready(): void {
           channel: savedUpdateChannel(),
           origin: feedOrigin,
           verify: (update) => verifyDownloadedUpdate({ origin: feedOrigin, update, fetcher: (url) => net.fetch(url) }),
+          keeper: appImageKeeper,
+          openInstaller: platform === "win32" ? openInstaller : undefined,
           // electron-updater has already pointed Squirrel.Mac at the downloaded file; this starts its fetch.
           ...(platform === "darwin" ? { stage: () => squirrel.checkForUpdates() } : {}),
           onReady: ({ version }) => {
@@ -393,19 +409,34 @@ function ready(): void {
             autoInstall.ready(version);
           },
           onStatus: (status) => liveWindow()?.webContents.send(Channel.updateStatus, status),
+          onRefused: ({ version, message }) => {
+            // An automatic install that was refused is not tried by itself again; the person can still ask for it.
+            if (attempt?.to === version) {
+              attempt = { ...attempt, failed: true };
+              writeAttempt(attemptFile, attempt);
+            }
+            notify({ kind: "refused", version, message });
+          },
           report: (attributes) => {
             if (telemetry.track("omo.doriterm_update_result", attributes).kind === "queued") flushTelemetrySoon();
           },
           log: (line) => console.log(line),
         })
       : undefined;
+  if (updates !== undefined && platform === "darwin")
+    squirrel.on("error", (error) => updates.stageFailed(error.message));
   if (updates !== undefined && platform !== "darwin") app.on("quit", (_event, exitCode) => updates.quitting(exitCode));
   if (updates !== undefined) {
     const settled = settleAttempt(readAttempt(attemptFile), app.getVersion());
     attempt = settled.keep;
     if (attempt === undefined) clearAttempt(attemptFile);
     else writeAttempt(attemptFile, attempt);
-    if (settled.notice !== undefined) notify(settled.notice);
+    // The reason says more than that an automatic install did not take.
+    const noSpace = takeNoSpaceNotice(
+      { refused: savedFile("update-no-space.json"), told: savedFile("update-no-space-told.json") },
+      app.getVersion(),
+    );
+    notices.atLaunch(noSpace ?? settled.notice);
     checkForUpdates = () => {
       updates.check();
       openSettings();
@@ -439,11 +470,7 @@ function ready(): void {
       autoInstall.changed(updates.ready?.version);
       return true;
     },
-    takeNotice: () => {
-      const notice = updateNotice;
-      updateNotice = null;
-      return notice;
-    },
+    takeNotice: notices.take,
   });
   lockPermissions(session.defaultSession, origin);
   if (devUrl === undefined) serveApp(webRoot(), csp);
@@ -560,6 +587,7 @@ function ready(): void {
       }
     },
     closeLoopback: async (_machine, localPort) => remoteForward.closePort(localPort),
+    loopbackSupport: () => remoteForward.support(),
     dictation,
     takeGesture: (contentsId) => gestures.take(contentsId),
     readClipboard: () => clipboard.readText(),
