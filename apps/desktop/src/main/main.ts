@@ -90,11 +90,11 @@ import {
   clearAttempt,
   type InstallAttempt,
   readAttempt,
+  refusedAttempt,
   restartToUpdate,
   saveAutoInstall,
   savedAutoInstall,
   settleAttempt,
-  untaken,
   writeAttempt,
 } from "./auto-install.ts";
 import { verifyDownloadedUpdate } from "./update-verify.ts";
@@ -420,9 +420,10 @@ function ready(): void {
           },
           onStatus: (status) => liveWindow()?.webContents.send(Channel.updateStatus, status),
           onRefused: ({ version, message }) => {
-            // An automatic install that was refused is not tried by itself again; the person can still ask for it. The
-            // notice below tells of either, so the next launch need not.
-            if (attempt?.to === version) keepAttempt(untaken(attempt));
+            // An install that was refused is not tried by itself again; the person can still ask for it. The notice below
+            // tells of it, so the next launch need not.
+            if (attempt?.to === version) keepAttempt(refusedAttempt(attempt));
+            autoInstall.refused(version);
             notify({ kind: "refused", version, message });
           },
           report: (attributes) => {
