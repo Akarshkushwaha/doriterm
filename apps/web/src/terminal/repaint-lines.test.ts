@@ -45,7 +45,7 @@ const readsOf = (core: GhosttyCore) => ({
     const above = history.slice(Math.max(0, history.length - params.lines));
     return {
       text: [...above, ...screenOf(core)].join("\n"),
-      complete: params.lines <= history.length,
+      complete: true,
       how: params.lines === 0 ? "screen" : "history",
     };
   },

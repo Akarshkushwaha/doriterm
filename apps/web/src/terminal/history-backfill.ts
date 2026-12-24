@@ -36,14 +36,11 @@ export type Backfill =
   | { readonly kind: "recovered"; readonly lines: readonly string[] }
   | { readonly kind: "gap"; readonly lines: readonly string[] };
 
-/** The core's history above its screen, as joined lines; `whole`: hc holds no history older than these (it dropped it, or never had it). */
+/** The core's history above its screen, as joined lines; `whole`: hc holds no history older than these. */
 export interface CoreHistory {
   readonly lines: readonly string[];
   readonly whole: boolean;
-  /**
-   * hc has dropped nothing: it holds fewer rows than the smallest read asks for, and it drops none before it holds
-   * thousands (2,800 to 3,000 kept, measured with hc 0.1.23). A larger read that comes back `whole` does not say so.
-   */
+  /** `whole`, and hc never dropped any: these lines go back to the terminal's first. */
   readonly intact: boolean;
   /** The core's screen under that history, from the same read. */
   readonly screen: readonly string[];
@@ -139,39 +136,34 @@ export function backfillOf(view: readonly string[], core: Pick<CoreHistory, "lin
   return { kind: "gap", lines: core.lines };
 }
 
-/** The lines a reattach reads back, or none when there are none. */
-const recovered = (lines: readonly string[]): Backfill =>
-  lines.length === 0 ? { kind: "none" } : { kind: "recovered", lines };
-
 /**
  * What a reattach adds to a view that stood at `view`. One whose history was still empty has its place at the top of
- * its screen (#5290): that screen is cleared for the core's repaint, so the lines from there on are added. When the core
- * no longer holds that place, lines are missing, unless it has dropped none.
+ * its screen (#5290): that screen is cleared for the core's repaint, so the lines from there on are added. Without that
+ * place, a core that dropped nothing gives all it has; from any other, lines are missing.
  */
 function missedBy(view: LeftOff, core: CoreHistory): Backfill {
   if (view.history.length > 0) return backfillOf(view.history, core);
-  if (core.intact) return recovered(core.lines);
   const place = screenPlace(view.screen, core);
-  return place === null ? { kind: "gap", lines: core.lines } : recovered(core.lines.slice(place));
+  if (place === null && !core.intact) return { kind: "gap", lines: core.lines };
+  const lines = core.lines.slice(place ?? 0);
+  return lines.length === 0 ? { kind: "none" } : { kind: "recovered", lines };
 }
 
 /**
- * Where the top of a view's screen is in what the core holds, as an index into its history and the screen under it. The
- * first line of a whole history is the place when the screen begins with it. Anywhere else a few lines could be a prompt
- * that came again, so the place is taken only from SCREEN_ANCHOR_LINES written lines found exactly once. The last line
- * compared may have grown since, so it is matched as a prefix, as in `missedLines`.
+ * Where the top of a view's screen is in what the core holds, as an index into its history and the screen under it.
+ * Fewer lines than SCREEN_ANCHOR_LINES, or lines found twice, could be a prompt that came again: then it is not known.
+ * The last line compared may have grown since, so it is matched as a prefix, as in `missedLines`.
  */
 function screenPlace(screen: readonly string[], core: CoreHistory): number | null {
-  const written = screen.flatMap((line, row) => (line === "" ? [] : [row])).slice(0, SCREEN_ANCHOR_LINES);
-  const last = written.at(-1);
+  const last = screen.flatMap((line, row) => (line === "" ? [] : [row]))[SCREEN_ANCHOR_LINES - 1];
   if (last === undefined) return null;
   const all = [...core.lines, ...core.screen];
-  const isAt = (at: number): boolean =>
+  const places = all.flatMap((_, at) =>
     (all[at + last] ?? "").startsWith(screen[last] ?? "") &&
-    screen.slice(0, last).every((line, row) => all[at + row] === line);
-  if (core.whole && isAt(0)) return 0;
-  if (written.length < SCREEN_ANCHOR_LINES) return null;
-  const places = all.flatMap((_, at) => (isAt(at) ? [at] : []));
+    screen.slice(0, last).every((line, row) => all[at + row] === line)
+      ? [at]
+      : [],
+  );
   return places.length === 1 ? (places[0] ?? null) : null;
 }
 
@@ -253,13 +245,14 @@ export async function readCoreHistory(
   ]);
   if (all.how === "stitched" || screen.how === "stitched") return "full-screen";
   const history = historyOf(all, screen);
-  // hc says incomplete when it holds fewer rows than asked: then this is all of its history.
+  // hc says incomplete when the read reaches past what it still holds: it has dropped older lines. A complete read with
+  // fewer lines than asked is all there ever was (measured with hc 0.1.23).
   if (history !== null) {
-    const whole = !all.complete;
+    const intact = all.complete && history.length < lines;
     return {
       lines: history,
-      whole,
-      intact: whole && lines <= READ_STEPS[0],
+      whole: intact || !all.complete,
+      intact,
       screen: screen.text.split("\n").map(lineOf),
     };
   }
