@@ -170,13 +170,14 @@ function beginsWith(lines: readonly string[], held: readonly string[]): boolean 
  * drew (repaint-lines.ts), was taken: where the repaint's lines are found in the core's history and screen as read, the
  * nearest place first. Its last line is left out of the match, as output since may have added to it (a prompt that took
  * what was typed). A taller screen can also pull rows out of history above the repaint, giving a negative count.
- * When the repaint is not found, keep the original read (#3655).
+ * Null when what was read does not show the repaint: it was read before the repaint was taken, or the screen was drawn
+ * over in between.
  */
-export function scrolledSinceRepaint(
+function scrolledSinceRepaint(
   core: Pick<CoreHistory, "lines" | "screen">,
   repaint: readonly string[],
   growth = 0,
-): number {
+): number | null {
   let shown = repaint.length;
   while (shown > 0 && repaint[shown - 1] === "") shown -= 1;
   const compared = shown - 1;
@@ -190,7 +191,7 @@ export function scrolledSinceRepaint(
     if (distance <= core.lines.length && matches(core.lines.length - distance)) return distance;
     if (distance > 0 && distance <= growth && matches(core.lines.length + distance)) return -distance;
   }
-  return 0;
+  return null;
 }
 
 /** `found` without its last `count` lines: those the repaint draws again. */
@@ -287,6 +288,11 @@ async function readBack(
  * back to the view's place, or the largest step has been read, up to where `repaint` (the screen the reattach's first
  * paint draws; null when it is not known) begins. Nothing for a full-screen program; a gap with nothing to add when the
  * core could not be read or would not hold still, since then nothing is known to be whole.
+ *
+ * The core can answer the read before it takes the repaint: what a program prints in between has left the repaint's
+ * screen and is not in what was read (#5296). A read asked for once the repaint is here can only be newer, so then the
+ * history is read once more. A screen drawn over meanwhile is in neither read; the newer one still holds every line that
+ * left the screen before the repaint, and at worst some that the repaint shows again.
  */
 export async function catchUp(
   connection: Pick<HcConnection, "call">,
@@ -297,17 +303,24 @@ export async function catchUp(
 ): Promise<Backfill> {
   const { found, core } = await readBack(connection, address, view, READ_STEPS);
   if (core === null) return found;
-  // Read the live size after the history replies: a resize can land while they are in flight. Both sizes count
-  // physical rows. The read joins soft wraps, so at most this many logical lines can precede the old repaint.
-  const growth = stream === undefined ? 0 : Math.max(0, stream.size.rows - stream.terminal.rows);
-  if (found.kind === "none" && growth === 0) return found;
   const shown = await repaint;
   if (shown === null) return found;
-  const scrolled = scrolledSinceRepaint(core, shown, growth);
-  if (scrolled >= 0) return withoutLast(found, scrolled);
-  return missedBy(view, {
-    ...core,
-    lines: [...core.lines, ...core.screen.slice(0, -scrolled)],
-    screen: core.screen.slice(-scrolled),
-  });
+  const upToRepaint = (read: Backfill, from: CoreHistory): Backfill | null => {
+    // The live size is read after the history's answer: a resize can land while it is in flight. Both sizes count
+    // physical rows. The read joins soft wraps, so at most this many logical lines can precede the old repaint.
+    const growth = stream === undefined ? 0 : Math.max(0, stream.size.rows - stream.terminal.rows);
+    const scrolled = scrolledSinceRepaint(from, shown, growth);
+    if (scrolled === null) return null;
+    if (scrolled >= 0) return withoutLast(read, scrolled);
+    return missedBy(view, {
+      ...from,
+      lines: [...from.lines, ...from.screen.slice(0, -scrolled)],
+      screen: from.screen.slice(-scrolled),
+    });
+  };
+  const joined = upToRepaint(found, core);
+  if (joined !== null) return joined;
+  const again = await readBack(connection, address, view, READ_STEPS);
+  if (again.core === null) return { kind: "gap", lines: "lines" in found ? found.lines : [] };
+  return upToRepaint(again.found, again.core) ?? again.found;
 }
