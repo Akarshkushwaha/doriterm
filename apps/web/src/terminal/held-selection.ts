@@ -17,8 +17,12 @@ export interface HeldSelection {
   readonly text: string;
 }
 
-/** Pins a range to its cells; `moved` runs when the terminal renders the cells again. */
-export type RangePinner = (range: Range, moved: () => void) => PinnedRange | null;
+export interface RangePinner {
+  /** Pins a range to its cells; `moved` runs when the terminal renders the cells again. */
+  readonly pin: (range: Range, moved: () => void) => PinnedRange | null;
+  /** The range's text with the terminal's line breaks: each line is an element, and the range itself has none. */
+  readonly text: (range: Range) => string | null;
+}
 
 interface Held {
   readonly range: Range;
@@ -41,8 +45,9 @@ export function pinHeldRanges(element: Element, pinner: RangePinner): () => void
 /** Holds `range` for `element`, and tells whatever paints it that it changed. */
 export function holdSelection(element: Element, range: Range): void {
   held.get(element)?.pin?.dispose();
-  const pin = pinners.get(element)?.(range, () => notify(element)) ?? null;
-  held.set(element, { range, text: range.toString(), pin });
+  const pinner = pinners.get(element);
+  const pin = pinner?.pin(range, () => notify(element)) ?? null;
+  held.set(element, { range, text: pinner?.text(range) ?? range.toString(), pin });
   notify(element);
 }
 
