@@ -306,14 +306,14 @@ describe("Restart to update", () => {
   });
 });
 
-describe("the restart nobody asked for", () => {
-  const byHand: InstallAttempt = { from: "0.1.0", to: "0.2.0", failed: false, asked: true };
-  const alone = (before: InstallAttempt | undefined, install: () => boolean, recorded = true) => {
-    let attempt = before;
-    const keep = (next: InstallAttempt | undefined): boolean => ((attempt = next), recorded);
-    return { began: installAlone({ current: () => attempt, keep }, "0.1.0", "0.2.0", install), attempt };
-  };
+const byHand: InstallAttempt = { from: "0.1.0", to: "0.2.0", failed: false, asked: true };
+const alone = (before: InstallAttempt | undefined, install: () => boolean, recorded = true) => {
+  let attempt = before;
+  const keep = (next: InstallAttempt | undefined): boolean => ((attempt = next), recorded);
+  return { began: installAlone({ current: () => attempt, keep }, "0.1.0", "0.2.0", install), attempt };
+};
 
+describe("the restart nobody asked for", () => {
   test("a countdown that ends while an install by hand is under way leaves that one's record (#5168)", () => {
     expect(alone(byHand, neverBegins)).toEqual({ began: false, attempt: byHand });
   });
