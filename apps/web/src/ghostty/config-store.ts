@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { DeviceDocStore } from "../storage/device-doc.ts";
-import { deviceStore, memoryStore, type KeyValueStore } from "../storage/idb.ts";
+import { deviceStore, memoryStore, type DocumentStore } from "../storage/idb.ts";
 import { EMPTY_CONFIG, type TerminalConfig } from "./config.ts";
 import { KEY_BY_NAME } from "./keys.ts";
 import { guardedLocalStorage } from "../storage/guarded.ts";
@@ -9,6 +9,12 @@ const KEY = "terminal-config";
 const LEGACY_APPEARANCE = "doriface.appearance";
 /** The old appearance font size defaulted to 14 px; only a changed value is worth carrying over. */
 const LEGACY_DEFAULT_PX = 14;
+
+/** Entries for settings this build does not know (a newer build's), kept as they are by the next save. */
+const foreign = (stored: unknown): readonly unknown[] =>
+  Array.isArray(stored)
+    ? stored.filter((entry) => Array.isArray(entry) && typeof entry[0] === "string" && !KEY_BY_NAME.has(entry[0]))
+    : [];
 
 function revive(stored: unknown): TerminalConfig {
   if (!Array.isArray(stored)) return EMPTY_CONFIG;
@@ -65,20 +71,20 @@ const pxToPt = (px: number): string => String(Math.round(px * 1.5) / 2);
 
 /** The device's terminal config, observed by open terminals. */
 export class TerminalConfigStore extends DeviceDocStore<TerminalConfig> {
-  constructor(storage: KeyValueStore, legacy: LegacyFontSize = NO_LEGACY_FONT_SIZE) {
-    super(
-      EMPTY_CONFIG,
-      async () => {
-        const stored = await storage.get(KEY);
-        if (stored !== undefined) return revive(stored);
+  constructor(storage: DocumentStore, legacy: LegacyFontSize = NO_LEGACY_FONT_SIZE) {
+    super(storage, KEY, {
+      initial: EMPTY_CONFIG,
+      read: revive,
+      write: (config, stored) => [...config, ...foreign(stored)],
+      migrate: async (raw) => {
+        if (raw !== undefined) return raw;
         const px = legacy.read();
-        const migrated: TerminalConfig = px === null ? EMPTY_CONFIG : new Map([["font-size", [pxToPt(px)]]]);
-        if (px !== null) await storage.put(KEY, [...migrated]);
+        let now: unknown;
+        if (px !== null) await storage.change(KEY, (held) => (now = held ?? [["font-size", [pxToPt(px)]]]));
         legacy.clear();
-        return migrated;
+        return now;
       },
-      (config) => storage.put(KEY, [...config]),
-    );
+    });
   }
 
   get config(): TerminalConfig {
