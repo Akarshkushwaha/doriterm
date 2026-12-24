@@ -24,7 +24,14 @@ export type DesktopUpdateNotice =
   | { readonly kind: "ready"; readonly version: string; readonly automatic: boolean }
   | { readonly kind: "restarting"; readonly version: string; readonly seconds: number }
   | { readonly kind: "postponed" | "installed" | "not-installed"; readonly version: string }
-  | { readonly kind: "refused"; readonly version: string; readonly message: string };
+  | { readonly kind: "refused"; readonly version: string; readonly message: string }
+  | {
+      readonly kind: "no-space";
+      readonly version: string;
+      readonly needsMb: number;
+      readonly freeMb: number;
+      readonly drive: string | null;
+    };
 
 function asNotice(value: unknown): DesktopUpdateNotice | null {
   if (typeof value !== "object" || value === null) return null;
@@ -32,6 +39,11 @@ function asNotice(value: unknown): DesktopUpdateNotice | null {
   const [kind, version, message] = [field("kind"), field("version"), field("message")];
   if (typeof version !== "string") return null;
   if (kind === "refused") return typeof message === "string" ? { kind, version, message } : null;
+  if (kind === "no-space") {
+    const [needsMb, freeMb] = [field("needsMb"), field("freeMb")];
+    const drive = typeof field("drive") === "string" ? String(field("drive")) : null;
+    return typeof needsMb === "number" && typeof freeMb === "number" ? { kind, version, needsMb, freeMb, drive } : null;
+  }
   if (kind === "ready") return { kind, version, automatic: field("automatic") === true };
   if (kind === "restarting") return { kind, version, seconds: Number(field("seconds")) || 0 };
   if (kind === "postponed" || kind === "installed" || kind === "not-installed") return { kind, version };

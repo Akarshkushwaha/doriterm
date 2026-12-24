@@ -50,6 +50,7 @@ import { registerMeshRevokeIpc } from "./ipc-mesh-revoke.ts";
 import { registerOpenPathIpc } from "./ipc-open-path.ts";
 import { openVaultKey } from "./vault-key.ts";
 import { vaultPinFile } from "./vault-pin-file.ts";
+import { openInstaller } from "./installer-file.ts";
 import { keyChangeDialog, USE_NEW_KEY } from "./key-change-dialog.ts";
 import { vaultPolicy } from "./vault-policy.ts";
 import { localHostSignPub } from "./local-host-key.ts";
@@ -79,6 +80,8 @@ import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
 import { updatesOn } from "./update-mode.ts";
+import { takeNoSpaceNotice } from "./update-no-space.ts";
+import { pendingNotices } from "./update-notices.ts";
 import { realTimer, UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
 import {
   AutoInstall,
@@ -98,7 +101,7 @@ import { registerTelemetryIpc } from "./ipc-telemetry.ts";
 import { desktopSentryBuild, startDesktopCrashReporting } from "./crash-reporting.ts";
 import { isPanePage } from "./browser-views.ts";
 import { browserPanes } from "./browser-panes.ts";
-import { isUpdateChannel, type UpdateChannel, type UpdateNotice } from "../shared/update.ts";
+import { isUpdateChannel, type UpdateChannel } from "../shared/update.ts";
 
 const platform = parsePlatform(process.platform);
 const pinnedStorage = storageDirToPin(app.getPath("appData"), app.commandLine.hasSwitch("user-data-dir"));
@@ -360,12 +363,8 @@ function ready(): void {
   const feedOrigin = updateOrigin();
   const autoInstallFile = savedFile("auto-install.json");
   const attemptFile = savedFile("auto-install-attempt.json");
-  // Kept until the page takes it, so a notice sent before the window loads (Updated, at launch) still shows.
-  let updateNotice: UpdateNotice | null = null;
-  const notify = (notice: UpdateNotice): void => {
-    updateNotice = notice;
-    liveWindow()?.webContents.send(Channel.updateNotice);
-  };
+  const notices = pendingNotices(() => liveWindow()?.webContents.send(Channel.updateNotice));
+  const { notify } = notices;
   let attempt: InstallAttempt | undefined;
   const autoInstall = new AutoInstall({
     enabled: () => savedAutoInstall(autoInstallFile),
@@ -402,6 +401,7 @@ function ready(): void {
           origin: feedOrigin,
           verify: (update) => verifyDownloadedUpdate({ origin: feedOrigin, update, fetcher: (url) => net.fetch(url) }),
           keeper: appImageKeeper,
+          openInstaller: platform === "win32" ? openInstaller : undefined,
           // electron-updater has already pointed Squirrel.Mac at the downloaded file; this starts its fetch.
           ...(platform === "darwin" ? { stage: () => squirrel.checkForUpdates() } : {}),
           onReady: ({ version }) => {
@@ -431,7 +431,12 @@ function ready(): void {
     attempt = settled.keep;
     if (attempt === undefined) clearAttempt(attemptFile);
     else writeAttempt(attemptFile, attempt);
-    if (settled.notice !== undefined) notify(settled.notice);
+    // The reason says more than that an automatic install did not take.
+    const noSpace = takeNoSpaceNotice(
+      { refused: savedFile("update-no-space.json"), told: savedFile("update-no-space-told.json") },
+      app.getVersion(),
+    );
+    notices.atLaunch(noSpace ?? settled.notice);
     checkForUpdates = () => {
       updates.check();
       openSettings();
@@ -465,11 +470,7 @@ function ready(): void {
       autoInstall.changed(updates.ready?.version);
       return true;
     },
-    takeNotice: () => {
-      const notice = updateNotice;
-      updateNotice = null;
-      return notice;
-    },
+    takeNotice: notices.take,
   });
   lockPermissions(session.defaultSession, origin);
   if (devUrl === undefined) serveApp(webRoot(), csp);

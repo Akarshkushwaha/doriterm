@@ -121,12 +121,14 @@ export function TerminalLinks({
     };
     const linkAtPoint = (x: number, y: number) => confirmed(linkUnder(wt, x, y), cwd(), checks);
     let hoverActive = false;
+    let keyHeld = false;
     const show = (held: boolean): void => {
+      keyHeld = held;
       if (!held && !hoverActive) return;
       const at = pointer.current;
       const found = held && at !== null && !at.touch ? linkAtPoint(at.x, at.y) : null;
       // A path still being checked is drawn once it is known to be a file, if the pointer is still held over it.
-      if (found instanceof Promise) void found.then((link) => link !== null && show(held));
+      if (found instanceof Promise) void found.then((link) => link !== null && keyHeld && show(true));
       const link = found instanceof Promise ? null : found;
       const nextActive = link !== null;
       if (nextActive !== hoverActive) {
@@ -206,6 +208,7 @@ export function TerminalLinks({
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
     return () => {
+      keyHeld = false;
       element.removeEventListener("pointermove", onMove);
       element.removeEventListener("pointerdown", onPointerDown, { capture: true });
       element.removeEventListener("pointerleave", onLeave);
