@@ -9,7 +9,7 @@ import {
 import { requireWithin } from "@doriface/policy";
 import type { WebSocketHandler } from "bun";
 import { type Context, Hono, type Next } from "hono";
-import { type BunWebSocketData, upgradeWebSocket } from "hono/bun";
+import { type BunWebSocketData, upgradeWebSocket } from "@hono/bun";
 import type { WSEvents } from "hono/ws";
 import { attachAfterRun } from "./attach-after-run.ts";
 import { auditCallerOf } from "./audit/audit-caller.ts";
@@ -38,6 +38,7 @@ export type { ChildLink, Gateway, GatewayOptions, MeshStreamHandler } from "./ga
 export function createGateway(options: GatewayOptions): Gateway {
   const links = new WeakMap<WSEvents, WsLink<BunWebSocketData>>();
   const sockets = new Set<WsLink<BunWebSocketData>>();
+  const relayIdleWindow = { deadline: 0 };
   const children = new Set<Promise<unknown>>();
   const e2eeEvents = new WeakSet<WSEvents>();
   const pushEvents = new WeakSet<WSEvents>();
@@ -112,7 +113,8 @@ export function createGateway(options: GatewayOptions): Gateway {
   ): void => {
     let pipe: ChildLink;
     try {
-      pipe = options.openPipe(maxOutputBytes === undefined ? undefined : { maxOutputBytes });
+      const idleWindow = audited?.via === "relay" ? relayIdleWindow : undefined;
+      pipe = options.openPipe(maxOutputBytes === undefined && !idleWindow ? undefined : { maxOutputBytes, idleWindow });
     } catch (error) {
       log(`cannot start hc connect: ${String(error)}`);
       closeClient(1011, "hc connect failed to start");
@@ -127,6 +129,16 @@ export function createGateway(options: GatewayOptions): Gateway {
       sink === undefined || audited === undefined ? core : auditedLink(core, { ...audited, sink }),
       (error) => log(`connection closed: ${String(error)}`),
     );
+  };
+
+  /**
+   * A mesh member's session waits, unanswered, while this host brings its records up to date; its admission then reads
+   * them. The mesh stream never waits: it is what brings the records. Sessions of keys outside the mesh never wait.
+   */
+  const roundOver = async (secure: SecureLink): Promise<void> => {
+    const round = e2ee?.meshRound;
+    if (round?.running !== true || secure.kind !== SessionKind.Session || secure.stream === "mesh") return;
+    if (meshPeer(e2ee?.mesh?.authorizeIndex(), base64urlEncode(secure.remoteStatic)) !== undefined) await round.over();
   };
 
   const serveE2ee = async (raw: E2eeWire, transport: E2eeTransport): Promise<void> => {
@@ -149,14 +161,20 @@ export function createGateway(options: GatewayOptions): Gateway {
         if (transport.kind === "relay" && sessionClass !== undefined) transport.classify?.(sessionClass);
         return e2ee.sessions.allows(session);
       };
+      const held = resumes.named(first);
+      if (held !== undefined) await roundOver(held);
       if (!resumes.accept(wire, first, wire.drain(), allows))
         wire.close(CloseCode.ResumeRefused, "cannot resume this session");
       else if (resumed !== undefined) raw.peerKnown?.(resumed);
       return;
     }
-    const secure = await acceptE2ee(wire, { ...e2ee, speculative: options.speculative }, transport);
+    // While the round runs, no hello is answered early: whose session it is, and whether it waits, is known only after.
+    const speculative = e2ee.meshRound?.running === true ? undefined : options.speculative;
+    const secure = await acceptE2ee(wire, { ...e2ee, speculative }, transport);
     if (secure === undefined) return;
     raw.peerKnown?.(secure);
+    await roundOver(secure);
+    if (secure.closed) return;
     e2ee.restoreTouch?.(secure);
     e2ee.meshPresence?.(secure);
     if (secure.stream === "mesh") return serveMesh(secure);

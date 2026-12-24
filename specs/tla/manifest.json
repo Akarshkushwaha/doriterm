@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "file-pieces",
+      "spec": "specs/tla/file-pieces.tla.ts",
+      "watch": ["apps/web/src/terminal/file-pieces.ts", "apps/web/src/terminal/file-send.ts"],
+      "description": "A file sent in pieces lands once and whole, and is called not sent only when it is not there"
+    },
+    {
+      "id": "layout-edit-replay",
+      "spec": "specs/tla/layout-edit-replay.tla.ts",
+      "watch": ["apps/web/src/workspace/use-layout.ts"],
+      "description": "A layout edit caught by a lost link is applied once, whether its session resumes or a new one opens"
+    },
+    {
+      "id": "layout-lost-answer",
+      "spec": "specs/tla/layout-lost-answer.tla.ts",
+      "watch": ["packages/protocol/src/layout/sync.ts", "packages/protocol/src/layout/sent-write.ts"],
+      "description": "A layout edit whose answer was lost is never applied twice, also with another device writing"
+    },
+    {
+      "id": "usage-day",
+      "spec": "specs/tla/usage-day.tla.ts",
+      "watch": ["apps/web/src/telemetry/usage-day.ts"],
+      "description": "A delayed counter write cannot queue yesterday again after a successful flush"
+    },
+    {
+      "id": "paste-completion",
+      "spec": "specs/tla/paste-completion.tla.ts",
+      "watch": ["apps/web/perf/typing.ts"],
+      "description": "The paste probe accepts a printed marker across rows, never the command echo, and settles once"
+    },
+    {
+      "id": "roster-display",
+      "spec": "specs/tla/roster-display.tla.ts",
+      "watch": [
+        "apps/web/src/roster/display-subscription.ts",
+        "apps/web/src/roster/use-roster.ts",
+        "apps/web/src/workspace/use-shown.ts"
+      ],
+      "description": "One pending roster display update shared by mounted readers"
+    },
+    {
+      "id": "inp-winning-frame",
+      "spec": "specs/tla/inp-winning-frame.tla.ts",
+      "watch": ["apps/web/perf/attribution.ts", "apps/web/perf/frame-metrics.ts"],
+      "description": "INP phases fit the winning event and its scripts come only from overlapping long frames"
+    },
+    {
+      "id": "render-sampler",
+      "spec": "specs/tla/render-sampler.tla.ts",
+      "watch": [
+        "apps/web/bench/render-probe.ts",
+        "apps/web/bench/render.bench.ts",
+        "apps/desktop/scripts/perf/page-probes.ts"
+      ],
+      "description": "The render benchmarks request one frame while recording and none outside the sample window"
+    },
+    {
+      "id": "blank-cell",
+      "spec": "specs/tla/blank-cell.tla.ts",
+      "watch": ["patches/@wterm%2Fghostty@0.6.1.patch"],
+      "description": "Writing a public blank cell leaves other snapshots and shared renderer values intact"
+    },
+    {
+      "id": "render-cell",
+      "spec": "specs/tla/render-cell.tla.ts",
+      "watch": ["patches/@wterm%2Fdom@0.6.1.patch", "patches/@wterm%2Fghostty@0.6.1.patch"],
+      "description": "Renderer-only ASCII reuse preserves decoded cell values and retained snapshots"
+    },
+    {
+      "id": "material-sheet",
+      "spec": "specs/tla/material-sheet.tla.ts",
+      "watch": ["apps/desktop/src/main/material-sheet.ts", "apps/desktop/src/main/material.ts"],
+      "description": "Workspace opacity follows the last slider choice across document loads and pending CSS insertions"
+    },
+    {
+      "id": "mesh-round",
+      "spec": "specs/tla/mesh-round.tla.ts",
+      "watch": [
+        "apps/host/src/mesh/round.ts",
+        "apps/host/src/mesh/gossip.ts",
+        "apps/host/src/mesh/dial-policy.ts",
+        "apps/host/src/gateway.ts"
+      ],
+      "description": "After a restart, a machine refreshes its membership records before it accepts sessions of members"
+    },
+    {
+      "id": "mesh-stop-retry",
+      "spec": "specs/tla/mesh-stop-retry.tla.ts",
+      "watch": ["apps/host/src/mesh/reconciler.ts", "apps/host/src/mesh/runtime.ts"],
+      "description": "A stopped reconciler cannot rearm a stuck retry or restore a view from a due callback"
+    },
+    {
+      "id": "relay-attach-lifecycle",
+      "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
+      "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
+      "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
+    },
+    {
+      "id": "relay-credit-window",
+      "spec": "specs/tla/relay-credit-window.tla.ts",
+      "watch": [
+        "packages/relay-client/src/send-window.ts",
+        "packages/relay-client/src/websocket-link.ts",
+        "packages/relay-client/src/session-link.ts",
+        "packages/crypto/src/record-batch.ts"
+      ],
+      "description": "A client inside its credit is never ended by the relay, and never stalls, whether the host credits every 64 or 256 KiB"
+    },
+    {
+      "id": "output-pacer-credit",
+      "spec": "specs/tla/output-pacer-credit.tla.ts",
+      "watch": ["apps/web/src/terminal/output-pacer.ts"],
+      "description": "Ordinary PTY output stays ordered across frames, visibility changes and drains, with credit only for written bytes"
+    },
+    {
+      "id": "fold-font-grid",
+      "spec": "specs/tla/fold-font-grid.tla.ts",
+      "watch": [
+        "apps/web/src/terminal/use-terminal-font.ts",
+        "apps/web/src/terminal/face-scales.ts",
+        "apps/web/src/terminal/grid-hold.ts"
+      ],
+      "description": "A font finishing during a quick unfold and fold cannot strand the last line above the bottom row"
+    },
+    {
+      "id": "remote-copy",
+      "spec": "specs/tla/remote-copy.tla.ts",
+      "watch": ["apps/web/src/terminal/remote-copy.ts", "apps/web/src/terminal/use-terminal-attach.ts"],
+      "description": "Only a requesting viewer may accept a live OSC 52 write, once per gesture"
+    },
+    {
+      "id": "review-evidence-runner",
+      "spec": "specs/tla/review-evidence-runner.tla.ts",
+      "watch": ["scripts/ci/review-evidence.mjs", "scripts/ci/review-evidence-worker.mjs"],
+      "description": "Every TLA-ts run ends with one outcome per model, a time-out blamed on the model that was running"
+    },
+    {
+      "id": "mesh-invite",
+      "spec": "specs/tla/mesh-invite.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/mesh-pairing.ts", "skills/doriterm/scripts/src/mesh.ts"],
+      "description": "Single-use, expiring agent-native mesh invitation"
+    },
+    {
+      "id": "mesh-forward",
+      "spec": "specs/tla/mesh-forward.tla.ts",
+      "watch": ["apps/host/src/forward-manager.ts", "apps/web/src/browser/browser-route.ts"],
+      "description": "Consent-gated bounded loopback forwarding lifecycle"
+    },
+    {
+      "id": "web-deploy-files",
+      "spec": "specs/tla/web-deploy-files.tla.ts",
+      "watch": [
+        ".github/scripts/keep-assets.ts",
+        "apps/web/src/update/chunk-recovery.ts",
+        "apps/web/src/sw.ts",
+        "apps/web/vite.config.ts"
+      ],
+      "description": "A page the edge or the worker hands out during a deploy finds its lazy files, so a deploy never ends in the crash screen"
+    },
+    {
+      "id": "desktop-update",
+      "spec": "specs/tla/desktop-update.tla.ts",
+      "watch": ["apps/desktop/src/main/updater.ts"],
+      "description": "A verified release is staged once and installs at most once; one verification runs at a time, and no check or download starts while it is pending"
+    },
+    {
+      "id": "update-watch-real",
+      "spec": "specs/tla/update-watch-real.tla.ts",
+      "watch": ["apps/desktop/src/main/updater.ts"],
+      "description": "The real UpdateWatch offers only a release whose file is on disk and passed its check, installs it at most once, verifies one file at a time, arms the stall timer only while downloading, and downloads nothing below the feed's floor"
+    },
+    {
+      "id": "auto-install",
+      "spec": "specs/tla/auto-install.tla.ts",
+      "watch": ["apps/desktop/src/main/auto-install.ts", "apps/desktop/src/main/main.ts"],
+      "description": "An automatic install keeps one timer, restarts only while on and unused, and never for a release that failed before"
+    },
+    {
+      "id": "push-presence",
+      "spec": "specs/tla/push-presence.tla.ts",
+      "watch": ["apps/web/src/push/push-channel.ts", "apps/web/src/push/push-settings.ts"],
+      "description": "The host is told the pane in view again after a reconnect or a closed stream, and no stream stands without a pane"
+    },
+    {
+      "id": "git-facts-rounds",
+      "spec": "specs/tla/git-facts-rounds.tla.ts",
+      "watch": ["apps/web/src/workspace/git-facts.ts"],
+      "description": "Git facts advance with completed polls, never with an older response or a retired effect"
+    },
+    {
+      "id": "skill-stream",
+      "spec": "specs/tla/skill-stream.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/hc-stream.ts"],
+      "description": "The SDK's stream to the core delivers every write it resolved, whole and in order, and leaves no caller waiting after the end"
+    },
+    {
+      "id": "skill-bunshin-task-edit",
+      "spec": "specs/tla/skill-bunshin-task-edit.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/bunshin/task-machine.ts",
+        "skills/doriterm/scripts/src/bunshin/files.ts",
+        "skills/doriterm/scripts/endpoint/ledger.ts"
+      ],
+      "description": "A task driven twice makes its file edit once, and both drives hear the same outcome"
+    }
+  ]
+}

@@ -5,10 +5,10 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { connectionStore } from "../connection/store.ts";
 import { usePhoneRoute } from "./use-phone-route.ts";
 import { usePanelActions } from "./use-pane-actions.ts";
-import { useMachines } from "./use-machines.ts";
+import { useMachines } from "../roster/use-machines.ts";
 import { phoneView, useSourceView } from "../transitions/source.ts";
 import { useWorkspaceCompact } from "../transitions/presentation.ts";
-import { machineIds } from "./tab-keys.ts";
+import { machineIds } from "../layout/tab-keys.ts";
 import { findTerminal, newTabWait, type LayoutTab } from "./layout-model.ts";
 import { useLayout } from "./use-layout.ts";
 import { afterEnd } from "./session-actions.ts";
@@ -29,6 +29,8 @@ import { useForgetEndedNotes } from "../terminal/terminal-notes.ts";
 import { unsentInput } from "../terminal/unsent-notice.ts";
 import { useStableCallback } from "./use-stable-callback.ts";
 
+type WorkspaceToasts = Pick<ReturnType<typeof useToastManager>, "add" | "close">;
+
 /** The terminals' own notes, dropped with the terminal they were raised for (#2292). */
 const TERMINAL_NOTES = [historyGaps, unsentInput];
 
@@ -47,7 +49,7 @@ export function useWorkspaceState(connection: HcConnection) {
   const todoOf = useTodoProgress(connection, fed.terminals);
   const order = useMachineOrder(connection, listed);
   const entries = order.entries;
-  const toasts = useToastManager();
+  const toasts: WorkspaceToasts = useToastManager();
   const { move: saveMove } = order;
   const moveMachine = useCallback(
     function move(core: string, to: number): Promise<boolean> {
@@ -115,6 +117,7 @@ export function useWorkspaceState(connection: HcConnection) {
   const newDisabled = newWait !== null;
   return {
     connection,
+    linkUp,
     attachedName,
     fed,
     roster,

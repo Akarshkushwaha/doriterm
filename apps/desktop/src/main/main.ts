@@ -11,6 +11,7 @@ import {
   nativeTheme,
   net,
   Notification,
+  powerMonitor,
   safeStorage,
   screen,
   session,
@@ -32,10 +33,12 @@ import { storageDirToPin } from "../config/storage.ts";
 import { restorePlacement } from "../config/window-state.ts";
 import { launchBackground, secureWebPreferences, windowOptions } from "../config/window.ts";
 import { Channel, parsePlatform } from "../shared/bridge.ts";
+import { AppImageKeeper } from "./appimage-keeper.ts";
 import { lastWindowClosed, saveRunInBackground, savedRunInBackground } from "./background.ts";
 import { openDeepLink, routeDeepLinksTo, takePairingLink } from "./deep-link.ts";
 import { DictationHost } from "./dictation.ts";
 import { DirectForwarder } from "./direct-forward.ts";
+import { hcSocketPath, RemoteForwardClient } from "./remote-forward.ts";
 import { applyDevCsp, hardenContents, lockPermissions } from "./harden.ts";
 import { InputGestures } from "./paste-invite.ts";
 import { findHc, hostChildEnv, hostCommand, type HostContext, saveHc, savedHc, usualHcDirs } from "./host-command.ts";
@@ -47,19 +50,20 @@ import { registerMeshRevokeIpc } from "./ipc-mesh-revoke.ts";
 import { registerOpenPathIpc } from "./ipc-open-path.ts";
 import { openVaultKey } from "./vault-key.ts";
 import { vaultPinFile } from "./vault-pin-file.ts";
+import { openInstaller } from "./installer-file.ts";
 import { keyChangeDialog, USE_NEW_KEY } from "./key-change-dialog.ts";
 import { vaultPolicy } from "./vault-policy.ts";
 import { localHostSignPub } from "./local-host-key.ts";
+import { startOwnHost } from "./own-host.ts";
+import { serviceRunsHostOf } from "./service-host.ts";
 import { localKeyholder, serveKeyholder } from "@doriface/vault";
 import { LocalHost } from "./local-host.ts";
+import { createHostOwner } from "./host-owner.ts";
 import { menuTemplate } from "./menu.ts";
 import { showNotice } from "./notice.ts";
 import { readNoticeAuthorization } from "./notice-authorization.ts";
 import { loadNoticeAuthorization } from "./notice-addon.ts";
 import { NoticeRequest, noticesSupported } from "./notice-request.ts";
-import { requestPairOffer } from "./pair-offer.ts";
-import { requestPairedDevices, revokePairedDevice } from "./devices.ts";
-import { requestMcp } from "./mcp.ts";
 import {
   createDesktopTelemetryClient,
   DESKTOP_TELEMETRY_FILE,
@@ -68,15 +72,29 @@ import {
   readSavedDesktopTelemetry,
   syncDesktopTelemetry,
 } from "./telemetry.ts";
+import { shippedCore } from "./shipped-core.ts";
 import { loadSpeech, speechAddonPath } from "./speech.ts";
 import { registerAppScheme, serveApp } from "./protocol.ts";
 import { launchUntilReady } from "./startup.ts";
 import { applyMacTitlebar } from "./titlebar.ts";
+import { WINDOW_OPACITY, windowOpacity } from "../config/window-material.ts";
 import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
 import { revealWhenReady } from "./window-reveal.ts";
 import { updatesOn } from "./update-mode.ts";
-import { UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
+import { takeNoSpaceNotice } from "./update-no-space.ts";
+import { pendingNotices } from "./update-notices.ts";
+import { realTimer, UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater.ts";
+import {
+  AutoInstall,
+  clearAttempt,
+  type InstallAttempt,
+  readAttempt,
+  saveAutoInstall,
+  savedAutoInstall,
+  settleAttempt,
+  writeAttempt,
+} from "./auto-install.ts";
 import { verifyDownloadedUpdate } from "./update-verify.ts";
 import { registerCoreUpdateIpc } from "./desktop-update-ipc.ts";
 import { registerUpdateIpc } from "./ipc-update.ts";
@@ -209,6 +227,9 @@ function updateOrigin(): string {
   return override !== undefined && UPDATE_ORIGINS.includes(override) ? override : UPDATE_ORIGIN;
 }
 
+/** Linux: the AppImage this app runs from, kept through its updates. */
+let appImageKeeper: AppImageKeeper | undefined;
+
 function createWindow(path: string): BrowserWindow {
   const placementFile = savedFile("window-placement.json");
   const workAreas = screen.getAllDisplays().map((display) => display.workArea);
@@ -218,7 +239,7 @@ function createWindow(path: string): BrowserWindow {
   const window = new BrowserWindow(windowOptions(platform, webPreferences, { background, placement }, material));
   mainWindow = window;
   windowHasMaterial = material !== undefined;
-  if (material !== undefined) applyWindowMaterial(window);
+  setMaterialOpacity = material === undefined ? undefined : applyWindowMaterial(window, savedWindowOpacity());
   revealWhenReady({
     show: () => window.show(),
     isVisible: () => window.isVisible(),
@@ -240,6 +261,7 @@ function createWindow(path: string): BrowserWindow {
   };
   window.webContents.on("did-start-loading", dropForwards);
   window.webContents.on("render-process-gone", dropForwards);
+  window.webContents.once("did-finish-load", () => appImageKeeper?.started());
   // A page reload or crash drops the panes it drew; their views go with them.
   window.webContents.on("did-start-loading", () => browserViews.closeAll());
   window.on("closed", () => {
@@ -259,6 +281,21 @@ let windowHasMaterial = false;
 function setWindowBackground(color: string): void {
   if (!windowHasMaterial) liveWindow()?.setBackgroundColor(color);
   writeSaved(savedFile("window-background.json"), { background: color });
+}
+
+/** Moves the workspace's opacity over the window's material; undefined while the window has none. */
+let setMaterialOpacity: ((opacity: number) => void) | undefined;
+
+/** The workspace's opacity over the material as Settings last set it, for the window made at the next launch. */
+function savedWindowOpacity(): number {
+  const saved = readSaved(savedFile("window-opacity.json"));
+  const opacity: unknown = typeof saved === "object" && saved !== null ? Reflect.get(saved, "opacity") : undefined;
+  return windowOpacity(opacity) ?? WINDOW_OPACITY.default;
+}
+
+function setWindowOpacity(opacity: number): void {
+  setMaterialOpacity?.(opacity);
+  writeSaved(savedFile("window-opacity.json"), { opacity });
 }
 
 /**
@@ -291,6 +328,8 @@ function ready(): void {
   });
   app.on("will-quit", () => void crashes.stop());
   const hc = () => findHc(context, usualHcDirs(context), savedHc(savedFile("hc.json")));
+  const remoteForward = new RemoteForwardClient(hcSocketPath(context.env));
+  app.on("will-quit", () => remoteForward.close());
   const localHost = new LocalHost({
     command: hostCommand(context),
     hc,
@@ -324,6 +363,38 @@ function ready(): void {
   // build the e2e specs launch; only a packaged app that carries the feed looks for an update. An e2e launch of a release
   // build turns it off, so a smoke never replaces the file it tests (#3997).
   const feedOrigin = updateOrigin();
+  const autoInstallFile = savedFile("auto-install.json");
+  const attemptFile = savedFile("auto-install-attempt.json");
+  const notices = pendingNotices(() => liveWindow()?.webContents.send(Channel.updateNotice));
+  const { notify } = notices;
+  let attempt: InstallAttempt | undefined;
+  const autoInstall = new AutoInstall({
+    enabled: () => savedAutoInstall(autoInstallFile),
+    idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
+    failedBefore: (version) => attempt?.failed === true && attempt.to === version,
+    install: (version) => {
+      const next: InstallAttempt = { from: app.getVersion(), to: version, failed: false };
+      // An attempt that cannot be recorded is not made: a launch after it failed would not know, and would try again.
+      if (!writeAttempt(attemptFile, next)) return false;
+      attempt = next;
+      if (updates?.install(true) === true) return true;
+      // A refused attempt is kept as failed (onRefused); one that never reached the installer did not happen.
+      if (!attempt.failed) {
+        clearAttempt(attemptFile);
+        attempt = undefined;
+      }
+      return false;
+    },
+    notice: notify,
+    timer: realTimer,
+  });
+  const appImage = platform === "linux" ? process.env["APPIMAGE"] : undefined;
+  if (app.isPackaged && appImage !== undefined && appImage !== "") {
+    appImageKeeper = new AppImageKeeper({ appImage, record: savedFile("appimage-update.json"), log: console.log });
+    appImageKeeper.launched();
+    // electron-updater deletes and replaces the file this names.
+    process.env["APPIMAGE"] = appImageKeeper.appImage;
+  }
   const updates =
     app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml")) && updatesOn(process.env)
       ? new UpdateWatch(electronUpdater.autoUpdater, {
@@ -331,18 +402,43 @@ function ready(): void {
           channel: savedUpdateChannel(),
           origin: feedOrigin,
           verify: (update) => verifyDownloadedUpdate({ origin: feedOrigin, update, fetcher: (url) => net.fetch(url) }),
+          keeper: appImageKeeper,
+          openInstaller: platform === "win32" ? openInstaller : undefined,
           // electron-updater has already pointed Squirrel.Mac at the downloaded file; this starts its fetch.
           ...(platform === "darwin" ? { stage: () => squirrel.checkForUpdates() } : {}),
-          onReady: () => liveWindow()?.webContents.send(Channel.updateReady),
+          onReady: ({ version }) => {
+            liveWindow()?.webContents.send(Channel.updateReady);
+            autoInstall.ready(version);
+          },
           onStatus: (status) => liveWindow()?.webContents.send(Channel.updateStatus, status),
+          onRefused: ({ version, message }) => {
+            // An automatic install that was refused is not tried by itself again; the person can still ask for it.
+            if (attempt?.to === version) {
+              attempt = { ...attempt, failed: true };
+              writeAttempt(attemptFile, attempt);
+            }
+            notify({ kind: "refused", version, message });
+          },
           report: (attributes) => {
             if (telemetry.track("omo.doriterm_update_result", attributes).kind === "queued") flushTelemetrySoon();
           },
           log: (line) => console.log(line),
         })
       : undefined;
+  if (updates !== undefined && platform === "darwin")
+    squirrel.on("error", (error) => updates.stageFailed(error.message));
   if (updates !== undefined && platform !== "darwin") app.on("quit", (_event, exitCode) => updates.quitting(exitCode));
   if (updates !== undefined) {
+    const settled = settleAttempt(readAttempt(attemptFile), app.getVersion());
+    attempt = settled.keep;
+    if (attempt === undefined) clearAttempt(attemptFile);
+    else writeAttempt(attemptFile, attempt);
+    // The reason says more than that an automatic install did not take.
+    const noSpace = takeNoSpaceNotice(
+      { refused: savedFile("update-no-space.json"), told: savedFile("update-no-space-told.json") },
+      app.getVersion(),
+    );
+    notices.atLaunch(noSpace ?? settled.notice);
     checkForUpdates = () => {
       updates.check();
       openSettings();
@@ -369,6 +465,14 @@ function ready(): void {
       return true;
     },
     check: () => updates?.check(),
+    autoInstall: () => (updates === undefined ? null : savedAutoInstall(autoInstallFile)),
+    setAutoInstall: (enabled) => {
+      if (updates === undefined) return false;
+      if (!saveAutoInstall(autoInstallFile, enabled)) return false;
+      autoInstall.changed(updates.ready?.version);
+      return true;
+    },
+    takeNotice: notices.take,
   });
   lockPermissions(session.defaultSession, origin);
   if (devUrl === undefined) serveApp(webRoot(), csp);
@@ -417,51 +521,36 @@ function ready(): void {
   });
   registerLocalFilesIpc({ origin, hc, env: hostChildEnv(context) });
   registerOpenPathIpc({ origin, takeGesture: (contentsId) => gestures.take(contentsId) });
+  const hostOwner = createHostOwner(localHost);
   registerMeshJoinIpc({
     origin,
     takeGesture: (contentsId) => gestures.take(contentsId),
-    localHost: () => localHost.start(),
+    join: hostOwner.meshJoin,
     keepRunning: () => saveRunInBackground(backgroundFile(), true),
   });
   registerMeshRevokeIpc({
     origin,
     takeGesture: (contentsId) => gestures.take(contentsId),
-    localHost: () => localHost.start(),
+    revoke: hostOwner.meshRevoke,
   });
   registerIpc({
     origin,
     startLocalHost: () => localHost.start(),
+    startOwnHost: (hostIds) =>
+      startOwnHost(
+        hostIds,
+        localHost,
+        (dir) => serviceRunsHostOf(dir, context),
+        (line) => console.log(line),
+      ),
     restartLocalHost: () => localHost.stop(),
-    pairOffer: async (request) => {
-      try {
-        return await requestPairOffer(await localHost.start(), request);
-      } catch (error) {
-        return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
-      }
-    },
-    pairedDevices: async () => {
-      try {
-        return await requestPairedDevices(await localHost.start());
-      } catch (error) {
-        return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
-      }
-    },
-    revokeDevice: async (id) => {
-      try {
-        return await revokePairedDevice(await localHost.start(), id);
-      } catch (error) {
-        return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
-      }
-    },
-    mcp: async (request) => {
-      try {
-        return await requestMcp(await localHost.start(), request);
-      } catch (error) {
-        return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
-      }
-    },
+    pairOffer: hostOwner.pairOffer,
+    pairedDevices: hostOwner.pairedDevices,
+    revokeDevice: hostOwner.revokeDevice,
+    mcp: hostOwner.mcp,
     openExternal: (url) => shell.openExternal(url),
     setWindowBackground,
+    setWindowOpacity,
     closeWindow: () => liveWindow()?.close(),
     runInBackground: () => savedRunInBackground(backgroundFile()),
     setRunInBackground: (enabled) => saveRunInBackground(backgroundFile(), enabled),
@@ -480,7 +569,8 @@ function ready(): void {
     installUpdate: () => updates?.install() ?? false,
     // Kept as the chosen hc, so a Retry starts the one just installed even where another hc comes first on PATH.
     installHc: async (onPhase) => {
-      const installed = await installHc({ home: context.home, env: process.env, onPhase });
+      const shipped = app.isPackaged ? shippedCore(platform, process.arch, process.resourcesPath) : undefined;
+      const installed = await installHc({ home: context.home, env: process.env, onPhase, shipped });
       saveHc(savedFile("hc.json"), installed.path);
       return installed;
     },
@@ -497,6 +587,16 @@ function ready(): void {
     setDirectTarget: (directUrl) => forwarder?.setTarget(directUrl) ?? false,
     forwardDirect: async (windowId) => (await forwarder?.issue(windowId)) ?? { refused: "no forwarder" },
     cancelDirectForward: (url) => forwarder?.cancel(url) ?? false,
+    forwardLoopback: async (machine, port) => {
+      try {
+        const forward = await remoteForward.forward(machine, port);
+        return { url: forward.url, localPort: forward.localPort, machine };
+      } catch (error) {
+        return { refused: error instanceof Error ? error.message : String(error) };
+      }
+    },
+    closeLoopback: async (_machine, localPort) => remoteForward.closePort(localPort),
+    loopbackSupport: () => remoteForward.support(),
     dictation,
     takeGesture: (contentsId) => gestures.take(contentsId),
     readClipboard: () => clipboard.readText(),

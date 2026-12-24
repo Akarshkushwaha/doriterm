@@ -19,7 +19,7 @@ import { closeFromPayload, connectionClose, type StreamClose } from "./stream-cl
 import type { ChannelHandler } from "./wire.ts";
 
 export interface StreamWire {
-  sendBytes(bytes: Uint8Array): void;
+  sendBytes(bytes: Uint8Array, timing?: "immediate" | "microtask"): void;
   send(channel: number, kind: number, payload?: Uint8Array): void;
   /** A channel's CLOSE, which a closed or dead link just skips. */
   sendClose(channel: number): void;
@@ -69,6 +69,7 @@ export class TerminalStream implements ChannelHandler {
   readonly #closed = Promise.withResolvers<StreamClose>();
   #queue: Queued[] | undefined = [];
   #uncredited = 0;
+  #lastInputAt: number | null = null;
   #size: TerminalSize;
   #position: OutputPosition | null = null;
   #state: "open" | "closing" | "closed" = "open";
@@ -83,7 +84,7 @@ export class TerminalStream implements ChannelHandler {
   ) {
     this.#wire = wire;
     this.channel = result.channel;
-    this.#returned = new CreditReturn(result.channel, (frame) => wire.sendBytes(frame));
+    this.#returned = new CreditReturn(result.channel, (frame) => wire.sendBytes(frame, "microtask"));
     this.terminal = result.terminal;
     this.attachResult = result;
     this.automaticInput = automaticInput;
@@ -139,7 +140,14 @@ export class TerminalStream implements ChannelHandler {
 
   /** Human input. False when the stream is no longer open. */
   write(data: string | Uint8Array): boolean {
-    return this.#input(FrameKind.Data, data);
+    const sent = this.#input(FrameKind.Data, data);
+    if (sent) this.#lastInputAt = performance.now();
+    return sent;
+  }
+
+  /** When (`performance.now()`) human input was last written, or null: HcConnection.arrived says whether it is there. */
+  get lastInputAt(): number | null {
+    return this.#lastInputAt;
   }
 
   /** Answers the viewer's terminal generated itself; sent as DATA when the path lacks kind 6. */
@@ -170,7 +178,8 @@ export class TerminalStream implements ChannelHandler {
     }
     this.#uncredited -= bytes;
     // Keep manual credit on the consumer's draw schedule (#560), not on the automatic quiet timer.
-    if (bytes > 0 && this.#state === "open") this.#sent(() => this.#wire.sendBytes(encodeCredit(this.channel, bytes)));
+    if (bytes > 0 && this.#state === "open")
+      this.#sent(() => this.#wire.sendBytes(encodeCredit(this.channel, bytes), "microtask"));
   }
 
   /** Detaches this viewer; resolves when the core confirms with its own CLOSE. */

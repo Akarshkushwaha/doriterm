@@ -160,6 +160,8 @@ export interface PointMenuProps {
   readonly children: ReactNode;
   /** Names the menu for assistive tech. */
   readonly label: string;
+  /** The lowest the menu may reach, in viewport px, when something under it must stay in reach; by default the screen's end. */
+  readonly bottom?: number;
 }
 
 /**
@@ -185,7 +187,7 @@ interface MountedPointMenuProps extends PointMenuProps {
   readonly setMounted: (mounted: boolean) => void;
 }
 
-function MountedPointMenu({ at, onClose, children, label, mounted, setMounted }: MountedPointMenuProps) {
+function MountedPointMenu({ at, onClose, children, label, bottom, mounted, setMounted }: MountedPointMenuProps) {
   const surface = useSurfaceRef("floating");
   const open = at !== null;
   useLayoutEffect(() => setMounted(true), [setMounted]);
@@ -198,7 +200,13 @@ function MountedPointMenu({ at, onClose, children, label, mounted, setMounted }:
       onOpenChangeComplete={(next) => !next && !open && setMounted(false)}
     >
       <BaseMenu.Portal>
-        <BaseMenu.Positioner anchor={anchor} sideOffset={6} positionMethod="fixed" className={modalLayer}>
+        <BaseMenu.Positioner
+          anchor={anchor}
+          sideOffset={6}
+          positionMethod="fixed"
+          {...(bottom === undefined ? {} : { collisionPadding: { bottom: window.innerHeight - bottom } })}
+          className={modalLayer}
+        >
           <BaseMenu.Popup ref={surface} aria-label={label} className={cn(overlaySurface, "min-w-48 p-1", bounded)}>
             {children}
           </BaseMenu.Popup>
@@ -218,7 +226,7 @@ const HIGHLIGHT_FEEL = "transition-[background-color] duration-(--duration-micro
 
 const ITEM = cn(
   // A label too long for the menu's width wraps, so the row grows from its usual height instead of running out.
-  "flex min-h-(--row) cursor-default items-center gap-2.5 rounded-md px-2 py-1 text-sm outline-none",
+  "flex min-h-(--row) cursor-default items-center gap-2.5 rounded-[calc(var(--radius-lg)-0.25rem-1px)] px-2 py-1 text-sm outline-none",
   "data-highlighted:bg-hover [&_svg:not([data-slot=spinner])]:size-3.5 [&_svg]:text-muted-foreground",
   HIGHLIGHT_FEEL,
 );
@@ -347,7 +355,7 @@ export function MenuRadioItem({
       value={value}
       closeOnClick
       className={cn(
-        "flex h-(--row) cursor-default items-center gap-2.5 rounded-md px-2 text-sm outline-none",
+        "flex h-(--row) cursor-default items-center gap-2.5 rounded-[calc(var(--radius-lg)-0.25rem-1px)] px-2 text-sm outline-none",
         "data-highlighted:bg-hover [&_svg:not([data-slot=spinner])]:size-3.5 [&_svg]:text-muted-foreground",
         HIGHLIGHT_FEEL,
       )}
