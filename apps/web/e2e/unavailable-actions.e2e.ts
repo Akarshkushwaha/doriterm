@@ -77,7 +77,7 @@ test("a space on a machine that went offline offers Close and Rename disabled, a
     await Promise.all(
       ACTIONS.map((action) =>
         expect(page.getByRole("menuitem", { name: action })).toHaveAccessibleDescription(
-          new RegExp(`${MACHINE_NAME} is offline.*disconnect it in Settings, Machines`),
+          new RegExp(`${MACHINE_NAME} is offline.*remove it in Settings, Machines`),
         ),
       ),
     );

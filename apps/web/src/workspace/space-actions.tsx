@@ -1,7 +1,6 @@
 import { IconButton, Menu, MenuItem, MenuReason, type Space } from "@doriface/ui";
 import { ArrowDown, ArrowUp, Ellipsis, Pencil, X } from "lucide-react";
 import { useId } from "react";
-import { notNowText } from "./connection-notices.ts";
 import { useSpaceClosing } from "./space-close-context.ts";
 import { useSpaceRenaming } from "./space-rename-context.ts";
 import type { SpaceReorder } from "./space-list.tsx";
@@ -39,18 +38,11 @@ export function SpaceMenuItems({
   const closing = useSpaceClosing();
   const reason = useId();
   // Both write the same layout, so one reason stands for both.
-  const waiting = closing.refusal(space.id);
+  const waiting = closing.waiting(space.id);
   const why = waiting === null ? {} : { "aria-describedby": reason };
   return (
     <>
-      {waiting === null ? null : (
-        <MenuReason id={reason}>
-          {notNowText(
-            waiting,
-            "Rename and Close come back by themselves. If the machine will not come back, disconnect it in Settings, Machines: its spaces go with it.",
-          )}
-        </MenuReason>
-      )}
+      {waiting === null ? null : <MenuReason id={reason}>{waiting}</MenuReason>}
       <MenuItem
         {...why}
         icon={<Pencil />}
