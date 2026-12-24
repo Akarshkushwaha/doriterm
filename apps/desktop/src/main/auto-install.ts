@@ -94,19 +94,28 @@ export interface KeptAttempt {
 }
 
 /**
- * Restart to update: records the attempt, then installs `to`, and answers whether that began. The person asked for it,
- * so unlike an automatic install it goes ahead without a record. An install that never began, one already under way for
+ * Records `next`, then installs, and answers whether that began. An install that never began, one already under way for
  * one, leaves what was kept before; a refused one was settled as it was refused (`refusedAttempt`).
  */
-export function restartToUpdate(kept: KeptAttempt, from: string, to: string, install: () => boolean): boolean {
+function tryInstall(kept: KeptAttempt, next: InstallAttempt, install: () => boolean): boolean {
   const before = kept.current();
-  // A release that failed to install on its own stays marked, whatever comes of this one.
-  const asked: InstallAttempt = { from, to, failed: before?.to === to && before.failed, asked: true };
-  kept.keep(asked);
-  if (install()) return true;
-  if (kept.current() === asked) kept.keep(before);
+  const recorded = kept.keep(next);
+  // The person asked for it, so it goes ahead without a record. An automatic one does not: a launch after it failed would
+  // not know, and would try again.
+  if ((recorded || next.asked === true) && install()) return true;
+  if (kept.current() === next) kept.keep(before);
   return false;
 }
+
+/** Restart to update. A release that failed to install on its own stays marked, whatever comes of this one. */
+export function restartToUpdate(kept: KeptAttempt, from: string, to: string, install: () => boolean): boolean {
+  const before = kept.current();
+  return tryInstall(kept, { from, to, failed: before?.to === to && before.failed, asked: true }, install);
+}
+
+/** The restart into `to` that nobody asked for. */
+export const installAlone = (kept: KeptAttempt, from: string, to: string, install: () => boolean): boolean =>
+  tryInstall(kept, { from, to, failed: false }, install);
 
 export interface AutoInstallOptions {
   /** Install updates automatically, read at each step so turning it off stops a countdown. */

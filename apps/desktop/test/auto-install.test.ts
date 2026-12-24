@@ -12,6 +12,7 @@ import {
   type InstallAttempt,
   readAttempt,
   refusedAttempt,
+  installAlone,
   restartToUpdate,
   saveAutoInstall,
   savedAutoInstall,
@@ -302,5 +303,28 @@ describe("Restart to update", () => {
     const underWay: InstallAttempt = { from: "0.1.0", to: "0.2.0", failed: false, asked: true };
     expect(restarted(underWay, neverBegins)).toEqual({ began: false, saved: underWay });
     expect(restarted(undefined, neverBegins)).toEqual({ began: false, saved: undefined });
+  });
+});
+
+describe("the restart nobody asked for", () => {
+  const byHand: InstallAttempt = { from: "0.1.0", to: "0.2.0", failed: false, asked: true };
+  const alone = (before: InstallAttempt | undefined, install: () => boolean, recorded = true) => {
+    let attempt = before;
+    const keep = (next: InstallAttempt | undefined): boolean => ((attempt = next), recorded);
+    return { began: installAlone({ current: () => attempt, keep }, "0.1.0", "0.2.0", install), attempt };
+  };
+
+  test("a countdown that ends while an install by hand is under way leaves that one's record (#5168)", () => {
+    expect(alone(byHand, neverBegins)).toEqual({ began: false, attempt: byHand });
+  });
+
+  test("one that cannot be recorded is not made", () => {
+    let asked = 0;
+    expect(alone(undefined, () => (asked += 1) > 0, false)).toEqual({ began: false, attempt: undefined });
+    expect(asked).toBe(0);
+  });
+
+  test("one that begins is on record", () => {
+    expect(alone(undefined, starts).attempt).toEqual({ from: "0.1.0", to: "0.2.0", failed: false });
   });
 });

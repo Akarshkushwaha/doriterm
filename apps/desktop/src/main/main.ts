@@ -88,6 +88,7 @@ import { realTimer, UPDATE_ORIGIN, UPDATE_ORIGINS, UpdateWatch } from "./updater
 import {
   AutoInstall,
   clearAttempt,
+  installAlone,
   type InstallAttempt,
   readAttempt,
   refusedAttempt,
@@ -376,23 +377,12 @@ function ready(): void {
     clearAttempt(attemptFile);
     return true;
   };
+  const kept = { current: () => attempt, keep: keepAttempt };
   const autoInstall = new AutoInstall({
     enabled: () => savedAutoInstall(autoInstallFile),
     idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
     failedBefore: (version) => attempt?.failed === true && attempt.to === version,
-    install: (version) => {
-      const next: InstallAttempt = { from: app.getVersion(), to: version, failed: false };
-      // An attempt that cannot be recorded is not made: a launch after it failed would not know, and would try again.
-      if (!writeAttempt(attemptFile, next)) return false;
-      attempt = next;
-      if (updates?.install(true) === true) return true;
-      // A refused attempt is kept as failed (onRefused); one that never reached the installer did not happen.
-      if (!attempt.failed) {
-        clearAttempt(attemptFile);
-        attempt = undefined;
-      }
-      return false;
-    },
+    install: (version) => installAlone(kept, app.getVersion(), version, () => updates?.install(true) === true),
     notice: notify,
     timer: realTimer,
   });
@@ -574,7 +564,6 @@ function ready(): void {
     installUpdate: () => {
       const staged = updates?.ready ?? null;
       if (updates === undefined || staged === null) return false;
-      const kept = { current: () => attempt, keep: keepAttempt };
       return restartToUpdate(kept, app.getVersion(), staged.version, () => updates.install());
     },
     // Kept as the chosen hc, so a Retry starts the one just installed even where another hc comes first on PATH.
