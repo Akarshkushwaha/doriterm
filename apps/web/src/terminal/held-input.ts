@@ -1,4 +1,5 @@
 import type { HcConnection, TerminalStream } from "@doriface/client";
+import { KEY_LATE_MS, sessionInput } from "../connection/session-input.ts";
 import type { UnprovenLinks } from "../connection/wake.ts";
 import type { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
@@ -29,7 +30,7 @@ export interface HeldEntry {
  * How long input waits before it is dropped: never sent stale (#1489, #2003). A typed key's time is its own, from the
  * keystroke (#5286); a paste's and an answer's starts once its stream, link or machine's line is known to be down.
  */
-export const HOLD_MS = 10_000;
+export const HOLD_MS = KEY_LATE_MS;
 /**
  * How long the person must have typed nothing before a key is taken for new input after one was not sent: the rest of a
  * line must not run without its beginning. As long as after a closed terminal (use-type-ahead.ts).
@@ -146,10 +147,9 @@ export class HeldInput {
   }
 
   /**
-   * Drops the first typed key that has waited HOLD_MS and all input behind it, and says so. The view calls it before it
-   * writes what waits itself; `flush` does before each of its writes.
+   * Drops the first typed key that has waited HOLD_MS and all input behind it, and says so.
    */
-  dropLate(): void {
+  #dropLate(): void {
     const now = Date.now();
     const late = this.pending.findIndex(({ typedAt }) => typedAt !== null && now - typedAt >= HOLD_MS);
     if (late === -1) return;
@@ -181,9 +181,9 @@ export class HeldInput {
     if (this.#flushing) return;
     this.#flushing = true;
     try {
-      for (this.dropLate(); ; this.dropLate()) {
+      for (this.#dropLate(); ; this.#dropLate()) {
         const [next] = this.pending;
-        if (next === undefined || !sink.write(next.data, next.person)) break;
+        if (next === undefined || !this.#write(sink, next)) break;
         this.pending.shift();
       }
     } finally {
@@ -193,6 +193,27 @@ export class HeldInput {
     // A write the stream refused (it closed during that write) leaves input waiting like any other (#2266 review).
     this.#rewait();
   }
+
+  /** Hands what waits to a stream that has just opened, in order; what it refuses is not kept (use-terminal-attach.ts). */
+  drainTo(sink: InputSink): void {
+    this.#dropLate();
+    for (const entry of this.pending.splice(0)) this.#write(sink, entry);
+  }
+
+  /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
+  #write(sink: InputSink, { data, person, typedAt }: HeldEntry): boolean {
+    const write = (): boolean => sink.write(data, person);
+    const session = person ? sessionInput.get(this.#connection()) : undefined;
+    return session === undefined ? write() : session.write(write, typedAt, this.#notSent);
+  }
+
+  /** The session ended, and the host has not got input written into it: nothing typed behind that is sent either. */
+  readonly #notSent = (): void => {
+    this.#stoppedAt ??= Date.now();
+    this.#release();
+    this.pending.length = 0;
+    this.#hold?.dropped("expired", undefined);
+  };
 
   /** Writes what waited once this view's link is proved or its machine is back; returns the cleanup for the view. */
   watch(): () => void {
@@ -236,7 +257,7 @@ export class HeldInput {
     if (oldest === null) return;
     this.#aging = setTimeout(
       () => {
-        this.dropLate();
+        this.#dropLate();
         this.#age();
       },
       Math.max(0, oldest + HOLD_MS - Date.now()),

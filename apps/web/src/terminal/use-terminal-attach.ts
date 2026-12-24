@@ -16,7 +16,8 @@ import { clearHistoryGap, noteHistoryGap } from "./history-gap-notice.ts";
 import { RepaintLines } from "./repaint-lines.ts";
 import { notSentNote, unsentInput } from "./unsent-notice.ts";
 import { type EndHolder, fromEndOf, holdFromEnd, readerInputOn } from "./hold-view-from-end.ts";
-import { type HeldEntry, streamSink } from "./held-input.ts";
+import { sessionInput } from "../connection/session-input.ts";
+import type { HeldEntry } from "./held-input.ts";
 import type { KittyPngTranscoder } from "./kitty-png.ts";
 import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
 import type { DspSession } from "../dsp/session.ts";
@@ -56,8 +57,8 @@ interface AttachSources {
   readonly pending: RefObject<HeldEntry[]>;
   /** The connection ended and the last input may not have arrived (HeldInput.unconfirmed). */
   readonly unconfirmed: () => void;
-  /** Drops the typed keys among `pending` that waited too long (HeldInput.dropLate). */
-  readonly dropLate: () => void;
+  /** Hands what waits to the stream that has just opened (HeldInput.drainTo). */
+  readonly drainTo: (stream: TerminalStream) => void;
   readonly pacer: OutputPacer;
   readonly output: KittyPngTranscoder;
   /** Reads the live output for a program's surfaces while the native-surfaces setting is on. */
@@ -96,12 +97,6 @@ export function replayOnAttach(pacer: OutputPacer, options: ReplayOptions, fresh
   pacer.replay(options);
 }
 
-/** What was typed while no stream was open goes to the new one, in order, each input as typed or as an answer. */
-export function writeQueued(pending: HeldEntry[], stream: Pick<TerminalStream, "write" | "writeAutomatic">): void {
-  const sink = streamSink(stream);
-  for (const { data, person } of pending.splice(0)) sink.write(data, person);
-}
-
 export interface Attachment {
   /** The first attach is unanswered: the pane says it is opening, not a ready shell with nothing in it (#483). */
   readonly opening: boolean;
@@ -122,7 +117,7 @@ export interface Attachment {
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
   const { connection, address, pid, live, shown, wt, setWt, stream, pending, pacer, output } = sources;
-  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp, unconfirmed, dropLate } =
+  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp, unconfirmed, drainTo } =
     sources;
   const toasts = useToastManager();
   // Read when a reattach is answered: the core's version as it is then, not when the effect last ran.
@@ -500,7 +495,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             // A core paint this stream was bringing will not close now: it is drawn as it stands (#2794).
             pacer.streamClosed();
             const { lastInputAt } = attached;
-            if (close.by === "connection" && lastInputAt !== null && !connection.arrived(lastInputAt)) unconfirmed();
+            // A session that ended knowing what the host got has told every terminal concerned already.
+            const known = sessionInput.get(connection)?.settled === true;
+            if (close.by === "connection" && lastInputAt !== null && !known && !connection.arrived(lastInputAt))
+              unconfirmed();
             // A viewer detached while its pane is still mounted is being renewed for held input.
             // The next attach checks the program identity before releasing the queue (#4113).
             if (close.by === "viewer" && !unmounted.current && !connection.closed) {
@@ -512,8 +510,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           onEndNow.current?.(address, end);
           if (end === "lost") settle(null);
         });
-        dropLate();
-        writeQueued(pending.current, attached);
+        drainTo(attached);
         focusWhenFree(ready);
         return attached;
       },

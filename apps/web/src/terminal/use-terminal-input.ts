@@ -43,8 +43,8 @@ export interface TerminalInputPath {
   readonly pasteFiles: (files: readonly File[]) => void;
   /** The connection ended and the last input may not have arrived (HeldInput.unconfirmed). */
   readonly unconfirmed: () => void;
-  /** Drops the typed keys among `pending` that waited too long; called right before the view writes what is left. */
-  readonly dropLate: () => void;
+  /** Hands what waits to the stream that has just opened, typed keys only while they are fresh. */
+  readonly drainTo: (stream: Pick<TerminalStream, "write" | "writeAutomatic">) => void;
   /** Input sent now would be written at once (the predictor's P6). */
   readonly linkReady: () => boolean;
 }
@@ -216,7 +216,10 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   }, [wt, typesComposition]);
   const answered = useCallback((data: string): void => send(data, false), [send]);
   const unconfirmed = useCallback((): void => held.unconfirmed(), [held]);
-  const dropLate = useCallback((): void => held.dropLate(), [held]);
+  const drainTo = useCallback(
+    (opened: Pick<TerminalStream, "write" | "writeAutomatic">): void => held.drainTo(streamSink(opened)),
+    [held],
+  );
   return {
     pending,
     answered,
@@ -227,7 +230,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     typedLate,
     pasteFiles,
     unconfirmed,
-    dropLate,
+    drainTo,
     linkReady,
   };
 }
