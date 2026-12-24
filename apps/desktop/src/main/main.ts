@@ -711,6 +711,13 @@ async function giveWay(copy: string, original: string): Promise<void> {
       clearAttempt(attemptFile);
       return true;
     },
+    stays: async (why) => {
+      await dialog.showMessageBox({
+        type: "warning",
+        message: "Doriterm could not be put back",
+        detail: `The version that did not start could not be moved to the Trash (${why}). Doriterm ${app.getVersion()} opens from where it is. To put it back, move the other Doriterm to the Trash yourself and open this one again.`,
+      });
+    },
     trash: (path) => shell.trashItem(path),
   };
   // The sign stays until the app has shown its page. This version's own folder goes in that moment; it has nothing more to

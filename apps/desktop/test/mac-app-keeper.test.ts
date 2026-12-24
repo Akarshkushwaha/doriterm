@@ -103,6 +103,7 @@ function mac(version = "1.0.0", free = 1e12) {
         goBack: async () => {
           throw new Error("nobody is to be asked");
         },
+        stays: async () => undefined,
         dismissInstaller: async () => undefined,
         trash: async (path) => {
           trashed.push(path);
@@ -414,6 +415,18 @@ describe("a new version that does not start (#5125)", () => {
     const pc = await openedOnce();
     const again = pc.startCopy({ goBack: async () => false });
     expect([await again.done, again.trashed, again.opened]).toEqual([true, [], ["1.1.0"]]);
+  });
+
+  test("a new version that cannot be moved to the Trash is asked about once, and the reason is said", async () => {
+    const pc = await openedOnce();
+    const said: string[] = [];
+    const again = pc.startCopy({
+      goBack: async (version) => said.push(version) > 0,
+      trash: () => Promise.reject(new Error("not permitted")),
+      stays: async (why) => void said.push(why),
+    });
+    expect([await again.done, said, again.opened]).toEqual([false, ["1.1.0", "not permitted"], []]);
+    expect([versionOf(pc.app), existsSync(previousOf(pc.app))]).toEqual(["1.1.0", true]);
   });
 
   test("nobody is asked while it runs, or while Squirrel's installer works", async () => {

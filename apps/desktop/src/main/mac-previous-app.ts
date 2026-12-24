@@ -23,6 +23,8 @@ export interface PreviousAppOptions {
   readonly running: () => Promise<boolean>;
   /** Asks the person whether to go back to this version from `version`, which did not start. */
   readonly goBack: (version: string) => Promise<boolean>;
+  /** Tells the person that the app could not be taken away for that, and that this version stays open instead. */
+  readonly stays: (why: string) => Promise<void>;
   /** Takes an app away so that the person can still get it back. */
   readonly trash: (app: string) => Promise<void>;
   readonly files?: BundleFiles;
@@ -47,6 +49,7 @@ export async function openOriginal({
   dismissInstaller,
   running,
   goBack,
+  stays,
   trash,
   files = macBundles,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -72,7 +75,14 @@ export async function openOriginal({
       const version = bundleValue(original, VERSION);
       if (version !== undefined && (await doesNotStart(version))) {
         log(`previous version: goes back from ${version}`);
-        await trash(original);
+        try {
+          await trash(original);
+        } catch (error) {
+          // An app an administrator put there, say. Looking on would only ask the same again.
+          deadline = 0;
+          await stays(error instanceof Error ? error.message : String(error));
+          throw error;
+        }
         // The person took their time to answer.
         deadline = now() + GIVE_UP_MS;
         return false;
