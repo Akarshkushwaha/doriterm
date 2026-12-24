@@ -181,7 +181,7 @@ function endsWith(read: readonly string[], repaint: readonly string[]): boolean 
  * last place where more than the upper half of its written lines stands unbroken. An agent at work redraws the last rows
  * of its screen all the time, never the first. The last place, since an earlier one can be a print of the same view, and
  * the lines behind it would be cut; one behind the true place only shows a few lines twice. Found nowhere, it is taken to
- * stand at the end: it cannot begin further down.
+ * stand at the end if any of its lines does there.
  */
 function placeOf(repaint: readonly string[], read: readonly string[]): number {
   const written = repaint.flatMap((line, row) => (line === "" ? [] : [row]));
@@ -189,7 +189,10 @@ function placeOf(repaint: readonly string[], read: readonly string[]): number {
   // One line, a prompt, stands anywhere.
   const place =
     written.length > 1 ? read.findLastIndex((_, at) => upper.every((row) => read[at + row] === repaint[row])) : -1;
-  return place === -1 ? Math.max(0, read.length - repaint.length) : place;
+  if (place !== -1) return place;
+  // Rows erased since make the read shorter, and its end is history: where nothing of the repaint stands, nothing is cut.
+  const end = Math.max(0, read.length - repaint.length);
+  return written.some((row) => read[end + row] === repaint[row]) ? end : read.length;
 }
 
 /**

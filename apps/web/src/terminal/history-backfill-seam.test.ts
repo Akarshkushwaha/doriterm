@@ -97,6 +97,23 @@ describe("a history read that crosses the repaint", () => {
     },
   );
 
+  test("when the rows of the repaint were erased since, no line above them is cut", async () => {
+    // A program that shows one round at a time and starts the next one between the paint and the second read.
+    const before = numbered(1, 400);
+    const round = numbered(2_001, 2_020);
+    const reads = [
+      [...before, ...round.slice(0, 10)],
+      [...before, "next"],
+    ];
+    let calls = 0;
+    const core = {
+      call: async (_method: "terminal.read", { lines }: { readonly lines: number }) =>
+        answer(reads[Math.min(Math.floor(calls++ / 2), 1)] ?? [], lines),
+    };
+    const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(round));
+    expect(linesOf(found).slice(0, 220)).toEqual(numbered(181, 400));
+  });
+
   test("output that begins between the read and the paint is there too", async () => {
     const core = printingCore([206, 212]);
     const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(screenAt(211)));
