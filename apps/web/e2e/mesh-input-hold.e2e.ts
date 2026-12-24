@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { errors, expect, type Locator, type Page, test } from "@playwright/test";
-import { HOLD_MS } from "../src/terminal/held-input.ts";
+import { FRESH_START_MS, HOLD_MS } from "../src/terminal/held-input.ts";
 import { PRIVATE_RELAY_SKIP } from "./private-relay.ts";
 import { routeRelaySockets } from "./relay-route.ts";
 
@@ -177,7 +177,7 @@ test("keys typed while the machine's line is down are held, said so, and reach i
   expect(await page.evaluate(() => Reflect.get(window, "__dorifaceAttachLog"))).toEqual([address]);
 });
 
-test("keys held past the limit are dropped and said to be not sent, and later keys go through", async () => {
+test("keys held past the limit are dropped and said to be not sent, and keys typed after a pause go through", async () => {
   const out = await bytesReader("late", 1);
   await ask("STOP");
   await expect(notice()).toBeVisible({ timeout: 15_000 });
@@ -192,13 +192,17 @@ test("keys held past the limit are dropped and said to be not sent, and later ke
     "title",
     `Typed input was not sent because ${machine} did not reconnect within 10 s. Type it again.`,
   );
+  // Typed on without a pause, y could be the rest of the line x began: it is not sent either, and the note stays (#5286).
+  await page.keyboard.press("y");
+  await expect(unsent).toContainText("Typed input was not sent");
+  await page.clock.runFor(FRESH_START_MS);
   await page.clock.resume();
   await ask("START");
   await expect(notice()).toHaveCount(0, { timeout: 15_000 });
 
-  // The stale x never arrives: the first byte the reader gets is the y typed after the machine came back.
-  await page.keyboard.press("y");
+  // Neither x nor y ever arrives: the first byte the reader gets is the z typed after the machine came back.
+  await page.keyboard.press("z");
   // The reader ends on its first byte, so its marker is the delivery itself; that byte is then read once.
   await expect(terminal).toContainText("late-done-42", { timeout: 15_000 });
-  expect(hex(out)).toBe("79");
+  expect(hex(out)).toBe("7a");
 });
