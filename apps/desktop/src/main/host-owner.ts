@@ -38,6 +38,12 @@ export interface HostOwner {
   meshRevoke(member: string, expect: readonly string[] | undefined): Promise<MeshRevokeAnswer>;
 }
 
+/** No hc on PATH, in the usual folders or chosen: a bare name is what the host was told to run. */
+const neverInstalled = (error: unknown): boolean =>
+  error instanceof LocalHostStartError &&
+  error.failure.code === "hc-binary-missing" &&
+  !/[\\/]/.test(error.failure.path ?? "");
+
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const unavailable = (reason: string): { readonly state: "unavailable"; readonly reason: string } => ({
   state: "unavailable",
@@ -138,6 +144,8 @@ async function runOwnerOp<T>(
     readonly parseControl: (result: unknown) => T;
     readonly onUnavailable: (reason: string) => T;
     readonly tooOldMessage: string;
+    /** How this operation starts the bundled host, where it does more than start it. */
+    readonly start?: () => Promise<LocalHostEndpoint>;
   },
 ): Promise<T> {
   const running = target.runningEndpoint();
@@ -153,7 +161,7 @@ async function runOwnerOp<T>(
 
   let endpoint: LocalHostEndpoint;
   try {
-    endpoint = await target.startWithoutOffer();
+    endpoint = await (op.start?.() ?? target.startWithoutOffer());
   } catch (error) {
     if (error instanceof LocalHostStartError && error.failure.code === "already-running" && dir !== undefined) {
       const retry = await requestRunningHost(dir, op.control, op.timeoutMs);
@@ -172,7 +180,20 @@ async function runOwnerOp<T>(
  * `doriface-host` service over its peer-uid-guarded `host.sock`, or to a freshly started bundled host without ever
  * leaking a single-use `pair-offer` or exposing the service's client token (#4668).
  */
-export function createHostOwner(target: HostOwnerTarget): HostOwner {
+export function createHostOwner(target: HostOwnerTarget, installCore?: () => Promise<unknown>): HostOwner {
+  /**
+   * Adding this computer is asking to run terminals on it, as Use this computer is (#4720), so a missing herdr-core is
+   * installed on the way (#5262). It happens here because the person's click allows the page one join, not a second.
+   */
+  const startInstalling = async (): Promise<LocalHostEndpoint> => {
+    try {
+      return await target.startWithoutOffer();
+    } catch (error) {
+      if (installCore === undefined || !neverInstalled(error)) throw error;
+      await installCore();
+      return target.startWithoutOffer();
+    }
+  };
   return {
     pairOffer: (request) =>
       runOwnerOp(target, {
@@ -221,6 +242,7 @@ export function createHostOwner(target: HostOwnerTarget): HostOwner {
           yes: true,
         },
         timeoutMs: MESH_JOIN_TIMEOUT_MS,
+        start: startInstalling,
         viaEndpoint: (endpoint) => requestMeshJoin(endpoint, link, name),
         parseControl: parseMeshJoin,
         onUnavailable: meshFailed,

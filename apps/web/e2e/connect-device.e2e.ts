@@ -2,7 +2,9 @@
 // link it gives is the hosted app's join page, never the desktop app's own scheme, which a phone cannot open.
 import type { Page } from "@playwright/test";
 import { switchConnectTab } from "./connect-tabs.ts";
+import { machineCore } from "./core-doc.ts";
 import { expect, test } from "./fixtures.ts";
+import { MACHINE_NAME } from "./machine.ts";
 
 test("Connect a device opens on a phone or browser invite: a QR and an https link that opens Join this mesh", async ({
   page,
@@ -133,4 +135,48 @@ test("a connected browser opens the device sheet from the Join screen", async ({
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
   await expect(offer).toBeEnabled();
+});
+
+// #5262: an app paired with another computer offers its own computer too. The shell's answers are stood in; the real
+// join runs in the desktop app.
+const stubComputer = (page: Page, core: string | null) =>
+  page.addInitScript((own) => {
+    const joins: string[] = [];
+    Reflect.set(window, "__joins", joins);
+    Reflect.set(window, "doriface", {
+      localCore: async () => own,
+      meshJoin: async (link: string) => {
+        joins.push(link);
+        return { joined: { meshId: "m1", hostId: "h1" } };
+      },
+    });
+  }, core);
+
+async function openComputerTab(page: Page) {
+  await page.goto("/");
+  const footer = page.getByRole("complementary", { name: "Workspace" }).locator('[data-slot="sidebar-footer"]');
+  await footer.getByRole("button", { name: "Connect a device" }).click({ timeout: 60_000 });
+  const dialog = page.getByRole("dialog", { name: "Connect a device" });
+  await switchConnectTab(dialog, "Computer");
+  await expect(dialog.getByLabel("Join command")).toBeVisible({ timeout: 20_000 });
+  return dialog;
+}
+
+test("a computer that is not in the list is added with one click, with the invite the dialog holds (#5262)", async ({
+  page,
+}, info) => {
+  await stubComputer(page, null);
+  const dialog = await openComputerTab(page);
+  await page.screenshot({ path: info.outputPath("add-this-computer.png") });
+  await dialog.getByRole("button", { name: "Add this computer" }).click();
+  await expect(dialog.getByText("This computer was added")).toBeVisible();
+  const joins = await page.evaluate(() => Reflect.get(window, "__joins"));
+  expect(joins).toHaveLength(1);
+  expect(String(joins)).toMatch(/^doriface:\/\/pair#.*m=1/);
+});
+
+test("a computer that is in the list already is not offered again (#5262)", async ({ page }) => {
+  await stubComputer(page, machineCore(MACHINE_NAME));
+  const dialog = await openComputerTab(page);
+  await expect(dialog.getByRole("button", { name: "Add this computer" })).toHaveCount(0);
 });
