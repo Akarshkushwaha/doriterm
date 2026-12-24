@@ -78,7 +78,7 @@ export const switchChannel = () => {
   channel = 3 - channel;
   if (downloading && stray() && !dropped) {
     dropped = true;
-    stallArmed = false;
+    stallArmed = true;
   }
   if (status === 2 || status === 5 || (status === 3 && (dropped || stray()))) moveOn(0);
   startCheck();
@@ -193,7 +193,7 @@ export const readyOnlyWhenStaged = () => status !== 4 || staged;
 export const stagedReleaseStaysOffered = () => !staged || status === 4;
 export const stagedOnce = () => stagings <= 1;
 export const oneVerificationAtATime = () => verifying <= 1;
-export const stallTimerOnlyWhileDownloading = () => !stallArmed || status === 3;
+export const stallTimerOnlyWhileDownloading = () => !stallArmed || status === 3 || (downloading && dropped);
 export const retryTimerOnlyAfterAFailure = () => !retryArmed || status === 5;
 export const aChannelLeftCountsForNothing = () => !tookAnotherChannel;
 export const checkingMeansACheckIsOut = () => status !== 1 || out !== 0;

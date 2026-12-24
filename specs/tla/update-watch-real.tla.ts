@@ -288,7 +288,7 @@ export const upToDateSpeaksOfTheChosenChannel = () => state() !== "current" || a
 export const checkingMeansACheckIsOut = () => state() !== "checking" || check !== undefined;
 export const neverDownloadsBelowFloor = () => !downloadedBelowFloor;
 export const stallTimerOnlyWhileDownloading = () =>
-  stallTimers.length === 0 || (stallTimers.length === 1 && state() === "downloading");
+  stallTimers.length === 0 || (stallTimers.length === 1 && (state() === "downloading" || transfer?.stopped === true));
 export const retryTimerOnlyAfterAFailure = () =>
   retryTimers.length === 0 || (retryTimers.length === 1 && state() === "failed");
 // While a finished download is verified no check may start: that download answers instead. Nor while one that was told to

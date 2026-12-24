@@ -324,8 +324,10 @@ export class UpdateWatch {
   /** electron-updater's transfer has ended, with `error` or with its file reported before this. */
   #ended(download: Download, error?: unknown): void {
     download.running = false;
-    if (download.dropped) this.check();
-    else if (error !== undefined && this.#status.state === "downloading")
+    if (download.dropped) {
+      this.#cancelStall();
+      this.check();
+    } else if (error !== undefined && this.#status.state === "downloading")
       this.#fail("download", error instanceof Error ? error.message : String(error));
   }
 
@@ -409,7 +411,8 @@ export class UpdateWatch {
     const download = this.#download;
     if (download?.running && download.channel !== channel && !download.dropped) {
       download.dropped = true;
-      this.#cancelStall();
+      // It may not end at once, and nothing is checked until it has: then the line says that it stalled.
+      this.#armStall(download.version);
       download.cancellation?.cancel();
     }
     const { state } = this.#status;

@@ -233,6 +233,22 @@ describe("UpdateWatch: a channel left while its update is under way (#5167)", ()
     });
   });
 
+  // electron-updater hears of the cancellation only with the next bytes while it downloads the changed parts of a file.
+  test("a download that does not end when it is stopped is said to be stalled, and the check follows once it has", async () => {
+    const w = watch();
+    await w.answered("update-available", { version: STABLE.version });
+    w.updates.setChannel("beta");
+    expect(w.updates.status).toEqual({ state: "idle" });
+    w.stall();
+    expect(w.updates.status).toMatchObject({ state: "failed", reason: "stalled" });
+    w.updates.check();
+    expect({ feeds: w.feeds(), status: w.updates.status.state }).toEqual({ feeds: ["stable"], status: "failed" });
+    await w.transferred(new Error("cancelled"));
+    expect({ feeds: w.feeds(), status: w.updates.status }).toEqual({ feeds: ["stable", "beta"], status: CHECKING });
+    w.stall();
+    expect(w.updates.status).toEqual(CHECKING);
+  });
+
   test("going back to the first channel before its download has ended checks it again", async () => {
     const w = watch();
     await w.answered("update-available", { version: STABLE.version });
