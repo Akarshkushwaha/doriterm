@@ -24,6 +24,7 @@ const AHEAD_MS = 2_000;
 /** A read of the clock is shorter, and so is any mark. */
 const SMALL_FRAME_BYTES = 512;
 
+const NOTHING: readonly Uint8Array[] = [];
 const LF = 0x0a;
 const EMPTY = new Uint8Array(0);
 const encoder = new TextEncoder();
@@ -86,7 +87,8 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
     return mark.behindPaste || mark.behindUpload ? stalled : at - mark.at > INPUT_LATE_MS;
   };
 
-  const words = (): readonly Uint8Array[] => own.splice(0).map((frame) => frame());
+  /** Asked before every frame of the core, and nearly always there is nothing. */
+  const words = (): readonly Uint8Array[] => (own.length === 0 ? NOTHING : own.splice(0).map((frame) => frame()));
 
   /** Sends what this link has to say, if the core's bytes so far end with a whole frame; else it goes before the next. */
   const speak = (): void => {
@@ -127,7 +129,8 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
     const payload = frame.subarray(HEADER_BYTES);
     if (channel === RPC_CHANNEL) {
       const call = rpcOf(payload);
-      if (!isClockRead(call)) return frame;
+      // Without the core's hello this link cannot answer: the core says that it has no such document.
+      if (!isClockRead(call) || down === "off") return frame;
       say(() => json(RPC_CHANNEL, FrameKind.Data, clockAnswer(call?.id)));
       return EMPTY;
     }

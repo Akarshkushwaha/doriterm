@@ -340,6 +340,17 @@ describe("everything else passes as it came", () => {
 });
 
 describe("the clock a page reads", () => {
+  test("is asked of the core when this host could not read the core's answer to the hello, never swallowed", async () => {
+    const core = new FakeCore();
+    const link = withoutLateInput(core, () => {});
+    link.onData(() => undefined);
+    await link.send(HELLO);
+    await core.reply(bytesOf(encoder.encode("a line that is not JSON\n"), HELLO_REPLY));
+    const question = rpc(3, "doc.get", { name: "doriface-clock" });
+    await link.send(question);
+    expect(bytesOf(...core.sent)).toEqual(bytesOf(HELLO, question));
+  });
+
   test("is answered by this host for its own core, and by nobody here for another machine", async () => {
     const it = await rig();
     await it.link.send(rpc(3, "doc.get", { name: "doriface-clock" }));

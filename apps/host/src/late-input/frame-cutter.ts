@@ -12,6 +12,12 @@ export type Verdict = "pass" | "whole" | Uint8Array;
 
 const EMPTY = new Uint8Array(0);
 
+const headAt = (view: DataView, at: number): FrameHead => ({
+  channel: view.getUint32(at, true),
+  kind: view.getUint8(at + 4),
+  length: view.getUint32(at + 5, true),
+});
+
 /** Goes through a stream of frames as it comes, and passes on, drops or replaces each frame by its header. */
 export class FrameCutter {
   readonly #judge: (head: FrameHead) => Verdict;
@@ -46,6 +52,8 @@ export class FrameCutter {
 
   push(bytes: Uint8Array): readonly Uint8Array[] {
     const out: Uint8Array[] = [];
+    // One for all headers in these bytes: a core sends thousands of small frames a second.
+    const here = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let at = 0;
     /** Where the bytes that pass unchanged, and are not in `out` yet, begin. */
     let from = 0;
@@ -71,15 +79,17 @@ export class FrameCutter {
       }
       const inPlace = this.#header.byteLength === 0 && bytes.byteLength - at >= HEADER_BYTES;
       const end = Math.min(at + HEADER_BYTES - this.#header.byteLength, bytes.byteLength);
-      const header = joined(this.#header, bytes.subarray(at, end));
-      if (!inPlace) cutTo(end);
-      if (header.byteLength < HEADER_BYTES) {
-        this.#header = header.slice();
-        return out;
+      let header: Uint8Array = EMPTY;
+      if (!inPlace) {
+        header = joined(this.#header, bytes.subarray(at, end));
+        cutTo(end);
+        if (header.byteLength < HEADER_BYTES) {
+          this.#header = header.slice();
+          return out;
+        }
+        this.#header = EMPTY;
       }
-      this.#header = EMPTY;
-      const view = new DataView(header.buffer, header.byteOffset, HEADER_BYTES);
-      const head = { channel: view.getUint32(0, true), kind: view.getUint8(4), length: view.getUint32(5, true) };
+      const head = inPlace ? headAt(here, at) : headAt(new DataView(header.buffer, header.byteOffset, HEADER_BYTES), 0);
       this.#running = head;
       const verdict = this.#judge(head);
       this.#left = head.length;
@@ -93,7 +103,7 @@ export class FrameCutter {
       at = end;
       if (verdict === "whole") {
         this.#fate = head;
-        this.#collected = header.slice();
+        this.#collected = inPlace ? bytes.slice(at - HEADER_BYTES, at) : header.slice();
         if (head.length === 0) this.#collect(EMPTY, 0, out);
       } else {
         this.#fate = "drop";
