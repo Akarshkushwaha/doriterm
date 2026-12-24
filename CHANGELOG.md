@@ -2,12 +2,6 @@
 
 ## Unreleased
 
-### Desktop app
-
-- After the app was ended by force (a crash, Task Manager), its next start opens this computer's terminals again. Before,
-  the background program of the ended app could stay behind, and the app could then say "Cannot reach your host" at every
-  start. An app that is already in that state recovers when you start it. (#5208)
-
 ## v0.1.152 - 2026-12-24
 
 ### Terminal
@@ -16,6 +10,12 @@
   it goes to the new connection if that opens within ten seconds, and otherwise a notice says that it was not sent.
 - When the connection is lost just after you typed, a notice says that the last keys may not have arrived. They are not
   sent a second time, and nothing typed after them reaches the terminal without them.
+
+### Desktop app
+
+- After the app was ended by force (a crash, Task Manager), its next start opens this computer's terminals again. Before,
+  the background program of the ended app could stay behind, and the app could then say "Cannot reach your host" at every
+  start. An app that is already in that state recovers when you start it. (#5208)
 
 ## v0.1.151 - 2026-12-24
 

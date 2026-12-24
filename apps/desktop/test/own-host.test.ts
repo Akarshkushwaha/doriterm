@@ -13,7 +13,7 @@ afterEach(() => {
 
 const endpoint = { url: "ws://127.0.0.1:52011/v1/hc", token: "t0k" };
 
-function computer(start: () => Promise<typeof endpoint> = async () => endpoint) {
+function computer(start: () => Promise<typeof endpoint> = async () => endpoint, service = false) {
   const dir = mkdtempSync(join(tmpdir(), "dd-own-"));
   dirs.push(dir);
   const seen = { starts: 0, logs: [] as string[] };
@@ -24,7 +24,17 @@ function computer(start: () => Promise<typeof endpoint> = async () => endpoint) 
       return start();
     },
   };
-  return { dir, seen, ask: (hostId: string) => startOwnHost(hostId, host, (line) => seen.logs.push(line)) };
+  return {
+    dir,
+    seen,
+    ask: (hostId: string) =>
+      startOwnHost(
+        hostId,
+        host,
+        () => service,
+        (line) => seen.logs.push(line),
+      ),
+  };
 }
 
 const failing = (code: string) =>
@@ -67,6 +77,12 @@ describe("startOwnHost: the host of an app that is paired with its own computer 
     } finally {
       service.stop(true);
     }
+    expect(seen.starts).toBe(0);
+  });
+
+  test("a service's host is left to the service, also while it is not up yet", async () => {
+    const { dir, seen, ask } = computer(undefined, true);
+    expect(await ask(loadHostIdentity(dir).hostId)).toBeUndefined();
     expect(seen.starts).toBe(0);
   });
 
