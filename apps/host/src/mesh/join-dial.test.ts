@@ -140,13 +140,13 @@ describe("refusals before dialing", () => {
     const member = side("member");
     member.mesh.found(member.m.identity, ownOf(member));
     const inMesh = attempt(member, linkTo(true), { yes: true });
+    const { dir: stateDir, m } = member;
     // Alone in its own mesh, as after Use this computer: the person is told what it is and the way out (#5263).
     expect(await inMesh.outcome).toStartWith("this computer has a mesh of its own already. ");
-    expect(await inMesh.outcome).toContain('"doriface-host mesh leave"');
+    expect(await inMesh.outcome).toContain(`doriface-host mesh leave --state-dir '${stateDir}'`);
     admitMembers(member, ["other"]);
     expect(await attempt(member, linkTo(true), { yes: true }).outcome).toContain("already: run mesh leave first");
     // Another mesh's invite is not one into its own (#5263).
-    const { dir: stateDir, m } = member;
     expect(alreadyJoined({ stateDir, identity: m.identity, target: parseTarget(linkTo(true)), log })).toBeUndefined();
     const badName = attempt(side("joiner"), linkTo(true), { yes: true, name: "t7" });
     expect(await badName.outcome).toBe('"t7" is not a valid mesh name');
