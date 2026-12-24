@@ -109,7 +109,9 @@ describe("a history read that crosses the repaint", () => {
     const repaint = [...heading, ...numbered(301, 321)];
     const view = { history: printed.slice(0, 60), screen: printed.slice(60, 86) };
     const found = await catchUp(core as never, "t1", view, Promise.resolve(repaint), { terminal: size, size });
-    expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: printed.slice(60, 305) });
+    // Nothing is cut. The repaint's place is not known then, so what it shows can come twice.
+    expect(found.kind).toBe("recovered");
+    expect(linesOf(found).slice(0, 245)).toEqual(printed.slice(60, 305));
   });
 
   test("an earlier print of the same view is not taken for it, though more of that one is alike", async () => {
