@@ -73,6 +73,9 @@ function core(history: readonly string[], screen: readonly string[]) {
   };
 }
 
+/** Where a view with these history lines left off; its screen counts only for one without any. */
+const past = (history: readonly string[]) => ({ history, screen: [] });
+
 const streamAt = (paintRows: number, rows: number) => ({
   terminal: { cols: 40, rows: paintRows },
   size: { cols: 40, rows },
@@ -82,11 +85,11 @@ describe("catchUp", () => {
   test("a taller screen can hold the view's anchor and missed lines above the original repaint", async () => {
     const reads = core(["one"], ["two", "three", "four", "five", "$"]);
     const repaint = Promise.resolve(["four", "five", "$"]);
-    expect(await catchUp(reads as never, "t1", ["one", "two"], repaint, streamAt(3, 5))).toEqual({
+    expect(await catchUp(reads as never, "t1", past(["one", "two"]), repaint, streamAt(3, 5))).toEqual({
       kind: "recovered",
       lines: ["three"],
     });
-    expect(await catchUp(reads as never, "t1", ["one", "two", "three"], repaint, streamAt(3, 5))).toEqual({
+    expect(await catchUp(reads as never, "t1", past(["one", "two", "three"]), repaint, streamAt(3, 5))).toEqual({
       kind: "none",
     });
   });
@@ -95,7 +98,7 @@ describe("catchUp", () => {
     const paint = ["A".repeat(41), "B".repeat(41), "$"];
     const reads = core(["one"], ["two", "three", ...paint]);
     const stream = streamAt(5, 5);
-    const pending = catchUp(reads as never, "t1", ["one"], Promise.resolve(paint), stream);
+    const pending = catchUp(reads as never, "t1", past(["one"]), Promise.resolve(paint), stream);
     stream.size = { cols: 40, rows: 7 };
     expect(await pending).toEqual({ kind: "recovered", lines: ["two", "three"] });
   });
@@ -103,30 +106,76 @@ describe("catchUp", () => {
   test("a repeat lower on a screen that did not grow is not extra history", async () => {
     const reads = core(["one"], ["two", "three", "four", "five", "$"]);
     const repaint = Promise.resolve(["four", "five", "$"]);
-    expect(await catchUp(reads as never, "t1", ["one"], repaint, streamAt(5, 5))).toEqual({ kind: "none" });
+    expect(await catchUp(reads as never, "t1", past(["one"]), repaint, streamAt(5, 5))).toEqual({ kind: "none" });
   });
 
   test("reads more of the core's history until it reaches the view's place", async () => {
     const reads = core(numbered("l", 1, 3_000), ["$"]);
-    const found = await catchUp(reads as never, "t1", numbered("l", 1, 2_000));
+    const found = await catchUp(reads as never, "t1", past(numbered("l", 1, 2_000)));
     expect(found).toEqual({ kind: "recovered", lines: numbered("l", 2_001, 3_000) });
     expect(reads.asked.filter((lines) => lines > 0)).toEqual([READ_STEPS[0], READ_STEPS[1]]);
   });
 
   test("stops at a read the core could not fill: nothing older is there to find", async () => {
     const reads = core(numbered("l", 200, 300), ["$"]);
-    const found = await catchUp(reads as never, "t1", numbered("l", 1, 100));
+    const found = await catchUp(reads as never, "t1", past(numbered("l", 1, 100)));
     expect(found.kind).toBe("gap");
     expect(reads.asked.filter((lines) => lines > 0)).toEqual([READ_STEPS[0]]);
   });
 
   test("is a gap when the place lies beyond the largest read", async () => {
-    const found = await catchUp(core(numbered("l", 1, 9_000), ["$"]) as never, "t1", numbered("l", 1, 100));
+    const found = await catchUp(core(numbered("l", 1, 9_000), ["$"]) as never, "t1", past(numbered("l", 1, 100)));
     expect(found.kind).toBe("gap");
+  });
+
+  /** The connection went before anything had scrolled off the view's first screen (#5290). */
+  describe("for a view with no history yet", () => {
+    const unscrolled = { history: [], screen: ["$ print", ...numbered("l", 1, 20)] };
+
+    test("reads on until it reaches the view's screen: every line comes back", async () => {
+      const history = ["$ print", ...numbered("l", 1, 1_060)];
+      const reads = core(history, numbered("l", 1_061, 1_100));
+      expect(await catchUp(reads as never, "t1", unscrolled)).toEqual({ kind: "recovered", lines: history });
+      expect(reads.asked.filter((lines) => lines > 0)).toEqual([READ_STEPS[0], READ_STEPS[1]]);
+    });
+
+    test("is a gap when the core has dropped the lines of that screen", async () => {
+      const kept = numbered("l", 9_000, 11_800);
+      expect(await catchUp(core(kept, ["$"]) as never, "t1", unscrolled)).toEqual({ kind: "gap", lines: kept });
+    });
+
+    test("is a gap when that screen lies beyond the largest read", async () => {
+      const reads = core(["$ print", ...numbered("l", 1, 9_000)], ["$"]);
+      expect((await catchUp(reads as never, "t1", unscrolled)).kind).toBe("gap");
+    });
+
+    test("a prompt that comes again later is not taken for the screen the core has dropped", async () => {
+      const kept = [...numbered("l", 9_000, 11_000), "~/work", "$ next", ...numbered("m", 1, 600)];
+      const reads = core(kept, ["$"]);
+      expect((await catchUp(reads as never, "t1", { history: [], screen: ["~/work", "$"] })).kind).toBe("gap");
+    });
+
+    test("a short history is whole, whatever has become of the view's screen: nothing is said", async () => {
+      const reads = core(numbered("redrawn", 1, 300), ["$"]);
+      expect((await catchUp(reads as never, "t1", unscrolled)).kind).toBe("recovered");
+      expect(reads.asked.filter((lines) => lines > 0)).toEqual([READ_STEPS[0]]);
+    });
+
+    test("a view that was given no older history gets what came after its screen's first line", async () => {
+      const screen = numbered("l", 2_000, 2_039);
+      const reads = core(numbered("l", 1, 2_100), numbered("l", 2_101, 2_140));
+      expect(await catchUp(reads as never, "t1", { history: [], screen })).toEqual({
+        kind: "recovered",
+        lines: numbered("l", 2_000, 2_100),
+      });
+      expect(await catchUp(core(numbered("l", 1, 1_999), screen) as never, "t1", { history: [], screen })).toEqual({
+        kind: "none",
+      });
+    });
   });
 
   test("is a gap with nothing added when the core cannot be read", async () => {
     const failing = { call: async () => Promise.reject(new Error("closed")) };
-    expect(await catchUp(failing as never, "t1", ["a"])).toEqual({ kind: "gap", lines: [] });
+    expect(await catchUp(failing as never, "t1", past(["a"]))).toEqual({ kind: "gap", lines: [] });
   });
 });
