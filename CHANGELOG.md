@@ -6,7 +6,7 @@
 
 - After the app was ended by force (a crash, Task Manager), its next start opens this computer's terminals again. Before,
   the background program of the ended app could stay behind, and the app could then say "Cannot reach your host" at every
-  start. (#5208)
+  start. An app that is already in that state recovers when you start it. (#5208)
 
 ## v0.1.152 - 2026-12-24
 

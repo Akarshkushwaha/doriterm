@@ -57,6 +57,27 @@ export async function startThisComputer(
 }
 
 /**
+ * On boot, an app paired as a device with this computer's own host starts that host when nothing else runs it (#5208):
+ * the host was an earlier app's and is gone with it, so the relay would never reach it again. The app is then on its own
+ * loopback host as before the pairing. With other machines paired it stays on the relay, which the started host answers.
+ */
+async function bootPaired(
+  startOwnHost: NonNullable<DesktopBridge["startOwnHost"]>,
+  target: SettingsTarget,
+): Promise<void> {
+  const saved = target.settings;
+  target.restoring();
+  try {
+    const own = await startOwnHost(saved.hostId);
+    if (target.settings !== saved) return;
+    if (own === null || saved.members.some(({ hostId }) => hostId !== saved.hostId)) return target.start();
+    target.update({ ...saved, mode: "loopback", loopbackUrl: own.url, token: own.token, hostKey: "", directUrl: "" });
+  } catch (cause) {
+    if (target.settings === saved) target.hostStartFailed(startFailure(cause));
+  }
+}
+
+/**
  * On boot in the desktop app, a saved loopback connection restarts the local host instead of reusing
  * a stale port. It shows as connecting meanwhile, and a choice the user makes before the host answers wins.
  * A host that does not start shows why; the saved link is never tried in its place. A host already running here as a
@@ -67,7 +88,11 @@ export async function bootConnection(
   target: SettingsTarget,
   pair: PairRunningHost = pairRunningHost,
 ): Promise<void> {
-  if (bridge === null || target.settings.mode !== "loopback") return target.start();
+  if (bridge === null) return target.start();
+  if (target.settings.mode !== "loopback") {
+    if (bridge.startOwnHost === undefined || target.settings.hostId === "") return target.start();
+    return bootPaired(bridge.startOwnHost, target);
+  }
   const saved = target.settings;
   target.restoring();
   try {

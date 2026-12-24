@@ -62,6 +62,7 @@ const setup = (
       starts += 1;
       return start();
     },
+    startOwnHost: async (hostId) => (hostId === "own" ? endpoint : undefined),
     restartLocalHost: async () => {
       restarts += 1;
     },
@@ -164,6 +165,7 @@ describe("IPC sender gate", () => {
         expect(handlers.openExternal(event, "https://github.com/")).rejects.toThrow("refused IPC"),
         expect(handlers.openLink(event, "https://example.com/")).rejects.toThrow("refused IPC"),
         expect(handlers.startLocalHost(event)).rejects.toThrow("refused IPC"),
+        expect(handlers.startOwnHost(event, "own")).rejects.toThrow("refused IPC"),
         expect(handlers.restartLocalHost(event)).rejects.toThrow("refused IPC"),
         expect(handlers.pairOffer(event, "open")).rejects.toThrow("refused IPC"),
         expect(handlers.pairedDevices(event)).rejects.toThrow("refused IPC"),
@@ -337,6 +339,13 @@ describe("IPC sender gate", () => {
     const { handlers, starts } = setup();
     expect(await handlers.startLocalHost(app)).toBe(endpoint);
     expect(starts()).toBe(1);
+  });
+
+  test("the app origin can start the host it is paired with; null says there is none to start (#5208)", async () => {
+    const { handlers } = setup();
+    expect(await handlers.startOwnHost(app, "own")).toBe(endpoint);
+    expect(await handlers.startOwnHost(app, "other")).toBeNull();
+    expect(await handlers.startOwnHost(app, 7)).toBeNull();
   });
 
   test("the app origin can restart the local host, which ends it for the page's retry to start again (#2378)", async () => {

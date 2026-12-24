@@ -115,6 +115,11 @@ const bridge: DorifaceBridge = {
     if (!isLocalHostEndpoint(answer)) throw new Error("the main process returned no local host endpoint");
     return { url: answer.url, token: answer.token };
   },
+  async startOwnHost(hostId) {
+    const answer: unknown = await ipcRenderer.invoke(Channel.startOwnHost, hostId);
+    if (isLocalHostStartFailed(answer)) return { failure: answer.failure };
+    return isLocalHostEndpoint(answer) ? { url: answer.url, token: answer.token } : null;
+  },
   async restartLocalHost() {
     await ipcRenderer.invoke(Channel.restartLocalHost);
   },

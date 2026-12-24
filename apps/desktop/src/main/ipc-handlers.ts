@@ -53,6 +53,8 @@ export interface IpcReplySender extends IpcSender {
 export interface IpcDeps extends PasteInviteDeps {
   readonly origin: string;
   readonly startLocalHost: () => Promise<LocalHostEndpoint>;
+  /** Starts the named host when it is this computer's own and does not run (`own-host.ts`). */
+  readonly startOwnHost: (hostId: string) => Promise<LocalHostEndpoint | undefined>;
   /** Ends the local host; the page's retry starts the next one. */
   readonly restartLocalHost: () => Promise<void>;
   /** This computer's pairing offer: `open` replaces a pending one, `state` reads what stands. */
@@ -97,11 +99,22 @@ export interface IpcDeps extends PasteInviteDeps {
   readonly dictation?: DictationHost | undefined;
 }
 
+/** A start's answer for the page: a host that did not start is a value, any other error still rejects. */
+async function started<T>(start: Promise<T>): Promise<T | LocalHostStartFailed> {
+  try {
+    return await start;
+  } catch (error) {
+    if (error instanceof LocalHostStartError) return { failure: error.failure };
+    throw error;
+  }
+}
+
 export interface IpcHandlers {
   openExternal(event: IpcSender, candidate: unknown): Promise<boolean>;
   /** A link a terminal printed: any host, but only http, https and mailto (`terminalLinkTarget`). */
   openLink(event: IpcSender, candidate: unknown): Promise<boolean>;
   startLocalHost(event: IpcSender): Promise<LocalHostEndpoint | LocalHostStartFailed>;
+  startOwnHost(event: IpcSender, hostId: unknown): Promise<LocalHostEndpoint | LocalHostStartFailed | null>;
   restartLocalHost(event: IpcSender): Promise<void>;
   /**
    * This computer's pairing offer; anything but the two known requests is refused rather than guessed at. `open`
@@ -192,12 +205,13 @@ export function ipcHandlers(deps: IpcDeps): IpcHandlers {
     },
     async startLocalHost(event) {
       assertAppFrame(event, deps.origin);
-      try {
-        return await deps.startLocalHost();
-      } catch (error) {
-        if (error instanceof LocalHostStartError) return { failure: error.failure };
-        throw error;
-      }
+      return started(deps.startLocalHost());
+    },
+    async startOwnHost(event, hostId) {
+      assertAppFrame(event, deps.origin);
+      return typeof hostId === "string"
+        ? started(deps.startOwnHost(hostId).then((endpoint) => endpoint ?? null))
+        : null;
     },
     async restartLocalHost(event) {
       assertAppFrame(event, deps.origin);
