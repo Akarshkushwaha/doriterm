@@ -5,13 +5,12 @@ import { expect, test } from "./fixtures.ts";
 import { type FakeRelayHost, startFakeRelayHost } from "./relay-route.ts";
 import { type RelayLine, relayLine } from "./relay-line.ts";
 
-// Input typed for a program in front that reads without echo, as the line goes away: the program ends meanwhile, and the
-// input must turn up nowhere, not in the shell behind it, on the screen, in the notice or in a log (#5286).
+// Typed input for a program in front that ended: it does not stay anywhere (#5286).
 test.use({ serviceWorkers: "block" });
 test.setTimeout(180_000);
 
 const AWAY_MS = 45_000;
-/** Typed for the program; its beginning alone is looked for, too. */
+/** What is typed; its beginning is looked for. */
 const WORD = "vermilion-tapir-58";
 const START = WORD.slice(0, 5);
 
@@ -30,14 +29,14 @@ test.afterEach(async () => {
 });
 
 for (const how of ["close", "silence"] as const)
-  test(`input without echo for a program in front that ended while the line was away (${how}) turns up nowhere`, async ({
+  test(`typed input for a program in front that ended while the line was away (${how}) does not stay`, async ({
     page,
   }) => {
     if (host === undefined) throw new Error("no host");
     const said: string[] = [];
     page.on("console", (message) => said.push(message.text()));
     page.on("pageerror", (error) => said.push(String(error)));
-    // Typed characters are drawn before the host echoes them wherever that is allowed.
+    // Typed characters are drawn at once.
     await page.addInitScript(() => localStorage.setItem("doriface.terminal.predict-typing", "always"));
     await host.route(page, wire.observer);
     await page.goto(await host.pairingLink());
@@ -53,7 +52,7 @@ for (const how of ["close", "silence"] as const)
       await page.keyboard.type(command);
       await page.keyboard.press("Enter");
     };
-    // A shell that keeps a history, as a person's own does.
+    // A shell with a history file.
     const history = join(folder, "history");
     await run(`PS1='shell> ' HISTFILE=${history} bash --noprofile --norc -i`);
     await expect(terminal).toContainText("shell>");
@@ -61,7 +60,7 @@ for (const how of ["close", "silence"] as const)
     // Sums, so that what the program says is told apart from the command that starts it.
     await run("bash -c 'echo asks-$((40+2)); read -s -t 10 x; echo ended-$((40+2))'");
     await expect(terminal).toContainText("asks-42");
-    // Every text the page shows from here on, a predicted one included, and every tooltip.
+    // What the page shows from here on.
     await page.evaluate((start) => {
       const found: string[] = [];
       Reflect.set(globalThis, "__shown", found);
@@ -76,7 +75,6 @@ for (const how of ["close", "silence"] as const)
       look();
     }, START);
     wire[how]();
-    // As long after the break as a person takes to notice nothing.
     await page.waitForTimeout(3_000);
     await run(WORD);
     await page.waitForTimeout(AWAY_MS - 3_000);
@@ -89,7 +87,7 @@ for (const how of ["close", "silence"] as const)
     await terminal.getByRole("textbox").focus();
     await run("echo after");
     await expect(terminal).toContainText("shell> echo after");
-    // The shell ends normally, which writes its history down.
+    // Ending normally, the shell writes its history file.
     await run("exit");
     await expect.poll(() => existsSync(history), { timeout: 20_000 }).toBe(true);
     const kept = readFileSync(history, "utf8");
