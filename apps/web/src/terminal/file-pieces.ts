@@ -11,6 +11,14 @@ export const MIN_PIECE_BYTES = 4 << 10;
 const PIECE_MS = 350;
 
 /**
+ * How long one call may go unanswered before its file is given up, so the files behind it do not wait for ever: the
+ * minute a dropped session has to come back, half a minute more, and its bytes on the slowest line a piece is made for.
+ */
+const answerWithin = (bytes: number): { readonly timeoutMs: number } => ({
+  timeoutMs: 90_000 + (bytes / MIN_PIECE_BYTES) * PIECE_MS,
+});
+
+/**
  * The next piece's size, by the rule herdr-core has between cores (`put::next_piece`): what the last one showed the
  * line carries in {@link PIECE_MS}, at most twice the last. `roundTripMs` is the quickest answer so far, so the rest of
  * `tookMs` was sending.
@@ -49,28 +57,32 @@ const newTransfer = (): string => {
  * so typing never waits behind a whole file, and what is on the way always fits what a session keeps for a reconnect.
  * The file appears there only with the last call, which `lastCall` announces: a send that fails before it sent nothing.
  *
+ * A call that is not answered in time fails its file, and the next file goes on.
+ *
  * It goes whole, in one call, to a core without pieces, to a terminal on another machine (the core takes pieces only
  * for its own) and when the core has no room for one more transfer.
  */
 export async function putFile(connection: PieceCalls, file: PutFile, lastCall: () => void): Promise<string> {
   const { terminal, name, bytes } = file;
-  const whole = async (): Promise<string> => {
+  const whole = async (limit = {}): Promise<string> => {
     const data = base64Of(bytes);
     lastCall();
-    return (await connection.call("terminal.put", { terminal, name, data })).path;
+    return (await connection.call("terminal.put", { terminal, name, data }, limit)).path;
   };
+  const wholeInTurn = () => inTurn(connection, () => whole(answerWithin(bytes.byteLength)));
   if (!connection.features.has(PUT_CHUNKS_FEATURE) || machineOf(terminal) !== undefined) return whole();
-  if (bytes.byteLength <= FIRST_PIECE_BYTES) return inTurn(connection, whole);
+  if (bytes.byteLength <= FIRST_PIECE_BYTES) return wholeInTurn();
 
   const transfer = newTransfer();
+  let begun = false;
   const begunAt = performance.now();
   try {
-    await connection.callByName("terminal.put_begin", { terminal, name, bytes: bytes.byteLength, transfer });
-  } catch (error) {
-    if (error instanceof HcRpcError && error.kind === "unavailable") return inTurn(connection, whole);
-    throw error;
-  }
-  try {
+    await connection.callByName(
+      "terminal.put_begin",
+      { terminal, name, bytes: bytes.byteLength, transfer },
+      answerWithin(0),
+    );
+    begun = true;
     let roundTripMs = performance.now() - begunAt;
     let size = FIRST_PIECE_BYTES;
     for (let offset = 0; offset < bytes.byteLength;) {
@@ -79,7 +91,7 @@ export async function putFile(connection: PieceCalls, file: PutFile, lastCall: (
       // oxlint-disable-next-line no-await-in-loop -- the core refuses a piece that overtakes the one before it
       const tookMs = await inTurn(connection, async () => {
         const sentAt = performance.now();
-        await connection.callByName("terminal.put_chunk", params);
+        await connection.callByName("terminal.put_chunk", params, answerWithin(piece.byteLength));
         return performance.now() - sentAt;
       });
       roundTripMs = Math.min(roundTripMs, tookMs);
@@ -87,8 +99,9 @@ export async function putFile(connection: PieceCalls, file: PutFile, lastCall: (
       offset += piece.byteLength;
     }
     lastCall();
-    return (await connection.callByName("terminal.put_finish", { transfer })).path;
+    return (await connection.callByName("terminal.put_finish", { transfer }, answerWithin(0))).path;
   } catch (error) {
+    if (!begun && error instanceof HcRpcError && error.kind === "unavailable") return wholeInTurn();
     // Without a connection the core drops the pieces itself. The send's own failure is what the person is told.
     if (!connection.closed) connection.callByName("terminal.put_abort", { transfer }).catch(() => undefined);
     throw error;

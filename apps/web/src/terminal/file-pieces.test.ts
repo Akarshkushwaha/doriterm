@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { HcTimeoutError } from "@doriface/client";
 import { HcRpcError } from "@doriface/protocol";
 import { FIRST_PIECE_BYTES, MAX_PIECE_BYTES, MIN_PIECE_BYTES, nextPiece } from "./file-pieces.ts";
 import { sendFiles } from "./file-send.ts";
@@ -21,7 +22,12 @@ interface Call {
  * once it is whole. Every answer waits for `answer()`, so a test sees what is on the way at any moment.
  */
 function core(
-  options: { readonly features?: readonly string[]; readonly fail?: (call: Call) => Error | undefined } = {},
+  options: {
+    readonly features?: readonly string[];
+    readonly fail?: (call: Call) => Error | undefined;
+    /** Calls the core never answers: only their own time limit ends them. */
+    readonly silent?: (call: Call) => boolean;
+  } = {},
 ) {
   const calls: Call[] = [];
   const landed = new Map<string, Uint8Array>();
@@ -57,11 +63,18 @@ function core(
   const connection = {
     closed: false,
     features: new Set(options.features ?? ["put_chunks"]),
-    call: (method: string, params: Record<string, unknown>) => connection.callByName(method, params),
-    callByName: async (method: string, params: Record<string, unknown>) => {
+    call: (method: string, params: Record<string, unknown>, limit?: { readonly timeoutMs?: number }) =>
+      connection.callByName(method, params, limit),
+    callByName: async (method: string, params: Record<string, unknown>, limit?: { readonly timeoutMs?: number }) => {
       if (connection.closed) throw new Error("connection is closed");
       const call = { method, params };
       calls.push(call);
+      if (options.silent?.(call) === true) {
+        const timeoutMs = limit?.timeoutMs;
+        await turn();
+        if (timeoutMs === undefined) return new Promise<never>(() => undefined);
+        throw new HcTimeoutError(method, timeoutMs);
+      }
       await new Promise<void>((resolve) => waiting.push(resolve));
       const error = options.fail?.(call);
       if (error !== undefined) throw error;
@@ -182,6 +195,30 @@ describe("a file sent in pieces (#5063)", () => {
     await far.drain();
     expect((await sent).refused).toEqual(["a.bin was not sent (finished)"]);
     expect([far.methods().at(-1), far.parts.size, far.landed.size]).toEqual(["terminal.put_abort", 0, 0]);
+  });
+
+  test.each([
+    ["terminal.put_begin", "a.bin was not sent. Your host stopped answering while it was on its way."],
+    ["terminal.put_chunk", "a.bin was not sent. Your host stopped answering while it was on its way."],
+    [
+      "terminal.put_finish",
+      "The connection was interrupted while a.bin was being sent. It may have arrived, so check before you send it again.",
+    ],
+  ])("a %s that is never answered ends that file only, and the one behind it lands", async (silent, told) => {
+    const transfers = new Set<unknown>();
+    const far = core({
+      silent: ({ method, params }) => {
+        if (method === silent && transfers.size === 0) transfers.add(params["transfer"]);
+        return method === silent && transfers.has(params["transfer"]);
+      },
+    });
+    const sent = sendFiles(far.connection as never, "t1", [bin("a.bin", FIRST_PIECE_BYTES + 1), bin("b.bin", 9)]);
+    for (let round = 0; round < 8; round++) {
+      // oxlint-disable-next-line no-await-in-loop -- each round answers what the one before it let go out
+      await far.drain();
+    }
+    expect(await sent).toMatchObject({ texts: ["/t1/b.bin"], refused: [told] });
+    expect([far.methods().includes("terminal.put_abort"), far.parts.size]).toEqual([true, 0]);
   });
 
   test("a connection lost before the last call sent nothing; lost under the last call, the file may have arrived", async () => {

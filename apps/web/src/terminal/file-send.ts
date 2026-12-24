@@ -1,3 +1,4 @@
+import { HcTimeoutError } from "@doriface/client";
 import { HcRpcError } from "@doriface/protocol";
 import { machineOf } from "../workspace/model.ts";
 import {
@@ -140,9 +141,11 @@ async function sendOne(
         const lastCall = (): void => void (lastCallSent = !connection.closed);
         return { text: await putFile(connection, { terminal, name: ready.name, bytes }, lastCall) };
       } catch (cause) {
+        const late = cause instanceof HcTimeoutError;
         // Lost after the last call went out: the host may have written the file, and only its answer is missing.
-        if (lastCallSent && connection.closed && !(cause instanceof HcRpcError))
+        if (lastCallSent && (late || connection.closed) && !(cause instanceof HcRpcError))
           return `The connection was interrupted while ${ready.name} was being sent. It may have arrived, so check before you send it again.`;
+        if (late) return `${ready.name} was not sent. Your host stopped answering while it was on its way.`;
         // The core lost or cannot reach the terminal's machine: its hint says whether the file may be there.
         const unknown = cause instanceof HcRpcError && cause.kind === "unavailable";
         return `${ready.name} ${unknown ? "may not have been sent" : "was not sent"} (${failure(cause)})`;

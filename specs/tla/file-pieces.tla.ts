@@ -38,7 +38,7 @@ export const coreAnswers = () => {
 export const answerArrives = () => {
   if (call === "none" || place !== "answer" || session !== "up") return;
   if (call === "piece") acked += 1;
-  else told = "sent";
+  else if (told === "nothing") told = "sent";
   call = "none";
   place = "to-core";
 };
@@ -57,6 +57,15 @@ export const sessionIsLost = () => {
 };
 export const coreDropsThePart = () => {
   if (session === "lost") partKept = false;
+};
+/** The call on the way is not answered in time: the app gives the file up and tells the core to drop its part. */
+export const answerIsTooLate = () => {
+  if (call === "none" || session !== "up" || told !== "nothing") return;
+  told = lastCallSent ? "may-have-arrived" : "not-sent";
+  if (call === "piece") {
+    call = "none";
+    partKept = false;
+  }
 };
 
 export const landsAtMostOnce = () => landed <= 1;
