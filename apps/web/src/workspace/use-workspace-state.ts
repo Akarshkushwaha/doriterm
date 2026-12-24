@@ -3,13 +3,17 @@ import type { HcConnection } from "@doriface/client";
 import { useToastManager } from "@doriface/ui";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { connectionStore } from "../connection/store.ts";
+import { desktopBridge } from "../desktop/bridge.ts";
 import { usePhoneRoute } from "./use-phone-route.ts";
 import { usePanelActions } from "./use-pane-actions.ts";
 import { useMachines } from "../roster/use-machines.ts";
 import { phoneView, useSourceView } from "../transitions/source.ts";
 import { useWorkspaceCompact } from "../transitions/presentation.ts";
 import { machineIds } from "../layout/tab-keys.ts";
-import { findTerminal, newTabWait, type LayoutTab } from "./layout-model.ts";
+import { findTerminal, type LayoutTab } from "./layout-model.ts";
+import { notConnectedTo } from "./connection-notices.ts";
+import { OWN_LINE, useLineOwner } from "../roster/line-wait.ts";
+import { stateReason } from "../roster/machine-state.ts";
 import { useLayout } from "./use-layout.ts";
 import { afterEnd } from "./session-actions.ts";
 import { useDeadPanes } from "./use-dead-panes.ts";
@@ -110,11 +114,18 @@ export function useWorkspaceState(connection: HcConnection) {
   useAdoptLoose(connection, layouts, fed.loaded ? terminals : null, failed);
   const narrow = useWorkspaceCompact();
   const ids = useMemo(() => machineIds(views, connection.hello.core.id), [views, connection.hello.core.id]);
-  // New tab starts its terminal on the machine of the tab in view: offered disabled while that machine is offline past
-  // its reconnect grace, never offered and then refused (#2455). A reachable machine whose layout takes no edits still
-  // starts it, and this screen keeps the terminal until the layout takes it (#2569).
-  const newWait = newTabWait(layout.active);
-  const newDisabled = newWait !== null;
+  // Whatever starts a terminal asks the line it needs, never a layout: a reachable machine whose layout takes no edits
+  // still starts one, and this screen keeps it until the layout takes it (#2569).
+  const onThisComputer = desktopBridge() !== null && connectionStore.settings.mode === "loopback";
+  const lines = useLineOwner(
+    new Map([
+      [OWN_LINE, linkUp ? null : notConnectedTo(onThisComputer ? "" : attachedName)],
+      ...views.map((view): [string, string | null] => [
+        view.name,
+        view.state === "connected" ? null : stateReason(view.state, view.name),
+      ]),
+    ]),
+  );
   return {
     connection,
     linkUp,
@@ -134,8 +145,7 @@ export function useWorkspaceState(connection: HcConnection) {
     drops,
     narrow,
     ids,
-    newWait,
-    newDisabled,
+    lines,
   };
 }
 
