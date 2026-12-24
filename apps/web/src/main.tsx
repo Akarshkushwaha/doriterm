@@ -10,6 +10,7 @@ import { CrashScreen } from "./crash/crash-screen.tsx";
 import { RenderBoundary } from "./crash/render-boundary.tsx";
 import { DIRECT_PATH_ENABLED } from "./connection/direct-switch.ts";
 import { bootState } from "./connection/boot-state.ts";
+import { connectionChosen } from "./connection/connection-chosen.ts";
 import { captureRelayTraffic } from "./connection/relay-traffic.ts";
 import { connectionStore } from "./connection/store.ts";
 import {
@@ -139,15 +140,6 @@ if (desktop !== null)
   connectionStore.restartsLocalHost({ start: () => desktop.startLocalHost(), failure: startFailure });
 /** How long the desktop app's first screen waits for the saved mesh to say whether this computer is in it. */
 const SAVED_MESH_MS = 2_000;
-/** Resolves once the app has a machine to reach. */
-const connectionChosen = (): Promise<void> =>
-  new Promise((resolve) => {
-    const stop = connectionStore.subscribe(() => {
-      if (connectionStore.state.phase === "unconfigured") return;
-      stop();
-      resolve();
-    });
-  });
 // The workspace route waits for bootState, so it never chooses Join a mesh from a connection not loaded yet (#3022).
 if (desktop === null) {
   void (keyVault?.opened ?? Promise.resolve())
@@ -188,7 +180,7 @@ if (desktop === null) {
     .finally(async () => {
       bootState.settle();
       // Use this computer is on screen by now: a mesh read later would take it away. It comes in with the choice made.
-      if (late) await connectionChosen();
+      if (late) await connectionChosen(connectionStore);
       return restoreMembership();
     })
     .then(() => {
