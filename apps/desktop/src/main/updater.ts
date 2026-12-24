@@ -240,8 +240,10 @@ export class UpdateWatch {
     updater.disableWebInstaller = true;
     updater.on("update-not-available", () => {
       this.#unanswered = 0;
+      if (this.#outdated) return;
+      this.#out = undefined;
       // A check the stalled line let in can answer after the release it gave up on was verified: that release stays.
-      if (this.#status.state !== "ready" && !this.#outdated) this.#set({ state: "current" });
+      if (this.#status.state !== "ready") this.#set({ state: "current" });
     });
     updater.on("update-available", (info) => this.#available(info));
     updater.on("download-progress", (progress) => {
@@ -257,8 +259,10 @@ export class UpdateWatch {
       const ofCheck = state === "checking" && !this.#outdated && this.#download?.running !== true;
       if (this.#starting) this.#refused(error.message);
       else if (state === "downloading") this.#fail("download", error.message);
-      else if (ofCheck) this.#fail("check", error.message);
-      else this.#options.log(`update: ${error.message}`);
+      else if (ofCheck) {
+        this.#out = undefined;
+        this.#fail("check", error.message);
+      } else this.#options.log(`update: ${error.message}`);
     });
     this.#feed();
     this.check();
@@ -330,6 +334,9 @@ export class UpdateWatch {
     // A check that was already out when the download finished can answer during the verification. Downloading what it
     // offers would have electron-updater report the same file again, or replace it with another release's.
     if (this.#status.state === "ready" || this.#verifying !== undefined || this.#outdated) return;
+    this.#out = undefined;
+    // electron-updater would answer with the download that was told to stop: it is asked for once that has ended.
+    if (this.#download?.running && this.#download.dropped) return this.#set({ state: "idle" });
     const floor = info.minimumVersion;
     const current = this.#options.currentVersion;
     if (typeof floor === "string" && isBelow(current, floor)) {
@@ -366,9 +373,11 @@ export class UpdateWatch {
     const { state } = this.#status;
     if (state === "checking" || state === "downloading" || state === "ready") return;
     if (this.#verifying !== undefined || (this.#download?.running && this.#download.dropped)) return;
+    this.#set({ state: "checking" });
+    // One that is still out answers for the channel it asked: once it has settled, the channel chosen since is checked.
+    if (this.#out !== undefined) return;
     const out = { channel: this.#channel };
     this.#out = out;
-    this.#set({ state: "checking" });
     this.#updater.checkForUpdates().then(
       () => this.#settled(out, null),
       (error: unknown) => this.#settled(out, error instanceof Error ? error.message : String(error)),
@@ -377,10 +386,11 @@ export class UpdateWatch {
 
   /** The check `out` has ended, with `failure` or without; the events it sent have been heard by now. */
   #settled(out: { readonly channel: UpdateChannel }, failure: string | null): void {
-    // An answer lets the next check go before this one has settled: that one decides.
+    // Nothing is left to do for a check whose answer counted.
     if (this.#out !== out) return;
     const outdated = this.#outdated;
     this.#out = undefined;
+    if (outdated && this.#status.state !== "checking") return this.check();
     if (this.#status.state !== "checking") return;
     // A check that settles without an answer event (no feed configured) leaves nothing pending.
     if (outdated || failure === null) this.#set({ state: "idle" });

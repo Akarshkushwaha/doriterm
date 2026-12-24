@@ -181,6 +181,44 @@ describe("UpdateWatch: a channel left while its update is under way (#5167)", ()
     });
   });
 
+  test("a check still out when the verification fails is not taken for the chosen channel's", async () => {
+    const w = watch();
+    await w.answered("update-available", { version: STABLE.version });
+    w.stall();
+    w.updates.check();
+    await w.transferred(STABLE);
+    w.verifications[0]?.reject(new Error("sha256 checksum mismatch"));
+    await settled();
+    w.updates.setChannel("beta");
+    await w.answered("update-available", { version: STABLE.version });
+    expect({ feeds: w.feeds(), downloads: w.downloads.length, status: w.updates.status }).toEqual({
+      feeds: ["stable", "stable", "beta"],
+      downloads: 1,
+      status: CHECKING,
+    });
+  });
+
+  test("an offer does not join a download that was stopped, after a change there and back", async () => {
+    const w = watch();
+    await w.answered("update-available", { version: STABLE.version });
+    w.stall();
+    w.updates.check();
+    w.updates.setChannel("beta");
+    w.updates.setChannel("stable");
+    await w.answered("update-available", { version: STABLE.version });
+    expect({ downloads: w.downloads.length, status: w.updates.status }).toEqual({
+      downloads: 1,
+      status: { state: "idle" },
+    });
+    await w.transferred(new Error("cancelled"));
+    await w.answered("update-available", { version: STABLE.version });
+    expect({ feeds: w.feeds(), downloads: w.downloads.length, status: w.updates.status }).toEqual({
+      feeds: ["stable", "stable", "stable"],
+      downloads: 2,
+      status: { state: "downloading", version: STABLE.version, percent: 0 },
+    });
+  });
+
   test("a stalled download does not hold the chosen channel up", async () => {
     const w = watch();
     await w.answered("update-available", { version: STABLE.version });
