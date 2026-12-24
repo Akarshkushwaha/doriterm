@@ -57,14 +57,17 @@ describe("a history read that crosses the repaint", () => {
     expect(await joined(core, 1_005)).toEqual({ kind: "recovered", lines: numbered(181, 1_005) });
   });
 
-  test.each([0, 1, 5, 26, 40])(
-    "a read that is not older than the paint is not made again: %i lines newer",
-    async (later) => {
-      const core = printingCore([400 + later, 900]);
-      expect(await joined(core, 400)).toEqual({ kind: "recovered", lines: numbered(181, 400) });
-      expect(core.reads()).toBe(1);
-    },
-  );
+  test("a read that shows the painted screen is not made again", async () => {
+    const core = printingCore([400, 900]);
+    expect(await joined(core, 400)).toEqual({ kind: "recovered", lines: numbered(181, 400) });
+    expect(core.reads()).toBe(1);
+  });
+
+  test.each([1, 5, 26, 40])("a read newer than the paint gives each line once too: %i lines newer", async (later) => {
+    const core = printingCore([400 + later, 420 + later]);
+    expect(await joined(core, 400)).toEqual({ kind: "recovered", lines: numbered(181, 400) });
+    expect(core.reads()).toBe(2);
+  });
 
   test("output that begins between the read and the paint is there too", async () => {
     const core = printingCore([206, 212]);
@@ -112,7 +115,7 @@ describe("a history read that crosses the repaint", () => {
   test("an earlier print of the same view is not taken for it, though more of that one is alike", async () => {
     const view = numbered(2_001, 2_023);
     const gap = numbered(1_000, 1_039);
-    const printed = [...numbered(1, 206), ...view, "working", "> ", "0 tokens", ...gap];
+    const printed = [...numbered(1, 206), ...view, "working", ">", "0 tokens", ...gap];
     let calls = 0;
     const core = {
       call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => {
@@ -123,7 +126,7 @@ describe("a history read that crosses the repaint", () => {
         return { text, complete: true, how: "history" };
       },
     };
-    const repaint = [...view, "working", "> ", "9 tokens"];
+    const repaint = [...view, "working", ">", "9 tokens"];
     const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(repaint), { terminal: size, size });
     expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: printed.slice(180) });
   });

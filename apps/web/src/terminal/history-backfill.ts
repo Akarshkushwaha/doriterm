@@ -195,22 +195,25 @@ function scrolledSinceRepaint(
 }
 
 /**
- * The same count for a repaint partly drawn over since, as the last rows of an agent at work are all the time: the last
- * place where more than half of its written lines stand. Only for a read made after the repaint was taken: that one holds
- * its place, so the last is the true one or lies behind it, and then a few lines come twice. An earlier copy of the same
- * view would have lines cut.
+ * The same count in a read made after the repaint was taken, which holds its place whatever was drawn over since: the
+ * last place where more than the upper half of its written lines stands unbroken. An agent at work redraws the last rows
+ * of its screen all the time, never the first. The last place, since an earlier one can be a print of the same view, and
+ * the lines behind it would be cut; one behind the true place only shows a few lines twice.
  */
-function scrolledSinceMost(
+function scrolledSinceTop(
   core: Pick<CoreHistory, "lines" | "screen">,
   repaint: readonly string[],
   growth: number,
 ): number | null {
   const all = [...core.lines, ...core.screen];
   const written = repaint.flatMap((line, row) => (line === "" ? [] : [row]));
+  // One line, a prompt, stands anywhere: it is taken to stand where it did.
+  if (written.length <= 1) return 0;
+  const upper = written.slice(0, Math.floor(written.length / 2) + 1);
   // Its first row has not scrolled further down than where the core's screen begins, or than a grown one pulled it.
   const place = all
     .slice(0, core.lines.length + growth + 1)
-    .findLastIndex((_, at) => written.filter((row) => all[at + row] === repaint[row]).length * 2 > written.length);
+    .findLastIndex((_, at) => upper.every((row) => all[at + row] === repaint[row]));
   return place === -1 ? null : core.lines.length - place;
 }
 
@@ -329,9 +332,9 @@ export async function catchUp(
     // The live size is read after the history's answer: a resize can land while it is in flight. Both sizes count
     // physical rows. The read joins soft wraps, so at most this many logical lines can precede the old repaint.
     const growth = stream === undefined ? 0 : Math.max(0, stream.size.rows - stream.terminal.rows);
-    const scrolled =
-      scrolledSinceRepaint(from, shown, growth) ?? (newer ? scrolledSinceMost(from, shown, growth) : null);
-    if (scrolled === null) return null;
+    const scrolled = newer ? scrolledSinceTop(from, shown, growth) : scrolledSinceRepaint(from, shown, growth);
+    // Found further up in a read that may be older, it can be an earlier print of the same view: only a newer read tells.
+    if (scrolled === null || (!newer && scrolled > 0)) return null;
     if (scrolled >= 0) return withoutLast(read, scrolled);
     return missedBy(view, {
       ...from,
