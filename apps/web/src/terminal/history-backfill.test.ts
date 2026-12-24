@@ -211,12 +211,16 @@ describe("catchUp", () => {
 
     test("after a clear, what was printed since is everything: nothing is said", async () => {
       const history = ["$ print", ...numbered("l", 1, 80)];
-      for (const screen of [["$"], unscrolled.screen])
-        // oxlint-disable-next-line no-await-in-loop -- two reads of a fake core
-        expect(await catchUp(core(history, ["$"], true) as never, "t1", { history: [], screen })).toEqual({
-          kind: "recovered",
-          lines: history,
-        });
+      expect(await catchUp(core(history, ["$"], true) as never, "t1", unscrolled)).toEqual({
+        kind: "recovered",
+        lines: history,
+      });
+    });
+
+    test("a prompt alone does not show that a history begins with it: each command line would", async () => {
+      const kept = ["$ make", ...numbered("l", 1, 80)];
+      const left = { history: [], screen: ["$"] };
+      expect(await catchUp(core(kept, ["$"], true) as never, "t1", left)).toEqual({ kind: "gap", lines: kept });
     });
   });
 

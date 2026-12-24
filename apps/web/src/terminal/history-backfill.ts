@@ -21,6 +21,8 @@ const ANCHOR_LINES = 40;
 const CONTEXT_LINES = 400;
 /** The history rows asked of the core: a small read first, a larger one when the view's place lies further back. */
 export const READ_STEPS = [500, 5_000] as const;
+/** The fewest written lines of a view's screen that a history can be said to begin with (#5290). */
+const SCREEN_LINES = 5;
 
 /** Where a view left off: its newest history lines, and its screen, both joined as hc's `terminal.read` joins them. */
 export interface LeftOff {
@@ -147,10 +149,13 @@ function missedBy(view: LeftOff, core: CoreHistory): Backfill {
   return { kind: everything ? "recovered" : "gap", lines: core.lines };
 }
 
-/** Whether `lines` begin with a view's screen. Its last written line may have grown since, so it is matched as a prefix. */
+/**
+ * Whether `lines` begin with a view's screen. Fewer than SCREEN_LINES written lines do not show it: a prompt alone begins
+ * every command line. The last written line may have grown since, so it is matched as a prefix.
+ */
 function beginsWith(lines: readonly string[], screen: readonly string[]): boolean {
+  if (screen.filter((line) => line !== "").length < SCREEN_LINES) return false;
   const last = screen.findLastIndex((line) => line !== "");
-  if (last === -1) return false;
   return (
     (lines[last] ?? "").startsWith(screen[last] ?? "") && screen.slice(0, last).every((line, at) => lines[at] === line)
   );
