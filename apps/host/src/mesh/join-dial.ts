@@ -83,6 +83,33 @@ export const OFFER_WITHDRAWN =
 const joinTargetOf = (target: ConnectTarget): JoinTarget =>
   target.kind === "link" ? { kind: "link", mesh: target.link.mesh === true } : { kind: target.kind };
 
+/** The mesh this host is in already with the member that made the invite, so joining it again changes nothing. */
+export interface AlreadyJoined {
+  readonly meshId: string;
+  /** The inviting member's, as in `Joined`. */
+  readonly hostId: string;
+}
+
+/**
+ * Whether a machine invite is from a member of this host's own mesh (#5263): a join command run twice is then a success
+ * that dials nobody. Undefined for every other invite, which `joinMesh` joins or refuses.
+ */
+export function alreadyJoined(
+  options: Pick<JoinOptions, "stateDir" | "identity" | "target" | "log">,
+): AlreadyJoined | undefined {
+  const { target, identity } = options;
+  if (target.kind !== "link" || target.link.mesh !== true || target.link.hostId === identity.hostId) return undefined;
+  const store = new MeshStore(options.stateDir, { log: options.log });
+  if (store.unreadable() !== undefined) return undefined;
+  const meshId = store.read()?.meshId;
+  const index = store.authorizeIndex();
+  if (meshId === undefined || index === undefined) return undefined;
+  const isMember = (noise: Uint8Array): boolean => index.member(base64urlEncode(noise)) !== undefined;
+  return isMember(identity.noise.publicKey) && isMember(target.link.noiseStaticPub)
+    ? { meshId, hostId: target.link.hostId }
+    : undefined;
+}
+
 /**
  * Section 4.2 step 2: every refusal that needs no network, checked before anything is dialed; the device/mesh split
  * itself is the shared joiner's (`meshInviteOf`), so the host and the browser refuse in the same words.

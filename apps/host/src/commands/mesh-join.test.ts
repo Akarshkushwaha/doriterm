@@ -106,3 +106,9 @@ test("mesh join --from-file joins with the file's first line, whatever follows i
     asked.filter((request) => request.op === "mesh-join").map((request) => Reflect.get(request, "target")),
   ).toEqual([LINK]);
 });
+
+test("an invite into the mesh this host is in already is a success that says so (#5263)", async () => {
+  const said: string[] = [];
+  await joinWith([LINK, "--yes"], { meshId: "m1", already: true }, (text) => void said.push(text));
+  expect(said).toEqual(["already in mesh m1; nothing changed\n"]);
+});

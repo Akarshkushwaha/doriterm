@@ -8,7 +8,7 @@ import { DeviceStore } from "../state/devices.ts";
 import { PairingStore } from "../state/pairing.ts";
 import { failure, ownOf, removeSides, side, type Side } from "../testing/join-harness.ts";
 import { HostMesh } from "./host-mesh.ts";
-import { joinMesh, type JoinOptions, OFFER_WITHDRAWN } from "./join-dial.ts";
+import { alreadyJoined, joinMesh, type JoinOptions, OFFER_WITHDRAWN } from "./join-dial.ts";
 import type { PendingJoin } from "./pending-joins.ts";
 
 afterEach(removeSides);
@@ -141,6 +141,9 @@ describe("refusals before dialing", () => {
     member.mesh.found(member.m.identity, ownOf(member));
     const inMesh = attempt(member, linkTo(true), { yes: true });
     expect(await inMesh.outcome).toContain("already: run mesh leave first");
+    // Another mesh's invite is not one into its own (#5263).
+    const { dir: stateDir, m } = member;
+    expect(alreadyJoined({ stateDir, identity: m.identity, target: parseTarget(linkTo(true)), log })).toBeUndefined();
     const badName = attempt(side("joiner"), linkTo(true), { yes: true, name: "t7" });
     expect(await badName.outcome).toBe('"t7" is not a valid mesh name');
     expect([...inMesh.dials, ...badName.dials]).toEqual([]);
