@@ -92,6 +92,8 @@ export function SlashMenu({ node: { id, p } }: { readonly node: DspNode }): Reac
               aria-selected={itemIndex === activeIndex}
               aria-setsize={items.length}
               aria-posinset={itemIndex + 1}
+              // On a phone a tap would take the focus from the terminal: the keyboard closes, the rows move, the tap misses.
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 if (surface !== null) surface.send({ ev: "pick", id, index: itemIndex });
               }}
