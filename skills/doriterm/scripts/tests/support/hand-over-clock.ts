@@ -14,7 +14,8 @@ export const handOverClock = (path: string, at: number): JournalClock => {
     now: () => new Date(at),
     sleep: async () => {
       const seen = await holder();
-      while (seen !== "" && (await holder()) === seen) await Bun.sleep(1);
+      if (seen === "") return;
+      for (let now = seen; now === seen; now = await holder()) await Bun.sleep(1);
     },
   };
 };
