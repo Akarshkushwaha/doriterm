@@ -61,3 +61,22 @@ test("a store whose read failed refuses writes, so a stored bar is never overwri
   await store.update((current) => addPack(current, "tmux"));
   expect(store.settings.packs).toEqual([]);
 });
+
+test("a change whose save failed is saved when it is made again", async () => {
+  const storage = memoryStore();
+  let full = true;
+  const store = new KeyBarStore({
+    get: (key) => storage.get(key),
+    put: async (key, value) => {
+      if (full) throw new Error("the disk is full");
+      await storage.put(key, value);
+    },
+  });
+  await expect(store.update((current) => addPack(current, "tmux"))).rejects.toThrow("the disk is full");
+  full = false;
+  await store.update((current) => addPack(current, "tmux"));
+
+  const next = new KeyBarStore(storage);
+  await next.loaded;
+  expect(next.settings.packs).toEqual(["tmux"]);
+});

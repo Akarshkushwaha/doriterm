@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { DeviceDocStore } from "../storage/device-doc.ts";
 import { deviceStore, memoryStore, type KeyValueStore } from "../storage/idb.ts";
 import { EMPTY_CONFIG, type TerminalConfig } from "./config.ts";
 import { KEY_BY_NAME } from "./keys.ts";
@@ -62,69 +63,26 @@ export function legacyFontSize(storage: Pick<Storage, "getItem" | "setItem"> = g
 /** Ghostty sizes fonts in points; 1 px is 0.75 pt, kept to the half-point steps the control offers. */
 const pxToPt = (px: number): string => String(Math.round(px * 1.5) / 2);
 
-/**
- * The device's terminal config: loaded from IndexedDB once, saved on every change, observed by open
- * terminals. Changes are updaters applied in order on top of the loaded value, so one made before the
- * load finishes keeps every stored setting.
- */
-export class TerminalConfigStore {
-  #config: TerminalConfig = EMPTY_CONFIG;
-  #queue: Promise<void>;
-  #error: Error | null = null;
-  #listeners = new Set<() => void>();
-  readonly #storage: KeyValueStore;
-  readonly loaded: Promise<void>;
-
+/** The device's terminal config, observed by open terminals. */
+export class TerminalConfigStore extends DeviceDocStore<TerminalConfig> {
   constructor(storage: KeyValueStore, legacy: LegacyFontSize = NO_LEGACY_FONT_SIZE) {
-    this.#storage = storage;
-    this.loaded = this.#load(legacy).catch((cause: unknown) => {
-      this.#error = cause instanceof Error ? cause : new Error(String(cause));
-      for (const listener of this.#listeners) listener();
-    });
-    this.#queue = this.loaded;
+    super(
+      EMPTY_CONFIG,
+      async () => {
+        const stored = await storage.get(KEY);
+        if (stored !== undefined) return revive(stored);
+        const px = legacy.read();
+        const migrated: TerminalConfig = px === null ? EMPTY_CONFIG : new Map([["font-size", [pxToPt(px)]]]);
+        if (px !== null) await storage.put(KEY, [...migrated]);
+        legacy.clear();
+        return migrated;
+      },
+      (config) => storage.put(KEY, [...config]),
+    );
   }
 
   get config(): TerminalConfig {
-    return this.#config;
-  }
-
-  /** Set when the stored value could not be read; writes are refused so nothing stored is overwritten. */
-  get error(): Error | null {
-    return this.#error;
-  }
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
-
-  update(change: (current: TerminalConfig) => TerminalConfig): Promise<void> {
-    const applied = this.#queue.then(async () => this.#apply(change));
-    this.#queue = applied.catch(() => undefined);
-    return applied;
-  }
-
-  async #apply(change: (current: TerminalConfig) => TerminalConfig): Promise<void> {
-    if (this.#error !== null) return;
-    const next = change(this.#config);
-    this.#set(next);
-    await this.#storage.put(KEY, [...next]);
-  }
-
-  async #load(legacy: LegacyFontSize): Promise<void> {
-    const stored = await this.#storage.get(KEY);
-    if (stored !== undefined) return this.#set(revive(stored));
-    const px = legacy.read();
-    if (px === null) return legacy.clear();
-    const migrated: TerminalConfig = new Map([["font-size", [pxToPt(px)]]]);
-    await this.#storage.put(KEY, [...migrated]);
-    this.#set(migrated);
-    legacy.clear();
-  }
-
-  #set(config: TerminalConfig): void {
-    this.#config = config;
-    for (const listener of this.#listeners) listener();
+    return this.value;
   }
 }
 
