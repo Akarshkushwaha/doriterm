@@ -109,6 +109,25 @@ describe("a history read that crosses the repaint", () => {
     expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: printed.slice(60, 305) });
   });
 
+  test("an earlier print of the same view is not taken for it, though more of that one is alike", async () => {
+    const view = numbered(2_001, 2_023);
+    const gap = numbered(1_000, 1_039);
+    const printed = [...numbered(1, 206), ...view, "working", "> ", "0 tokens", ...gap];
+    let calls = 0;
+    const core = {
+      call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => {
+        const newer = Math.floor(calls++ / 2) > 0;
+        const above = newer ? printed : printed.slice(0, -5);
+        const screen = newer ? [...view, "done", "> next", "12 tokens"] : [...gap.slice(-5), ...numbered(5_000, 5_020)];
+        const text = [...(lines === 0 ? [] : above.slice(-lines)), ...screen, ""].join("\n");
+        return { text, complete: true, how: "history" };
+      },
+    };
+    const repaint = [...view, "working", "> ", "9 tokens"];
+    const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(repaint), { terminal: size, size });
+    expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: printed.slice(180) });
+  });
+
   test("its first rows are not taken for a heading that came before", async () => {
     // Read before the repaint was taken, the core shows the heading of one round; the repaint begins with the next one's.
     const heading = ["Build", "Config", "Compile", "Link", "Test"];

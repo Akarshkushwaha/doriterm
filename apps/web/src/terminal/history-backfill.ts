@@ -195,9 +195,10 @@ function scrolledSinceRepaint(
 }
 
 /**
- * The same count for a repaint partly drawn over since, as the last rows of an agent at work are all the time: the place
- * where most of its written lines stand, more than half and at no other place as many. Only for a read made after the
- * repaint was taken: that one holds its place, an older one may hold just something like it.
+ * The same count for a repaint partly drawn over since, as the last rows of an agent at work are all the time: the last
+ * place where more than half of its written lines stand. Only for a read made after the repaint was taken: that one holds
+ * its place, so the last is the true one or lies behind it, and then a few lines come twice. An earlier copy of the same
+ * view would have lines cut.
  */
 function scrolledSinceMost(
   core: Pick<CoreHistory, "lines" | "screen">,
@@ -207,12 +208,10 @@ function scrolledSinceMost(
   const all = [...core.lines, ...core.screen];
   const written = repaint.flatMap((line, row) => (line === "" ? [] : [row]));
   // Its first row has not scrolled further down than where the core's screen begins, or than a grown one pulled it.
-  const alike = all
+  const place = all
     .slice(0, core.lines.length + growth + 1)
-    .map((_, at) => written.filter((row) => all[at + row] === repaint[row]).length);
-  const most = Math.max(0, ...alike);
-  const place = alike.indexOf(most);
-  return most * 2 > written.length && place === alike.lastIndexOf(most) ? core.lines.length - place : null;
+    .findLastIndex((_, at) => written.filter((row) => all[at + row] === repaint[row]).length * 2 > written.length);
+  return place === -1 ? null : core.lines.length - place;
 }
 
 /** `found` without its last `count` lines: those the repaint draws again. */
