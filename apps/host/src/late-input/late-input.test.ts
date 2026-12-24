@@ -165,6 +165,35 @@ describe("input typed too long ago does not reach the terminal (#5286)", () => {
   }
 });
 
+describe("what counts as silence", () => {
+  const LINES = { paste: true, breaks: true };
+
+  test("input without a mark is input: the terminal's line did not stand still, before its first mark either", async () => {
+    const it = await rig();
+    const start = it.time;
+    for (let second = 0; second <= 15; second += 1) {
+      it.time = start + second * S;
+      void it.link.send(data(4, "."));
+      void it.link.send(second === 0 ? marked(5, "", { ...LINES, at: start }) : data(5, "."));
+    }
+    const enter = { at: start + S, behindPaste: true };
+    await it.link.send(bytesOf(marked(4, "\r", enter), marked(5, "\r", enter)));
+    expect([it.typed(4).at(-1), it.typed(5).at(-1)]).toEqual(["\r", "\r"]);
+  });
+
+  test("a paste on a very slow line never stands still, though each piece takes longer than 10 s", async () => {
+    const it = await rig();
+    const start = it.time;
+    const piece = "x".repeat(16 * 1024 - 1);
+    const paste = bytesOf(...[0, 1, 2].map((n) => marked(4, `${piece}\n`, { ...LINES, at: start, n })));
+    for (let at = 0; at < paste.byteLength; at += 1500) {
+      void it.link.send(paste.subarray(at, at + 1500));
+      it.time += S;
+    }
+    expect(it.typed(4)).toHaveLength(3 * 16 * 1024);
+  });
+});
+
 describe("the end of the refused stream", () => {
   test("both sides are told, the page with the first input not typed, and nothing follows on it either way", async () => {
     const it = await rig();
@@ -189,7 +218,73 @@ describe("the end of the refused stream", () => {
   });
 });
 
+describe("what this link says itself", () => {
+  test("goes in before the next frame of a terminal that prints without a pause", async () => {
+    const it = await rig();
+    // Three frames, in pieces that never end where a frame does.
+    const output = bytesOf(...[0, 1, 2].map(() => encodeFrame(5, FrameKind.Data, new Uint8Array(700))));
+    await it.core.reply(output.subarray(0, 1000));
+    await it.link.send(
+      bytesOf(rpc(3, "doc.get", { name: "doriface-clock" }), marked(4, "\r", { at: it.time - 11 * S })),
+    );
+    await it.core.reply(output.subarray(1000, 2000));
+    expect(new FrameDecoder().push(it.page()).map(({ channel }) => channel)).toEqual([5, 5, 0, 4]);
+  });
+
+  for (const [how, taken] of [
+    ["never takes", () => new Promise<void>(() => undefined)],
+    ["cannot take", () => Promise.reject(new Error("the link is gone"))],
+  ] as const) {
+    test(`a page that ${how} the clock's answers: the keys behind its questions still go to the core`, async () => {
+      const core = new FakeCore();
+      const link = withoutLateInput(
+        core,
+        () => {},
+        () => 0,
+      );
+      let framed = false;
+      link.onData(() => {
+        if (framed) {
+          const settling = taken();
+          settling.catch(() => undefined);
+          return settling;
+        }
+        framed = true;
+        return undefined;
+      });
+      await link.send(HELLO);
+      await core.reply(HELLO_REPLY);
+      const clock = rpc(9, "doc.get", { name: "doriface-clock" });
+      await link.send(clock);
+      await link.send(clock);
+      await link.send(data(4, "key"));
+      expect(core.frames().map(shown)).toEqual(["4/0 key"]);
+    });
+  }
+});
+
 describe("everything else passes as it came", () => {
+  for (const by of ["the page", "the core"]) {
+    test(`a mark without its input is forgotten when ${by} closes the terminal's stream`, async () => {
+      const it = await rig();
+      await it.link.send(encodeInputMark(4, { core: CORE, n: 0, at: it.time - 11 * S, ...KEY }));
+      const close = encodeFrame(4, FrameKind.Close);
+      await (by === "the page" ? it.link.send(close) : it.core.reply(close));
+      await it.link.send(data(4, "x"));
+      expect(it.typed(4)).toBe("x");
+    });
+  }
+
+  test("a run whose header arrives in pieces reaches the core with its header whole", async () => {
+    const it = await rig();
+    const run = rpc(1, "terminal.run", { argv: ["sh"] });
+    await it.link.send(run.subarray(0, 4));
+    expect(it.core.frames()).toEqual([]);
+    expect(it.core.sentBytes).toBe(HELLO.byteLength);
+    await it.link.send(run.subarray(4));
+    expect(it.core.sent[1]?.subarray(0, 9)).toEqual(run.subarray(0, 9));
+  });
+
   test("input without a mark behind a marked key: a terminal's own answers have none, and no age", async () => {
     const it = await rig();
     await it.link.send(marked(4, "key", { at: it.time }));

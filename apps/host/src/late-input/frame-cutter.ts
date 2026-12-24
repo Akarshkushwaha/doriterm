@@ -16,15 +16,27 @@ const EMPTY = new Uint8Array(0);
 export class FrameCutter {
   readonly #judge: (head: FrameHead) => Verdict;
   readonly #whole: (head: FrameHead, frame: Uint8Array) => Uint8Array;
+  readonly #between: () => readonly Uint8Array[];
+  #running: FrameHead | undefined;
   #header: Uint8Array = EMPTY;
   #left = 0;
   #fate: "pass" | "drop" | FrameHead = "pass";
   #collected: Uint8Array = EMPTY;
 
-  /** `whole` gives what goes out for a frame judged so. */
-  constructor(judge: (head: FrameHead) => Verdict, whole: (head: FrameHead, frame: Uint8Array) => Uint8Array) {
+  /** `whole` gives what goes out for a frame judged so, `between` the frames to put in before the next one begins. */
+  constructor(
+    judge: (head: FrameHead) => Verdict,
+    whole: (head: FrameHead, frame: Uint8Array) => Uint8Array,
+    between: () => readonly Uint8Array[] = () => [],
+  ) {
     this.#judge = judge;
     this.#whole = whole;
+    this.#between = between;
+  }
+
+  /** The frame whose rest is still to come. */
+  get running(): FrameHead | undefined {
+    return this.#left > 0 ? this.#running : undefined;
   }
 
   /** Whether what went out so far ends with a whole frame, so that another can go next. */
@@ -50,6 +62,13 @@ export class FrameCutter {
         at = end;
         continue;
       }
+      if (this.#header.byteLength === 0) {
+        const between = this.#between();
+        if (between.length > 0) {
+          cutTo(at);
+          out.push(...between);
+        }
+      }
       const inPlace = this.#header.byteLength === 0 && bytes.byteLength - at >= HEADER_BYTES;
       const end = Math.min(at + HEADER_BYTES - this.#header.byteLength, bytes.byteLength);
       const header = joined(this.#header, bytes.subarray(at, end));
@@ -61,6 +80,7 @@ export class FrameCutter {
       this.#header = EMPTY;
       const view = new DataView(header.buffer, header.byteOffset, HEADER_BYTES);
       const head = { channel: view.getUint32(0, true), kind: view.getUint8(4), length: view.getUint32(5, true) };
+      this.#running = head;
       const verdict = this.#judge(head);
       this.#left = head.length;
       if (verdict === "pass") {

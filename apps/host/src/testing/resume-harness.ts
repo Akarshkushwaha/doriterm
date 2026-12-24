@@ -18,9 +18,13 @@ import { CLIENT } from "./gateway-harness.ts";
 const encoder = new TextEncoder();
 /** Input for a terminal, as a client sends it after its framed hello. */
 export const typed = (text: string): Uint8Array => encodeFrame(1, FrameKind.Data, encoder.encode(text));
-/** The text of each chunk, one echoed {@link typed} frame. */
+/** The text of each chunk, which must be one echoed {@link typed} frame. */
 export const texts = (chunks: readonly Uint8Array[]): string[] =>
-  chunks.map((chunk) => new TextDecoder().decode(chunk.subarray(HEADER_BYTES)));
+  chunks.map((chunk) => {
+    const text = new TextDecoder().decode(chunk.subarray(HEADER_BYTES));
+    if (Buffer.compare(chunk, typed(text)) !== 0) throw new Error(`not one echoed frame: ${String(chunk)}`);
+    return text;
+  });
 export const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 
 /** An `hc connect` that echoes every byte it is sent, and says when it was closed. */

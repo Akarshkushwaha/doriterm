@@ -73,19 +73,24 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
   /** The channels whose input was refused. A core gives a number out once, so none of them comes back. */
   const refused = new Set<number>();
 
-  const isLate = (mark: InputMark, { arrivals }: Input): boolean => {
-    const at = clock();
-    arrivals.arrived(at);
+  const inputOf = (channel: number): Input => {
+    const input = inputs.get(channel) ?? { arrivals: new Stalls(INPUT_LATE_MS), mark: undefined };
+    inputs.set(channel, input);
+    return input;
+  };
+
+  const isLate = (mark: InputMark, { arrivals }: Input, at: number): boolean => {
     if (mark.at - at > AHEAD_MS) return true;
     const stalled = (mark.behindUpload ? line : arrivals).since(mark.at);
     if (mark.paste) return mark.breaks && stalled;
     return mark.behindPaste || mark.behindUpload ? stalled : at - mark.at > INPUT_LATE_MS;
   };
 
-  /** Sends what this link has to say, once the core's bytes so far end with a whole frame. */
+  const words = (): readonly Uint8Array[] => own.splice(0).map((frame) => frame());
+
+  /** Sends what this link has to say, if the core's bytes so far end with a whole frame; else it goes before the next. */
   const speak = (): void => {
-    if (down !== "frames" || !fromCore.betweenFrames) return;
-    for (const frame of own.splice(0)) void deliver?.(frame());
+    if (down === "frames" && fromCore.betweenFrames) for (const bytes of words()) void deliver?.(bytes);
   };
 
   const say = (frame: () => Uint8Array): void => {
@@ -98,6 +103,7 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
     const reason: LateInput = { reason: LATE_INPUT_REASON, from: mark.n };
     say(() => json(channel, FrameKind.Close, reason));
     refused.add(channel);
+    inputs.delete(channel);
     return encodeFrame(channel, FrameKind.Close);
   };
 
@@ -106,11 +112,15 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
     if (channel === RPC_CHANNEL) return kind === FrameKind.Data ? small : "pass";
     if (refused.has(channel)) return EMPTY;
     if (kind === INPUT_MARK_KIND) return small;
-    const input = kind === FrameKind.Data ? inputs.get(channel) : undefined;
-    const mark = input?.mark;
-    if (input === undefined || mark === undefined) return "pass";
+    if (kind === FrameKind.Close) inputs.delete(channel);
+    if (kind !== FrameKind.Data && kind !== FrameKind.AutomaticInput) return "pass";
+    const input = inputOf(channel);
+    const at = clock();
+    input.arrivals.arrived(at);
+    const { mark } = input;
+    if (mark === undefined || kind !== FrameKind.Data) return "pass";
     input.mark = undefined;
-    return isLate(mark, input) ? refuse(channel, mark) : "pass";
+    return isLate(mark, input, at) ? refuse(channel, mark) : "pass";
   };
 
   const read = ({ channel }: FrameHead, frame: Uint8Array): Uint8Array => {
@@ -123,9 +133,7 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
     }
     const mark = readInputMark(payload);
     if (mark === undefined || mark.core !== coreId) return frame;
-    const input = inputs.get(channel) ?? { arrivals: new Stalls(INPUT_LATE_MS), mark };
-    input.mark = mark;
-    inputs.set(channel, input);
+    inputOf(channel).mark = mark;
     return EMPTY;
   };
 
@@ -136,12 +144,19 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
 
   const toCore = new FrameCutter(judge, read);
   const fromCore = new FrameCutter(
-    ({ channel }) => (refused.has(channel) ? EMPTY : "pass"),
+    ({ channel, kind }) => {
+      if (refused.has(channel)) return EMPTY;
+      if (kind === FrameKind.Close) inputs.delete(channel);
+      return "pass";
+    },
     (_, frame) => frame,
+    words,
   );
 
   const send = async (bytes: Uint8Array): Promise<void> => {
     if (up === "off") return core.send(bytes);
+    const at = clock();
+    line.arrived(at);
     if (up === "lines") {
       const before = upLines.byteLength;
       const scan = scanLines(joined(upLines, bytes), isFramedHello);
@@ -154,7 +169,9 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
       );
       return;
     }
-    line.arrived(clock());
+    // The rest of a long frame is input as well: a slow line that never stops has not stood still.
+    const { running } = toCore;
+    if (running !== undefined) inputs.get(running.channel)?.arrivals.arrived(at);
     await Promise.all(toCore.push(bytes).map((part) => core.send(part)));
   };
 
