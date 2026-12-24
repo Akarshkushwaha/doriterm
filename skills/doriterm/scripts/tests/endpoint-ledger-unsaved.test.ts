@@ -5,10 +5,10 @@ import { SETTLED_RETENTION_MS, WIRE_VERSION } from "../src/bunshin/wire.ts";
 import { NoExecSlotError } from "../endpoint/exec-slots.ts";
 import { invokeRequest, line, rig, table } from "./support/endpoint-rig.ts";
 
-const full = (path: string) => {
+const full = (path: string, write: "UPDATE" | "DELETE" = "UPDATE") => {
   const db = new Database(path);
   db.run(
-    "CREATE TRIGGER full BEFORE UPDATE ON ops BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END",
+    `CREATE TRIGGER full BEFORE ${write} ON ops BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`,
   );
   return () => {
     db.run("DROP TRIGGER full");
@@ -85,4 +85,40 @@ test("a step refused for want of an exec slot is no outcome: driven again, it ru
 
   expect(refused).toMatchObject({ outcome: { settled: { error: { code: "exec_slots_full" } } } });
   expect(again.reply).toMatchObject({ outcome: { settled: { ok: true, result: "ran" } } });
+});
+
+test("a refused step the store cannot drop is answered as refused, and runs once the row is gone", async () => {
+  const uncaught: unknown[] = [];
+  const hear = (error: unknown) => uncaught.push(error);
+  process.on("unhandledRejection", hear);
+  let busy = true;
+  const parts = rig(
+    table({
+      work: async () => {
+        if (busy) throw new NoExecSlotError(new Error("16 execs are running already"));
+        return "ran";
+      },
+    }),
+  );
+  const free = full(parts.paths.store, "DELETE");
+  const step = invokeRequest({ taskScoped: true });
+  const drive = async () =>
+    (await parts.dispatch(line({ ...step, requestId: invokeRequest().requestId, waitMs: 1000 })))
+      .reply;
+
+  // Nobody waits for the first one: it ends in the turn after.
+  await parts.dispatch(line(step));
+  await Bun.sleep(0);
+  const refused = await drive();
+  const counted = parts.ledger.running();
+  busy = false;
+  free();
+  parts.time.advance(5_000);
+  const again = await drive();
+  process.off("unhandledRejection", hear);
+
+  expect(uncaught).toEqual([]);
+  expect(refused).toMatchObject({ outcome: { settled: { error: { code: "exec_slots_full" } } } });
+  expect([counted, parts.ledger.running()]).toEqual([1, 0]);
+  expect(again).toMatchObject({ outcome: { settled: { ok: true, result: "ran" } } });
 });

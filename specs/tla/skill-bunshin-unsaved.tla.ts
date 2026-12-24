@@ -1,5 +1,6 @@
-// save() and answer() in skills/doriterm/scripts/endpoint/ledger.ts: one op whose outcome the store may not take, because
-// the disk fills and frees at any time, while a caller asks for it. Left out: a worker that dies with an unsaved
+// save(), forget() and answer() in skills/doriterm/scripts/endpoint/ledger.ts: one op whose outcome the store may not take, because
+// the disk fills and frees at any time, while a caller asks for it. The
+// row of an op that was refused an exec slot is dropped where another's is saved; the rules are the same. Left out: a worker that dies with an unsaved
 // outcome, which the next one settles as indeterminate.
 let disk: "free" | "full" = "free";
 let op: "running" | "ended" = "running";

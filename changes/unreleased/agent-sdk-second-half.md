@@ -67,8 +67,8 @@
   works with a pane on another machine. (#5018)
 - In the agent SDK, a `dt.bunshin` command with a limit above 600 seconds that has run is never reported as safe to
   retry. On a busy machine it was, so it could run twice. (#5032)
-- In the agent SDK, a `dt.bunshin` step refused by a busy machine can be driven again at once, and a full disk no
-  longer turns finished work into a failure. (#5033)
+- In the agent SDK, a `dt.bunshin` step refused by a busy machine can be driven again at once, and a full disk
+  neither turns finished work into a failure nor ends the program that runs the steps. (#5033)
 - In the agent SDK, a `dt.bunshin` command without a time limit is waited for until the machine ends it. The caller
   used to give up after an hour. (#5034)
 - In the agent SDK, `dt.bunshin.events()` names the right machine after two machines swapped names. (#5035)

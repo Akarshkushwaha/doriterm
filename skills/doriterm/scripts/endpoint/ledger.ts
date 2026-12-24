@@ -71,9 +71,21 @@ export const ledger = (deps: LedgerDeps) => {
   // requests that asked for it hear so from here.
   const refused = new Map<string, Outcome>();
 
-  const forget = (rowId: string, error: NoExecSlotError): void => {
-    const outcome: Outcome = { state: "terminal", settled: { ok: false, error: failure(error) } };
-    for (const requestId of store.forget(rowId)) {
+  // Refused rows the store could not drop (a full disk): answered from here and dropped later. Until
+  // then they too count as running, or an update would leave a row whose effect is unknown.
+  const undropped = new Map<string, Outcome>();
+
+  const forget = (rowId: string, outcome: Outcome): void => {
+    let asked: readonly string[];
+    try {
+      asked = store.forget(rowId);
+    } catch {
+      undropped.set(rowId, outcome);
+      clock.after(SAVE_AGAIN_MS, () => forget(rowId, outcome));
+      return;
+    }
+    undropped.delete(rowId);
+    for (const requestId of asked) {
       refused.set(requestId, outcome);
       clock.after(REFUSED_KEEP_MS, () => refused.delete(requestId));
     }
@@ -110,7 +122,7 @@ export const ledger = (deps: LedgerDeps) => {
       },
       (error: NoExecSlotError) => {
         runs.delete(rowId);
-        forget(rowId, error);
+        forget(rowId, { state: "terminal", settled: { ok: false, error: failure(error) } });
       },
     );
     runs.set(rowId, run);
@@ -148,6 +160,8 @@ export const ledger = (deps: LedgerDeps) => {
     });
 
   const answer = (rowId: string): Outcome => {
+    const none = undropped.get(rowId);
+    if (none !== undefined) return none;
     const row = store.op(rowId);
     if (row === undefined) throw new Error(`op ${rowId} left the store while it was asked for`);
     const settlement = unsaved.get(rowId);
@@ -183,7 +197,7 @@ export const ledger = (deps: LedgerDeps) => {
     },
     /** Settles what an earlier worker left running, whose effect is unknown; names the rows. */
     recover: (): readonly string[] => store.markCut(clock.now()),
-    running: (): number => runs.size + unsaved.size,
+    running: (): number => runs.size + unsaved.size + undropped.size,
     purge,
   };
 };
