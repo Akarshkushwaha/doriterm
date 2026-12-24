@@ -2,6 +2,7 @@ import type { HcConnection, TerminalStream } from "@doriface/client";
 import { useCommittedRef, useToastManager } from "@doriface/ui";
 import type { TerminalHandle, WTerm } from "@wterm/react";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { connectionStore } from "../connection/store.ts";
 import { unprovenLinks } from "../connection/wake.ts";
 import { machineOf } from "../workspace/model.ts";
 import { type Dropped, type HeldEntry, HeldInput, HOLD_MS, streamSink } from "./held-input.ts";
@@ -109,6 +110,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
       if (person) {
         latest.current.inputStarts?.();
         latest.current.predict?.current?.(data);
+        connectionStore.acted(latest.current.connection);
       }
       held.send(data, person);
     }),
