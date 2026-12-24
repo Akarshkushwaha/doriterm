@@ -162,6 +162,7 @@ export class UpdateWatch {
 
   #set(status: UpdateStatus): void {
     const entered = status.state !== this.#status.state;
+    if (status.state !== "failed") this.#cancelRetry();
     this.#status = status;
     this.#options.onStatus(status);
     const result = RESULTS[status.state];
@@ -304,7 +305,6 @@ export class UpdateWatch {
     const { state } = this.#status;
     if (state === "checking" || state === "downloading" || state === "ready") return;
     if (this.#verifying !== undefined) return;
-    this.#cancelRetry();
     this.#asked = this.#channel;
     this.#set({ state: "checking" });
     this.#updater.checkForUpdates().then(
