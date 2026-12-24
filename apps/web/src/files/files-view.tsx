@@ -5,7 +5,7 @@ import { Unplug, WifiOff } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RetryButton } from "../workspace/retry-button.tsx";
 import { useMachinesContext } from "../roster/use-machines.ts";
-import type { Panels } from "../workspace/use-panels.ts";
+import type { Panels } from "../panels/use-panels.ts";
 import { FilesPathBar } from "./files-breadcrumbs.tsx";
 import { FilesMachineChip, FilesMachineRail } from "./files-machine-rail.tsx";
 import { filesMachines, machineUnavailable } from "./files-machines.ts";
