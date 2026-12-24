@@ -93,16 +93,6 @@
       "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
     },
     {
-      "id": "silent-line",
-      "spec": "specs/tla/silent-line.tla.ts",
-      "watch": [
-        "apps/web/src/connection/wake-probe.ts",
-        "apps/web/src/connection/acted-check.ts",
-        "apps/web/src/terminal/held-input.ts"
-      ],
-      "description": "A line is given up only without a sign of life: no upload on a live line is lost, and input typed meanwhile is kept"
-    },
-    {
       "id": "relay-credit-window",
       "spec": "specs/tla/relay-credit-window.tla.ts",
       "watch": [

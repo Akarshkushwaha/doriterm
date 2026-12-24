@@ -10,12 +10,6 @@
   arrives when the connection drops for a moment. Sending a large file takes longer over a distant connection. A file for
   a terminal on another machine still goes in one piece. (#5063)
 
-### Connection and offline wording
-
-- When the network changes under an open page, for example from Wi-Fi to a phone, typing and New tab reach the terminal
-  again after about 4 seconds instead of up to 45. Nothing is typed or opened twice, and a slow upload is left alone.
-  (#5149)
-
 ### Desktop app
 
 - The first screen comes after two seconds at the latest, also when the app's own storage does not answer. Before, the

@@ -1,5 +1,4 @@
 import type { OpenConnection } from "./connect.ts";
-import type { HcConnection } from "@doriface/client";
 import type { ConnectionState } from "./store.ts";
 import type { HostStartFailure } from "../desktop/bridge.ts";
 import type { LocalHostStarter } from "./store.ts";
@@ -30,8 +29,6 @@ export interface MemberConnection {
   hostStartFailed(failure: HostStartFailure): void;
   /** Marks whether this member is the workspace's selected machine; unselected offline peers use slower backoff. */
   setSelected?(selected: boolean): void;
-  /** A person did something over `connection`, if it is this member's (acted-check.ts). */
-  acted?(connection: HcConnection): void;
 }
 
 export type StoreFactory = (settings: ConnectionSettings, save: Saver) => MemberConnection;
@@ -316,11 +313,6 @@ export class MeshConnections {
 
   retryNow(): void {
     for (const store of this.#stores.values()) store.retryNow();
-  }
-
-  /** A person typed into `connection` or asked it for something: its member watches that something comes back. */
-  acted(connection: HcConnection): void {
-    for (const store of this.#stores.values()) store.acted?.(connection);
   }
 
   #wakeIfOffline(hostId: string): void {
