@@ -39,7 +39,10 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
       // to the next one's stream.
       if (!on) hooks.links.settle(connection, !session.secure.closed);
     },
-    carried: () => trackSessionResumed(opened.path),
+    carried: () => {
+      connection.carriedOn();
+      trackSessionResumed(opened.path);
+    },
     failed: hooks.failed,
     log: hooks.log,
     sight: hooks.sight,

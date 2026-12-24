@@ -19,6 +19,7 @@ function opened(outcome: "ok" | "revoked" | "offline-then-ok") {
     hello: { core: { id: "c0re", name: "studio" } },
     onClose: (listener: (error?: Error) => void) => (closes.push(listener), () => undefined),
     close: () => undefined,
+    carriedOn: () => undefined,
   } as unknown as HcConnection;
   let detached = false;
   let closed = false;

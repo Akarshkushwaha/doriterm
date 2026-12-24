@@ -77,8 +77,8 @@ export class PendingCalls {
 
   failAll(error: Error): void {
     const pending = Array.from(this.#pending.values());
+    // A large request still on its way stays noted: what was sent behind it may not have arrived (HcConnection.arrived).
     this.#pending.clear();
-    this.#large = null;
     for (const call of pending) call.fail(error);
   }
 
