@@ -266,6 +266,7 @@ class PushSettings {
     expect(await pushChannel.requestOnce({ t: "subscribe", subscription, prefs }, route), "subscribe");
     await savePushRoute(route);
     await savePushPrefs(prefs);
+    pushChannel.present();
   }
 
   /** Runs a step that changes the saved route, once every such step asked before it is done. */
@@ -313,6 +314,7 @@ export function followConnection(): void {
     if (next !== path) {
       path = next;
       pushChannel.reset();
+      if (next !== undefined) pushChannel.present();
     }
     if (connectionStore.settings === settings) return;
     settings = connectionStore.settings;
