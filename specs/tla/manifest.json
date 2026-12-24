@@ -187,6 +187,16 @@
       "description": "A verified release is staged once and installs at most once; one verification runs at a time, and no check or download starts while it is pending"
     },
     {
+      "id": "mac-app-keeper",
+      "spec": "specs/tla/mac-app-keeper.tla.ts",
+      "watch": [
+        "apps/desktop/src/main/mac-app-keeper.ts",
+        "apps/desktop/src/main/mac-installer-job.ts",
+        "apps/desktop/src/main/mac-previous-app.ts"
+      ],
+      "description": "However a Mac update is stopped after an orderly end of the app, a version that has started before is on the disk; the kept version never replaces a newer one, goes once another has started, and no installer comes back to take the app it put there while that runs"
+    },
+    {
       "id": "update-watch-real",
       "spec": "specs/tla/update-watch-real.tla.ts",
       "watch": ["apps/desktop/src/main/updater.ts"],
