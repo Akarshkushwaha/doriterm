@@ -442,6 +442,7 @@ function ready(): void {
           verify: (update) => verifyDownloadedUpdate({ origin: feedOrigin, update, fetcher: (url) => net.fetch(url) }),
           keeper: appImageKeeper ?? macKeeper,
           openInstaller: platform === "win32" ? openInstaller : undefined,
+          cancellation: () => new electronUpdater.CancellationToken(),
           // electron-updater has already pointed Squirrel.Mac at the downloaded file; this starts its fetch.
           ...(platform === "darwin" ? { stage: stageOnMac } : {}),
           onReady: ({ version }) => {
