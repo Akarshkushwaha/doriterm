@@ -1,8 +1,9 @@
 // `dt.sessions`: what the Sessions pane does (sisyphuslabs/doriterm#3162) for terminals a restart
 // stopped. hc lists them with the reason their program went with its core or machine; restore
-// starts each again in its folder (a bare shell or an agent re-runs, anything else is only typed at
-// the prompt, never run) and puts it in the pane its stopped terminal held, through the journal;
-// dismiss removes their records; peek reads their last lines. Show the pane with dt.panes.open.
+// starts each again in its folder (a bare shell or an agent re-runs, anything else gets a bare shell
+// and its command back as text, never sent) and puts it in the pane its stopped terminal held,
+// through the journal; dismiss removes their records; peek reads their last lines. Show the pane
+// with dt.panes.open.
 import { commit, type Deps } from "./commit.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf, type SpaceView } from "./doc.ts";
@@ -45,7 +46,7 @@ export type Restorable = {
   readonly folder: string;
   readonly command: readonly string[];
   readonly endedMs: number | null;
-  /** A bare shell or an agent re-runs; anything else is typed at the new shell's prompt, not run. */
+  /** A bare shell or an agent re-runs; anything else gets a new shell, and its command only back as text. */
   readonly rerun: boolean;
   /** A person opened it: restored or dismissed only with their words in `asked`. */
   readonly protected: boolean;
@@ -58,7 +59,7 @@ export type Restored = {
   readonly address: string | null;
   /** Whether it took the stopped terminal's pane. */
   readonly placed: boolean;
-  /** The command typed at the prompt for the person to run, not sent; null when it re-runs. */
+  /** The command as text, for whoever should run it: never sent. Null when it re-runs. */
   readonly typed: string | null;
   /** Why it did not start or, when `address` names it, why its pane was not changed. */
   readonly error?: unknown;

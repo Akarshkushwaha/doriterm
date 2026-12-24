@@ -22,7 +22,7 @@ export const sessionsOps = (dt: Doriterm) => ({
   }),
   restore: op({
     description:
-      "Start each again in its folder, in the pane its stopped terminal held (workspace_undo takes the pane back). A bare shell or an agent re-runs; any other command is only typed back for the person, never run.",
+      "Start each again in its folder, in the pane its stopped terminal held (workspace_undo takes the pane back). A bare shell or an agent re-runs; any other command is only handed back as text, never sent.",
     input: s.object({
       addresses,
       dryRun: s.optional(s.boolean()),
