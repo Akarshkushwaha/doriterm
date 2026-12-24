@@ -161,7 +161,7 @@ if (desktop === null) {
   // The desktop boot shows its own state before the first render: connecting while this computer's host starts.
   // Its memberships are restored and its sessions followed once the host's endpoint is in, so a restore cannot edit
   // the settings the boot is about to update; the app is then taken into its own computer's mesh (#3258).
-  void bootConnection(desktop, connectionStore, pairRunningHost, savedMachineIds)
+  void bootConnection(desktop, connectionStore, pairRunningHost, () => bootState.within(savedMachineIds()))
     .finally(() => {
       bootState.settle();
       return restoreMembership();
