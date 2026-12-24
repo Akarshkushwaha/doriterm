@@ -5,8 +5,9 @@ import { ValueStore } from "../storage/value-store.ts";
 
 class LayoutStore extends ValueStore<Layout> {
   update(patch: Partial<Layout>): void {
-    this.set({ ...this.value, ...patch });
-    guardedLocalStorage().setItem(LAYOUT_KEY, JSON.stringify(this.value));
+    const next = { ...this.value, ...patch };
+    guardedLocalStorage().setItem(LAYOUT_KEY, JSON.stringify(next));
+    this.set(next);
   }
 }
 
