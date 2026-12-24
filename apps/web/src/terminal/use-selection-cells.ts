@@ -86,7 +86,10 @@ export function useSelectionCells(wt: WTerm | null): void {
     doc.addEventListener("selectionchange", schedule);
     const stopHeld = onHeldSelection(wt.element, schedule);
     const stopHistory = wt.onHistorySelection(schedule);
-    const stopPins = pinHeldRanges(wt.element, (range, moved) => wt.pinRange(range, moved));
+    const stopPins = pinHeldRanges(wt.element, {
+      pin: (range, moved) => wt.pinRange(range, moved),
+      text: (range) => wt.rangeText(range),
+    });
     const resized = new ResizeObserver(schedule);
     resized.observe(wt.element);
     return () => {
