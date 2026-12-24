@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, pressNewTab, test } from "./fixtures.ts";
-import { type FakeRelayHost, type RelayObserver, startFakeRelayHost } from "./relay-route.ts";
+import { type RelayLine, relayLine } from "./relay-line.ts";
+import { type FakeRelayHost, startFakeRelayHost } from "./relay-route.ts";
 
 // What is typed while the connection is away must not run late: a key reaches the terminal within 10 s of being pressed or
 // the person is told that it was not sent, and nothing typed behind it goes, Enter included (#5286).
@@ -12,39 +13,6 @@ test.setTimeout(120_000);
 
 /** Longer than a typed key may wait, far below the minute the page tries to carry a session on. */
 const TOO_LONG_MS = 13_000;
-
-/** The page's sockets to the host: closed or silent, and refused while `down`. */
-function line() {
-  const open = new Set<Parameters<NonNullable<RelayObserver["opened"]>>[0]>();
-  const state = { down: false };
-  const observer: RelayObserver = {
-    opened: (socket) => (state.down ? socket.drop(4008, "still down") : open.add(socket)),
-  };
-  return {
-    observer,
-    close: () => {
-      state.down = true;
-      for (const socket of open) socket.drop(4008, "blip");
-      open.clear();
-    },
-    silence: () => {
-      state.down = true;
-      for (const socket of open) socket.silence();
-    },
-    /** Nothing passes until `goOn`, and nothing is lost: the line only stalls. */
-    pause: () => {
-      for (const socket of open) socket.pause();
-    },
-    goOn: () => {
-      for (const socket of open) socket.goOn();
-    },
-    back: () => {
-      state.down = false;
-      for (const socket of open) socket.drop(4008, "blip");
-      open.clear();
-    },
-  };
-}
 
 let host: FakeRelayHost | undefined;
 let folder = "";
@@ -58,11 +26,9 @@ test.afterEach(async () => {
   rmSync(folder, { recursive: true });
 });
 
-async function openTerminal(
-  page: Page,
-): Promise<{ readonly terminal: Locator; readonly wire: ReturnType<typeof line> }> {
+async function openTerminal(page: Page): Promise<{ readonly terminal: Locator; readonly wire: RelayLine }> {
   if (host === undefined) throw new Error("no host");
-  const wire = line();
+  const wire = relayLine();
   await host.route(page, wire.observer);
   await page.goto(await host.pairingLink());
   await page.getByRole("button", { name: "They match" }).click({ timeout: 30_000 });
@@ -160,7 +126,7 @@ test("a break of three seconds: what was typed meanwhile arrives once, in order,
 
 const PASTED = "0123456789abcdef".repeat(3_750);
 /** Pastes into a terminal whose program takes exactly that much into `file`, as the line goes silent. */
-async function pasteIntoSilence(page: Page, wire: ReturnType<typeof line>, file: string): Promise<void> {
+async function pasteIntoSilence(page: Page, wire: RelayLine, file: string): Promise<void> {
   const terminal = page.locator("[data-terminal]:visible").last();
   await expect(terminal).toContainText("$", { timeout: 20_000 });
   await terminal.getByRole("textbox").focus();

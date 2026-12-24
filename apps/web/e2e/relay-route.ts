@@ -470,6 +470,8 @@ export function startFakeRelayHost(
     readonly machine?: boolean;
     /** The host's core already runs one shell, named `existing`, before any device pairs. */
     readonly terminal?: boolean;
+    /** Where the host writes its own log, for a spec that reads it. */
+    readonly logFile?: string;
     readonly stageDeadlineMs?: number;
     /** Where the host's first space starts. A capture points this at a plain directory so no git state reaches the shot. */
     readonly cwd?: string;
@@ -490,6 +492,7 @@ export function startFakeRelayHost(
       ...(options.machine === true ? ["--machine"] : []),
       ...(options.terminal === true ? ["--terminal"] : []),
       ...(options.direct === true ? ["--direct"] : []),
+      ...(options.logFile === undefined ? [] : [`--log=${options.logFile}`]),
     ],
     cwd: options.cwd ?? join(import.meta.dirname, ".."),
     stageDeadlineMs: options.stageDeadlineMs ?? STAGE_DEADLINE_MS,
