@@ -69,13 +69,18 @@ function failureOf(value: unknown): HostStartFailure | undefined {
   };
 }
 
+/** This computer's own host, started for a page that knew it only as one of its machines. */
+export interface OwnHostEndpoint extends LocalHostEndpoint {
+  readonly hostId: string;
+}
+
 export interface DesktopBridge {
   startLocalHost(): Promise<LocalHostEndpoint>;
   /**
-   * Starts the host with this id when it is this computer's own and does not run (#5208); null when there is nothing to
+   * Starts this computer's own host when it is one of `hostIds` and does not run (#5208); null when there is nothing to
    * start. Absent from a shell that predates it.
    */
-  readonly startOwnHost?: (hostId: string) => Promise<LocalHostEndpoint | null>;
+  readonly startOwnHost?: (hostIds: readonly string[]) => Promise<OwnHostEndpoint | null>;
   /** Ends this computer's host, so the page's retry starts a new one (#2378); absent from a shell that predates it. */
   readonly restartLocalHost?: () => Promise<void>;
 }
@@ -362,9 +367,13 @@ export function desktopBridge(scope: object = globalThis): DesktopBridge | null 
       : {}),
     ...(typeof startOwn === "function"
       ? {
-          startOwnHost: async (hostId: string) => {
-            const answer: unknown = await Reflect.apply(startOwn, bridge, [hostId]);
-            return answer === null ? null : endpointOf(answer);
+          startOwnHost: async (hostIds: readonly string[]) => {
+            const answer: unknown = await Reflect.apply(startOwn, bridge, [hostIds]);
+            if (answer === null) return null;
+            const hostId: unknown = Reflect.get(Object(answer), "hostId");
+            const endpoint = endpointOf(answer);
+            if (typeof hostId !== "string") throw new Error("the desktop app did not say which host it started");
+            return { ...endpoint, hostId };
           },
         }
       : {}),

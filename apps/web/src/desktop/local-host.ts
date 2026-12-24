@@ -57,23 +57,33 @@ export async function startThisComputer(
 }
 
 /**
- * On boot, an app paired as a device with this computer's own host starts that host when nothing else runs it (#5208):
- * the host was an earlier app's and is gone with it, so the relay would never reach it again. The app is then on its own
- * loopback host as before the pairing. With other machines paired it stays on the relay, which the started host answers.
+ * On boot, an app that would reach this computer's own host over the relay starts that host when nothing else runs it
+ * (#5208). Nobody else would start it again: it was an earlier app's, which this app paired with, or the app was ended
+ * before its choice of this computer was on disk while the mesh it had joined was. The app is then on its own loopback
+ * host. With other machines paired it stays on the relay, which the started host answers.
  */
-async function bootPaired(
+async function bootOnRelay(
   startOwnHost: NonNullable<DesktopBridge["startOwnHost"]>,
   target: SettingsTarget,
+  savedMachines: () => Promise<readonly string[]>,
 ): Promise<void> {
   const saved = target.settings;
   target.restoring();
+  // A membership that cannot be read says so on its own (`restoreMembership`).
+  const known = saved.hostId === "" ? await savedMachines().catch(() => []) : [saved.hostId];
+  if (target.settings !== saved) return;
+  if (known.length === 0) return target.start();
   try {
-    const own = await startOwnHost(saved.hostId);
+    const own = await startOwnHost(known);
     if (target.settings !== saved) return;
-    if (own === null || saved.members.some(({ hostId }) => hostId !== saved.hostId)) return target.start();
-    target.update({ ...saved, mode: "loopback", loopbackUrl: own.url, token: own.token, hostKey: "", directUrl: "" });
+    if (own === null || saved.members.some(({ hostId }) => hostId !== own.hostId)) return target.start();
+    const { hostId, url, token } = own;
+    target.update({ ...saved, mode: "loopback", loopbackUrl: url, token, hostId, hostKey: "", directUrl: "" });
   } catch (cause) {
-    if (target.settings === saved) target.hostStartFailed(startFailure(cause));
+    if (target.settings !== saved) return;
+    // Nothing is dialled for settings that name no machine, so there would be nothing to show the failure on.
+    if (saved.hostId === "") target.update({ ...saved, mode: "loopback", loopbackUrl: "", token: "" });
+    target.hostStartFailed(startFailure(cause));
   }
 }
 
@@ -87,11 +97,13 @@ export async function bootConnection(
   bridge: DesktopBridge | null,
   target: SettingsTarget,
   pair: PairRunningHost = pairRunningHost,
+  /** The machines of the meshes this app has joined, as stored. */
+  savedMachines: () => Promise<readonly string[]> = async () => [],
 ): Promise<void> {
   if (bridge === null) return target.start();
   if (target.settings.mode !== "loopback") {
-    if (bridge.startOwnHost === undefined || target.settings.hostId === "") return target.start();
-    return bootPaired(bridge.startOwnHost, target);
+    if (bridge.startOwnHost === undefined) return target.start();
+    return bootOnRelay(bridge.startOwnHost, target, savedMachines);
   }
   const saved = target.settings;
   target.restoring();

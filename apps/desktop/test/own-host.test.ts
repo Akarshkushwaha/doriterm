@@ -27,9 +27,9 @@ function computer(start: () => Promise<typeof endpoint> = async () => endpoint, 
   return {
     dir,
     seen,
-    ask: (hostId: string) =>
+    ask: (...hostIds: string[]) =>
       startOwnHost(
-        hostId,
+        hostIds,
         host,
         () => service,
         (line) => seen.logs.push(line),
@@ -43,7 +43,8 @@ const failing = (code: string) =>
 describe("startOwnHost: the host of an app that is paired with its own computer (#5208)", () => {
   test("this computer's own host, which does not run, is started", async () => {
     const { dir, seen, ask } = computer();
-    expect(await ask(loadHostIdentity(dir).hostId)).toEqual(endpoint);
+    const { hostId } = loadHostIdentity(dir);
+    expect(await ask("another", hostId)).toEqual({ ...endpoint, hostId });
     expect(seen.starts).toBe(1);
   });
 

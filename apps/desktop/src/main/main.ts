@@ -536,9 +536,9 @@ function ready(): void {
   registerIpc({
     origin,
     startLocalHost: () => localHost.start(),
-    startOwnHost: (hostId) =>
+    startOwnHost: (hostIds) =>
       startOwnHost(
-        hostId,
+        hostIds,
         localHost,
         (dir) => serviceRunsHostOf(dir, context),
         (line) => console.log(line),
