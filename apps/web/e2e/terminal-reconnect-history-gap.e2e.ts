@@ -18,6 +18,28 @@ test.afterEach(() => {
   for (const address of opened.splice(0)) endAgent("host", address);
 });
 
+/**
+ * Presses Enter and waits until the page knows that it arrived: it asks the core something right behind every key. A line
+ * cut before that leaves the Enter in doubt, which terminal-reconnect-input.e2e.ts tests; here the lines printed while
+ * the line is down are.
+ */
+async function enterArrived(page: Page, link: HcSocket): Promise<void> {
+  const before = link.sent().length;
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => {
+      const asked = link
+        .sent()
+        .slice(before)
+        .findLast((frame) => frame.includes('"server.status"'));
+      const id = /"id":\d+/.exec(asked ?? "")?.[0];
+      return (
+        id !== undefined && link.received().some((frame) => frame.includes(`${id},`) && frame.includes('"result"'))
+      );
+    })
+    .toBe(true);
+}
+
 /** The core's own screen of a terminal, read with hc: what the program printed, whether or not the page has it. */
 function coreScreen(address: string): string {
   const { hc, env } = readSavedEnv(E2E_HOST_ENV);
@@ -65,7 +87,7 @@ async function reconnectPrinting(
   await expect(terminal).toContainText("kept-200", { timeout: 30_000 });
   await watchViewText(page);
   await page.keyboard.type(`sleep 1; for i in $(seq 1 ${away}); do echo away-$i; done`);
-  await page.keyboard.press("Enter");
+  await enterArrived(page, link);
   await link.drop(true);
   await expect.poll(() => coreScreen(address), { timeout: 30_000 }).toContain(`away-${away}`);
   await whileDown();
@@ -224,7 +246,7 @@ test.describe("on a large screen", () => {
     await watchViewText(page);
     const paint = String.raw`awk -v r=$(($(tput lines)-1)) -v c=$(tput cols) 'BEGIN{for(y=0;y<r;y++){for(x=0;x<c;x++)printf "\033[38;2;%d;%d;%d;48;2;%d;%d;%dm#",x%256,y%256,(x*7+y)%256,(x*3)%256,(y*5)%256,(x+y)%256;printf "\033[0m\n"}}'; echo painted-$((2+1))`;
     await page.keyboard.type(`sleep 1; for i in $(seq 1 100); do echo away-$i; done; ${paint}`);
-    await page.keyboard.press("Enter");
+    await enterArrived(page, link);
     await link.drop(true);
     await expect.poll(() => coreScreen(address), { timeout: 30_000 }).toMatch(/^painted-3$/m);
     link.restore();
