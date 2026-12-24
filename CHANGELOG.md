@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+## v0.1.151 - 2026-12-24
+
+### Terminal
+
+- A dictation started in the first terminal of a new workspace goes on when its tab is saved. Before, it could stop without
+  a word. (#5193)
+- With "Trim trailing spaces" off, copying a selection keeps the blanks after each line again.
+
+### Browser
+
+- After a page in a browser pane has closed itself, the pane opens the next address you type and Doriterm quits as usual.
+  (#5175)
+
+### Host
+
+- The host keeps running when the core stops or restarts while a paste or a file is on its way to a terminal. Before, it
+  could exit, and every device lost its connection.
+
+### Pairing
+
+- The code in Pair a device stays valid while the app adds its own window to your mesh in the background. Right after the
+  start it could be replaced a moment after it was shown. (#5180)
+
 ## v0.1.150 - 2026-12-24
 
 ### Terminal
