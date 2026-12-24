@@ -206,9 +206,10 @@ export const workspaceApi = (deps: Deps, configPath: string) => {
           notes: [],
         };
       }),
-    renameSpace: async (from: string, to: string, at: At = {}) =>
-      run(checked("renameSpace", at, AT), `rename space ${from} to ${to}`, (snap) => {
-        const space = needSpace(snap, from);
+    renameSpace: async (target: string, to: string, at: At = {}) =>
+      run(checked("renameSpace", at, AT), `rename space ${target} to ${to}`, (snap) => {
+        const space = needSpace(snap, target);
+        const from = space.name;
         if (from === to) return NOTHING;
         if (spaceNamed(snap, to) !== undefined) {
           throw new DoritermError(

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { viewOf } from "../src/doc.ts";
 import { DoritermError } from "../src/errors.ts";
 import { workspaceApi } from "../src/workspace.ts";
 import { depsFor, fakeCore, shape, space, tab } from "./support/fake-core.ts";
@@ -90,6 +91,77 @@ describe("removeSpace", () => {
     expect(await kindOf(workspaceApi(depsFor(core), NO_CONFIG).removeSpace(name))).toBe(kind);
 
     expect(core.value()).toEqual(before);
+  });
+});
+
+describe("a space by its id", () => {
+  const unnamed = () =>
+    fakeCore({
+      spaces: [
+        space("sp-empty", ""),
+        space("sp-lanes", "", [tab("tb-api", "", "t1")]),
+        space("sp-dori", "api-dori"),
+      ],
+      terminals: [
+        { address: "t1", name: "api-fix" },
+        { address: "t2", name: "web" },
+      ],
+    });
+  const layout = (core: ReturnType<typeof unnamed>) =>
+    viewOf(core.value()).map((each) => [each.id, each.name, each.tabs.length]);
+
+  test("one of two unnamed spaces is removed, the other keeps its tab", async () => {
+    const core = unnamed();
+
+    await workspaceApi(depsFor(core), NO_CONFIG).removeSpace("sp-empty");
+
+    expect(layout(core)).toEqual([
+      ["sp-lanes", "", 1],
+      ["sp-dori", "api-dori", 0],
+    ]);
+  });
+
+  test("one of two unnamed spaces is renamed, and undo takes the name back", async () => {
+    const core = unnamed();
+    const workspace = workspaceApi(depsFor(core), NO_CONFIG);
+
+    await workspace.renameSpace("sp-lanes", "lanes");
+    const renamed = layout(core);
+    await workspace.undo();
+
+    expect(renamed[1]).toEqual(["sp-lanes", "lanes", 1]);
+    expect(layout(core)[1]).toEqual(["sp-lanes", "", 1]);
+  });
+
+  test("show and move land in the space the id names and make no new one", async () => {
+    const core = unnamed();
+    const workspace = workspaceApi(depsFor(core), NO_CONFIG);
+
+    await workspace.show("t2", "sp-empty");
+    await workspace.move(["t1"], "sp-empty", { create: true });
+
+    expect(layout(core)).toEqual([
+      ["sp-empty", "", 2],
+      ["sp-lanes", "", 0],
+      ["sp-dori", "api-dori", 0],
+    ]);
+  });
+
+  test("a space with tabs is still not removed", async () => {
+    const core = unnamed();
+
+    expect(await kindOf(workspaceApi(depsFor(core), NO_CONFIG).removeSpace("sp-lanes"))).toBe(
+      "not_empty",
+    );
+  });
+
+  test("the shared name is refused with the ids to pass instead", async () => {
+    const refused = workspaceApi(depsFor(unnamed()), NO_CONFIG).removeSpace("");
+
+    expect(await refused.catch((error: unknown) => error)).toMatchObject({
+      code: "ambiguous",
+      hint: expect.stringContaining("sp-empty, sp-lanes"),
+    });
   });
 });
 
