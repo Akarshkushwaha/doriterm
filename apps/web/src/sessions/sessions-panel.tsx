@@ -2,7 +2,6 @@ import type { HcConnection } from "@doriface/client";
 import type { JsonObject } from "@doriface/protocol";
 import { Notice } from "@doriface/ui";
 import { use, useState, useSyncExternalStore } from "react";
-import { connectionStore } from "../connection/store.ts";
 import { NO_TERMINALS } from "../roster/terminals-state.ts";
 import { LiveTerminalsContext } from "../workspace/use-shown.ts";
 import { restorable } from "./restorable.ts";
@@ -48,10 +47,7 @@ export function SessionsPanel({ connection, host, heading = true }: SessionsPane
     settle(addresses);
     setFailure(null);
     restoreAll(picked, {
-      run: (params) => {
-        connectionStore.acted(connection);
-        return connection.call("terminal.run", params);
-      },
+      run: (params) => connection.call("terminal.run", params),
       onStarted: (address) => retry.delete(address),
       editLayout: host.editLayout,
       typeWhenShown: host.typeWhenShown,
