@@ -158,6 +158,36 @@ describe("catchUp", () => {
       expect((await catchUp(reads as never, "t1", { history: [], screen: ["~/work", "$"] })).kind).toBe("gap");
     });
 
+    /** A job that prints the same heading before each round: the view stood in the first. */
+    const heading = ["Build started", "Reading config", "Compiling", "Linking", "Running tests"];
+    const rounds = (count: number, tests: number): string[] =>
+      Array.from({ length: count }, (_, round) => [...heading, ...numbered(`round-${round + 1}`, 1, tests)]).flat();
+
+    test.each([[heading], [[...heading, ...numbered("round-1", 1, 15)]]])(
+      "a heading that comes again is not taken for the first one while the core holds more",
+      async (screen) => {
+        const history = rounds(3, 400);
+        expect(await catchUp(core(history, ["$"]) as never, "t1", { history: [], screen })).toEqual({
+          kind: "recovered",
+          lines: history,
+        });
+      },
+    );
+
+    test("a heading that comes again is not taken for the first one, which the core has dropped", async () => {
+      const screen = [...heading, ...numbered("round-1", 1, 15)];
+      const kept = rounds(3, 1_000).slice(1_500);
+      expect(await catchUp(core(kept, ["$"], true) as never, "t1", { history: [], screen })).toEqual({
+        kind: "gap",
+        lines: kept,
+      });
+    });
+
+    test("after a clear with nothing printed since, nothing is said, though the core did drop lines", async () => {
+      const left = { history: [], screen: ["$"] };
+      expect(await catchUp(core([], ["$"], true) as never, "t1", left)).toEqual({ kind: "none" });
+    });
+
     test.each([[["$"]], [unscrolled.screen]])("nothing printed meanwhile: nothing is added or said", async (screen) => {
       const reads = core([], screen);
       expect(await catchUp(reads as never, "t1", { history: [], screen })).toEqual({ kind: "none" });
@@ -174,16 +204,19 @@ describe("catchUp", () => {
       expect((await catchUp(core(kept, ["$"], true) as never, "t1", unscrolled)).kind).toBe("gap");
     });
 
-    test("a view that was given no older history gets what came after its screen's first line", async () => {
-      const screen = numbered("l", 2_000, 2_039);
-      const reads = core(numbered("l", 1, 2_100), numbered("l", 2_101, 2_140));
-      expect(await catchUp(reads as never, "t1", { history: [], screen })).toEqual({
-        kind: "recovered",
-        lines: numbered("l", 2_000, 2_100),
-      });
-      expect(await catchUp(core(numbered("l", 1, 1_999), screen) as never, "t1", { history: [], screen })).toEqual({
-        kind: "none",
-      });
+    test("a heading alone on the screen, come again beyond the largest read, is not taken for the first", async () => {
+      const reads = core(rounds(3, 4_000), ["$"]);
+      expect((await catchUp(reads as never, "t1", { history: [], screen: heading })).kind).toBe("gap");
+    });
+
+    test("after a clear, what was printed since is everything: nothing is said", async () => {
+      const history = ["$ print", ...numbered("l", 1, 80)];
+      for (const screen of [["$"], unscrolled.screen])
+        // oxlint-disable-next-line no-await-in-loop -- two reads of a fake core
+        expect(await catchUp(core(history, ["$"], true) as never, "t1", { history: [], screen })).toEqual({
+          kind: "recovered",
+          lines: history,
+        });
     });
   });
 

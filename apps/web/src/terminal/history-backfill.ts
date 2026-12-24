@@ -21,8 +21,6 @@ const ANCHOR_LINES = 40;
 const CONTEXT_LINES = 400;
 /** The history rows asked of the core: a small read first, a larger one when the view's place lies further back. */
 export const READ_STEPS = [500, 5_000] as const;
-/** How many written lines at the top of a view's screen find its place, for a view with no history (#5290). */
-const SCREEN_ANCHOR_LINES = 5;
 
 /** Where a view left off: its newest history lines, and its screen, both joined as hc's `terminal.read` joins them. */
 export interface LeftOff {
@@ -137,34 +135,25 @@ export function backfillOf(view: readonly string[], core: Pick<CoreHistory, "lin
 }
 
 /**
- * What a reattach adds to a view that stood at `view`. One whose history was still empty has its place at the top of
- * its screen (#5290): that screen is cleared for the core's repaint, so the lines from there on are added. Without that
- * place, a core that dropped nothing gives all it has; from any other, lines are missing.
+ * What a reattach adds to a view that stood at `view`. One whose history was still empty stood at its terminal's first
+ * line (#5290), and its screen is cleared for the core's repaint, so it lacks all the core's history. That is everything
+ * when the core dropped none, or when a `clear` dropped it, on both sides: then it begins with the view's screen.
+ * Otherwise lines are missing. The screen is never searched for: a heading or a prompt that came again would pass for it.
  */
 function missedBy(view: LeftOff, core: CoreHistory): Backfill {
   if (view.history.length > 0) return backfillOf(view.history, core);
-  const place = screenPlace(view.screen, core);
-  if (place === null && !core.intact) return { kind: "gap", lines: core.lines };
-  const lines = core.lines.slice(place ?? 0);
-  return lines.length === 0 ? { kind: "none" } : { kind: "recovered", lines };
+  if (core.lines.length === 0) return { kind: "none" };
+  const everything = core.intact || (core.whole && beginsWith([...core.lines, ...core.screen], view.screen));
+  return { kind: everything ? "recovered" : "gap", lines: core.lines };
 }
 
-/**
- * Where the top of a view's screen is in what the core holds, as an index into its history and the screen under it.
- * Fewer lines than SCREEN_ANCHOR_LINES, or lines found twice, could be a prompt that came again: then it is not known.
- * The last line compared may have grown since, so it is matched as a prefix, as in `missedLines`.
- */
-function screenPlace(screen: readonly string[], core: CoreHistory): number | null {
-  const last = screen.flatMap((line, row) => (line === "" ? [] : [row]))[SCREEN_ANCHOR_LINES - 1];
-  if (last === undefined) return null;
-  const all = [...core.lines, ...core.screen];
-  const places = all.flatMap((_, at) =>
-    (all[at + last] ?? "").startsWith(screen[last] ?? "") &&
-    screen.slice(0, last).every((line, row) => all[at + row] === line)
-      ? [at]
-      : [],
+/** Whether `lines` begin with a view's screen. Its last written line may have grown since, so it is matched as a prefix. */
+function beginsWith(lines: readonly string[], screen: readonly string[]): boolean {
+  const last = screen.findLastIndex((line) => line !== "");
+  if (last === -1) return false;
+  return (
+    (lines[last] ?? "").startsWith(screen[last] ?? "") && screen.slice(0, last).every((line, at) => lines[at] === line)
   );
-  return places.length === 1 ? (places[0] ?? null) : null;
 }
 
 /**
