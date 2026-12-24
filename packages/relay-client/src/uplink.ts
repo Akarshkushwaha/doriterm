@@ -99,7 +99,6 @@ export interface UplinkOptions {
 
 /** One socket's way out for mux frames, and its acks for what came in. */
 interface Wire {
-  readonly progress: SessionProgress;
   readonly ws: WebSocket;
   arrived(bytes: number): void;
   /** The socket took the frame ("sent"), a batch holds it ("held"), or it can no longer be carried ("refused"). */
@@ -135,6 +134,7 @@ export class Uplink {
   readonly #stop = Promise.withResolvers<number>();
   readonly #pairSlots = new PairSlotRequests();
   readonly #passes: UplinkPasses | undefined;
+  readonly #progress: SessionProgress;
   #socket: WebSocket | undefined;
   #batcher: FrameBatcher | undefined;
   #stopPings: (() => void) | undefined;
@@ -161,6 +161,7 @@ export class Uplink {
     this.#url = relaySocketUrl(options.relayUrl, `/v1/host/${hostId}${query}`);
     this.#relayOrigin = relayOriginOf(this.#url);
     this.stopped = this.#stop.promise;
+    this.#progress = new SessionProgress(options.wakeClock ?? systemWakeClock);
     const { proofs } = options;
     this.#passes =
       proofs === undefined
@@ -250,6 +251,7 @@ export class Uplink {
   #connect(): void {
     this.#timer = undefined;
     this.#answeredAt = undefined;
+    this.#progress.connected();
     this.#options.onState?.({ state: "connecting", attempt: this.#attempt });
     const url = this.#passes?.attemptUrl(this.#url) ?? this.#url;
     const ws = (this.#options.createSocket ?? defaultCreateSocket)(url);
@@ -268,7 +270,6 @@ export class Uplink {
         : undefined;
     this.#batcher = batcher;
     const wire: Wire = {
-      progress: new SessionProgress(this.#options.wakeClock ?? systemWakeClock),
       ws,
       arrived: (bytes) => {
         const ack = acks.ackFor(bytes);
@@ -351,7 +352,7 @@ export class Uplink {
     }
     const session = this.#sessions.get(frame.sessionId);
     if (frame.type === MuxType.Data && session !== undefined) {
-      if (!session.answered && frame.payload.byteLength > 0) wire.progress.requested(session);
+      if (!session.answered && frame.payload.byteLength > 0) this.#progress.requested(session);
       return session.deliver(frame.payload);
     }
     if (frame.type === MuxType.PairSlotAck) {
@@ -368,14 +369,12 @@ export class Uplink {
     }
     if (frame.type === MuxType.Close) {
       if (session === undefined) return;
-      if (
-        frame.code === CloseCode.IdleTimeout &&
-        !session.answered &&
-        this.#activeSessions().length === 0 &&
-        wire.progress.stalled(session)
-      ) {
-        // Keep serving existing sessions. With none left, use the same redial path as a silent relay.
-        const reason = "no host answer to new sessions for 60 s";
+      // Keep serving existing sessions. With none left, use the same redial path as a silent relay.
+      const reason =
+        frame.code === CloseCode.IdleTimeout && !session.answered && this.#activeSessions().length === 0
+          ? this.#progress.stalled(session)
+          : undefined;
+      if (reason !== undefined) {
         this.#stopPings?.();
         this.#stopDeadline?.();
         closeSocket(ws, CloseCode.IdleTimeout, reason);
@@ -400,7 +399,7 @@ export class Uplink {
           const verdict = admission(sessionClass, this.#activeSessions());
           if (verdict.kind === "evict") this.#evict(verdict.session);
           if (verdict.kind !== "refuse") {
-            wire.progress.answered();
+            this.#progress.answered();
             return true;
           }
           this.#options.onRefused?.({ sessionId, reason: "active_cap" });

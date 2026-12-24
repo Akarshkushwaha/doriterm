@@ -231,12 +231,12 @@ async function stalledAcceptor() {
   let now = 0;
   const started = await start({ batch: true, wakeClock: { ...systemWakeClock, mono: () => now } });
   const { socket } = started;
-  const timeout = (id: number, data = true, delay = 10_000) => {
-    socket.relay(encodeOpen(id));
-    if (data) socket.relay(encodeData(id, new Uint8Array([1])));
+  const timeout = (id: number, data = true, delay = 10_000, on = socket) => {
+    on.relay(encodeOpen(id));
+    if (data) on.relay(encodeData(id, new Uint8Array([1])));
     now += delay;
-    socket.dispatchEvent(new MessageEvent("message", { data: PONG }));
-    socket.relay(encodeBatch([encodeClose(id, CloseCode.IdleTimeout)]));
+    on.dispatchEvent(new MessageEvent("message", { data: PONG }));
+    on.relay(encodeBatch([encodeClose(id, CloseCode.IdleTimeout)]));
   };
   return { ...started, timeout };
 }
@@ -251,6 +251,21 @@ test("a responsive relay cannot keep a silent host connected through a minute of
     const next = await redial;
     expect(next.url).toBe(socket.url);
     expect(next.closed).toBeUndefined();
+  } finally {
+    uplink.stop();
+  }
+});
+
+test("a host as silent on its next connection waits twice as long before it redials again (#4095)", async () => {
+  const { uplink, timeout, redial } = await stalledAcceptor();
+  try {
+    for (let id = 1; id <= 7; id++) timeout(id);
+    const next = await redial;
+    next.relay(new Uint8Array(32));
+    for (let id = 1; id <= 12; id++) timeout(id, true, 10_000, next);
+    expect(next.closed).toBeUndefined();
+    timeout(13, true, 10_000, next);
+    expect(next.closed?.code).toBe(CloseCode.IdleTimeout);
   } finally {
     uplink.stop();
   }
