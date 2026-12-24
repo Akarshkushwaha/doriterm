@@ -136,10 +136,16 @@ export async function resumeOn(
   }
   const end = session.endsAt(answer.received);
   if (end !== null) {
-    session.sendReplay(link, replay.slice(0, Math.max(0, end - answer.received)));
+    let cause: unknown;
+    try {
+      session.sendReplay(link, replay.slice(0, Math.max(0, end - answer.received)));
+    } catch (error) {
+      // The link broke again. Still a refusal: another try would be asked anew, and could send the rest after all.
+      cause = error;
+    }
     drain();
     link.close();
-    throw new SecureLinkError(CloseCode.ResumeRefused, "a record the host missed must not be sent any more");
+    throw new SecureLinkError(CloseCode.ResumeRefused, "a record the host missed must not be sent any more", { cause });
   }
   session.sendReplay(link, replay);
   session.rebind(link, drain());

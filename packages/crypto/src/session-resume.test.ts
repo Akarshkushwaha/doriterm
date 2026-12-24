@@ -400,6 +400,21 @@ describe("a record that must not be sent any more", () => {
     },
   );
 
+  test("a link that breaks as the records before it go out ends it all the same: a later try must not send the rest", async () => {
+    let first = 0;
+    const { client, from, clientEnd } = await silent(() => first);
+    first = from + 1;
+    const send = clientEnd.send.bind(clientEnd);
+    let sends = 0;
+    clientEnd.send = (message) => {
+      sends += 1;
+      if (sends > 1) throw new Error("the link broke");
+      send(message);
+    };
+    const refused = await client.resume(clientEnd).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ code: CloseCode.ResumeRefused, cause: new Error("the link broke") });
+  });
+
   test("with none, the session is carried on as before", async () => {
     const { client, server, received, clientEnd, served } = await silent(() => null);
     await client.resume(clientEnd);
