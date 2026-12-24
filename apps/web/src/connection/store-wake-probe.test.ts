@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from "bun:test";
-import { type HcConnection, HcTimeoutError } from "@doriface/client";
+import type { HcConnection } from "@doriface/client";
 import type { OpenConnection } from "./connect.ts";
 import { type ConnectionSettings, DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "./settings.ts";
 import type { ConnectionState } from "./store.ts";
@@ -50,14 +50,12 @@ function core(answers: boolean | "error", { deafClose = false }: { readonly deaf
       if (deafClose) return;
       for (const listener of listeners) listener(error);
     },
-    call: (method: string, _params: unknown, options: { readonly timeoutMs?: number } = {}) => {
+    call: (method: string, _params: unknown, options: { readonly signal?: AbortSignal } = {}) => {
       calls.push(method);
       if (answers === "error") return Promise.reject(new Error("the core refused the call"));
       if (answers) return Promise.resolve([]);
       return new Promise((_resolve, reject) => {
-        if (options.timeoutMs !== undefined) {
-          setTimeout(() => reject(new HcTimeoutError(method, options.timeoutMs ?? 0)), options.timeoutMs);
-        }
+        options.signal?.addEventListener("abort", () => reject(options.signal?.reason));
       });
     },
   };
@@ -111,7 +109,7 @@ test("a wake with a live link asks the core once and leaves the link alone (#653
   jest.advanceTimersByTime(30_000);
   await flush();
 
-  expect(live.calls).toEqual(["terminal.list"]);
+  expect(live.calls).toEqual(["server.status"]);
   expect(live.closed()).toBe(false);
   expect(attempts).toBe(1);
   expect(store.state.phase).toBe("open");
@@ -169,7 +167,7 @@ test("a probe's drop is reported as the unanswered probe, not as a missing heart
 
   const error = store.state.phase === "failed" ? store.state.error : undefined;
   expect(error).toBeInstanceOf(WakeProbeUnansweredError);
-  expect(error).toMatchObject({ method: "terminal.list", timeoutMs: 10_000 });
+  expect(error).toMatchObject({ method: "server.status", timeoutMs: 10_000 });
   store.stop();
 });
 
@@ -190,7 +188,7 @@ test("a wake whose call the core refuses still leaves the link alone: a refusal 
   jest.advanceTimersByTime(30_000);
   await flush();
 
-  expect(refusing.calls).toEqual(["terminal.list"]);
+  expect(refusing.calls).toEqual(["server.status"]);
   expect(refusing.closed()).toBe(false);
   expect(attempts).toBe(1);
   store.stop();
@@ -211,7 +209,7 @@ test("several wakes while a probe is out cost one call and at most one close (#6
   await flush();
   store.retryNow();
   await flush();
-  expect(quiet.calls).toEqual(["terminal.list"]);
+  expect(quiet.calls).toEqual(["server.status"]);
 
   jest.advanceTimersByTime(10_000);
   await flush();

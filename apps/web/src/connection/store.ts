@@ -34,6 +34,7 @@ import {
   watchReconnectVisibility,
 } from "./visibility-watch.ts";
 import { resumeOnWake, unprovenLinks } from "./wake.ts";
+import { ActedCheck } from "./acted-check.ts";
 import { WakeProbe, type WakeProbing } from "./wake-probe.ts";
 
 /** How a live link ended: the close code its socket gave, and whether this client closed it itself (a wake check). */
@@ -140,6 +141,8 @@ export class ConnectionStore {
   readonly #save: Saver;
   /** A wake's check on the open link: a socket the page slept on can be half-open (#653), and input must not go into it. */
   readonly #wake: WakeProbe;
+  /** Asks the open link when nothing answers what a person did: a laptop that left its Wi-Fi fires no page event. */
+  readonly #quiet: ActedCheck;
   /** The open connection's session resume, when its path has a session to carry on (contract v1.11). */
   #resume: ResumeWiring | null = null;
   readonly #links: typeof unprovenLinks;
@@ -169,6 +172,7 @@ export class ConnectionStore {
     this.#wake = new WakeProbe(probing);
     this.#links = probing.links ?? unprovenLinks;
     this.#now = now;
+    this.#quiet = new ActedCheck((connection) => this.#askQuiet(connection), now);
     this.#sight = sight;
     this.#random = random;
   }
@@ -247,6 +251,7 @@ export class ConnectionStore {
 
   stop(): void {
     this.#wake.stop();
+    this.#quiet.stop();
     this.#resume?.stop();
     this.#resume = null;
     this.#closedFor = null;
@@ -584,6 +589,25 @@ export class ConnectionStore {
   }
 
   /**
+   * A person typed into `connection` or asked it for something. Only a link whose session can be carried on is watched: a
+   * wrong guess then costs a resume, not the connection, and the others stay on this computer or have only the heartbeat.
+   */
+  acted(connection: HcConnection): void {
+    if (this.#watches(connection)) this.#quiet.acted(connection);
+  }
+
+  #askQuiet(connection: HcConnection): void {
+    if (this.#watches(connection)) this.#probe(connection);
+  }
+
+  #watches(connection: HcConnection): boolean {
+    const state = this.#state;
+    return (
+      state.phase === "open" && state.connection === connection && this.#resume !== null && !this.#resume.resumer.active
+    );
+  }
+
+  /**
    * Checks the open link (see WakeProbe): the open state says so while the check is out, and a check that goes unanswered
    * closes the link, so the drop reconnects as any other drop does.
    */
@@ -595,11 +619,12 @@ export class ConnectionStore {
         if (state.phase === "open" && state.connection === connection) this.#set({ ...state, proving });
       },
       (reason) => {
-        if (this.#state.phase !== "open" || this.#state.connection !== connection) return;
+        if (this.#state.phase !== "open" || this.#state.connection !== connection) return false;
         // A session that can be carried on takes the loss and dials again; any other link is closed and reconnected.
-        if (this.#resume?.lost(reason) === true) return;
+        if (this.#resume?.lost(reason) === true) return true;
         this.#closedFor = reason;
         connection.close();
+        return false;
       },
     );
   }
