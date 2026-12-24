@@ -51,23 +51,32 @@ const ASK_EVERY_MS = 1_000;
 export class SessionInput {
   readonly #sent: () => number;
   readonly #ask: () => Promise<unknown>;
+  readonly #uploading: () => boolean;
   /** Keys written since the last question, and whether one is out. */
-  #unasked: { readonly at: Moment; readonly late: () => void }[] = [];
+  #unasked: { readonly at: Moment; readonly behindLarge: boolean; readonly late: () => void }[] = [];
   #asking = false;
   /** How often the session was carried on or ended: a question from before says nothing about its keys (`#question`). */
   #resumes = 0;
   #written: Written[] = [];
-  #settled = false;
+  /** Where the session ended, once it did. */
+  #end: number | null = null;
+  /** Pastes written, and how many of them an answer has shown to be there: what is typed behind one takes as long as it. */
+  #pastes = 0;
+  #pastesThere = 0;
 
-  /** `sent`: how many records the session has sent. `ask`: a small call the core answers at once. */
-  constructor(sent: () => number, ask: () => Promise<unknown>) {
+  /**
+   * `sent`: how many records the session has sent. `ask`: a small call the core answers at once. `uploading`: whether a
+   * large request, a file, may still be on its way.
+   */
+  constructor(sent: () => number, ask: () => Promise<unknown>, uploading: () => boolean) {
     this.#sent = sent;
     this.#ask = ask;
+    this.#uploading = uploading;
   }
 
   /** Whether the session ended knowing what the host got: everybody concerned has been told. */
   get settled(): boolean {
-    return this.#settled;
+    return this.#end !== null;
   }
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
@@ -78,11 +87,14 @@ export class SessionInput {
     const written = write();
     if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
-    if (written && kind === "key") {
-      this.#unasked.push({ at, late });
-      this.#question();
+    if (!written) return false;
+    if (kind === "paste") this.#pastes += 1;
+    else {
+      const behindLarge = this.#pastes > this.#pastesThere || this.#uploading();
+      this.#unasked.push({ at, behindLarge, late });
     }
-    return written;
+    this.#question();
+    return true;
   }
 
   /**
@@ -91,14 +103,16 @@ export class SessionInput {
    * program that prints gives them all the time.
    */
   #question(): void {
-    if (this.#asking || this.#unasked.length === 0) return;
+    if (this.#asking || (this.#unasked.length === 0 && this.#pastes === this.#pastesThere)) return;
     this.#asking = true;
     const keys = this.#unasked.splice(0);
+    const pastes = this.#pastes;
     const resumes = this.#resumes;
     const answered = (): void => {
+      this.#pastesThere = pastes;
       // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
       if (this.#resumes !== resumes) return;
-      const late = keys.filter(({ at }) => ageMs(at) >= KEY_LATE_MS);
+      const late = keys.filter(({ at, behindLarge }) => !behindLarge && ageMs(at) >= KEY_LATE_MS);
       for (const tell of new Set(late.map((key) => key.late))) tell();
     };
     // A connection that ends first answers nothing: `endsAt`, or the terminal's own close, says what became of the keys.
@@ -110,12 +124,14 @@ export class SessionInput {
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
     this.#resumes += 1;
+    // It has ended, and that was told: another try must not send the rest after all.
+    if (this.#end !== null) return Math.max(this.#end, received);
     this.#written = this.#written.filter(({ last }) => last >= received);
     const late = this.#written.findIndex(({ kind, at }) => kind === "key" && ageMs(at) >= KEY_LATE_MS);
     const behind = late === -1 ? [] : this.#written.slice(late);
     const [first] = behind;
     if (first === undefined) return null;
-    this.#settled = true;
+    this.#end = first.first;
     this.#written = [];
     for (const notSent of new Set(behind.map((each) => each.notSent))) notSent();
     return first.first;

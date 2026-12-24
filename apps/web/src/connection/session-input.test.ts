@@ -16,9 +16,11 @@ function session() {
   let sent = 0;
   const connection = {} as HcConnection;
   const answers: (() => void)[] = [];
+  let uploading = false;
   const input = new SessionInput(
     () => sent,
     () => new Promise((answer) => answers.push(() => answer(undefined))),
+    () => uploading,
   );
   sessionInput.set(connection, input);
   const open: InputSink = { write: () => ((sent += 1), true) };
@@ -38,7 +40,7 @@ function session() {
     held.watch();
     return { held, notices };
   };
-  return { input, terminal, other: () => (sent += 1), answers };
+  return { input, terminal, other: () => (sent += 1), answers, upload: (on: boolean) => (uploading = on) };
 }
 
 test("keys typed 1 s and 38 s into a silence of 43 s: neither goes, and there is one notice", () => {
@@ -153,12 +155,13 @@ test("a line that answers in time says nothing, and typing on costs one question
   expect(answers.length).toBeLessThanOrEqual(4);
 });
 
-test("the terminal's own answers and a paste ask nothing", () => {
+test("a paste is asked for once, so that a key long after it is judged again; the terminal's own answers ask nothing", () => {
   const { terminal, answers } = session();
   const { held } = terminal();
   held.send("\u001b[?62c", "answer");
-  held.send("a paste", "paste");
   expect(answers).toEqual([]);
+  held.send("a paste", "paste");
+  expect(answers).toHaveLength(1);
 });
 
 test("an answer that waited out a break says nothing: the host had the keys, or the resume has judged them", async () => {
@@ -170,4 +173,46 @@ test("an answer that waited out a break says nothing: the host had the keys, or 
   answers[0]?.();
   await settle();
   expect(notices).toEqual([]);
+});
+
+test("a session that ended at a key sends nothing more, however often it is asked again", () => {
+  const { input, terminal } = session();
+  const { held, notices } = terminal();
+  held.send("a paste", "paste");
+  held.send("x");
+  jest.advanceTimersByTime(KEY_LATE_MS);
+  expect(input.endsAt(0)).toBe(1);
+  // The link broke again before the paste was through: the next try, if there is one, must not send the key after all.
+  expect([input.endsAt(0), input.endsAt(1), input.endsAt(2)]).toEqual([1, 1, 2]);
+  expect(notices).toEqual(["expired"]);
+});
+
+test("a key behind a large paste or a file on a sound line takes long, and nothing is said", async () => {
+  const { terminal, answers, upload } = session();
+  const { held, notices } = terminal();
+  held.send("a large paste", "paste");
+  held.send("\r");
+  jest.advanceTimersByTime(5_000);
+  held.send("typed on");
+  jest.advanceTimersByTime(11_000);
+  answers[0]?.();
+  await settle();
+  jest.advanceTimersByTime(1_000);
+  answers[1]?.();
+  await settle();
+  jest.advanceTimersByTime(1_000);
+  upload(true);
+  held.send("x");
+  upload(false);
+  jest.advanceTimersByTime(16_000);
+  answers[2]?.();
+  await settle();
+  expect(notices).toEqual([]);
+  // Both are through now: a key that comes late after them is told again.
+  jest.advanceTimersByTime(1_000);
+  held.send("y");
+  jest.advanceTimersByTime(16_000);
+  answers[3]?.();
+  await settle();
+  expect(notices).toEqual(["late"]);
 });

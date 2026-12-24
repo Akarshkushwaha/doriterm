@@ -54,6 +54,7 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
   const input = new SessionInput(
     () => session.secure.counters.sent,
     async () => connection.call("server.status", {}, { timeoutMs: STALL_MAX_MS }),
+    () => connection.uploading,
   );
   sessionInput.set(connection, input);
   session.secure.allowResume({ endsAt: input.endsAt });
