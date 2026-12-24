@@ -91,8 +91,11 @@ describe("glob", () => {
   test.each([0, 1.5, Number.POSITIVE_INFINITY])("a limit of %p is usage", async (limit) => {
     const { box, home } = await seeded();
 
-    for (const work of [box.files.glob("*", { limit }), box.files.grep(home, "a", { limit })])
-      await expect(work).rejects.toMatchObject({ kind: "usage" });
+    for (const work of [
+      () => box.files.glob("*", { limit }),
+      () => box.files.grep(home, "a", { limit }),
+    ])
+      await expect(work()).rejects.toMatchObject({ kind: "usage" });
   });
 
   test("a folder that is a link is searched under the link's name", async () => {
