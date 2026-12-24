@@ -1,14 +1,13 @@
 // Where a new panel block goes in a window: split beside a pane, or a tab of its own in a space.
 // Shared by every call that opens a panel (dt.viewer.open, dt.git.show).
 import type { Plan, Snapshot } from "./commit.ts";
-import { spaceFor } from "./doc.ts";
 import { DoritermError } from "./errors.ts";
 import type { Raw } from "./json.ts";
 import type { Op } from "./ops.ts";
 import type { Node } from "./pane-tree.ts";
 import { edgeOf, findPane, mayChange, type Side } from "./panes.ts";
 import { LOCAL } from "./rpc.ts";
-import { spaceOf } from "./space-lookup.ts";
+import { newSpace, spaceOf } from "./space-lookup.ts";
 import { paneOf } from "./viewer-model.ts";
 import { freshId, idOf } from "./vendor/doriterm-layout/layout/node.ts";
 import { placeBeside } from "./vendor/doriterm-layout/layout/tree.ts";
@@ -46,7 +45,7 @@ const newTab = (snap: Snapshot, spaceName: string | undefined, tab: Raw): readon
   if (spaceName !== undefined && snap.spaces.length > 0) {
     throw usage(`no space is named '${spaceName}'`, "dt.workspace.spaces() lists the spaces");
   }
-  const home = spaceFor(spaceName ?? "Home");
+  const home = newSpace(snap, spaceName ?? "Home");
   return [
     { kind: "space.add", space: home },
     { kind: "tab.add", space: String(home["id"]), tab },

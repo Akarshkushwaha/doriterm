@@ -22,6 +22,8 @@ const window = () =>
     ],
   });
 
+type Workspace = ReturnType<typeof workspaceApi>;
+
 const kindOf = (work: Promise<unknown>): Promise<string> =>
   work.then(
     () => "resolved",
@@ -145,6 +147,34 @@ describe("a space by its id", () => {
       ["sp-lanes", "", 0],
       ["sp-dori", "api-dori", 0],
     ]);
+  });
+
+  test("ensureSpace given the id of a space that is there makes no second one", async () => {
+    const core = unnamed();
+
+    const change = await workspaceApi(depsFor(core), NO_CONFIG).ensureSpace("sp-empty");
+
+    expect(change.written).toBe(false);
+  });
+
+  test("a space is not renamed to another one's id", async () => {
+    const workspace = workspaceApi(depsFor(unnamed()), NO_CONFIG);
+
+    expect(await kindOf(workspace.renameSpace("api-dori", "sp-empty"))).toBe("ambiguous");
+  });
+
+  test.each([
+    ["show", (ws: Workspace, id: string) => ws.show("t2", id)],
+    ["move", (ws: Workspace, id: string) => ws.move(["t1"], id, { create: true })],
+    ["ensureSpace", (ws: Workspace, id: string) => ws.ensureSpace(id)],
+  ])("%s given the id of a space that is gone is refused and makes none", async (_name, call) => {
+    const core = unnamed();
+    const before = core.value();
+
+    const gone = `spc${"0a".repeat(16)}`;
+    expect(await kindOf(call(workspaceApi(depsFor(core), NO_CONFIG), gone))).toBe("missing");
+
+    expect(core.value()).toEqual(before);
   });
 
   test("a space with tabs is still not removed", async () => {
