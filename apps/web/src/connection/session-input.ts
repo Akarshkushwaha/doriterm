@@ -109,10 +109,11 @@ export class SessionInput {
       const behindLarge = this.#pastes > this.#pastesThere || this.#uploading();
       this.#unasked.push({ at, behindLarge, late });
     }
-    this.#askSoon ??= setTimeout(() => {
-      this.#askSoon = undefined;
-      this.#question();
-    }, ASK_AFTER_MS);
+    if (this.#askSoon === undefined)
+      this.#askSoon = setTimeout(() => {
+        this.#askSoon = undefined;
+        this.#question();
+      }, ASK_AFTER_MS);
     return true;
   }
 
