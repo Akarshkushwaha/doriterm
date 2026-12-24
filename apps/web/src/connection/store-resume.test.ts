@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import type { OpenConnection } from "./connect.ts";
 import { type ConnectionSettings, DEFAULT_SETTINGS } from "./settings.ts";
 import { UnprovenLinks } from "./wake.ts";
+import { HeldInput } from "../terminal/held-input.ts";
 
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
 const { ConnectionStore } = await import("./store.ts");
@@ -122,6 +123,35 @@ test("a session the host refuses to carry on drops the connection, and the store
   expect(session.calls.resumes).toBe(1);
   store.stop();
 });
+
+test.each([
+  ["ok", ["l", "s"], []],
+  ["revoked", [], ["l", "s"]],
+] as const)(
+  "keys typed while a session is carried on go into it only once it is back: %s",
+  async (outcome, written, waiting) => {
+    const session = opened(outcome);
+    const links = new UnprovenLinks();
+    const store = await openStore(session, links);
+    const took: unknown[] = [];
+    const held = new HeldInput(
+      links,
+      () => session.open.connection,
+      () => ({ write: (data) => (took.push(data), true) }),
+    );
+    const unwatch = held.watch();
+    session.drop();
+    held.send("l");
+    held.send("s");
+    await settle();
+    await settle();
+    expect(took).toEqual([...written]);
+    // What a session given up never took waits for the next stream, or is said to be not sent.
+    expect(held.pending.map(({ data }) => data)).toEqual([...waiting]);
+    unwatch();
+    store.stop();
+  },
+);
 
 test("while the session is being carried on, the open state says why the last dial failed, until the session is back", async () => {
   const session = opened("offline-then-ok");
