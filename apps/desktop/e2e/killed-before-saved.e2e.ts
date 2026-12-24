@@ -46,6 +46,15 @@ function alive(pid: number): boolean {
   }
 }
 
+/** Kills `pid`, which may end by itself at any moment. */
+function kill(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+  }
+}
+
 /** How many meshes the page has stored; a finished IndexedDB write outlives a killed app. */
 const storedMeshes = (page: Page): Promise<number> =>
   page.evaluate(async () => {
@@ -84,9 +93,9 @@ test("an app killed before its choice of this computer was on disk has its termi
   process.kill(pid, "SIGKILL");
   await expect.poll(() => alive(pid)).toBe(false);
   // Windows ends the host with the app; a host that outlived it elsewhere would answer the next start and hide the loss.
-  for (const host of home.hosts()) if (alive(host)) process.kill(host, "SIGKILL");
+  for (const host of home.hosts()) kill(host);
   await closed;
-  expect(home.hosts().some(alive)).toBe(false);
+  await expect.poll(() => home.hosts().some(alive)).toBe(false);
   // Whether the join or Chromium's late write is first is a race. The folder as this app had it on disk before the choice
   // is what a kill before the write leaves, whichever won here.
   rmSync(settings, { recursive: true });
