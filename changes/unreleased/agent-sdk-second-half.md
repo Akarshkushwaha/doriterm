@@ -32,7 +32,7 @@
 - In the agent SDK, `dt.browser.stream()` no longer keeps a script alive for minutes, and a failed
   `dt.browser.connect()` gives the pane back. (#5007)
 - In the agent skill's MCP server, `mesh_invite` works with a scope, `mesh_member` exists, and `viewer_select` with
-  only one line no longer clears the selection. (#5010)
+  only one line is refused. (#5010)
 - In the agent SDK, bunshin commands may run longer than an hour, an argv runs its own program instead of a shell
   builtin, and one interrupted message no longer blocks its topic. (#5012)
 - In the agent SDK, `box.stats()` still reports load and memory when `docker` or `omo` hangs for good, and a stream
@@ -91,10 +91,9 @@
   shows its file. (#5060)
 - In the agent SDK, opening a pane in a space whose name two spaces share is refused. It used to pick the first one.
   (#5061)
-- In the agent SDK, `dt.sessions.restore` and `dismiss` leave the terminals you opened yourself alone unless the agent
+- In the agent SDK, `dt.sessions.restore` and `dismiss` act on a terminal you opened yourself only when the agent
   passes your own words asking for it. (#5064)
-- In the agent SDK, `dt.browser.stream()` from a script outside a terminal also waits until the person leaves the
-  pane. (#5066)
+- In the agent SDK, `dt.browser.stream()` waits until the person leaves the pane, wherever the script runs. (#5066)
 - In the agent SDK, `dt.sessions.restore` starts a stopped xonsh, elvish, ion, PowerShell or cmd again, as the app
   does. (#5067)
 - In the agent SDK, `dt.browser.connect` refuses a misspelled option instead of ignoring it. (#5068)
@@ -135,5 +134,5 @@
 - `dt.sessions.list()` names a stopped session without terminal control sequences, as the app does (#5170)
 - The skill no longer says that the app marks the lines `dt.viewer.select` keeps; `gotoLine` and `find` show a person
   where to look (#5171)
-- In the agent SDK, `workspace.undo()` takes back a pane change made on the person's words, and empty words no longer
-  count as words (#5174)
+- In the agent SDK, `workspace.undo()` takes back a pane change made on the person's words, and `asked` must hold
+  words (#5174)
