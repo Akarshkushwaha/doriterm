@@ -150,11 +150,14 @@ async function serve(
     uplinkStatus: () => uplink?.status,
     started,
   });
+  // Set from the first moment of a stop. A relay client can still come, or finish its handshake, until the uplink ends;
+  // an hc connect started for it could bring the core back.
+  let stopping: Promise<void> | undefined;
   // An early hello is answered only once a client has been admitted and the host's own services run (#1271): before
   // that, an `hc connect` could start the session's core, and nothing a replayed message 1 reaches may start anything.
   const speculative = new SpeculativeHello({
     spawn: () =>
-      !writers.started()
+      !writers.started() || stopping !== undefined
         ? undefined
         : new HcPipe({ hc: options.hc, session: options.session, env: options.env, log: options.log }),
   });
@@ -182,6 +185,7 @@ async function serve(
     runTokens: watches.runTokens,
     home: options.env?.["HOME"] ?? homedir(),
     openPipe: (pipeOptions) => {
+      if (stopping !== undefined) return undefined;
       watches.ensure();
       writers.start();
       return new HcPipe({
@@ -276,7 +280,6 @@ async function serve(
   });
   const boundPort = server.port ?? port;
   const base = `ws://${formatHost(hostname)}:${boundPort}`;
-  let stopping: Promise<void> | undefined;
   return {
     url: `${base}/v1/hc`,
     port: boundPort,
