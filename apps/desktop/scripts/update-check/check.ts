@@ -15,9 +15,9 @@
  */
 import type { Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { attach, PROMPT, WINDOWS } from "../perf/app-session.ts";
-import { launchTiming, startApp } from "../perf/launch-timing.ts";
+import { PROMPT, WINDOWS } from "../perf/app-session.ts";
 import { installedApp, type Kind } from "./installed-app.ts";
+import { openApp, reason, runCommand, say, updateLines } from "./terminal.ts";
 
 const need = (name: string): string => {
   const value = process.env[name];
@@ -39,14 +39,9 @@ const app = installedApp(
       ]
     : [],
 );
-const env = Object.fromEntries(
-  Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
-);
 mkdirSync("shots", { recursive: true });
 
-const say = (line: string): void => console.log(`${new Date().toISOString().slice(11, 19)}Z ${line}`);
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const reason = (error: unknown): string => String(error).split("\n")[0] ?? "";
 
 async function until(what: string, ms: number, holds: () => boolean): Promise<void> {
   const deadline = Date.now() + ms;
@@ -57,21 +52,13 @@ async function until(what: string, ms: number, holds: () => boolean): Promise<vo
   }
 }
 
-/** Starts the app and attaches once its page has loaded: attached earlier, Playwright waits forever (#13). */
-async function open(): Promise<Page> {
-  const running = await startApp(app.exe(), WINDOWS ? ["--enable-logging=stderr"] : [], env);
-  await launchTiming(running, PROMPT, true);
-  const { page } = await attach(running);
-  const consent = page.getByRole("alertdialog", { name: "Diagnostics and usage analytics" });
-  await page.addLocatorHandler(consent, (choice) => choice.getByRole("button", { name: "Decline all" }).click());
-  return page;
-}
-
 /** Opens this computer's terminal from whatever the app shows, and runs a command whose answer its echo cannot match. */
 async function useThisComputer(page: Page): Promise<void> {
   const pane = page.locator("[data-focused='true'] [data-terminal]").first();
-  const use = page.getByRole("button", { name: "Use this computer" });
-  const newTerminal = page.getByRole("button", { name: "New terminal" }).first();
+  // The first-run choice can open over the page between two looks. It hides the page from `getByRole`, not its buttons.
+  const button = (name: string) => page.getByRole("button", { name, includeHidden: true });
+  const use = button("Use this computer");
+  const newTerminal = button("New terminal").first();
   const refused = page.locator("[data-hc-install-error], [data-host-start-code]").first();
   await pane.or(use).or(newTerminal).first().waitFor({ timeout: 90_000 });
   if (await use.isVisible()) {
@@ -84,39 +71,24 @@ async function useThisComputer(page: Page): Promise<void> {
     }
   }
   if (!(await pane.isVisible())) await newTerminal.click({ timeout: 60_000 });
-  const rows = async (): Promise<string> => (await pane.locator(".term-row").allTextContents()).join("\n").trimEnd();
-  await pane.getByRole("textbox").focus({ timeout: 60_000 });
-  await page.waitForFunction(
-    (prompt) =>
-      new RegExp(prompt).test(
-        Array.from(document.querySelectorAll("[data-focused='true'] .term-row"), (row) => row.textContent ?? "")
-          .join("\n")
-          .trimEnd(),
-      ),
-    PROMPT.source,
-    { timeout: 60_000, polling: 100 },
-  );
-  await page.keyboard.type(WINDOWS ? " cls; echo ok-$(40+2)" : " clear; echo ok-$((40+2))");
-  await page.keyboard.press("Enter");
-  await pane
-    .getByText("ok-42")
-    .first()
-    .waitFor({ timeout: 60_000 })
-    .catch(async (error: unknown) => {
-      throw new Error(`the command did not run; the terminal shows ${JSON.stringify(await rows())}`, { cause: error });
-    });
+  await runCommand(page, PROMPT, WINDOWS ? " cls; echo ok-$(40+2)" : " clear; echo ok-$((40+2))", "ok-42");
 }
 
 /** From the old release to the new one through the app's own banner. */
 async function update(): Promise<void> {
-  const first = await open();
+  const first = await openApp(app.exe());
   // The old release is history: what it cannot do is said, and the new one is judged below.
   await useThisComputer(first).then(
     () => say(`${old}: this computer's terminal works`),
     (error: unknown) => say(`${old}: no terminal of this computer: ${reason(error)}`),
   );
   const banner = first.locator('[data-slot="update-banner"]');
-  await banner.getByText(`Doriterm ${next} is ready`).waitFor({ timeout: 300_000 });
+  await banner
+    .getByText(`Doriterm ${next} is ready`)
+    .waitFor({ timeout: 300_000 })
+    .catch((error: unknown) => {
+      throw new Error(`no update was offered; the app wrote: ${updateLines()}`, { cause: error });
+    });
   const before = app.mainPids();
   await banner.getByRole("button", { name: "Restart to update" }).click();
   // The installer takes about 10 minutes on GitHub's Windows on ARM machines.
@@ -143,7 +115,7 @@ for (let start = 1; start <= restarts; start++) {
   await until("the end of the app", 30_000, () => app.mainPids().length === 0);
   try {
     // oxlint-disable-next-line no-await-in-loop -- as above
-    const page = await open();
+    const page = await openApp(app.exe());
     // oxlint-disable-next-line no-await-in-loop -- as above
     await useThisComputer(page).finally(() => page.screenshot({ path: `shots/start-${start}.png` }));
     say(`START ${start}/${restarts} PASS: a command ran in this computer's terminal`);
