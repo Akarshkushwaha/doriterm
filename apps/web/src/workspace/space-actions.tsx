@@ -1,5 +1,7 @@
-import { IconButton, Menu, MenuItem, type Space } from "@doriface/ui";
+import { IconButton, Menu, MenuItem, MenuReason, type Space } from "@doriface/ui";
 import { ArrowDown, ArrowUp, Ellipsis, Pencil, X } from "lucide-react";
+import { useId } from "react";
+import { notNowText } from "./connection-notices.ts";
 import { useSpaceClosing } from "./space-close-context.ts";
 import { useSpaceRenaming } from "./space-rename-context.ts";
 import type { SpaceReorder } from "./space-list.tsx";
@@ -35,9 +37,26 @@ export function SpaceMenuItems({
 }) {
   const renaming = useSpaceRenaming();
   const closing = useSpaceClosing();
+  const reason = useId();
+  // Both write the same layout, so one reason stands for both.
+  const waiting = closing.refusal(space.id);
+  const why = waiting === null ? {} : { "aria-describedby": reason };
   return (
     <>
-      <MenuItem icon={<Pencil />} disabled={renaming.refusal(space.id) !== null} onClick={() => renaming.ask(space.id)}>
+      {waiting === null ? null : (
+        <MenuReason id={reason}>
+          {notNowText(
+            waiting,
+            "Rename and Close come back by themselves. If the machine will not come back, disconnect it in Settings, Machines: its spaces go with it.",
+          )}
+        </MenuReason>
+      )}
+      <MenuItem
+        {...why}
+        icon={<Pencil />}
+        disabled={renaming.refusal(space.id) !== null}
+        onClick={() => renaming.ask(space.id)}
+      >
         Rename space…
       </MenuItem>
       {reorder === undefined ? null : (
@@ -61,6 +80,7 @@ export function SpaceMenuItems({
         </>
       )}
       <MenuItem
+        {...why}
         icon={<X />}
         destructive
         disabled={closing.refusal(space.id) !== null}
