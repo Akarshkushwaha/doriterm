@@ -79,20 +79,15 @@ function core(history: readonly string[], screen: readonly string[], dropped = f
 /** Where a view with these history lines left off; its screen counts only for one without any. */
 const past = (history: readonly string[]) => ({ history, screen: [] });
 
-const streamAt = (paintRows: number, rows: number) => ({
-  terminal: { cols: 40, rows: paintRows },
-  size: { cols: 40, rows },
-});
-
 describe("catchUp", () => {
   test("a taller screen can hold the view's anchor and missed lines above the original repaint", async () => {
     const reads = core(["one"], ["two", "three", "four", "five", "$"]);
     const repaint = Promise.resolve(["four", "five", "$"]);
-    expect(await catchUp(reads as never, "t1", past(["one", "two"]), repaint, streamAt(3, 5))).toEqual({
+    expect(await catchUp(reads as never, "t1", past(["one", "two"]), repaint)).toEqual({
       kind: "recovered",
       lines: ["three"],
     });
-    expect(await catchUp(reads as never, "t1", past(["one", "two", "three"]), repaint, streamAt(3, 5))).toEqual({
+    expect(await catchUp(reads as never, "t1", past(["one", "two", "three"]), repaint)).toEqual({
       kind: "none",
     });
   });
@@ -100,16 +95,26 @@ describe("catchUp", () => {
   test("growing a 40×5 screen to seven rows recovers both lines above a soft-wrapped repaint", async () => {
     const paint = ["A".repeat(41), "B".repeat(41), "$"];
     const reads = core(["one"], ["two", "three", ...paint]);
-    const stream = streamAt(5, 5);
-    const pending = catchUp(reads as never, "t1", past(["one"]), Promise.resolve(paint), stream);
-    stream.size = { cols: 40, rows: 7 };
-    expect(await pending).toEqual({ kind: "recovered", lines: ["two", "three"] });
+    expect(await catchUp(reads as never, "t1", past(["one"]), Promise.resolve(paint))).toEqual({
+      kind: "recovered",
+      lines: ["two", "three"],
+    });
   });
 
-  test("a repeat lower on a screen that did not grow is not extra history", async () => {
+  // hc 0.1.23 gives the last lines written as its screen, one for each row, also while the rows under them are empty.
+  test("three painted lines on a screen of five rows: the two above them are history", async () => {
     const reads = core(["one"], ["two", "three", "four", "five", "$"]);
     const repaint = Promise.resolve(["four", "five", "$"]);
-    expect(await catchUp(reads as never, "t1", past(["one"]), repaint, streamAt(5, 5))).toEqual({ kind: "none" });
+    expect(await catchUp(reads as never, "t1", past(["one"]), repaint)).toEqual({
+      kind: "recovered",
+      lines: ["two", "three"],
+    });
+  });
+
+  test("what comes again lower on a screen painted whole is not extra history", async () => {
+    const reads = core(["one"], ["four", "five", "four", "five", "$"]);
+    const repaint = Promise.resolve(["four", "five", "four", "five", "$"]);
+    expect(await catchUp(reads as never, "t1", past(["one"]), repaint)).toEqual({ kind: "none" });
   });
 
   test("reads more of the core's history until it reaches the view's place", async () => {

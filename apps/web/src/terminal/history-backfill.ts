@@ -1,4 +1,4 @@
-import type { HcConnection, TerminalSize } from "@doriface/client";
+import type { HcConnection } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
 
 /**
@@ -166,62 +166,30 @@ function beginsWith(lines: readonly string[], held: readonly string[]): boolean 
 }
 
 /**
- * How many of the core's newest history lines left its screen after `repaint`, the screen the reattach's first paint
- * drew (repaint-lines.ts), was taken: where the repaint's lines are found in the core's history and screen as read, the
- * nearest place first. Its last line is left out of the match, as output since may have added to it (a prompt that took
- * what was typed). A taller screen can also pull rows out of history above the repaint, giving a negative count.
- * Null when what was read does not show the repaint: it was read before the repaint was taken, or the screen was drawn
- * over in between.
+ * Whether the screen the reattach's first paint drew (repaint-lines.ts) is the end of what was read: then nothing was
+ * printed between the two. Its last line may have grown since, a prompt that took what was typed, so it is a prefix.
  */
-function scrolledSinceRepaint(
-  core: Pick<CoreHistory, "lines" | "screen">,
-  repaint: readonly string[],
-  growth = 0,
-): number | null {
-  let shown = repaint.length;
-  while (shown > 0 && repaint[shown - 1] === "") shown -= 1;
-  const compared = shown - 1;
-  if (compared <= 0) return 0;
-  const all = [...core.lines, ...core.screen];
-  const matches = (at: number): boolean => {
-    for (let k = 0; k < compared; k += 1) if (all[at + k] !== repaint[k]) return false;
-    return true;
-  };
-  for (let distance = 0; distance <= Math.max(core.lines.length, growth); distance += 1) {
-    if (distance <= core.lines.length && matches(core.lines.length - distance)) return distance;
-    if (distance > 0 && distance <= growth && matches(core.lines.length + distance)) return -distance;
-  }
-  return null;
+function endsWith(read: readonly string[], repaint: readonly string[]): boolean {
+  const from = read.length - repaint.length;
+  const last = repaint.length - 1;
+  if (last < 0 || from < 0) return false;
+  return repaint.every((line, row) => (row === last ? read[from + row]?.startsWith(line) : read[from + row] === line));
 }
 
 /**
- * The same count in a read made after the repaint was taken, which holds its place whatever was drawn over since: the
+ * Where the repaint begins in a read made after it was taken, which holds its place whatever was drawn over since: the
  * last place where more than the upper half of its written lines stands unbroken. An agent at work redraws the last rows
  * of its screen all the time, never the first. The last place, since an earlier one can be a print of the same view, and
- * the lines behind it would be cut; one behind the true place only shows a few lines twice.
+ * the lines behind it would be cut; one behind the true place only shows a few lines twice. Found nowhere, it is taken to
+ * stand at the end: it cannot begin further down.
  */
-function scrolledSinceTop(
-  core: Pick<CoreHistory, "lines" | "screen">,
-  repaint: readonly string[],
-  growth: number,
-): number | null {
-  const all = [...core.lines, ...core.screen];
+function placeOf(repaint: readonly string[], read: readonly string[]): number {
   const written = repaint.flatMap((line, row) => (line === "" ? [] : [row]));
-  // One line, a prompt, stands anywhere: it is taken to stand where it did.
-  if (written.length <= 1) return 0;
   const upper = written.slice(0, Math.floor(written.length / 2) + 1);
-  // Its first row has not scrolled further down than where the core's screen begins, or than a grown one pulled it.
-  const place = all
-    .slice(0, core.lines.length + growth + 1)
-    .findLastIndex((_, at) => upper.every((row) => all[at + row] === repaint[row]));
-  return place === -1 ? null : core.lines.length - place;
-}
-
-/** `found` without its last `count` lines: those the repaint draws again. */
-function withoutLast(found: Backfill, count: number): Backfill {
-  if (found.kind === "none" || count === 0) return found;
-  const lines = found.lines.slice(0, Math.max(0, found.lines.length - count));
-  return found.kind === "recovered" && lines.length === 0 ? { kind: "none" } : { kind: found.kind, lines };
+  // One line, a prompt, stands anywhere.
+  const place =
+    written.length > 1 ? read.findLastIndex((_, at) => upper.every((row) => read[at + row] === repaint[row])) : -1;
+  return place === -1 ? Math.max(0, read.length - repaint.length) : place;
 }
 
 /**
@@ -312,39 +280,38 @@ async function readBack(
  * paint draws; null when it is not known) begins. Nothing for a full-screen program; a gap with nothing to add when the
  * core could not be read or would not hold still, since then nothing is known to be whole.
  *
- * The core can answer the read before it takes the repaint: what a program prints in between has left the repaint's
- * screen and is not in what was read (#5296). A read asked for once the repaint is here can only be newer, so then the
- * history is read once more. A screen drawn over as a whole meanwhile is in neither read; the newer one still holds
- * every line that left the screen before the repaint, and at worst some that the repaint shows again.
+ * Where the repaint begins is looked for in all that was read. The core gives as its screen the last lines written, one
+ * for each row, so with empty rows under them, the cursor's or more after a `clear`, it holds lines from above the painted
+ * screen (#5296, #5299).
+ *
+ * The core can also answer the read before it takes the repaint: what a program prints in between has left the repaint's
+ * screen and is not in what was read. A read asked for once the repaint is here can only be newer, so unless the repaint is
+ * the end of the first read, the history is read once more. A screen drawn over as a whole meanwhile is in neither read:
+ * then some lines can come twice.
  */
 export async function catchUp(
   connection: Pick<HcConnection, "call">,
   address: string,
   view: LeftOff,
   repaint: Promise<readonly string[] | null> = Promise.resolve(null),
-  stream?: { readonly terminal: TerminalSize; readonly size: TerminalSize },
 ): Promise<Backfill> {
   const { found, core } = await readBack(connection, address, view, READ_STEPS);
   if (core === null) return found;
   const shown = await repaint;
   if (shown === null) return found;
-  const upToRepaint = (read: Backfill, from: CoreHistory, newer: boolean): Backfill | null => {
-    // The live size is read after the history's answer: a resize can land while it is in flight. Both sizes count
-    // physical rows. The read joins soft wraps, so at most this many logical lines can precede the old repaint.
-    const growth = stream === undefined ? 0 : Math.max(0, stream.size.rows - stream.terminal.rows);
-    const scrolled = newer ? scrolledSinceTop(from, shown, growth) : scrolledSinceRepaint(from, shown, growth);
-    // Found further up in a read that may be older, it can be an earlier print of the same view: only a newer read tells.
-    if (scrolled === null || (!newer && scrolled > 0)) return null;
-    if (scrolled >= 0) return withoutLast(read, scrolled);
-    return missedBy(view, {
-      ...from,
-      lines: [...from.lines, ...from.screen.slice(0, -scrolled)],
-      screen: from.screen.slice(-scrolled),
-    });
-  };
-  const joined = upToRepaint(found, core, false);
-  if (joined !== null) return joined;
+  const painted = written(shown);
+  const first = written([...core.lines, ...core.screen]);
+  if (endsWith(first, painted)) return above(view, core, first, first.length - painted.length);
   const again = await readBack(connection, address, view, READ_STEPS);
   if (again.core === null) return { kind: "gap", lines: "lines" in found ? found.lines : [] };
-  return upToRepaint(again.found, again.core, true) ?? again.found;
+  const newer = written([...again.core.lines, ...again.core.screen]);
+  return above(view, again.core, newer, placeOf(painted, newer));
 }
+
+/** `lines` without the empty ones at their end. */
+const written = (lines: readonly string[]): readonly string[] =>
+  lines.slice(0, lines.findLastIndex((line) => line !== "") + 1);
+
+/** What the view misses of the lines `read` above `place`, where the repaint begins. */
+const above = (view: LeftOff, core: CoreHistory, read: readonly string[], place: number): Backfill =>
+  missedBy(view, { ...core, lines: read.slice(0, place), screen: read.slice(place) });

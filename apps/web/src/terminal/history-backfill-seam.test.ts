@@ -10,7 +10,13 @@ const screenAt = (last: number): string[] => numbered(last - ROWS + 1, last);
 const drawn = (last: number, frame: string): string[] => [...screenAt(last).slice(0, -3), frame, "> ", "status"];
 /** The view left off with its first 180 lines in its history, the rest of them on its screen. */
 const LEFT_OFF = { history: numbered(1, 180), screen: numbered(181, 206) };
-const size = { cols: 97, rows: ROWS + 1 };
+
+/** What hc 0.1.23 answers for a terminal that has printed `all`: as its screen, the last lines written, one for each row. */
+const answer = (all: readonly string[], lines: number) => ({
+  text: (lines === 0 ? all.slice(-(ROWS + 1)) : all.slice(-(ROWS + 1 + lines))).join("\n"),
+  complete: true,
+  how: lines === 0 ? "screen" : "history",
+});
 
 /** A core that goes on printing: each read, its two calls together, finds it at the next of `moments` (last line printed). */
 function printingCore(moments: readonly number[], screenOf: (last: number) => readonly string[] = screenAt) {
@@ -20,13 +26,7 @@ function printingCore(moments: readonly number[], screenOf: (last: number) => re
     call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => {
       const last = moments[Math.min(Math.floor(calls / 2), moments.length - 1)] ?? 0;
       calls += 1;
-      const history = numbered(1, last - ROWS);
-      const above = lines === 0 ? [] : history.slice(-lines);
-      return {
-        text: [...above, ...screenOf(last), ""].join("\n"),
-        complete: true,
-        how: lines === 0 ? "screen" : "history",
-      };
+      return answer([...numbered(1, last - ROWS), ...screenOf(last)], lines);
     },
   };
 }
@@ -36,10 +36,7 @@ const linesOf = (found: Awaited<ReturnType<typeof catchUp>>): readonly string[] 
 
 /** What a reattach adds when the screen was painted at `painted`, and what follows it on the screen. */
 async function joined(core: ReturnType<typeof printingCore>, painted: number) {
-  const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(screenAt(painted)), {
-    terminal: size,
-    size,
-  });
+  const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(screenAt(painted)));
   return { kind: found.kind, lines: [...linesOf(found), ...screenAt(painted)] };
 }
 
@@ -69,12 +66,40 @@ describe("a history read that crosses the repaint", () => {
     expect(core.reads()).toBe(2);
   });
 
+  // The cursor stands on an empty row under the painted lines, and more rows are empty after a clear.
+  test.each([[26], [3], [1]])(
+    "a paint of %i lines over empty rows loses none of the lines above them",
+    async (painted) => {
+      const cleared = [...numbered(1, 400), ...numbered(401, 400 + painted)];
+      const core = {
+        call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => answer(cleared, lines),
+      };
+      const repaint = Promise.resolve(cleared.slice(-painted));
+      const found = await catchUp(core as never, "t1", LEFT_OFF, repaint);
+      expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: numbered(181, 400) });
+    },
+  );
+
+  // A build or a server that waits below its output. Its lines came a second time after every short break.
+  test.each([false, true])(
+    "a quiet terminal gets nothing at the next breaks (lines dropped before: %p)",
+    async (dropped) => {
+      const all = numbered(1, 200);
+      const core = {
+        call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => ({
+          ...answer(all, lines),
+          complete: !dropped || lines === 0,
+        }),
+      };
+      const view = { history: all.slice(0, -ROWS), screen: all.slice(-ROWS) };
+      const found = await catchUp(core as never, "t1", view, Promise.resolve(view.screen));
+      expect(found).toEqual({ kind: "none" });
+    },
+  );
+
   test("output that begins between the read and the paint is there too", async () => {
     const core = printingCore([206, 212]);
-    const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(screenAt(211)), {
-      terminal: size,
-      size,
-    });
+    const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(screenAt(211)));
     expect([...linesOf(found), ...screenAt(211)]).toEqual(numbered(181, 211));
     expect(found.kind).toBe("recovered");
   });
@@ -85,7 +110,7 @@ describe("a history read that crosses the repaint", () => {
     async (on) => {
       const core = printingCore([400, 402 + on], (last) => drawn(last, last === 400 ? "frame 1" : "frame 3"));
       const painted = drawn(400 + on, "frame 2");
-      const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(painted), { terminal: size, size });
+      const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(painted));
       expect({ kind: found.kind, lines: linesOf(found) }).toEqual({
         kind: "recovered",
         lines: numbered(181, 374 + on),
@@ -102,13 +127,12 @@ describe("a history read that crosses the repaint", () => {
       call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => {
         // The first read is older than the repaint, whose first row the program then draws over.
         const all = Math.floor(calls++ / 2) === 0 ? printed.slice(0, 300) : [...drawnOver, ...numbered(326, 330)];
-        const above = lines === 0 ? [] : all.slice(0, -ROWS).slice(-lines);
-        return { text: [...above, ...all.slice(-ROWS), ""].join("\n"), complete: true, how: "history" };
+        return answer(all, lines);
       },
     };
     const repaint = [...heading, ...numbered(301, 321)];
     const view = { history: printed.slice(0, 60), screen: printed.slice(60, 86) };
-    const found = await catchUp(core as never, "t1", view, Promise.resolve(repaint), { terminal: size, size });
+    const found = await catchUp(core as never, "t1", view, Promise.resolve(repaint));
     // Nothing is cut. The repaint's place is not known then, so what it shows can come twice.
     expect(found.kind).toBe("recovered");
     expect(linesOf(found).slice(0, 245)).toEqual(printed.slice(60, 305));
@@ -122,14 +146,14 @@ describe("a history read that crosses the repaint", () => {
     const core = {
       call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => {
         const newer = Math.floor(calls++ / 2) > 0;
-        const above = newer ? printed : printed.slice(0, -5);
-        const screen = newer ? [...view, "done", "> next", "12 tokens"] : [...gap.slice(-5), ...numbered(5_000, 5_020)];
-        const text = [...(lines === 0 ? [] : above.slice(-lines)), ...screen, ""].join("\n");
-        return { text, complete: true, how: "history" };
+        return answer(
+          newer ? [...printed, ...view, "done", "> next", "12 tokens"] : [...printed, ...numbered(5_000, 5_020)],
+          lines,
+        );
       },
     };
     const repaint = [...view, "working", ">", "9 tokens"];
-    const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(repaint), { terminal: size, size });
+    const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(repaint));
     expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: printed.slice(180) });
   });
 
@@ -144,13 +168,12 @@ describe("a history read that crosses the repaint", () => {
       call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => {
         const printed = reads[Math.min(Math.floor(calls / 2), 1)] ?? [];
         calls += 1;
-        const above = lines === 0 ? [] : printed.slice(0, -ROWS).slice(-lines);
-        return { text: [...above, ...printed.slice(-ROWS), ""].join("\n"), complete: true, how: "history" };
+        return answer(printed, lines);
       },
     };
     const repaint = [...heading, ...numbered(100, 119), "frame 7"];
     const view = { history: rounds(1).slice(0, 1), screen: rounds(1).slice(1, 20) };
-    const found = await catchUp(core as never, "t1", view, Promise.resolve(repaint), { terminal: size, size });
+    const found = await catchUp(core as never, "t1", view, Promise.resolve(repaint));
     expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: rounds(1).slice(1) });
   });
 
@@ -158,7 +181,7 @@ describe("a history read that crosses the repaint", () => {
     // A program that keeps a status line on its screen: the paint never looks like a read.
     const core = printingCore([400, 401, 402, 403], (last) => ["working", ...screenAt(last).slice(1)]);
     const painted = ["still working", ...screenAt(400).slice(1)];
-    const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(painted), { terminal: size, size });
+    const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(painted));
     expect(found.kind).toBe("recovered");
     expect(linesOf(found).slice(0, 194)).toEqual(numbered(181, 374));
     expect(core.reads()).toBe(2);
@@ -174,10 +197,7 @@ describe("a history read that crosses the repaint", () => {
         return core.call(method, params);
       },
     };
-    const found = await catchUp(once as never, "t1", LEFT_OFF, Promise.resolve(screenAt(410)), {
-      terminal: size,
-      size,
-    });
-    expect(found).toEqual({ kind: "gap", lines: numbered(181, 374) });
+    const found = await catchUp(once as never, "t1", LEFT_OFF, Promise.resolve(screenAt(410)));
+    expect(found).toEqual({ kind: "gap", lines: numbered(181, 373) });
   });
 });
