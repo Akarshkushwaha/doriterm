@@ -195,17 +195,24 @@ function scrolledSinceRepaint(
 }
 
 /**
- * The same count for a repaint whose last rows were drawn over since, as an agent at work does all the time: found by its
- * first SCREEN_LINES written lines, in one place only. Only for a read made after the repaint was taken: an older one may
- * hold just a heading that came before.
+ * The same count for a repaint partly drawn over since, as the last rows of an agent at work are all the time: the place
+ * where most of its written lines stand, more than half and at no other place as many. Only for a read made after the
+ * repaint was taken: that one holds its place, an older one may hold just something like it.
  */
-function scrolledSinceTop(core: Pick<CoreHistory, "lines" | "screen">, repaint: readonly string[]): number | null {
-  const last = repaint.flatMap((line, row) => (line === "" ? [] : [row]))[SCREEN_LINES - 1];
-  if (last === undefined) return null;
-  const top = repaint.slice(0, last + 1);
+function scrolledSinceMost(
+  core: Pick<CoreHistory, "lines" | "screen">,
+  repaint: readonly string[],
+  growth: number,
+): number | null {
   const all = [...core.lines, ...core.screen];
-  const places = all.flatMap((_, at) => (top.every((line, row) => all[at + row] === line) ? [at] : []));
-  return places.length === 1 ? core.lines.length - (places[0] ?? 0) : null;
+  const written = repaint.flatMap((line, row) => (line === "" ? [] : [row]));
+  // Its first row has not scrolled further down than where the core's screen begins, or than a grown one pulled it.
+  const alike = all
+    .slice(0, core.lines.length + growth + 1)
+    .map((_, at) => written.filter((row) => all[at + row] === repaint[row]).length);
+  const most = Math.max(0, ...alike);
+  const place = alike.indexOf(most);
+  return most * 2 > written.length && place === alike.lastIndexOf(most) ? core.lines.length - place : null;
 }
 
 /** `found` without its last `count` lines: those the repaint draws again. */
@@ -305,7 +312,7 @@ async function readBack(
  *
  * The core can answer the read before it takes the repaint: what a program prints in between has left the repaint's
  * screen and is not in what was read (#5296). A read asked for once the repaint is here can only be newer, so then the
- * history is read once more. A screen drawn over from its first rows on is in neither read; the newer one still holds
+ * history is read once more. A screen drawn over as a whole meanwhile is in neither read; the newer one still holds
  * every line that left the screen before the repaint, and at worst some that the repaint shows again.
  */
 export async function catchUp(
@@ -323,7 +330,8 @@ export async function catchUp(
     // The live size is read after the history's answer: a resize can land while it is in flight. Both sizes count
     // physical rows. The read joins soft wraps, so at most this many logical lines can precede the old repaint.
     const growth = stream === undefined ? 0 : Math.max(0, stream.size.rows - stream.terminal.rows);
-    const scrolled = scrolledSinceRepaint(from, shown, growth) ?? (newer ? scrolledSinceTop(from, shown) : null);
+    const scrolled =
+      scrolledSinceRepaint(from, shown, growth) ?? (newer ? scrolledSinceMost(from, shown, growth) : null);
     if (scrolled === null) return null;
     if (scrolled >= 0) return withoutLast(read, scrolled);
     return missedBy(view, {

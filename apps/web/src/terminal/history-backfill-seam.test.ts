@@ -90,6 +90,25 @@ describe("a history read that crosses the repaint", () => {
     },
   );
 
+  test("the heading of an earlier round is not taken for its first rows when those are drawn over", async () => {
+    const heading = ["Build", "Config", "Compile", "Link", "Test"];
+    const printed = [...heading, ...numbered(1, 300), ...heading, ...numbered(301, 325)];
+    const drawnOver = [...printed.slice(0, 305), "Build again", ...printed.slice(306)];
+    let calls = 0;
+    const core = {
+      call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => {
+        // The first read is older than the repaint, whose first row the program then draws over.
+        const all = Math.floor(calls++ / 2) === 0 ? printed.slice(0, 300) : [...drawnOver, ...numbered(326, 330)];
+        const above = lines === 0 ? [] : all.slice(0, -ROWS).slice(-lines);
+        return { text: [...above, ...all.slice(-ROWS), ""].join("\n"), complete: true, how: "history" };
+      },
+    };
+    const repaint = [...heading, ...numbered(301, 321)];
+    const view = { history: printed.slice(0, 60), screen: printed.slice(60, 86) };
+    const found = await catchUp(core as never, "t1", view, Promise.resolve(repaint), { terminal: size, size });
+    expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: printed.slice(60, 305) });
+  });
+
   test("its first rows are not taken for a heading that came before", async () => {
     // Read before the repaint was taken, the core shows the heading of one round; the repaint begins with the next one's.
     const heading = ["Build", "Config", "Compile", "Link", "Test"];
