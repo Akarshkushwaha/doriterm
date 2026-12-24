@@ -21,7 +21,7 @@ const ANCHOR_LINES = 40;
 const CONTEXT_LINES = 400;
 /** The history rows asked of the core: a small read first, a larger one when the view's place lies further back. */
 export const READ_STEPS = [500, 5_000] as const;
-/** The fewest written lines of a view's screen that a history can be said to begin with (#5290). */
+/** The fewest written lines a view must have held for a history to be said to begin with them (#5290). */
 const SCREEN_LINES = 5;
 
 /** Where a view left off: its newest history lines, and its screen, both joined as hc's `terminal.read` joins them. */
@@ -137,27 +137,31 @@ export function backfillOf(view: readonly string[], core: Pick<CoreHistory, "lin
 }
 
 /**
- * What a reattach adds to a view that stood at `view`. One whose history was still empty stood at its terminal's first
- * line (#5290), and its screen is cleared for the core's repaint, so it lacks all the core's history. That is everything
- * when the core dropped none, or when a `clear` dropped it, on both sides: then it begins with the view's screen.
- * Otherwise lines are missing. The screen is never searched for: a heading or a prompt that came again would pass for it.
+ * What a reattach adds to a view that stood at `view`. Its place is found by its newest ANCHOR_LINES history lines. With
+ * fewer, a blank line or a prompt that came again would pass for it (#5293), so it is sought only in a core that dropped
+ * nothing, where the earliest match is the place. Such a view still holds its terminal's first lines, or the first since
+ * a `clear` dropped the rest on both sides: then the core begins with all the view holds. Otherwise lines are missing. A
+ * core with no history has nothing to add to a view without any (#5290): the repaint draws all there is.
  */
 function missedBy(view: LeftOff, core: CoreHistory): Backfill {
-  if (view.history.length > 0) return backfillOf(view.history, core);
-  if (core.lines.length === 0) return { kind: "none" };
-  const everything = core.intact || (core.whole && beginsWith([...core.lines, ...core.screen], view.screen));
-  return { kind: everything ? "recovered" : "gap", lines: core.lines };
+  const { history, screen } = view;
+  if (history.length >= ANCHOR_LINES || core.intact) return backfillOf(history, core);
+  if (history.length + core.lines.length === 0) return { kind: "none" };
+  if (!core.whole || !beginsWith([...core.lines, ...core.screen], [...history, ...screen]))
+    return { kind: "gap", lines: core.lines };
+  const lines = core.lines.slice(history.length);
+  return lines.length === 0 ? { kind: "none" } : { kind: "recovered", lines };
 }
 
 /**
- * Whether `lines` begin with a view's screen. Fewer than SCREEN_LINES written lines do not show it: a prompt alone begins
+ * Whether `lines` begin with what a view held. Fewer than SCREEN_LINES written lines do not show it: a prompt alone begins
  * every command line. The last written line may have grown since, so it is matched as a prefix.
  */
-function beginsWith(lines: readonly string[], screen: readonly string[]): boolean {
-  if (screen.filter((line) => line !== "").length < SCREEN_LINES) return false;
-  const last = screen.findLastIndex((line) => line !== "");
+function beginsWith(lines: readonly string[], held: readonly string[]): boolean {
+  if (held.filter((line) => line !== "").length < SCREEN_LINES) return false;
+  const last = held.findLastIndex((line) => line !== "");
   return (
-    (lines[last] ?? "").startsWith(screen[last] ?? "") && screen.slice(0, last).every((line, at) => lines[at] === line)
+    (lines[last] ?? "").startsWith(held[last] ?? "") && held.slice(0, last).every((line, at) => lines[at] === line)
   );
 }
 

@@ -224,6 +224,59 @@ describe("catchUp", () => {
     });
   });
 
+  /** Only a line or two had scrolled off the view's first screen when the connection went (#5293). */
+  describe("for a view with a few lines of history", () => {
+    const shown = numbered("l", 1, 29);
+
+    test("a blank first line is not found again further down: every line comes back", async () => {
+      const history = ["", ...numbered("l", 1, 1_072)];
+      const reads = core(history, numbered("l", 1_073, 1_100));
+      expect(await catchUp(reads as never, "t1", { history: [""], screen: shown })).toEqual({
+        kind: "recovered",
+        lines: history.slice(1),
+      });
+      expect(reads.asked.filter((lines) => lines > 0)).toEqual([READ_STEPS[0], READ_STEPS[1]]);
+    });
+
+    test("a prompt that comes again is not taken for the first one", async () => {
+      const history = ["$", ...numbered("l", 1, 700), "$", ...numbered("m", 1, 172)];
+      expect(await catchUp(core(history, ["$"]) as never, "t1", { history: ["$"], screen: shown })).toEqual({
+        kind: "recovered",
+        lines: history.slice(1),
+      });
+    });
+
+    test("is a gap when the core has dropped lines since, though a prompt matches", async () => {
+      const kept = [...numbered("l", 9_000, 11_000), "$", ...numbered("m", 1, 300)];
+      expect(await catchUp(core(kept, ["$"], true) as never, "t1", { history: ["$"], screen: shown })).toEqual({
+        kind: "gap",
+        lines: kept,
+      });
+    });
+
+    test("is a gap when the core holds more than the largest read", async () => {
+      const reads = core(["", ...numbered("l", 1, 9_000)], ["$"]);
+      expect((await catchUp(reads as never, "t1", { history: [""], screen: shown })).kind).toBe("gap");
+    });
+
+    test.each([false, true])(
+      "nothing printed meanwhile: nothing is added or said (lines dropped before: %p)",
+      async (dropped) => {
+        const left = { history: ["top", "l-0"], screen: shown };
+        expect(await catchUp(core(left.history, shown, dropped) as never, "t1", left)).toEqual({ kind: "none" });
+      },
+    );
+
+    test("after a clear, what was printed since is everything: nothing is said", async () => {
+      const left = { history: ["$ print"], screen: shown };
+      const history = ["$ print", ...numbered("l", 1, 80)];
+      expect(await catchUp(core(history, ["$"], true) as never, "t1", left)).toEqual({
+        kind: "recovered",
+        lines: history.slice(1),
+      });
+    });
+  });
+
   test("is a gap with nothing added when the core cannot be read", async () => {
     const failing = { call: async () => Promise.reject(new Error("closed")) };
     expect(await catchUp(failing as never, "t1", past(["a"]))).toEqual({ kind: "gap", lines: [] });
