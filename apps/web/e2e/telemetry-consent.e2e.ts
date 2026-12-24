@@ -90,6 +90,7 @@ test.describe("telemetry first-run consent and Settings > Privacy (#3471)", () =
     test(`the question comes with the first screen of ${path}, never over a button already shown (#5210)`, async ({
       page,
     }) => {
+      await page.addInitScript(() => localStorage.removeItem("doriface.connection"));
       await page.addInitScript(() => {
         Reflect.set(globalThis, "__DORITERM_TELEMETRY_ENABLED__", true);
         let asked = false;
@@ -113,9 +114,17 @@ test.describe("telemetry first-run consent and Settings > Privacy (#3471)", () =
     });
   }
 
-  test("a question that cannot load does not hold the first screen back", async ({ page }) => {
+  test("a question that cannot load holds a new device back for two seconds, and one with a machine not at all", async ({
+    page,
+  }) => {
     await page.addInitScript(() => Reflect.set(globalThis, "__DORITERM_TELEMETRY_ENABLED__", true));
     await page.route(/\/assets\/consent-gate-/, () => undefined);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible();
+    // When the first screen was drawn, on the page's own clock: well before the question's limit.
+    const drawnAt = await page.evaluate(() => performance.now());
+    expect(drawnAt).toBeLessThan(1_900);
+    await page.addInitScript(() => localStorage.removeItem("doriface.connection"));
     await page.goto("/pair");
     await expect(page.getByRole("button").first()).toBeVisible();
   });

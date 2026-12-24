@@ -12,12 +12,18 @@ import { capturePairingLink } from "./pair/link-capture.ts";
 import { SettingsDialog, SettingsSheet } from "./settings/settings-dialog.tsx";
 import { SettingsInDialog, useSettingsSheet } from "./settings/settings-presentation.ts";
 import { useSettingsKeys } from "./settings/use-close-settings.ts";
+import { preloadable } from "./routes/preloadable.tsx";
 import { WorkspaceRoute } from "./routes/workspace-route.tsx";
-import { consentGate, firstQuestion } from "./telemetry/first-question.ts";
+import { firstQuestion } from "./telemetry/first-question.ts";
 import { LoadingStatus } from "./terminal/loading-status.tsx";
 import { RouteStack } from "./workspace/push-stack.tsx";
 import { Background, usePresentation } from "./transitions/presentation.ts";
 import { SourceView, useTransitionSources } from "./transitions/source.ts";
+
+/** The question about diagnostics. Off the initial graph (budget B10): it pulls in the telemetry runtime, SDK and schema. */
+export const consentGate = preloadable(() =>
+  import("./telemetry/consent-gate.tsx").then((module) => module.consentGateOnceRead()),
+);
 
 function TelemetryConsentGate() {
   return (
@@ -27,7 +33,7 @@ function TelemetryConsentGate() {
   );
 }
 
-/** Nothing is drawn before the question about diagnostics can be drawn with it, on a device that was never asked. */
+/** A device with no machine that was never asked draws nothing before the question about diagnostics can come with it. */
 function StartUp() {
   return useBootSettled(firstQuestion) ? (
     <Root />
