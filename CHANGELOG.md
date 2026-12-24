@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## v0.1.153 - 2026-12-24
+
+### Terminal
+
+- Typing no longer waits while a file is sent to a terminal of the computer you are connected to, and the file still
+  arrives when the connection drops for a moment. Sending a large file takes longer over a distant connection. A file for
+  a terminal on another machine still goes in one piece. (#5063)
+
+### Connection and offline wording
+
+- When the network changes under an open page, for example from Wi-Fi to a phone, typing and New tab reach the terminal
+  again after about 4 seconds instead of up to 45. Nothing is typed or opened twice, and a slow upload is left alone.
+  (#5149)
+
+### Desktop app
+
+- The first screen comes after two seconds at the latest, also when the app's own storage does not answer. Before, the
+  window could stay empty. (#5208)
+- The question about diagnostics comes with the first screen of a new installation. Before, it opened a moment later over
+  "Use this computer", which you may just have been pressing. (#5210)
+
 ## v0.1.152 - 2026-12-24
 
 ### Terminal
