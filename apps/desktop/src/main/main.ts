@@ -96,9 +96,11 @@ import {
   clearAttempt,
   type InstallAttempt,
   readAttempt,
+  restartToUpdate,
   saveAutoInstall,
   savedAutoInstall,
   settleAttempt,
+  untaken,
   writeAttempt,
 } from "./auto-install.ts";
 import { verifyDownloadedUpdate } from "./update-verify.ts";
@@ -396,6 +398,12 @@ function ready(): void {
   const notices = pendingNotices(() => liveWindow()?.webContents.send(Channel.updateNotice));
   const { notify } = notices;
   let attempt: InstallAttempt | undefined;
+  const keepAttempt = (next: InstallAttempt | undefined): boolean => {
+    attempt = next;
+    if (next !== undefined) return writeAttempt(attemptFile, next);
+    clearAttempt(attemptFile);
+    return true;
+  };
   const autoInstall = new AutoInstall({
     enabled: () => savedAutoInstall(autoInstallFile),
     idleMs: () => powerMonitor.getSystemIdleTime() * 1000,
@@ -453,11 +461,9 @@ function ready(): void {
           },
           onStatus: (status) => liveWindow()?.webContents.send(Channel.updateStatus, status),
           onRefused: ({ version, message }) => {
-            // An automatic install that was refused is not tried by itself again; the person can still ask for it.
-            if (attempt?.to === version) {
-              attempt = { ...attempt, failed: true };
-              writeAttempt(attemptFile, attempt);
-            }
+            // An automatic install that was refused is not tried by itself again; the person can still ask for it. The
+            // notice below tells of either, so the next launch need not.
+            if (attempt?.to === version) keepAttempt(untaken(attempt));
             notify({ kind: "refused", version, message });
           },
           report: (attributes) => {
@@ -472,10 +478,8 @@ function ready(): void {
   if (updates !== undefined && platform !== "darwin") app.on("quit", (_event, exitCode) => updates.quitting(exitCode));
   if (updates !== undefined) {
     const settled = settleAttempt(readAttempt(attemptFile), app.getVersion());
-    attempt = settled.keep;
-    if (attempt === undefined) clearAttempt(attemptFile);
-    else writeAttempt(attemptFile, attempt);
-    // The reason says more than that an automatic install did not take.
+    keepAttempt(settled.keep);
+    // The reason says more than that an install did not take.
     const noSpace = takeNoSpaceNotice(
       { refused: savedFile("update-no-space.json"), told: savedFile("update-no-space-told.json") },
       app.getVersion(),
@@ -608,7 +612,12 @@ function ready(): void {
       return chosen;
     },
     takeUpdate: () => updates?.ready ?? null,
-    installUpdate: () => updates?.install() ?? false,
+    installUpdate: () => {
+      const staged = updates?.ready ?? null;
+      if (updates === undefined || staged === null) return false;
+      const kept = { current: () => attempt, keep: keepAttempt };
+      return restartToUpdate(kept, app.getVersion(), staged.version, () => updates.install());
+    },
     // Kept as the chosen hc, so a Retry starts the one just installed even where another hc comes first on PATH.
     installHc: async (onPhase) => {
       const shipped = app.isPackaged ? shippedCore(platform, process.arch, process.resourcesPath) : undefined;

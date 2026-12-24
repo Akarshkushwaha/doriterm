@@ -9,10 +9,13 @@ import {
   clearAttempt,
   COUNTDOWN_MS,
   POLL_MS,
+  type InstallAttempt,
   readAttempt,
+  restartToUpdate,
   saveAutoInstall,
   savedAutoInstall,
   settleAttempt,
+  untaken,
   writeAttempt,
 } from "../src/main/auto-install.ts";
 
@@ -199,5 +202,65 @@ describe("an automatic install across its restart", () => {
     expect(settleAttempt({ from: "0.1.0", to: "0.2.0", failed: true }, "0.2.0")).toEqual(none);
     expect(settleAttempt({ from: "0.1.0", to: "0.2.0", failed: true }, "0.3.0")).toEqual(none);
     expect(settleAttempt(undefined, "0.2.0")).toEqual(none);
+  });
+});
+
+/** A run that kept `before`; `install` stands for the updater's answer, and may refuse as it is asked. */
+const restarted = (before: InstallAttempt | undefined, install: (refuse: () => void) => boolean) => {
+  const file = scratch("auto-install-attempt.json");
+  let attempt = before;
+  const keep = (next: InstallAttempt | undefined): boolean => {
+    attempt = next;
+    if (next !== undefined) return writeAttempt(file, next);
+    clearAttempt(file);
+    return true;
+  };
+  keep(before);
+  const refuse = (): void => void (attempt !== undefined && keep(untaken(attempt)));
+  const began = restartToUpdate({ current: () => attempt, keep }, "0.1.0", "0.2.0", () => install(refuse));
+  return { began, saved: readAttempt(file) };
+};
+const failedAlone: InstallAttempt = { from: "0.1.0", to: "0.2.0", failed: true };
+const starts = (): boolean => true;
+const neverBegins = (): boolean => false;
+const refused = (refuse: () => void): boolean => {
+  refuse();
+  return false;
+};
+
+describe("Restart to update", () => {
+  test("a start still on the old release says once that it was not installed (#5099)", () => {
+    const { began, saved } = restarted(undefined, starts);
+    expect(began).toBe(true);
+    expect(saved).toEqual({ from: "0.1.0", to: "0.2.0", failed: false, asked: true });
+    expect(settleAttempt(saved, "0.1.0")).toEqual({
+      keep: undefined,
+      notice: { kind: "not-installed", version: "0.2.0", asked: true },
+    });
+  });
+
+  test("a start on the new release says nothing: the person was there", () => {
+    expect(settleAttempt(restarted(undefined, starts).saved, "0.2.0")).toEqual({ keep: undefined, notice: undefined });
+  });
+
+  test("a release that failed on its own stays marked when a restart did not install it either", () => {
+    const first = settleAttempt(restarted(failedAlone, starts).saved, "0.1.0");
+    expect(first).toEqual({ keep: failedAlone, notice: { kind: "not-installed", version: "0.2.0", asked: true } });
+    expect(settleAttempt(first.keep, "0.1.0").notice).toBeUndefined();
+  });
+
+  test("a mark on another release says nothing of this one", () => {
+    expect(restarted({ ...failedAlone, to: "0.1.5" }, starts).saved?.failed).toBe(false);
+  });
+
+  test("a refused restart was told at once, so the next start says nothing and keeps only an earlier mark", () => {
+    expect(restarted(undefined, refused)).toEqual({ began: false, saved: undefined });
+    expect(restarted(failedAlone, refused)).toEqual({ began: false, saved: failedAlone });
+  });
+
+  test("one that never began, as when a restart is under way, leaves the record as it was", () => {
+    const underWay: InstallAttempt = { from: "0.1.0", to: "0.2.0", failed: false, asked: true };
+    expect(restarted(underWay, neverBegins)).toEqual({ began: false, saved: underWay });
+    expect(restarted(undefined, neverBegins)).toEqual({ began: false, saved: undefined });
   });
 });
