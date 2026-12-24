@@ -40,8 +40,9 @@ const freeze = (pid: number): boolean => {
   try {
     process.kill(pid, "SIGSTOP");
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ESRCH") return false;
+    throw error;
   }
 };
 
