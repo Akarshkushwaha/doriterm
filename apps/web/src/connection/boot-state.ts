@@ -1,8 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-/** How long the first screen waits for a read of storage, which has no limit of its own. */
-const READ_LIMIT_MS = 2_000;
-
 /**
  * Whether start-up has read what this device is joined to and started its connection. Until then the connection reads
  * `unconfigured` because nothing has been loaded, not because nothing is joined, so a screen that chooses between the
@@ -20,16 +17,6 @@ export class BootState {
     if (this.#settled) return;
     this.#settled = true;
     for (const listener of this.#listeners) listener();
-  }
-
-  /** What `read` answers, however late; start-up counts as settled once it has taken `limitMs`. */
-  async within<T>(read: Promise<T>, limitMs = READ_LIMIT_MS): Promise<T> {
-    const limit = setTimeout(() => this.settle(), limitMs);
-    try {
-      return await read;
-    } finally {
-      clearTimeout(limit);
-    }
   }
 
   subscribe = (listener: () => void): (() => void) => {
