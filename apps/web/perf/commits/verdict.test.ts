@@ -19,6 +19,8 @@ describe("judge", () => {
     const noise = [10, 10, 10, 10, 10, 10];
     expect(judge([-20, -20, -20, -20, -20, -20], noise, "lower")).toBe("no difference shown");
     expect(judge([-21, -21, -21, -21, -21, -21], noise, "lower")).toBe("better");
+    const upAndDown = [10, -10, 10, -10, 10, -10];
+    expect(judge([-20, -20, -20, -20, -20, -20], upAndDown, "lower")).toBe("no difference shown");
   });
 
   test("equal rounds show no difference, and five rounds are too few", () => {

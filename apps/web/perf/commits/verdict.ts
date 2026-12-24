@@ -26,20 +26,21 @@ export function median(values: readonly number[]): number {
   return (at(Math.floor((sorted.length - 1) / 2)) + at(Math.floor(sorted.length / 2))) / 2;
 }
 
+/** The usual size of the differences between two runs of one build: their signs would cancel out in a plain median. */
+const usualSize = (noise: readonly number[]): number => median(noise.map(Math.abs));
+
 export type Verdict = "better" | "worse" | "no difference shown" | "too few rounds";
 
 /**
  * The rule, fixed before anything was measured: at least five of six rounds point the same way, and the median
- * difference is more than twice the one between two runs of the same build.
+ * difference is more than twice the usual size of the one between two runs of the same build.
  */
 export function judge(differences: readonly number[], noise: readonly number[], better: Better): Verdict {
   if (differences.length < MIN_ROUNDS) return "too few rounds";
   const change = median(differences);
   const agreeing = differences.filter((difference) => Math.sign(difference) === Math.sign(change)).length;
   const counts =
-    change !== 0 &&
-    agreeing >= differences.length * AGREEING &&
-    Math.abs(change) > NOISE_FACTOR * Math.abs(median(noise));
+    change !== 0 && agreeing >= differences.length * AGREEING && Math.abs(change) > NOISE_FACTOR * usualSize(noise);
   if (!counts) return "no difference shown";
   return change < 0 === (better === "lower") ? "better" : "worse";
 }
@@ -60,7 +61,7 @@ export function renderRounds(rounds: readonly Round[]): string[] {
       });
     const [before, after, again] = [series("before"), series("after"), series("again")];
     const [change, noise] = [minus(after, before), minus(again, after)];
-    const cells = [path, unit, cell(median(before)), cell(median(after)), cell(median(change)), cell(median(noise))];
+    const cells = [path, unit, cell(median(before)), cell(median(after)), cell(median(change)), cell(usualSize(noise))];
     return `| ${cells.join(" | ")} | ${rounds.length} | ${judge(change, noise, better)} |`;
   });
 }

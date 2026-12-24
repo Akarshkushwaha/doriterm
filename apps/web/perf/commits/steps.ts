@@ -189,8 +189,8 @@ export const stepsOf = (short: boolean): Step[] => {
     scenarios("phone", rounds(12), PHONE),
     render(rounds(8)),
     desktop(rounds(10)),
-    host(rounds(6), short ? 100 : 500),
-    idle(rounds(3), short ? 5 : 40),
+    host(rounds(12), short ? 100 : 500),
+    idle(rounds(6), short ? 5 : 40),
   ];
 };
 
