@@ -162,6 +162,7 @@ test("a paste is asked for once, so that a key long after it is judged again; th
   held.send("\u001b[?62c", "answer");
   expect(answers).toEqual([]);
   held.send("a paste", "paste");
+  jest.advanceTimersByTime(10);
   expect(answers).toHaveLength(1);
 });
 
@@ -237,15 +238,15 @@ test("a key is known to be there once a question asked behind it is answered, an
   expect(input.arrived(second)).toBe(true);
 });
 
-test("without a session to carry on every key is asked for at once: its doubt lasts one round trip", async () => {
+test("without a session to carry on no question waits for an answer: a key's doubt lasts one round trip", async () => {
   const { input, terminal, answers } = session({ everyKey: true });
   const { held } = terminal();
   held.send("a");
-  jest.advanceTimersByTime(5);
+  jest.advanceTimersByTime(30);
   held.send("b");
   const second = performance.now();
+  jest.advanceTimersByTime(30);
   expect(answers).toHaveLength(2);
-  jest.advanceTimersByTime(5);
   answers[1]?.();
   await settle();
   expect(input.arrived(second)).toBe(true);
@@ -253,4 +254,14 @@ test("without a session to carry on every key is asked for at once: its doubt la
   answers[0]?.();
   await settle();
   expect(input.arrived(second)).toBe(true);
+});
+
+test("the question goes out behind the key's echo: keys pressed together share it", () => {
+  const { terminal, answers } = session({ everyKey: true });
+  const { held } = terminal();
+  held.send("a");
+  held.send("b");
+  expect(answers).toHaveLength(0);
+  jest.advanceTimersByTime(10);
+  expect(answers).toHaveLength(1);
 });

@@ -41,6 +41,11 @@ export interface InputNotices {
 
 /** How long after an answer the next question may go out: a person's typing costs one small call a second at most. */
 const ASK_EVERY_MS = 1_000;
+/**
+ * How long after a key the question goes out. The host sends the first output at once and bundles what follows for 16 ms:
+ * asked right behind the key, the answer would go first and its echo wait.
+ */
+const ASK_AFTER_MS = 8;
 
 /**
  * What the person typed into one session, by the records it went out in; never the text. A key written into a line that
@@ -56,6 +61,7 @@ export class SessionInput {
   /** Keys written since the last question, and whether one is out. */
   #unasked: { readonly at: Moment; readonly behindLarge: boolean; readonly late: () => void }[] = [];
   #asking = false;
+  #askSoon: ReturnType<typeof setTimeout> | undefined;
   /** How often the session was carried on or ended: a question from before says nothing about its keys (`#question`). */
   #resumes = 0;
   #written: Written[] = [];
@@ -69,7 +75,8 @@ export class SessionInput {
 
   /**
    * `sent`: how many records the session has sent. `ask`: a small call the core answers at once. `uploading`: whether a
-   * large request, a file, may still be on its way. `everyKey`: ask behind every key at once, where asking costs nothing.
+   * large request, a file, may still be on its way. `everyKey`: ask behind every key without waiting for
+   * the last answer.
    */
   constructor(sent: () => number, ask: () => Promise<unknown>, uploading: () => boolean, everyKey = false) {
     this.#everyKey = everyKey;
@@ -102,7 +109,10 @@ export class SessionInput {
       const behindLarge = this.#pastes > this.#pastesThere || this.#uploading();
       this.#unasked.push({ at, behindLarge, late });
     }
-    this.#question();
+    this.#askSoon ??= setTimeout(() => {
+      this.#askSoon = undefined;
+      this.#question();
+    }, ASK_AFTER_MS);
     return true;
   }
 
