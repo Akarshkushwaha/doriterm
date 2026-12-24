@@ -2,6 +2,126 @@
 
 ## Unreleased
 
+## v0.1.153 - 2026-12-24
+
+### Terminal
+
+- Typing no longer waits while a file is sent to a terminal of the computer you are connected to, and the file still
+  arrives when the connection drops for a moment. Sending a large file takes longer over a distant connection. A file for
+  a terminal on another machine still goes in one piece. (#5063)
+
+### Desktop app
+
+- The first screen comes after two seconds at the latest, also when the app's own storage does not answer. Before, the
+  window could stay empty. (#5208)
+- The question about diagnostics comes with the first screen of a new installation. Before, it opened a moment later over
+  "Use this computer", which you may just have been pressing. (#5210)
+
+## v0.1.152 - 2026-12-24
+
+### Terminal
+
+- What you type while the connection is away is no longer lost without a word when it stays away for more than a minute:
+  it goes to the new connection if that opens within ten seconds, and otherwise a notice says that it was not sent.
+- When the connection is lost just after you typed, a notice says that the last keys may not have arrived. They are not
+  sent a second time, and nothing typed after them reaches the terminal without them.
+
+### Desktop app
+
+- After the app was ended by force (a crash, Task Manager) just after "Use this computer", its next start opens this
+  computer's terminals again. Before, it could say "Cannot reach your host" at every start. An app that is already in that
+  state recovers when you start it. (#5208)
+- The background program the app starts for this computer ends with the app, also when the app is ended by force. (#5208)
+
+## v0.1.151 - 2026-12-24
+
+### Terminal
+
+- A dictation started in the first terminal of a new workspace goes on when its tab is saved. Before, it could stop without
+  a word. (#5193)
+- With "Trim trailing spaces" off, copying a selection keeps the blanks after each line again.
+
+### Browser
+
+- After a page in a browser pane has closed itself, the pane opens the next address you type and Doriterm quits as usual.
+  (#5175)
+
+### Host
+
+- The host keeps running when the core stops or restarts while a paste or a file is on its way to a terminal. Before, it
+  could exit, and every device lost its connection.
+
+### Pairing
+
+- The code in Pair a device stays valid while the app adds its own window to your mesh in the background. Right after the
+  start it could be replaced a moment after it was shown. (#5180)
+
+## v0.1.150 - 2026-12-24
+
+### Terminal
+
+- A file path no longer stays underlined when Cmd or Ctrl is released before the file has been found. (#4830)
+- A link or file path after an emoji on the same line is underlined and opens on its own characters, no longer shifted to the right. (#4937)
+- Copying several selected lines keeps each on a line of its own, without the blanks after it. Until now they came out as
+  one long line. (#5163)
+- Dictated text, a picked emoji or a suggested word ends the terminal's
+  selection, as typing a key does. (#5160)
+
+### Workspace
+
+- When another device closes the terminal you are typing in, or its program crashes, the rest of your keys no longer go
+  to the next one. A notice says so, and the next terminal gets the keyboard once you click it or pause. (#5151)
+- A new tab whose terminal takes a while to start no longer takes the keyboard while you type in another terminal; it
+  opens behind. (#5150)
+
+### Phone
+
+- Holding a finger on an emoji in a terminal selects the whole emoji, so copying it no longer gives a broken character. (#4944)
+
+### Web app
+
+- Copying a terminal selection that holds only spaces leaves the clipboard as it was. It used to empty it. (#5103)
+- Selecting part of a link that holds Korean, Chinese or Japanese text or an emoji now highlights just the selected
+  characters. The highlight used to cover the whole link, or to miss the part you selected. (#5102)
+
+### Desktop updates
+
+- Homebrew: `brew upgrade` and `brew install` now say to quit and reopen Doriterm when it is open. Homebrew never closes the app, so the old version stays until then. (#3360)
+
+## v0.1.149 - 2026-12-24
+
+### Web app
+
+- Sending a file to a terminal on another machine no longer says the file was not sent when the line to that machine drops. It says the file may not have been sent, and that it is worth checking before sending it again. (#5071)
+- Select all and a block selected with Alt+drag now show in the terminal like any other selection, with the text readable. On a graphics card nothing was marked, and without one the text was covered. (#5127)
+
+### Desktop updates
+
+- Windows: when the downloaded installer cannot be opened, for example because another program has locked it, Restart to update says so and works again when you retry. Before, Doriterm quit without a word and stayed on the old version.
+
+## v0.1.148 - 2026-12-24
+
+### Web app
+
+- A page opened just before or during a release keeps working, instead of showing "Doriterm stopped drawing" when it needs a part of the app that the release replaced.
+
+### Desktop updates
+
+- Switching between stable and beta while Doriterm is already checking for an update now checks the channel you picked.
+- A finished update download is kept when the network drops just before it is checked, instead of being downloaded again.
+- Linux and macOS: when an update cannot be installed, Restart to update now says so and works again when you retry. On Linux that happens, for example, to an AppImage in a folder you cannot write to. Before, it did nothing until the next launch.
+
+### Reliability
+
+- In the agent SDK, a message with a `key` that was refused because the program was still starting is typed when it is
+  sent again. It used to be answered as a `duplicate` and never typed. The error is now `busy` / `still_starting`, not
+  `unreachable`. (#5104)
+
+### Desktop app
+
+- Connect a device, AI agent: once the agent has used its invite, the dialog says that it waits for your approval. Before, it said that this computer's host did not answer.
+- Windows: when an update that installs without a window, such as when you quit, did not fit on the disk, Doriterm says so once at its next start, with the space it needs and the space that was free. Before, it was refused without a word.
+
 ## v0.1.147 - 2026-12-24
 
 ### Terminal

@@ -61,10 +61,11 @@ export interface Layout extends PaneMoves, TerminalDrops {
   /**
    * Focuses the pane that shows the terminal, or appends a new tab to the selected space,
    * when the terminal is on that space's machine; else, or with `newSpace`, as the first tab of a new space. With `space`
-   * (a `spaceKey` of the terminal's machine) the new tab goes into that space, also one with no tab to select.
+   * (a `spaceKey` of the terminal's machine) the new tab goes into that space, also one with no tab to select. With
+   * `select` false the tab in view stays.
    */
   /** Settles once its tab's write has been saved or refused (at once when nothing is written). */
-  readonly openTerminal: (address: string, newSpace?: boolean, space?: string) => Promise<unknown>;
+  readonly openTerminal: (address: string, newSpace?: boolean, space?: string, select?: boolean) => Promise<unknown>;
   /**
    * Focuses the pane that shows the terminal, or opens it in a new tab in the space adoption would put it in (`placeOf`:
    * its labels, else its folder, else Home), so an agent picked from a list before its adoption lands where it belongs.
@@ -401,9 +402,9 @@ export function useLayout(
 
   /** A tab of this screen's own for a terminal its machine's layout could not take. */
   const keepHere = useCallback(
-    (address: string): void => {
+    (address: string, select = true): void => {
       setLoose((prev) => (prev.includes(address) ? prev : [...prev, address]));
-      show(looseKey(address, idsNow.current), TRANSIENT);
+      show(looseKey(address, idsNow.current), TRANSIENT, select);
     },
     [idsNow, setLoose, show],
   );

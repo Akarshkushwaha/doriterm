@@ -46,6 +46,7 @@ function core(options: { readonly put?: (name: string) => HcRpcError | undefined
     calls,
     puts: () => calls.filter((call) => call.method === "terminal.put").map((call) => String(call.params["name"])),
     connection: {
+      features: new Set<string>(),
       call: async (method: string, params: Record<string, unknown>) => answer(method, params),
     } as never,
   };
@@ -182,6 +183,7 @@ describe("sendFiles", () => {
     const puts: string[] = [];
     const connection = {
       closed: false,
+      features: new Set<string>(),
       call: async (_method: string, params: Record<string, unknown>) => {
         if (connection.closed) throw new Error("connection is closed");
         puts.push(String(params["name"]));
@@ -197,6 +199,18 @@ describe("sendFiles", () => {
     ]);
     expect(await send("late.bin")).toEqual(["late.bin was not sent (connection is closed)"]);
     expect(puts).toEqual(["full.bin", "f2.bin"]);
+  });
+
+  test("a file for a machine the core lost or cannot reach is not said to be unsent: the core's own hint tells which", async () => {
+    const hints = ["it may have landed there; check before sending it again", "hc machine ls shows when it comes back"];
+    const refused = await Promise.all(
+      hints.map(async (hint) => {
+        const lost = new HcRpcError({ code: -32000, message: "lost the line", data: { kind: "unavailable", hint } });
+        const connection = { closed: false, features: new Set<string>(), call: () => Promise.reject(lost) };
+        return (await sendFiles(connection as never, "box/t1", [bin("f2.bin", 2)])).refused;
+      }),
+    );
+    expect(refused).toEqual(hints.map((hint) => [`f2.bin may not have been sent (unavailable: ${hint})`]));
   });
 
   test("a failed put names herdr's error kind, and an image the browser cannot decode sends nothing", async () => {
