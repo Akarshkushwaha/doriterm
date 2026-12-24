@@ -16,7 +16,8 @@
     "bench:render": "bun bench/run.ts",
     "bench:hidden": "playwright test -c bench/playwright.config.ts hidden-document",
     "evidence": "bun perf/evidence/record.ts",
-    "perf": "bun perf/run.ts"
+    "perf": "bun perf/run.ts",
+    "perf:commits": "bun perf/commits/run.ts"
   },
   "dependencies": {
     "@capacitor/core": "8.6.0",

@@ -51,6 +51,19 @@ median per-round difference passes `floor`, that is `max(ratio x base, base + fl
 both sides, the two medians. The verdict table shows those paired statistics, its pair count and both thresholds, beside
 the descriptive medians (#4587).
 
+## Two commits on every ranked path
+
+```sh
+# from apps/web, on a Linux machine with nothing else to do; about two hours. --short runs one round of each step.
+bun run perf:commits --before 83c4eaa61 --after origin/dev --out /tmp/perf-commits
+```
+
+`perf/commits/run.ts` builds both commits, then measures cold load, reconnect, the phone scenarios, the render bench,
+desktop launch and memory, the host's round trip and an idle workspace, in rounds of `before`, `after` and `after`
+again. `report.md` has one line per path. A difference counts when at least five of six rounds agree and it
+is more than twice the one between the two equal builds (`commits/verdict.ts`); `rounds.jsonl` holds each attempt's time,
+load and what ran beside it. The same tests measure both commits, and both pages run against this checkout's host.
+
 ## In CI
 
 `.github/workflows/perf.yml` (#3459 M2) runs `perf/run.ts` with a matrix from `perf/matrix.ts`:
