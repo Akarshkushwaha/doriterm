@@ -34,7 +34,13 @@ export interface ResumeWiring {
  */
 export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): ResumeWiring | null {
   const { session, connection } = opened;
-  if (session === undefined) return null;
+  const ask = async (): Promise<unknown> => connection.call("server.status", {}, { timeoutMs: STALL_MAX_MS });
+  const uploading = (): boolean => connection.uploading;
+  if (session === undefined) {
+    // Nothing says afterwards which records arrived, so the doubt is kept short: this path ends on the computer itself.
+    sessionInput.set(connection, new SessionInput(() => 0, ask, uploading, true));
+    return null;
+  }
   const resumer = new SessionResumer(session, {
     resuming: (on) => {
       if (on) hooks.links.start(connection);
@@ -51,11 +57,7 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
     log: hooks.log,
     sight: hooks.sight,
   });
-  const input = new SessionInput(
-    () => session.secure.counters.sent,
-    async () => connection.call("server.status", {}, { timeoutMs: STALL_MAX_MS }),
-    () => connection.uploading,
-  );
+  const input = new SessionInput(() => session.secure.counters.sent, ask, uploading);
   sessionInput.set(connection, input);
   session.secure.allowResume({ endsAt: input.endsAt });
   const unsubscribe = session.secure.onDetached((reason) => resumer.start(reason));

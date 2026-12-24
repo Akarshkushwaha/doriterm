@@ -12,7 +12,7 @@ beforeEach(() => void jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 /** A session that numbers its records, with terminals that write into it; `other` is what else goes out on it. */
-function session() {
+function session(options: { readonly everyKey?: boolean } = {}) {
   let sent = 0;
   const connection = {} as HcConnection;
   const answers: (() => void)[] = [];
@@ -21,6 +21,7 @@ function session() {
     () => sent,
     () => new Promise((answer) => answers.push(() => answer(undefined))),
     () => uploading,
+    options.everyKey,
   );
   sessionInput.set(connection, input);
   const open: InputSink = { write: () => ((sent += 1), true) };
@@ -215,4 +216,41 @@ test("a key behind a large paste or a file on a sound line takes long, and nothi
   answers[3]?.();
   await settle();
   expect(notices).toEqual(["late"]);
+});
+
+test("a key is known to be there once a question asked behind it is answered, and not before", async () => {
+  const { input, terminal, answers } = session();
+  const { held } = terminal();
+  held.send("a");
+  const first = performance.now();
+  jest.advanceTimersByTime(20);
+  held.send("b");
+  const second = performance.now();
+  expect([input.arrived(first), input.arrived(second)]).toEqual([false, false]);
+  answers[0]?.();
+  await settle();
+  // The answer to a question asked before "b" says nothing about it, however late it comes.
+  expect([input.arrived(first), input.arrived(second)]).toEqual([true, false]);
+  jest.advanceTimersByTime(1_000);
+  answers[1]?.();
+  await settle();
+  expect(input.arrived(second)).toBe(true);
+});
+
+test("without a session to carry on every key is asked for at once: its doubt lasts one round trip", async () => {
+  const { input, terminal, answers } = session({ everyKey: true });
+  const { held } = terminal();
+  held.send("a");
+  jest.advanceTimersByTime(5);
+  held.send("b");
+  const second = performance.now();
+  expect(answers).toHaveLength(2);
+  jest.advanceTimersByTime(5);
+  answers[1]?.();
+  await settle();
+  expect(input.arrived(second)).toBe(true);
+  // An earlier question answered later takes nothing back.
+  answers[0]?.();
+  await settle();
+  expect(input.arrived(second)).toBe(true);
 });

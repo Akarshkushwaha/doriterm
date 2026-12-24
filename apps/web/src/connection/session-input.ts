@@ -52,6 +52,7 @@ export class SessionInput {
   readonly #sent: () => number;
   readonly #ask: () => Promise<unknown>;
   readonly #uploading: () => boolean;
+  readonly #everyKey: boolean;
   /** Keys written since the last question, and whether one is out. */
   #unasked: { readonly at: Moment; readonly behindLarge: boolean; readonly late: () => void }[] = [];
   #asking = false;
@@ -63,12 +64,15 @@ export class SessionInput {
   /** Pastes written, and how many of them an answer has shown to be there: what is typed behind one takes as long as it. */
   #pastes = 0;
   #pastesThere = 0;
+  /** When the last question that was answered had been asked (`performance.now()`). */
+  #answeredTo = Number.NEGATIVE_INFINITY;
 
   /**
    * `sent`: how many records the session has sent. `ask`: a small call the core answers at once. `uploading`: whether a
-   * large request, a file, may still be on its way.
+   * large request, a file, may still be on its way. `everyKey`: ask behind every key at once, where asking costs nothing.
    */
-  constructor(sent: () => number, ask: () => Promise<unknown>, uploading: () => boolean) {
+  constructor(sent: () => number, ask: () => Promise<unknown>, uploading: () => boolean, everyKey = false) {
+    this.#everyKey = everyKey;
     this.#sent = sent;
     this.#ask = ask;
     this.#uploading = uploading;
@@ -77,6 +81,11 @@ export class SessionInput {
   /** Whether the session ended knowing what the host got: everybody concerned has been told. */
   get settled(): boolean {
     return this.#end !== null;
+  }
+
+  /** Whether what was written at `at` (`performance.now()`) is known to have reached the core, by an answer from behind it. */
+  arrived(at: number): boolean {
+    return at <= this.#answeredTo;
   }
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
@@ -104,21 +113,23 @@ export class SessionInput {
    */
   #question(): void {
     if (this.#asking || (this.#unasked.length === 0 && this.#pastes === this.#pastesThere)) return;
-    this.#asking = true;
+    this.#asking = !this.#everyKey;
     const keys = this.#unasked.splice(0);
     const pastes = this.#pastes;
+    const askedAt = performance.now();
     const resumes = this.#resumes;
     const answered = (): void => {
-      this.#pastesThere = pastes;
+      this.#pastesThere = Math.max(this.#pastesThere, pastes);
+      this.#answeredTo = Math.max(this.#answeredTo, askedAt);
       // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
       if (this.#resumes !== resumes) return;
       const late = keys.filter(({ at, behindLarge }) => !behindLarge && ageMs(at) >= KEY_LATE_MS);
       for (const tell of new Set(late.map((key) => key.late))) tell();
     };
     // A connection that ends first answers nothing: `endsAt`, or the terminal's own close, says what became of the keys.
-    void this.#ask()
-      .then(answered, () => undefined)
-      .then(() => setTimeout(() => ((this.#asking = false), this.#question()), ASK_EVERY_MS));
+    const settled = this.#ask().then(answered, () => undefined);
+    if (this.#everyKey) return;
+    void settled.then(() => setTimeout(() => ((this.#asking = false), this.#question()), ASK_EVERY_MS));
   }
 
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
@@ -138,5 +149,5 @@ export class SessionInput {
   };
 }
 
-/** The input written into each connection that has a session to carry on. */
+/** The input written into each connection the store has opened. */
 export const sessionInput = new WeakMap<HcConnection, SessionInput>();

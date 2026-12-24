@@ -495,10 +495,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             // A core paint this stream was bringing will not close now: it is drawn as it stands (#2794).
             pacer.streamClosed();
             const { lastInputAt } = attached;
+            const input = sessionInput.get(connection);
             // A session that ended knowing what the host got has told every terminal concerned already.
-            const known = sessionInput.get(connection)?.settled === true;
-            if (close.by === "connection" && lastInputAt !== null && !known && !connection.arrived(lastInputAt))
-              unconfirmed();
+            const doubt = lastInputAt !== null && input?.settled !== true && input?.arrived(lastInputAt) !== true;
+            if (close.by === "connection" && doubt && !connection.arrived(lastInputAt)) unconfirmed();
             // A viewer detached while its pane is still mounted is being renewed for held input.
             // The next attach checks the program identity before releasing the queue (#4113).
             if (close.by === "viewer" && !unmounted.current && !connection.closed) {
