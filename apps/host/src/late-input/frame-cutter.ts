@@ -1,0 +1,96 @@
+import { HEADER_BYTES } from "@doriface/protocol";
+import { joined } from "../rpc-lines.ts";
+
+export interface FrameHead {
+  readonly channel: number;
+  readonly kind: number;
+  readonly length: number;
+}
+
+/** `whole`: the frame is read to its end first. Bytes: they go out in the frame's place, none to drop it. */
+export type Verdict = "pass" | "whole" | Uint8Array;
+
+const EMPTY = new Uint8Array(0);
+
+/** Goes through a stream of frames as it comes, and passes on, drops or replaces each frame by its header. */
+export class FrameCutter {
+  readonly #judge: (head: FrameHead) => Verdict;
+  readonly #whole: (head: FrameHead, frame: Uint8Array) => Uint8Array;
+  #header: Uint8Array = EMPTY;
+  #left = 0;
+  #fate: "pass" | "drop" | FrameHead = "pass";
+  #collected: Uint8Array = EMPTY;
+
+  /** `whole` gives what goes out for a frame judged so. */
+  constructor(judge: (head: FrameHead) => Verdict, whole: (head: FrameHead, frame: Uint8Array) => Uint8Array) {
+    this.#judge = judge;
+    this.#whole = whole;
+  }
+
+  /** Whether what went out so far ends with a whole frame, so that another can go next. */
+  get betweenFrames(): boolean {
+    return this.#left === 0 || this.#fate !== "pass";
+  }
+
+  push(bytes: Uint8Array): readonly Uint8Array[] {
+    const out: Uint8Array[] = [];
+    let at = 0;
+    /** Where the bytes that pass unchanged, and are not in `out` yet, begin. */
+    let from = 0;
+    const cutTo = (next: number): void => {
+      if (at > from) out.push(bytes.subarray(from, at));
+      from = next;
+    };
+    while (at < bytes.byteLength) {
+      if (this.#left > 0) {
+        const end = Math.min(at + this.#left, bytes.byteLength);
+        if (this.#fate !== "pass") cutTo(end);
+        if (typeof this.#fate === "object") this.#collect(bytes.subarray(at, end), end - at, out);
+        else this.#left -= end - at;
+        at = end;
+        continue;
+      }
+      const inPlace = this.#header.byteLength === 0 && bytes.byteLength - at >= HEADER_BYTES;
+      const end = Math.min(at + HEADER_BYTES - this.#header.byteLength, bytes.byteLength);
+      const header = joined(this.#header, bytes.subarray(at, end));
+      if (!inPlace) cutTo(end);
+      if (header.byteLength < HEADER_BYTES) {
+        this.#header = header.slice();
+        return out;
+      }
+      this.#header = EMPTY;
+      const view = new DataView(header.buffer, header.byteOffset, HEADER_BYTES);
+      const head = { channel: view.getUint32(0, true), kind: view.getUint8(4), length: view.getUint32(5, true) };
+      const verdict = this.#judge(head);
+      this.#left = head.length;
+      if (verdict === "pass") {
+        this.#fate = "pass";
+        if (!inPlace) out.push(header);
+        at = end;
+        continue;
+      }
+      if (inPlace) cutTo(end);
+      at = end;
+      if (verdict === "whole") {
+        this.#fate = head;
+        this.#collected = header.slice();
+        if (head.length === 0) this.#collect(EMPTY, 0, out);
+      } else {
+        this.#fate = "drop";
+        if (verdict.byteLength > 0) out.push(verdict);
+      }
+    }
+    cutTo(at);
+    return out;
+  }
+
+  #collect(part: Uint8Array, size: number, out: Uint8Array[]): void {
+    if (typeof this.#fate !== "object") return;
+    this.#collected = joined(this.#collected, part);
+    this.#left -= size;
+    if (this.#left > 0) return;
+    const instead = this.#whole(this.#fate, this.#collected);
+    if (instead.byteLength > 0) out.push(instead);
+    this.#collected = EMPTY;
+  }
+}
