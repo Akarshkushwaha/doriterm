@@ -6,6 +6,8 @@ const numbered = (from: number, to: number): string[] =>
 
 const ROWS = 26;
 const screenAt = (last: number): string[] => numbered(last - ROWS + 1, last);
+/** An agent's screen, its last rows drawn over with another `frame` at each read and at the repaint. */
+const drawn = (last: number, frame: string): string[] => [...screenAt(last).slice(0, -3), frame, "> ", "status"];
 /** The view left off with its first 180 lines in its history, the rest of them on its screen. */
 const LEFT_OFF = { history: numbered(1, 180), screen: numbered(181, 206) };
 const size = { cols: 97, rows: ROWS + 1 };
@@ -74,7 +76,42 @@ describe("a history read that crosses the repaint", () => {
     expect(found.kind).toBe("recovered");
   });
 
-  test("a screen drawn over between the two is read once more, loses nothing and is not said to", async () => {
+  /** An agent at work: the last rows of its screen are drawn over all the time, and it prints on. */
+  test.each([0, 1, 5, 20])(
+    "a screen whose last rows are drawn over loses nothing and shows nothing twice: %i lines on",
+    async (on) => {
+      const core = printingCore([400, 402 + on], (last) => drawn(last, last === 400 ? "frame 1" : "frame 3"));
+      const painted = drawn(400 + on, "frame 2");
+      const found = await catchUp(core as never, "t1", LEFT_OFF, Promise.resolve(painted), { terminal: size, size });
+      expect({ kind: found.kind, lines: linesOf(found) }).toEqual({
+        kind: "recovered",
+        lines: numbered(181, 374 + on),
+      });
+    },
+  );
+
+  test("its first rows are not taken for a heading that came before", async () => {
+    // Read before the repaint was taken, the core shows the heading of one round; the repaint begins with the next one's.
+    const heading = ["Build", "Config", "Compile", "Link", "Test"];
+    const rounds = (count: number) =>
+      Array.from({ length: count }, (_, at) => [...heading, ...numbered(at * 100, at * 100 + 60)]).flat();
+    const reads = [rounds(1), rounds(2)];
+    let calls = 0;
+    const core = {
+      call: async (_method: "terminal.read", { lines }: { readonly lines: number }) => {
+        const printed = reads[Math.min(Math.floor(calls / 2), 1)] ?? [];
+        calls += 1;
+        const above = lines === 0 ? [] : printed.slice(0, -ROWS).slice(-lines);
+        return { text: [...above, ...printed.slice(-ROWS), ""].join("\n"), complete: true, how: "history" };
+      },
+    };
+    const repaint = [...heading, ...numbered(100, 119), "frame 7"];
+    const view = { history: rounds(1).slice(0, 1), screen: rounds(1).slice(1, 20) };
+    const found = await catchUp(core as never, "t1", view, Promise.resolve(repaint), { terminal: size, size });
+    expect({ kind: found.kind, lines: linesOf(found) }).toEqual({ kind: "recovered", lines: rounds(1).slice(1) });
+  });
+
+  test("a screen whose first row is drawn over is read once more, loses nothing and is not said to", async () => {
     // A program that keeps a status line on its screen: the paint never looks like a read.
     const core = printingCore([400, 401, 402, 403], (last) => ["working", ...screenAt(last).slice(1)]);
     const painted = ["still working", ...screenAt(400).slice(1)];
