@@ -26,10 +26,11 @@ test("an argv runs its program, not the shell's own command of that name", async
   const slashes = "C:\\new\\table";
 
   const echoed = await box.exec(["echo", slashes]);
-  const moved = await box.exec(["cd", "/"]);
+  // macOS ships programs named cd, command and more; no system ships this one.
+  const exported = await box.exec(["export", "X=1"]);
 
   expect(echoed.stdout).toBe(`${slashes}\n`);
-  expect(moved.exitCode).toBe(127);
+  expect(exported.exitCode).toBe(127);
 });
 
 test("a handle of another machine is told to its executor by its bare id", async () => {

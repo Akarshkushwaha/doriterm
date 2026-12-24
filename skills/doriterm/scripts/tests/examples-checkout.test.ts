@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkout, checkouts } from "../examples/checkout.ts";
 import { connect } from "../sdk.ts";
@@ -32,7 +32,7 @@ describe("checkout state", () => {
     expect(state).toEqual({
       path: join(home, "work"),
       repo: true,
-      root: join(home, "work"),
+      root: realpathSync(join(home, "work")),
       head: await run(`${GIT} -C work rev-parse HEAD`),
       branch: "main",
       dirty: false,
