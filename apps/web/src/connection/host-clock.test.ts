@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
+import type { HcConnection } from "@doriface/client";
 import { HcRpcError } from "@doriface/protocol";
-import { HostClock } from "./host-clock.ts";
+import { HostClock, HostClocks } from "./host-clock.ts";
 import { momentNow } from "./moment.ts";
 
 beforeEach(() => void jest.useFakeTimers());
@@ -221,7 +222,7 @@ test("a host whose computer was suspended has a clock that stood still: the next
   await answered(it, 100, 50_000);
   jest.advanceTimersByTime(30_000);
   // Its line stood still and moves again. It was away for 20 s: a wait of 100 ms cannot be the reason.
-  it.clock.recheck();
+  it.clock.recheck(true);
   jest.advanceTimersByTime(100);
   await it.answer(at(60_100));
   expect(it.clock.time?.of(momentNow())).toBe(60_100);
@@ -229,10 +230,47 @@ test("a host whose computer was suspended has a clock that stood still: the next
 
 test("a clock that is not known, or a host without one, is not read again only because its line moves", async () => {
   const it = rig();
-  it.clock.recheck();
+  it.clock.recheck(true);
   expect(it.questions).toHaveLength(0);
   it.clock.ask();
   await it.answer(null);
-  it.clock.recheck();
+  it.clock.recheck(true);
   expect(it.questions).toHaveLength(1);
+});
+
+test("a machine that can be reached is asked for its clock once, however often it is listed", async () => {
+  const asked: unknown[] = [];
+  const connection = {
+    onClose: () => () => undefined,
+    call: (_: string, { on }: { readonly on?: string }) => {
+      asked.push(on);
+      return Promise.resolve({ value: null });
+    },
+  } as unknown as HcConnection;
+  const clocks = new HostClocks();
+  clocks.met(connection, [undefined]);
+  clocks.met(connection, ["b"]);
+  await settled();
+  clocks.met(connection, ["b", "c"]);
+  await settled();
+  expect(asked).toEqual([undefined, "b", "c"]);
+});
+
+test("after a long silence no key goes by the old time: a suspended host would take it for younger than it is, or from its future", async () => {
+  const it = rig();
+  await answered(it, 100, 50_000);
+  jest.advanceTimersByTime(30_000);
+  it.clock.recheck(false);
+  expect(it.clock.time).toBeUndefined();
+  jest.advanceTimersByTime(100);
+  await it.answer(at(50_200));
+  expect(it.clock.time?.of(momentNow())).toBe(50_200);
+});
+
+test("after a short one the old time is good until the new one comes: a slow line must not hold every key", async () => {
+  const it = rig();
+  await answered(it, 100, 50_000);
+  jest.advanceTimersByTime(3_000);
+  it.clock.recheck(true);
+  expect(it.clock.time?.of(momentNow())).toBe(53_000);
 });

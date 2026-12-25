@@ -75,7 +75,7 @@ export class InputAnswers {
   readonly #ask: (queued: boolean) => Promise<unknown>;
   /** Ask behind every key without waiting for the last answer. */
   readonly #everyKey: boolean;
-  readonly #movesAgain: () => void;
+  readonly #movesAgain: (long: boolean) => void;
   readonly #news: ((news: AnswerNews) => void) | undefined;
   /** Its line's: no other machine's answer says that this one moves. */
   readonly #clock: LineClock;
@@ -104,7 +104,7 @@ export class InputAnswers {
     ask: (queued: boolean) => Promise<unknown>,
     uploading: () => boolean,
     everyKey: boolean,
-    movesAgain: () => void,
+    movesAgain: (long: boolean) => void,
     news?: (news: AnswerNews) => void,
   ) {
     this.#ask = ask;
@@ -196,7 +196,6 @@ export class InputAnswers {
   async #question(queued = false): Promise<boolean> {
     const last = this.#last;
     this.#clock.asked();
-    const from = this.#clock.ms;
     if (this.#out === 0) this.#waitsFrom = this.#clock.ms;
     this.#out += 1;
     try {
@@ -212,9 +211,10 @@ export class InputAnswers {
     }
     this.#out -= 1;
     this.#judge();
-    const stood = this.#clock.stoodStill(from) >= STOOD_MS;
+    // Since it last moved: this may be the answer to a later question than the first one out.
+    const stoodMs = this.#clock.stoodStill(0);
     this.#clock.answered();
-    if (stood) this.#movesAgain();
+    if (stoodMs >= STOOD_MS) this.#movesAgain(stoodMs >= KEY_LATE_MS);
     this.arrivedTo(last);
     this.#news?.("answered");
     this.#tellLate(({ nth }) => nth <= last);

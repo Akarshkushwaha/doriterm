@@ -119,9 +119,14 @@ export class HostClock {
     if (performance.now() - this.#askedAt >= every) this.ask();
   }
 
-  /** The host's computer may have been suspended, and its clock with it: reads it again if it has one. */
-  recheck(): void {
-    if (this.#answer) this.ask();
+  /**
+   * The line stood still: the host's computer may have been suspended, and its clock with it. Reads it again if it has
+   * one. `trust`: input goes by the old time until then; without it, input waits for the answer.
+   */
+  recheck(trust: boolean): void {
+    if (!this.#answer) return;
+    if (!trust) this.forget();
+    this.ask();
   }
 
   /** The host may have been started anew: its time is not known until it answers again. */
@@ -190,14 +195,24 @@ export class HostClocks {
     return clock;
   }
 
-  /** The line to that machine moves again after it stood still. */
-  movesAgain(connection: HcConnection, machine: string | undefined): void {
-    this.#clocks.get(connection)?.get(machine)?.recheck();
+  /**
+   * These machines can be reached over the connection (undefined: its own): asks each the first time. Typed input waits
+   * for the answer, so a clock asked only once a terminal shows would keep its first key for a round trip.
+   */
+  met(connection: HcConnection, machines: readonly (string | undefined)[]): void {
+    for (const machine of machines)
+      if (this.#clocks.get(connection)?.has(machine) !== true) this.of(connection, machine).ask();
   }
 
-  /** The connection goes on over a new line. */
+  /** The line to that machine moves again after it stood still, for long enough to make input late or not. */
+  movesAgain(connection: HcConnection, machine: string | undefined, long: boolean): void {
+    // A line that is only slow stands still like this at every key, which must not wait each time.
+    this.#clocks.get(connection)?.get(machine)?.recheck(!long);
+  }
+
+  /** The connection goes on over a new line. What was typed meanwhile waits for an answer there anyway. */
   carriedOn(connection: HcConnection): void {
-    for (const clock of this.#clocks.get(connection)?.values() ?? []) clock.recheck();
+    for (const clock of this.#clocks.get(connection)?.values() ?? []) clock.recheck(false);
   }
 
   /** Tells when a clock's {@link HostClock.time} was read. */

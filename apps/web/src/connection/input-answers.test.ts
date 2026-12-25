@@ -25,7 +25,7 @@ function rig() {
     },
     () => false,
     false,
-    () => void moved.push("moves"),
+    (long) => void moved.push(long ? "long" : "short"),
     (what) => news.push(what),
   );
   return {
@@ -113,7 +113,12 @@ test("a line that answers after it stood still says so, a quick one does not", a
   it.key(2);
   jest.advanceTimersByTime(8 + 3_000);
   await it.answer();
-  expect(it.moved).toHaveLength(1);
+  expect(it.moved).toEqual(["short"]);
+  jest.advanceTimersByTime(2_000);
+  it.key(3);
+  jest.advanceTimersByTime(8 + 11_000);
+  await it.answer();
+  expect(it.moved).toEqual(["short", "long"]);
 });
 
 test("the browser holds the timers back and goes on drawing: the machine's silence is told all the same", () => {

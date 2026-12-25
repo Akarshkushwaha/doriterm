@@ -177,7 +177,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
       unwatch();
     };
   }, [held, marks, events]);
-  // Before the terminal is attached: behind its first paint the answer would take as long as that does.
+  // Another machine's clock, before its terminal is attached: behind the first paint the answer would take as long as that.
   useEffect(() => void marks.ready(), [marks, sources.connection, address]);
   const pending = useRef(held.pending);
   const [order] = useState(() =>

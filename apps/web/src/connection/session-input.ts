@@ -43,7 +43,7 @@ export class SessionInput {
   readonly #ask: (queued: boolean, machine: string | undefined) => Promise<unknown>;
   readonly #uploading: () => boolean;
   readonly #everyKey: boolean;
-  readonly #movesAgain: ((machine: string | undefined) => void) | undefined;
+  readonly #movesAgain: ((machine: string | undefined, long: boolean) => void) | undefined;
   /** What each core has answered: the one the page is connected to, and those of the machines it lists, by name. */
   readonly #answers = new Map<string | undefined, InputAnswers>();
   #written: Written[] = [];
@@ -65,7 +65,7 @@ export class SessionInput {
     ask: (queued: boolean, machine: string | undefined) => Promise<unknown>,
     uploading: () => boolean,
     everyKey = false,
-    movesAgain?: (machine: string | undefined) => void,
+    movesAgain?: (machine: string | undefined, long: boolean) => void,
   ) {
     this.#everyKey = everyKey;
     this.#sent = sent;
@@ -78,7 +78,7 @@ export class SessionInput {
     const known = this.#answers.get(machine);
     if (known !== undefined) return known;
     const ask = (queued: boolean): Promise<unknown> => this.#ask(queued, machine);
-    const moves = (): void => this.#movesAgain?.(machine);
+    const moves = (long: boolean): void => this.#movesAgain?.(machine, long);
     const answers =
       machine === undefined
         ? new InputAnswers(ask, this.#uploading, this.#everyKey, moves)

@@ -15,8 +15,8 @@ afterEach(() => mock.restore());
 
 type ResumeOptions = NonNullable<Parameters<SecureSession["allowResume"]>[0]>;
 
-const settled = (turns = 30): Promise<void> =>
-  turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
+const ticks = (turns = 30): Promise<void> =>
+  turns === 0 ? Promise.resolve() : Promise.resolve().then(() => ticks(turns - 1));
 
 /** A session whose socket the test drops; the next socket carries it on. */
 function droppable(dialled: Promise<unknown> = Promise.resolve()) {
@@ -158,16 +158,16 @@ test("the line falls silent right after a resume, with a question from before it
     await back.promise;
     key("behind");
     jest.advanceTimersByTime(12_000);
-    let answered = 0;
-    const answerAll = async (): Promise<void> => {
-      await settled();
-      for (const { id } of core.requests().slice(answered)) core.pushFrame(0, 0, withId(STATUS_REPLY, Number(id)));
-      answered = core.requests().length;
-      await settled();
+    let given = 0;
+    const answerRest = async (): Promise<void> => {
+      await ticks();
+      for (const { id } of core.requests().slice(given)) core.pushFrame(0, 0, withId(STATUS_REPLY, Number(id)));
+      given = core.requests().length;
+      await ticks();
     };
-    await answerAll();
+    await answerRest();
     jest.advanceTimersByTime(1_100);
-    await answerAll();
+    await answerRest();
     expect(told).toEqual(["behind"]);
   } finally {
     jest.useRealTimers();
@@ -194,12 +194,12 @@ test("the line is gone for 30 s behind a key the host has: it came before that, 
   jest.useFakeTimers();
   try {
     hostClocks.of(connection, undefined).ask();
-    await settled();
+    await ticks();
     const [clock] = core.requests();
     const value = { v: 1, core: "00d1f2a3b4c5d6e7", now: 5_000 };
     const result = { name: "doriface-clock", value, version: 1 };
     core.pushFrame(0, 0, JSON.stringify({ jsonrpc: "2.0", id: Number(clock?.id), result }));
-    await settled();
+    await ticks();
     expect([clocks(), hostClocks.of(connection, undefined).time?.core]).toEqual([1, value.core]);
 
     const told: string[] = [];
@@ -215,7 +215,7 @@ test("the line is gone for 30 s behind a key the host has: it came before that, 
     jest.advanceTimersByTime(30_000);
     dialled.resolve();
     await back.promise;
-    await settled();
+    await ticks();
     expect([told, clocks()]).toEqual([[], 2]);
   } finally {
     jest.useRealTimers();

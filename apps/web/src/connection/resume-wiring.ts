@@ -90,7 +90,7 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
     ask,
     uploading,
     false,
-    (machine) => hostClocks.movesAgain(connection, machine),
+    (machine, long) => hostClocks.movesAgain(connection, machine, long),
   );
   sessionInput.set(connection, input);
   connection.raw.onFrame(() => input.heard());
