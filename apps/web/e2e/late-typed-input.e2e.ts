@@ -1,0 +1,193 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Locator, Page } from "@playwright/test";
+import { expect, pressNewTab, test } from "./fixtures.ts";
+import { type RelayLine, relayLine } from "./relay-line.ts";
+import { type FakeRelayHost, startFakeRelayHost } from "./relay-route.ts";
+
+// What is typed while the connection is away must not run late: a key reaches the terminal within 10 s of being pressed or
+// the person is told that it was not sent, and nothing typed behind it goes, Enter included (#5286).
+test.use({ serviceWorkers: "block" });
+test.setTimeout(120_000);
+
+/** Longer than a typed key may wait, far below the minute the page tries to carry a session on. */
+const TOO_LONG_MS = 13_000;
+
+let host: FakeRelayHost | undefined;
+let folder = "";
+test.beforeEach(async () => {
+  folder = mkdtempSync(join(tmpdir(), "late-"));
+  host = await startFakeRelayHost({ terminal: true });
+});
+test.afterEach(async () => {
+  await host?.stop();
+  host = undefined;
+  rmSync(folder, { recursive: true });
+});
+
+async function openTerminal(page: Page): Promise<{ readonly terminal: Locator; readonly wire: RelayLine }> {
+  if (host === undefined) throw new Error("no host");
+  const wire = relayLine();
+  await host.route(page, wire.observer);
+  await page.goto(await host.pairingLink());
+  await page.getByRole("button", { name: "They match" }).click({ timeout: 30_000 });
+  await page
+    .getByRole("link", { name: "Open terminals" })
+    .or(page.getByRole("button", { name: "Open terminals" }))
+    .click({ timeout: 30_000 });
+  const terminal = page.locator("[data-terminal]").first();
+  await expect(terminal).toContainText("$", { timeout: 30_000 });
+  await terminal.getByRole("textbox").focus();
+  return { terminal, wire };
+}
+const run = async (page: Page, command: string): Promise<void> => {
+  await page.keyboard.type(command);
+  await page.keyboard.press("Enter");
+};
+const notice = (page: Page): Locator => page.locator("[data-held-input]");
+const connected = (page: Page): Locator => page.locator("[data-connected]");
+/** Once the person says "Type on" a command runs: the terminal is in use again, so what had not run by then never will. */
+async function works(page: Page): Promise<void> {
+  const file = join(folder, "works");
+  await notice(page).getByRole("button", { name: "Type on", exact: true }).click();
+  // Clears what may stand at the prompt. Ctrl+C would end this fixture's shell.
+  await page.keyboard.press("Control+u");
+  await run(page, `touch ${file}`);
+  await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
+}
+
+for (const how of ["close", "silence"] as const)
+  test(`a command and its Enter typed as the line goes away (${how}) do not run when it is back, and the person is told`, async ({
+    page,
+  }) => {
+    const { terminal, wire } = await openTerminal(page);
+    const file = join(folder, "late");
+    wire[how]();
+    await run(page, `touch ${file}`);
+    // The time away is what is tested.
+    await page.waitForTimeout(TOO_LONG_MS);
+    wire.back();
+    await expect(notice(page)).toContainText("Not sent: your last typing", { timeout: 20_000 });
+    await expect(connected(page)).toBeVisible({ timeout: 20_000 });
+    await works(page);
+    expect(existsSync(file)).toBe(false);
+    await expect(terminal).not.toContainText(file);
+  });
+
+test("a program in front that ended while the line was away: the line typed for it does not run in its shell", async ({
+  page,
+}) => {
+  const { wire } = await openTerminal(page);
+  const file = join(folder, "late");
+  await run(page, "read -t 6 answer");
+  wire.close();
+  await run(page, `touch ${file}`);
+  await page.waitForTimeout(TOO_LONG_MS);
+  wire.back();
+  await expect(notice(page)).toBeVisible({ timeout: 20_000 });
+  await expect(connected(page)).toBeVisible({ timeout: 20_000 });
+  await works(page);
+  expect(existsSync(file)).toBe(false);
+});
+
+test("half a command that had arrived is not run by an Enter typed after the break", async ({ page }) => {
+  const { terminal, wire } = await openTerminal(page);
+  const file = join(folder, "late");
+  await page.keyboard.type(`touch ${file}`);
+  await expect(terminal).toContainText(file);
+  wire.close();
+  await page.keyboard.type("-and-more");
+  await page.waitForTimeout(TOO_LONG_MS);
+  wire.back();
+  await expect(connected(page)).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(3_000);
+  await page.keyboard.press("Enter");
+  await works(page);
+  expect([existsSync(file), existsSync(`${file}-and-more`)]).toEqual([false, false]);
+});
+
+test("a break of three seconds: what was typed meanwhile arrives once, in order, and nothing is said", async ({
+  page,
+}) => {
+  const { wire } = await openTerminal(page);
+  const file = join(folder, "soon");
+  wire.close();
+  await run(page, `echo once >> ${file}`);
+  await page.waitForTimeout(3_000);
+  wire.back();
+  await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
+  await expect(connected(page)).toBeVisible();
+  expect(readFileSync(file, "utf8")).toBe("once\n");
+  await expect(notice(page)).toHaveCount(0);
+});
+
+const PASTED = "0123456789abcdef".repeat(3_750);
+/** Pastes into a terminal whose program takes exactly that much into `file`, as the line goes silent. */
+async function pasteIntoSilence(page: Page, wire: RelayLine, file: string): Promise<void> {
+  const terminal = page.locator("[data-terminal]:visible").last();
+  await expect(terminal).toContainText("$", { timeout: 20_000 });
+  await terminal.getByRole("textbox").focus();
+  await run(page, `stty raw -echo; echo ready-$((40+2)); head -c ${PASTED.length} > ${file}; stty sane`);
+  await expect(terminal).toContainText("ready-42");
+  wire.silence();
+  await terminal.getByRole("textbox").evaluate((field, pasted) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData("text/plain", pasted);
+    field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+  }, PASTED);
+}
+async function arrivedWhole(file: string): Promise<void> {
+  await expect
+    .poll(() => (existsSync(file) ? readFileSync(file, "utf8").length : 0), { timeout: 20_000 })
+    .toBe(PASTED.length);
+  expect(readFileSync(file, "utf8") === PASTED).toBe(true);
+}
+
+test("a paste in a line that went silent still arrives whole, and nothing is said", async ({ page }) => {
+  const { wire } = await openTerminal(page);
+  const file = join(folder, "pasted");
+  await pasteIntoSilence(page, wire, file);
+  await page.waitForTimeout(TOO_LONG_MS);
+  wire.back();
+  await arrivedWhole(file);
+  await expect(connected(page)).toBeVisible({ timeout: 20_000 });
+  await expect(notice(page)).toHaveCount(0);
+});
+
+test("a command typed too long ago in one terminal does not cut off the paste under way in another", async ({
+  page,
+}) => {
+  const { wire } = await openTerminal(page);
+  const [pasted, late] = [join(folder, "pasted"), join(folder, "late")];
+  await pressNewTab(page.getByRole("button", { name: "New tab", exact: true }));
+  const tabs = page.getByRole("tablist").first().getByRole("tab");
+  await expect(tabs).toHaveCount(2);
+  await pasteIntoSilence(page, wire, pasted);
+  await tabs.first().click();
+  await page.locator("[data-terminal]:visible").first().getByRole("textbox").focus();
+  await run(page, `touch ${late}`);
+  await page.waitForTimeout(TOO_LONG_MS);
+  wire.back();
+  await arrivedWhole(pasted);
+  await expect(notice(page)).toContainText("Not sent: your last typing");
+  await works(page);
+  expect(existsSync(late)).toBe(false);
+  // The other terminal lost nothing, and nothing is said there.
+  await tabs.nth(1).click();
+  await expect(notice(page)).toHaveCount(0);
+});
+
+test("a line that stalls and goes on by itself delivers late, and the person is told", async ({ page }) => {
+  const { wire } = await openTerminal(page);
+  const file = join(folder, "stalled");
+  wire.pause();
+  await run(page, `touch ${file}`);
+  await page.waitForTimeout(TOO_LONG_MS);
+  wire.goOn();
+  await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
+  await expect(page.locator("[data-unsent-input]")).toContainText("Typed input may have arrived late", {
+    timeout: 15_000,
+  });
+});

@@ -132,7 +132,7 @@ test("a view that stopped watching is not written to by a later answer", () => {
   expect(sink.took).toEqual([]);
 });
 
-/** An open connection whose one call is answered when the spec says, or ends as the client ends it at its deadline. */
+/** An open connection whose calls are answered when the spec says, or ends as the client ends it at its deadline. */
 function answeringCore() {
   const answers: (() => void)[] = [];
   const listeners: ((error?: Error) => void)[] = [];
@@ -155,7 +155,10 @@ function answeringCore() {
         setTimeout(() => reject(new HcTimeoutError(method, after)), after);
       }),
   };
-  return { connection: connection as unknown as HcConnection, answer: () => answers.shift()?.() };
+  return {
+    connection: connection as unknown as HcConnection,
+    answer: () => answers.splice(0).forEach((each) => each()),
+  };
 }
 
 const RELAY = { ...DEFAULT_SETTINGS, mode: "relay" as const, relayUrl: DEFAULT_RELAY_URL, hostId: "h", hostKey: "k" };
