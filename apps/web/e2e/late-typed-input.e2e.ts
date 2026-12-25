@@ -192,3 +192,67 @@ test("a line that stalls and goes on by itself delivers late, and the person is 
     timeout: 15_000,
   });
 });
+
+test("a browser that holds the page's timers back makes no key late, on a line that works", async ({ page }) => {
+  const { terminal } = await openTerminal(page);
+  await page.evaluate((heldMs) => {
+    const setTimer = window.setTimeout.bind(window);
+    window.setTimeout = ((task: () => void, ms = 0) =>
+      setTimer(task, ms < 1_500 ? ms + heldMs : ms)) as typeof window.setTimeout;
+  }, 12_000);
+  await run(page, "echo sound-$((40+2))");
+  await expect(terminal).toContainText("sound-42", { timeout: 15_000 });
+  // Past the held timer, the question it sends and the answer to that.
+  await page.waitForTimeout(14_000);
+  await expect(page.locator("[data-unsent-input]")).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
+});
+
+test("a key on a silent line is told as late, also in a browser that holds the page's timers back", async ({
+  page,
+}) => {
+  const { terminal, wire } = await openTerminal(page);
+  await page.evaluate((heldMs) => {
+    const setTimer = window.setTimeout.bind(window);
+    window.setTimeout = ((task: () => void, ms = 0) =>
+      setTimer(task, ms < 1_500 ? ms + heldMs : ms)) as typeof window.setTimeout;
+  }, 15_000);
+  const file = join(folder, "silent");
+  await page.keyboard.type(`touch ${file}`);
+  await expect(terminal).toContainText(file);
+  // Not a word yet for what was typed on a line that works.
+  await expect(page.locator("[data-unsent-input]")).toHaveCount(0);
+  wire.pause();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(TOO_LONG_MS);
+  wire.goOn();
+  await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
+  await expect(page.locator("[data-unsent-input]")).toContainText("Typed input may have arrived late", {
+    timeout: 30_000,
+  });
+});
+
+test("an Enter behind a paste is told as late when the line stood still, however much is on its way", async ({
+  page,
+}) => {
+  const { terminal, wire } = await openTerminal(page);
+  const file = join(folder, "stood");
+  await run(page, `stty raw -echo; echo ready-$((40+2)); head -c ${PASTED.length + 1} > ${file}; stty sane`);
+  await expect(terminal).toContainText("ready-42");
+  wire.pause();
+  await terminal.getByRole("textbox").evaluate((field, pasted) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData("text/plain", pasted);
+    field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
+  }, PASTED);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(TOO_LONG_MS);
+  wire.goOn();
+  await expect
+    .poll(() => (existsSync(file) ? readFileSync(file).length : 0), { timeout: 20_000 })
+    .toBe(PASTED.length + 1);
+  await expect(page.locator("[data-unsent-input]")).toContainText("Typed input may have arrived late", {
+    timeout: 15_000,
+  });
+});

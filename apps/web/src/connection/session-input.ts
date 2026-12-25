@@ -1,9 +1,10 @@
 import type { HcConnection } from "@doriface/client";
+import { LineClock } from "./line-clock.ts";
+import { ageMs, type Moment, momentNow } from "./moment.ts";
+import { pageHidden } from "./visibility-watch.ts";
 
 /** A typed key reaches the terminal within this of the keystroke, or the person is told that it was not sent (#5286). */
 export const KEY_LATE_MS = 10_000;
-/** The slowest line a paste is still given its time on, 4 KB/s: what is behind it is no sign of a stalled one before that. */
-export const BYTES_PER_MS = 4;
 /** More inputs than can be on their way: a session keeps 1 MiB of records, and one is never smaller than 50 bytes. */
 const KEPT = 20_000;
 
@@ -13,15 +14,6 @@ const KEPT = 20_000;
  * asked for them, an `answer` the terminal's own reply to a program: neither is told when it is not sent.
  */
 export type InputKind = "key" | "paste" | "pointer" | "answer";
-
-/** A moment on both clocks: one stands still while the computer sleeps, the other can be set back. */
-export interface Moment {
-  readonly wall: number;
-  readonly ticks: number;
-}
-export const momentNow = (): Moment => ({ wall: Date.now(), ticks: performance.now() });
-/** How long ago a moment was, by the clock that says more. */
-export const ageMs = ({ wall, ticks }: Moment): number => Math.max(Date.now() - wall, performance.now() - ticks);
 
 /** One input written into a session: the records it went out in, when its key was pressed, and whom to tell. */
 interface Written {
@@ -51,6 +43,49 @@ const ASK_EVERY_MS = 1_000;
  */
 const ASK_AFTER_MS = 8;
 
+/** A key without an answer yet: what the line's clock said when it was written, and whom to tell that it was late. */
+interface Unanswered {
+  readonly nth: number;
+  /** Its last record. */
+  readonly last: number;
+  readonly from: number;
+  /** The line stood still for too long with this key on it. */
+  readonly tooLong: boolean;
+  readonly late: () => void;
+}
+
+/**
+ * Runs `ask` after `ms`, or at once when the page is hidden or gets hidden before: a browser holds a hidden page's timers
+ * back, for a minute and more, and nobody looks at an echo there that the answer could get in the way of. It can hold back
+ * those of a page in use as well, so an overdue `ask` runs with the next frame the page draws, or when the answer is called.
+ */
+function soon(ask: () => void, ms: number): () => void {
+  if (pageHidden()) {
+    ask();
+    return () => undefined;
+  }
+  const from = momentNow();
+  const page = globalThis.document as Document | undefined;
+  let ran = false;
+  const now = (): void => {
+    ran = true;
+    clearTimeout(timer);
+    page?.removeEventListener("visibilitychange", now);
+    ask();
+  };
+  const timer = setTimeout(now, ms);
+  page?.addEventListener("visibilitychange", now);
+  const overdue = (): void => {
+    if (!ran && ageMs(from) >= ms) now();
+  };
+  const drawn = (): void => {
+    overdue();
+    if (!ran) requestAnimationFrame(drawn);
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(drawn);
+  return overdue;
+}
+
 /**
  * What the person typed into one session, by the records it went out in; never the text. A key written into a line that
  * had gone silent is sent again when the session is carried on, however old it is by then (#5286). The host says first
@@ -59,21 +94,19 @@ const ASK_AFTER_MS = 8;
  */
 export class SessionInput {
   readonly #sent: () => number;
-  readonly #ask: () => Promise<unknown>;
-  readonly #uploading: () => boolean;
+  readonly #ask: (queued: boolean) => Promise<unknown>;
   readonly #everyKey: boolean;
-  /** Keys written since the last question, and whether one is out. */
-  #unasked: { readonly at: Moment; readonly allowMs: number; readonly late: () => void }[] = [];
+  readonly #clock: LineClock;
+  #unanswered: Unanswered[] = [];
+  /** A question is out, and no other goes before its answer. */
   #asking = false;
-  #askSoon: ReturnType<typeof setTimeout> | undefined;
-  /** How often the session was carried on or ended: a question from before says nothing about its keys (`#question`). */
-  #resumes = 0;
+  /** A question is booked: asks when it is overdue. */
+  #booked: (() => void) | undefined;
+  /** When the last answer came. */
+  #answeredAt: Moment | undefined;
   #written: Written[] = [];
   /** Where the session ended, once it did. */
   #end: number | null = null;
-  /** Bytes pasted, and how many of them an answer has shown to be there: what is typed behind them takes as long. */
-  #pasted = 0;
-  #pastedThere = 0;
   /**
    * Keys and pastes written, and how many of them an answer has shown to be there. Counted, not timed: a browser's clock
    * can give a key and the question before it the same time.
@@ -84,15 +117,20 @@ export class SessionInput {
   #breakOpen = false;
 
   /**
-   * `sent`: how many records the session has sent. `ask`: a small call the core answers at once. `uploading`: whether a
-   * large request, a file, may still be on its way. `everyKey`: ask behind every key without waiting for
-   * the last answer.
+   * `sent`: how many records the session has sent. `ask`: a small call the core answers at once; `queued` when it goes out
+   * between the pieces of a large input. `uploading`: whether a large request, a file, may still be on its way. `everyKey`:
+   * ask behind every key without waiting for the last answer.
    */
-  constructor(sent: () => number, ask: () => Promise<unknown>, uploading: () => boolean, everyKey = false) {
+  constructor(
+    sent: () => number,
+    ask: (queued: boolean) => Promise<unknown>,
+    uploading: () => boolean,
+    everyKey = false,
+  ) {
     this.#everyKey = everyKey;
     this.#sent = sent;
     this.#ask = ask;
-    this.#uploading = uploading;
+    this.#clock = new LineClock(uploading);
   }
 
   /** How many keys and pastes were written so far. */
@@ -118,65 +156,109 @@ export class SessionInput {
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
   write(
-    write: () => boolean,
-    { kind, at, lineBegun, bytes }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly bytes: number },
+    write: (between: () => void) => boolean,
+    { kind, at, lineBegun }: Pick<Written, "kind" | "at" | "lineBegun">,
     { notSent, late }: InputNotices,
   ): boolean {
     // Nobody is told about these, and a session is not ended for them.
-    if (kind === "pointer" || kind === "answer") return write();
+    if (kind === "pointer" || kind === "answer") return write(() => undefined);
     const first = this.#sent();
-    const written = write();
+    // A question between the pieces of a large input: its answers say that the line moves.
+    const written = write(() => void this.#question(true));
     if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    if (kind === "paste") this.#pasted += bytes;
-    else this.#unasked.push({ at, allowMs: this.#allowMs(), late });
-    if (this.#askSoon === undefined)
-      this.#askSoon = setTimeout(() => {
-        this.#askSoon = undefined;
-        this.#question();
-      }, ASK_AFTER_MS);
+    if (kind === "key")
+      this.#unanswered.push({ nth: this.#inputs, last: this.#sent() - 1, from: this.#clock.ms, tooLong: false, late });
+    if (this.#booked === undefined) this.#book();
+    else this.#booked();
     return true;
   }
 
-  /** How much longer an answer may take for what is pasted and has none yet; a file's size is not known here. */
-  #allowMs(): number {
-    return this.#uploading() ? Number.POSITIVE_INFINITY : (this.#pasted - this.#pastedThere) / BYTES_PER_MS;
+  /** Books the next question, for whatever has none yet: right behind the keys, and a second after the last answer. */
+  #book(): void {
+    if (this.#asking || this.#inputs === this.#answeredTo) return;
+    const paceMs = this.#answeredAt === undefined ? 0 : ASK_EVERY_MS - ageMs(this.#answeredAt);
+    let asked = false;
+    const overdue = soon(
+      () => {
+        asked = true;
+        this.#booked = undefined;
+        void this.#paced();
+      },
+      Math.max(ASK_AFTER_MS, paceMs),
+    );
+    if (!asked) this.#booked = overdue;
+  }
+
+  /** The question behind the input: one at a time, but behind every key where nothing says afterwards what arrived. */
+  async #paced(): Promise<void> {
+    this.#asking = !this.#everyKey;
+    const answered = await this.#question();
+    this.#asking = false;
+    if (!answered || this.#everyKey) return;
+    this.#answeredAt = momentNow();
+    this.#book();
   }
 
   /**
-   * Asks the core something right behind the keys just written. It gets them in that order, so its answer says that they
-   * are there: with one of them too old by then, it may have come late. Any other sign of the core would not do, since a
-   * program that prints gives them all the time.
+   * Asks the core something right behind what was written. It gets both in that order, so its answer says that the input is
+   * there. Any other sign of the core would not do, since a program that prints gives them all the time. False when the
+   * connection ends first: `endsAt`, or the terminal's own close, says then what became of the keys.
    */
-  #question(): void {
-    if (this.#asking || (this.#unasked.length === 0 && this.#pasted === this.#pastedThere)) return;
-    this.#asking = !this.#everyKey;
-    const keys = this.#unasked.splice(0);
-    const pasted = this.#pasted;
+  async #question(queued = false): Promise<boolean> {
     const inputs = this.#inputs;
-    const resumes = this.#resumes;
-    // Pasted since the keys were written: the question goes behind it, so its answer says when the paste was through.
-    const nowMs = this.#allowMs();
-    const answered = (): void => {
-      this.#pastedThere = Math.max(this.#pastedThere, pasted);
-      this.#answeredTo = Math.max(this.#answeredTo, inputs);
-      // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
-      if (this.#resumes !== resumes) return;
-      const late = keys.filter(({ at, allowMs }) => ageMs(at) >= KEY_LATE_MS + Math.max(allowMs, nowMs));
-      for (const tell of new Set(late.map((key) => key.late))) tell();
-    };
-    // A connection that ends first answers nothing: `endsAt`, or the terminal's own close, says what became of the keys.
-    const settled = this.#ask().then(answered, () => undefined);
-    if (this.#everyKey) return;
-    void settled.then(() => setTimeout(() => ((this.#asking = false), this.#question()), ASK_EVERY_MS));
+    this.#clock.asked();
+    try {
+      await this.#ask(queued);
+    } catch {
+      this.#clock.failed();
+      return false;
+    }
+    this.#judge();
+    this.#clock.answered();
+    this.#answeredTo = Math.max(this.#answeredTo, inputs);
+    this.#tellLate(({ nth }) => nth <= inputs);
+    return true;
+  }
+
+  /** Marks the keys that were on the line while it stood still for too long. */
+  #judge(): void {
+    this.#unanswered = this.#unanswered.map((key) => ({
+      ...key,
+      tooLong: key.tooLong || this.#clock.stoodStill(key.from) >= KEY_LATE_MS,
+    }));
+  }
+
+  /** The keys `there` have reached the core: a terminal with one that was on its way too long is told, once. */
+  #tellLate(there: (key: Unanswered) => boolean): void {
+    const arrived = this.#unanswered.filter(there);
+    this.#unanswered = this.#unanswered.filter((key) => !there(key));
+    for (const tell of new Set(arrived.filter(({ tooLong }) => tooLong).map(({ late }) => late))) tell();
+  }
+
+  /** The line under the session is gone. */
+  lineLost(): void {
+    this.#clock.stop();
+  }
+
+  /** The session is carried on over a new line. */
+  lineBack(): void {
+    this.#clock.goOn();
+  }
+
+  /** Something came from the core, an echo perhaps: a question the browser's timers have held back goes out behind it. */
+  heard(): void {
+    this.#booked?.();
   }
 
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
-    this.#resumes += 1;
     this.#breakOpen = true;
+    // What the host has came before the line was lost. What it lacks is judged here, by when it was typed.
+    this.#judge();
+    this.#tellLate(({ last }) => last < received);
     // It has ended, and that was told: another try must not send the rest after all.
     if (this.#end !== null) return Math.max(this.#end, received);
     this.#written = this.#written.filter(({ last }) => last >= received);
@@ -186,6 +268,7 @@ export class SessionInput {
     if (first === undefined) return null;
     this.#end = first.first;
     this.#written = [];
+    this.#unanswered = [];
     // Each terminal is told once, by its own first input that is not sent.
     const told = new Set<Written["notSent"]>();
     for (const { notSent, lineBegun } of behind)

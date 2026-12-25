@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { HcConnection, TerminalStream } from "@doriface/client";
 import { UnprovenLinks } from "../connection/wake.ts";
-import { type Dropped, HeldInput, HOLD_MS, type InputSink } from "./held-input.ts";
+import { type Dropped, HeldInput, HOLD_MS, type InputSink, streamSink } from "./held-input.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { typingOf, typingStates } from "./typing-state.ts";
@@ -147,7 +147,7 @@ test("a new stream does not answer for the person: the rest of the line waits fo
   } as unknown as TerminalStream;
   it.type("o");
   jest.advanceTimersByTime(5_000);
-  it.held.drainTo(stream);
+  it.held.drainTo(streamSink(stream));
   it.reopened();
   jest.advanceTimersByTime(5_000);
   it.type("ld\r");

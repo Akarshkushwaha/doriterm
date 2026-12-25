@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Moment } from "../connection/session-input.ts";
+import type { Moment } from "../connection/moment.ts";
 import { terminalNotes } from "./terminal-notes.ts";
 
 /** Something the person typed was not sent, or may not have arrived: until they say "Type on" nothing more is sent. */
