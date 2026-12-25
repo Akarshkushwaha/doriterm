@@ -150,6 +150,8 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   /** Counts the streams the core ended with the program still running; each is re-attached by the effect below. */
   const [lostStreams, setLostStreams] = useState(0);
   const reattachedFor = useRef(0);
+  /** How many attaches this view has sent. */
+  const attaches = useRef(0);
   const endHold = useRef<EndHolder | null>(null);
   const [unopened, setUnopened] = useState<string | null>(null);
   const unopenedAt = useReopenWhenMoved(address, unopened, () => {
@@ -235,19 +237,26 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         replaced: () => undefined,
         error: () => {
           const cause = "error" in answer ? answer.error : refusal?.cause;
-          // Renewed while the line to its machine was still down: the core takes the viewer once it has dialed again.
           const machine = machineOf(address);
-          if (attachedBefore.current && machine !== undefined && saysNoLine(cause)) {
-            // Away, the pane says so (reconnect-status.tsx) and nothing is asked.
-            const again = (): void => {
-              if (connection.closed || unmounted.current) return;
-              if (machineLines.down(connection, machine)) return void setTimeout(again, AWAY_AGAIN_MS);
-              setLostStreams((count) => count + 1);
-            };
-            return void setTimeout(again, AWAY_AGAIN_MS);
+          const away = machine !== undefined && saysNoLine(cause);
+          // It had opened, and keeps its picture: the pane says that its machine is away (reconnect-status.tsx).
+          const waits = away && attachedBefore.current;
+          if (!waits) {
+            unopenedAt(address);
+            setUnopened(openFailure(address, cause));
           }
-          unopenedAt(address);
-          setUnopened(openFailure(address, cause));
+          if (!away) return;
+          const attempt = attaches.current;
+          // The core takes the viewer once it has dialed its machine anew. Until it says so nothing is asked.
+          const again = (): void => {
+            // Another attach has been sent since, as by "Try again".
+            if (connection.closed || unmounted.current || attaches.current !== attempt) return;
+            if (machineLines.down(connection, machine)) return void setTimeout(again, AWAY_AGAIN_MS);
+            if (waits) return setLostStreams((count) => count + 1);
+            setWt(null);
+            setUnopened(null);
+          };
+          setTimeout(again, AWAY_AGAIN_MS);
         },
       };
       return then[settled(answer, program.current, !attachedBefore.current, refusal !== null)]();
@@ -260,6 +269,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
 
   // A new render updates the callbacks used by the next attach. Only a new connection, view or stream starts one.
   const attach = useCommittedRef((ready: WTerm): void => {
+    attaches.current += 1;
     setWt(ready);
     // The same connection attaching again means the core ended this terminal's stream while the line stayed up.
     const sameConnection = attachedTo.current === connection;
