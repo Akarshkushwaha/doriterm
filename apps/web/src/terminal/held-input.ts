@@ -1,11 +1,9 @@
 import type { HcConnection, TerminalStream } from "@doriface/client";
+import { ageMs, type Moment, momentNow } from "../connection/moment.ts";
 import {
-  ageMs,
   type InputKind,
   type InputNotices,
   KEY_LATE_MS,
-  type Moment,
-  momentNow,
   type SessionInput,
   sessionInput,
 } from "../connection/session-input.ts";
@@ -16,8 +14,11 @@ import { type Hold, ownTyping, type TypingStore } from "./typing-state.ts";
 
 /** Where input goes: the open stream, which answers false once it is no longer open. */
 export interface InputSink {
-  /** `person`: the person typed it, not the terminal answering a program's query (#2794). */
-  write(data: TerminalInput, person: boolean): boolean;
+  /**
+   * `person`: the person typed it, not the terminal answering a program's query (#2794). `between`: runs after each piece
+   * of a large input but its last.
+   */
+  write(data: TerminalInput, person: boolean, between?: () => void): boolean;
 }
 
 /**
@@ -25,7 +26,7 @@ export interface InputSink {
  * automatic input (AUTOMATIC_INPUT where the core takes it, else DATA), which the core never counts as the person typing.
  */
 export function streamSink(stream: Pick<TerminalStream, "write" | "writeAutomatic">): InputSink {
-  return { write: (data, person) => (person ? stream.write(data) : stream.writeAutomatic(data)) };
+  return { write: (data, person, between) => (person ? stream.write(data, between) : stream.writeAutomatic(data)) };
 }
 
 /** One input waiting to be written, with whether the person typed it: the mark lives and goes with the input. */
@@ -332,13 +333,11 @@ export class HeldInput {
   }
 
   /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
-  #write(sink: InputSink, entry: HeldEntry): boolean {
-    const { data, person, kind, at, waited } = entry;
-    const write = (): boolean => sink.write(data, person);
+  #write(sink: InputSink, { data, person, kind, at, waited }: HeldEntry): boolean {
+    const write = (between?: () => void): boolean => sink.write(data, person, between);
     const session = sessionInput.get(this.#connection());
     const { lineBegun } = this;
-    const about = { kind, at, lineBegun, bytes: kind === "paste" ? sizeOf(entry) : 0 };
-    const written = session === undefined ? write() : session.write(write, about, this.#notices);
+    const written = session === undefined ? write() : session.write(write, { kind, at, lineBegun }, this.#notices);
     if (written && (kind === "key" || kind === "paste")) {
       if (session !== undefined) {
         const nth = session.inputs;
