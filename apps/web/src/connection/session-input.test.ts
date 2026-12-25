@@ -194,7 +194,7 @@ test("a session that ended at a key sends nothing more, however often it is aske
 test("a key behind a large paste or a file on a sound line takes long, and nothing is said", async () => {
   const { terminal, answers, upload } = session();
   const { held, notices } = terminal();
-  held.send("a large paste", "paste");
+  held.send("a large paste".repeat(20_000), "paste");
   held.send("\r");
   jest.advanceTimersByTime(5_000);
   held.send("typed on");
@@ -267,6 +267,29 @@ test("the question goes out behind the key's echo: keys pressed together share i
   jest.advanceTimersByTime(10);
   expect(answers).toHaveLength(1);
 });
+
+for (const [paste, bytes, answeredAfter, says] of [
+  ["one letter", 1, 30_000, ["late"]],
+  ["250 KB on a sound line of 5 KB/s", 250_000, 50_000, []],
+  ["4 MB on a sound line of 2 Mbit/s", 4_000_000, 45_000, []],
+] as const)
+  test(`a key whose question goes out behind a paste of ${paste} is given the time that paste takes, and no more`, async () => {
+    const { terminal, answers } = session();
+    const { held, notices } = terminal();
+    held.send("ls");
+    jest.advanceTimersByTime(20);
+    held.send("\r");
+    held.send("x".repeat(bytes), "paste");
+    answers[0]?.();
+    await settle();
+    jest.advanceTimersByTime(1_000);
+    await settle();
+    expect(answers).toHaveLength(2);
+    jest.advanceTimersByTime(answeredAfter);
+    answers[1]?.();
+    await settle();
+    expect(notices).toEqual([...says]);
+  });
 
 test("a connection that ends is asked about the last input only: an answer behind it settles it, a paste as well as a key", async () => {
   for (const kind of ["key", "paste"] as const) {
