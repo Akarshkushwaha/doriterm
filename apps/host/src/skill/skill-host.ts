@@ -16,6 +16,7 @@ import {
   skillStatus,
   type SkillTarget,
 } from "./agent-skill.ts";
+import type { OmoSessionProbe } from "./omo-sessions.ts";
 import { skillRefreshDriver } from "./skill-recheck.ts";
 import { memoryUpdateStore, type SkillRefresh, type UpdateStore, updateOf } from "./skill-update.ts";
 
@@ -89,6 +90,7 @@ export function agentSkill(
   targets: (bundle: SkillBundle) => readonly SkillTarget[],
   now: () => Date = () => new Date(),
   store: UpdateStore = memoryUpdateStore(),
+  probe: Partial<OmoSessionProbe> = {},
 ): AgentSkill {
   const carried = bundles.filter((bundle) => bundle.files.length > 0);
   // The copies the automatic update left for later, by skill name and directory path.
@@ -105,7 +107,9 @@ export function agentSkill(
       serial(async () => {
         // The person's own install writes at once, so nothing is left waiting.
         waiting.clear();
-        const refreshes = await eachSkill(carried, (bundle) => installSkill(bundle, targets(bundle), now));
+        const refreshes = await eachSkill(carried, (bundle) =>
+          installSkill(bundle, targets(bundle), now, false, probe),
+        );
         return {
           status: await statusOf(bundles, targets, store, waiting),
           failures: refreshes.flatMap(({ skill, results }) => failuresOf(results).map((line) => `${skill} ${line}`)),
@@ -115,7 +119,7 @@ export function agentSkill(
       serial(async () => {
         const refreshes = await eachSkill(carried, async (bundle) => {
           const list = targets(bundle);
-          const results = await installSkill(bundle, list, now, true);
+          const results = await installSkill(bundle, list, now, true, probe);
           results.forEach((result, index) => {
             const target = list[index];
             if (target === undefined) return;

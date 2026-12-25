@@ -13,7 +13,6 @@ import { pairingArtifact } from "./pair-link.ts";
 import { type RelayUsage, relayUsageDoc } from "./relay/relay-usage.ts";
 import { skillHooks } from "./skill/skill-host.ts";
 import type { PendingPairing } from "./state/pairing.ts";
-import type { StartTimer } from "./telemetry/daily-active.ts";
 
 type E2ee = ReturnType<typeof e2eeDeps>;
 
@@ -27,8 +26,6 @@ export interface WriterParts {
   readonly usage?: RelayUsage | undefined;
   readonly uplinkStatus: () => MeshUplink | undefined;
   readonly started: (name: string, stop: () => unknown, kill?: () => readonly string[]) => void;
-  /** For tests: the timer an agent skill waiting update rechecks on; real timers by default. */
-  readonly skillTimer?: StartTimer | undefined;
 }
 
 export interface Writer {
@@ -78,14 +75,15 @@ export function coreWriters({
   usage,
   uplinkStatus,
   started,
-  skillTimer,
 }: WriterParts) {
   let info: HostInfoPublisher | undefined;
   let git: GitFactsPublisher | undefined;
   let meshDoc: MeshStatusPublisher | undefined;
   let offers: MeshOfferService | undefined;
   const skill =
-    options.skill === undefined ? undefined : skillHooks(options.skill, () => info?.refresh(), options.log, skillTimer);
+    options.skill === undefined
+      ? undefined
+      : skillHooks(options.skill, () => info?.refresh(), options.log, options.skillTimer);
   if (options.skillAtStart === "update") void skill?.refreshOutdated();
   // A one-line join command (Connect a device > Computer, #668, #2949): a client asks for a mesh offer through a core document, and the host answers it.
   const meshOffer = async ({ client, own }: { readonly client: boolean; readonly own: boolean }) => {
@@ -109,7 +107,6 @@ export function coreWriters({
     ).url;
     return { link, expiresAt: offer.expiresAt };
   };
-  started("agent skill", () => skill?.stop());
   started(
     "mesh offers",
     () => offers?.stop(),
@@ -193,7 +190,7 @@ export function coreWriters({
     meshStatusChanged: (): void => void meshDoc?.tick(),
     stopMeshDoc: () => {
       stopping = true;
-      return Promise.all([skill?.stop(), stopWriter(meshDoc)]);
+      return stopWriter(meshDoc);
     },
     stopOthers: () => Promise.all([stopWriter(info), stopWriter(git), stopWriter(offers), skill?.stop()]),
   };

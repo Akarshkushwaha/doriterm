@@ -1,4 +1,3 @@
-import type { SkillStatus } from "@doriface/protocol";
 import { describe, expect, test } from "bun:test";
 import { coreWriters, deviceOfferOpen, stopWriter } from "./host-writers.ts";
 import { PairingStore } from "./state/pairing.ts";
@@ -6,9 +5,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HC_STOP_GRACE_MS } from "./mesh/hc-machines.ts";
-import { SKILL_RECHECK_MS } from "./skill/skill-recheck.ts";
-import type { AgentSkill } from "./skill/skill-host.ts";
-import type { StartTimer } from "./telemetry/daily-active.ts";
 
 /** Timers that fire only when the test moves time on. */
 function virtualClock() {
@@ -105,61 +101,6 @@ function offerIn(mesh: boolean, at: number) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-
-/** A host whose skill waits on its first refresh, with the timer its recheck arms under test control. */
-async function waitingWriters() {
-  const armed = new Map<number, () => void>();
-  let next = 0;
-  const timer: StartTimer = (run, ms) => {
-    expect(ms).toBe(SKILL_RECHECK_MS);
-    const id = ++next;
-    armed.set(id, run);
-    return () => void armed.delete(id);
-  };
-  const status: SkillStatus = { bundled: "0.1.37", dirs: [] };
-  const skill: AgentSkill = {
-    status: async () => status,
-    install: async () => ({ status, failures: [] }),
-    refreshOutdated: async () => [
-      { skill: "doriterm-dsp", results: [{ dir: "~/.omo/agent/extensions", action: "waiting" as const }] },
-    ],
-  };
-  const parts: { readonly name: string; readonly stop: () => unknown }[] = [];
-  const writers = coreWriters({
-    core: { hc: "hc-that-is-never-run" },
-    options: {
-      listen: { hostname: "127.0.0.1", port: 0 },
-      token: "",
-      hc: "",
-      log: () => undefined,
-      skill,
-      skillAtStart: "update",
-    },
-    e2ee: undefined,
-    meshStatus: undefined,
-    refreshMeshLines: () => Promise.resolve(),
-    uplinkStatus: () => undefined,
-    skillTimer: timer,
-    started: (name, stop) => void parts.push({ name, stop }),
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  return { armed: () => armed.size, parts, writers };
-}
-
-describe("a waiting skill recheck on the host (#5249)", () => {
-  test("the host starts the recheck, registers its stop, and its stop ends it", async () => {
-    const started = await waitingWriters();
-    expect(started.armed()).toBe(1);
-    expect(started.parts.map((part) => part.name)).toContain("agent skill");
-    await started.parts.find((part) => part.name === "agent skill")?.stop();
-    expect(started.armed()).toBe(0);
-
-    const stopped = await waitingWriters();
-    expect(stopped.armed()).toBe(1);
-    await stopped.writers.stopOthers();
-    expect(stopped.armed()).toBe(0);
-  });
-});
 
 describe("a client's own invite request and an open device offer (#3520)", () => {
   test("a live device offer is not replaced by a client's own invite request", () => {

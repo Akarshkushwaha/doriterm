@@ -74,10 +74,7 @@ describe("the agent skill line a machine's row shows (#2653)", () => {
         ],
       }),
     ).toEqual({
-      lines: [
-        "Agent skill installed v0.1.156",
-        "omo extension update to v0.1.156 waits until no omo session is open on this computer",
-      ],
+      lines: ["Agent skill installed v0.1.156", "omo extension update to v0.1.156 waits until no omo session is open"],
       action: "update",
     });
   });

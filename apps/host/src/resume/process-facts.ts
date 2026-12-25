@@ -20,6 +20,12 @@ export interface ProcessFactsOptions {
   readonly cwd?: boolean;
 }
 
+/** Executables the platform process probes run; tests pass a missing path to exercise a spawn failure. */
+export interface ProcessProbeBinaries {
+  readonly ps?: string;
+  readonly powershell?: string;
+}
+
 export type FactsOf = (pid: number, options?: ProcessFactsOptions) => Promise<ProcessFacts | undefined>;
 
 /** The most parents walked looking for an ancestor; deeper than any terminal's process tree. */
@@ -73,15 +79,18 @@ function linuxStarts(pids: readonly number[]): ReadonlyMap<number, string> {
   return starts;
 }
 
-async function output(argv: readonly string[], env?: Readonly<Record<string, string | undefined>>): Promise<string> {
+async function output(
+  argv: readonly string[],
+  env?: Readonly<Record<string, string | undefined>>,
+): Promise<{ readonly stdout: string; readonly exitCode: number }> {
   const child = Bun.spawn([...argv], {
     stdin: "ignore",
     stdout: "pipe",
     stderr: "ignore",
     ...(env === undefined ? {} : { env: { ...env } }),
   });
-  const [text] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  return text;
+  const [stdout, exitCode] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  return { stdout, exitCode };
 }
 
 async function runWithStderr(
@@ -98,12 +107,12 @@ async function runWithStderr(
 
 /** macOS (and other BSDs) have no /proc: ps for the user, parent and start, lsof only when the caller needs cwd. */
 async function psFacts(pid: number, options?: ProcessFactsOptions): Promise<ProcessFacts | undefined> {
-  const line = (await output(["ps", "-o", "uid=,ppid=,stat=,lstart=", "-p", String(pid)])).trim();
+  const line = (await output(["ps", "-o", "uid=,ppid=,stat=,lstart=", "-p", String(pid)])).stdout.trim();
   const match = /^(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/.exec(line);
   if (match === null || match[3]?.startsWith("Z") === true) return undefined;
   let cwd: string | undefined;
   if (options?.cwd !== false) {
-    const cwdLine = (await output(["lsof", "-a", "-p", String(pid), "-d", "cwd", "-Fn"]))
+    const cwdLine = (await output(["lsof", "-a", "-p", String(pid), "-d", "cwd", "-Fn"])).stdout
       .split("\n")
       .find((each) => each.startsWith("n"));
     cwd = cwdLine?.slice(1);
@@ -134,7 +143,7 @@ async function psStarts(pids: readonly number[]): Promise<ReadonlyMap<number, st
   // macOS ps rejects the entire -p list when any single pid exceeds PID_MAX; retry individually so live pids still answer.
   const entries = await Promise.all(
     unique.map(async (pid) => {
-      const text = await output(["ps", "-o", "pid=,stat=,lstart=", "-p", String(pid)]);
+      const { stdout: text } = await output(["ps", "-o", "pid=,stat=,lstart=", "-p", String(pid)]);
       return [pid, parsePsStarts(text).get(pid)] as const;
     }),
   );
@@ -194,6 +203,7 @@ export async function processBootAtMs(
 export async function processStartedAtMs(
   pid: number,
   platform: NodeJS.Platform = process.platform,
+  binaries: ProcessProbeBinaries = {},
 ): Promise<number | undefined> {
   if (platform === "linux") {
     const stat = linuxStat(pid);
@@ -203,37 +213,42 @@ export async function processStartedAtMs(
     // Linux's USER_HZ is 100, the same assumption omo's own process probe makes.
     return Math.round((boot + ticks / 100) * 1000);
   }
-  if (platform === "darwin") {
-    const line = (
-      await output(["ps", "-o", "pid=,stat=,lstart=", "-p", String(pid)], {
+  try {
+    if (platform === "darwin") {
+      const { stdout } = await output([binaries.ps ?? "ps", "-o", "pid=,stat=,lstart=", "-p", String(pid)], {
         ...process.env,
         LC_ALL: "C",
         LANG: "C",
         TZ: "UTC",
-      })
-    ).trim();
-    const started = parsePsStarts(line).get(pid);
-    const parsed = started === undefined ? NaN : Date.parse(`${started.replace(/\s+/g, " ")} UTC`);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-  if (platform === "win32") {
-    const text = (
-      await output([
-        "powershell.exe",
+      });
+      const started = parsePsStarts(stdout.trim()).get(pid);
+      const parsed = started === undefined ? NaN : Date.parse(`${started.replace(/\s+/g, " ")} UTC`);
+      return Number.isFinite(parsed) ? parsed : undefined;
+    }
+    if (platform === "win32") {
+      const { stdout } = await output([
+        binaries.powershell ?? "powershell.exe",
         "-NoProfile",
         "-NonInteractive",
         "-Command",
         `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`,
-      ])
-    ).trim();
-    const parsed = Date.parse(text);
-    return Number.isFinite(parsed) ? parsed : undefined;
+      ]);
+      const parsed = Date.parse(stdout.trim());
+      return Number.isFinite(parsed) ? parsed : undefined;
+    }
+  } catch {
+    // The platform command could not be started or refused: the start time cannot be read.
+    return undefined;
   }
   return undefined;
 }
 
 /** Whether a process is running now: alive and not a zombie. A probe that cannot say reads as running. */
-export async function processRunning(pid: number, platform: NodeJS.Platform = process.platform): Promise<boolean> {
+export async function processRunning(
+  pid: number,
+  platform: NodeJS.Platform = process.platform,
+  binaries: ProcessProbeBinaries = {},
+): Promise<boolean> {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
@@ -250,9 +265,10 @@ export async function processRunning(pid: number, platform: NodeJS.Platform = pr
   }
   if (platform === "darwin") {
     try {
-      const ps = Bun.spawnSync(["/bin/ps", "-o", "stat=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore" });
-      if (ps.exitCode === 1) return false;
-      return !ps.stdout.toString().trim().startsWith("Z");
+      const { stdout, exitCode } = await output([binaries.ps ?? "ps", "-o", "stat=", "-p", String(pid)]);
+      const state = stdout.trim();
+      if (exitCode !== 0 || state === "") return false;
+      return !state.startsWith("Z");
     } catch {
       return true;
     }

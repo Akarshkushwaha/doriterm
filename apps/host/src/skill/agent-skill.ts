@@ -5,7 +5,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { compareVersions } from "../self-update/manifest.ts";
 import { isRecord } from "../state/files.ts";
 import type { SkillFile } from "./bundle-macro.ts";
-import { omoSessionOpen } from "./omo-sessions.ts";
+import { omoSessionOpen, type OmoSessionProbe } from "./omo-sessions.ts";
 import { withSkillLock, writeSkillDir } from "./skill-write.ts";
 
 /** The first skill's directory name in every agent skill directory, which is also its `name` in SKILL.md. */
@@ -169,6 +169,7 @@ async function installOne(
   target: SkillTarget,
   now: () => Date,
   outdatedOnly: boolean,
+  probe: Partial<OmoSessionProbe>,
 ): Promise<DirResult<InstallAction>> {
   const { state, kept, version, digest } = await find(bundle, target);
   // An edited copy counts as an update left undone only when this host carries newer, other files than were written.
@@ -185,7 +186,7 @@ async function installOne(
     outdatedOnly &&
     state === "outdated" &&
     bundle.kind === "omo-extension" &&
-    (await omoSessionOpen(dirname(target.path)));
+    (await omoSessionOpen(dirname(target.path), probe));
   if (defers) return { dir: target.shown, action: "waiting" };
   await writeSkillDir(target.path, bundle.name, bundle.files, markerOf(bundle, now()), state === "outdated");
   return { dir: target.shown, action: state === "outdated" ? "updated" : "written" };
@@ -201,11 +202,12 @@ export async function installSkill(
   targets: readonly SkillTarget[],
   now: () => Date,
   outdatedOnly = false,
+  probe: Partial<OmoSessionProbe> = {},
 ): Promise<readonly DirResult<InstallAction>[]> {
   if (bundle.files.length === 0) throw new NoBundledSkill();
   const results: DirResult<InstallAction>[] = [];
   for (const target of targets) {
-    const attempt = installOne(bundle, target, now, outdatedOnly);
+    const attempt = installOne(bundle, target, now, outdatedOnly, probe);
     // oxlint-disable-next-line no-await-in-loop -- one directory after another, in the order they are reported
     results.push(await attempt.catch((error: unknown) => failed(target.shown, error)));
   }

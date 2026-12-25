@@ -141,6 +141,18 @@ describe("an open omo session in an agent directory", () => {
     expect(await omoSessionOpen(agentDir, unreadable)).toBe(false);
   });
 
+  test("a start probe that rejects counts a living pid as open", async () => {
+    const child = await liveChild();
+    writeHolder(`${child.pid}.json`, {
+      pid: child.pid,
+      bootAtMs: currentBootAtMs(),
+      processStartedAtMs: child.startedAtMs,
+    });
+    const probe = { startedAtMs: () => Promise.reject(new Error("ps refused")) };
+
+    expect(await omoSessionOpen(agentDir, probe)).toBe(true);
+  });
+
   test("the start-time probe agrees with the start time the live holder records", async () => {
     const child = await liveChild();
     const observed = await processStartedAtMs(child.pid);

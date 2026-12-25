@@ -44,7 +44,7 @@ function oneLine({ name, bundled, dirs }: NamedSkillStatus): { readonly text: st
     const waits = dirs.some((dir) => dir.state === "outdated" && dir.waiting !== undefined);
     return {
       text: waits
-        ? `${label} update to v${bundled} waits until no omo session is open on this computer${note}`
+        ? `${label} update to v${bundled} waits until no omo session is open${note}`
         : `${label} outdated${outdated.version === undefined ? "" : ` (v${outdated.version})`}${note}`,
       action: "update",
     };

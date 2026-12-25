@@ -88,7 +88,7 @@ export async function omoSessionOpen(agentDir: string, probe: Partial<OmoSession
     if (record === undefined) return false;
     if (!(await running(record.pid))) return false;
     if (Math.abs((await bootInstant()) - record.bootAtMs) > BOOT_TOLERANCE_MS) return false;
-    const started = await startedAtMs(record.pid);
+    const started = await startedAtMs(record.pid).catch(() => undefined);
     if (started !== undefined) return Math.abs(started - record.processStartedAtMs) <= PROCESS_START_TOLERANCE_MS;
     // A living pid whose start could not be read is taken as the same process, unless it ended meanwhile.
     return running(record.pid);

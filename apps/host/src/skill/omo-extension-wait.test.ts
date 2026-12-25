@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { hostAgentSkill } from "../commands/skill.ts";
+import { processStartedAtMs } from "../resume/process-facts.ts";
 import { MARKER_FILE } from "./agent-skill.ts";
 import {
   extensionBundle,
@@ -84,6 +85,62 @@ describe("an omo extension update waits for open omo sessions (#5249)", () => {
     ]);
     expect(timer.armed()).toBe(0);
     expect(refreshed).toBe(2);
+    await hooks.stop();
+  });
+
+  test("a start probe whose platform command cannot start makes the update wait without writing or logging the error", async () => {
+    await setupOld(scratch);
+    const child = await liveChild(stopping);
+    writeHolder(`${child.pid}.json`, recordFor(child));
+    const timer = controlledTimer();
+    const logs: string[] = [];
+    const missingPs = join(scratch.root, "no-such-ps");
+    const host = hostAgentSkill(undefined, scratch.home, [extensionBundle("0.1.37")], {
+      startedAtMs: (pid) => processStartedAtMs(pid, "darwin", { ps: missingPs }),
+    });
+    const hooks = skillHooks(
+      host,
+      () => {},
+      (line) => logs.push(line),
+      timer.timer,
+    );
+
+    await hooks.refreshOutdated();
+
+    expect(readFileSync(extensionFile(scratch), "utf8")).toContain("0.1.36");
+    expect((await hooks.status()).dirs).toEqual([
+      { dir: "~/.omo/agent/extensions", state: "outdated", version: "0.1.36", waiting: "open-session" },
+    ]);
+    expect(timer.armed()).toBe(1);
+    expect(logs.join("\n")).not.toContain(missingPs);
+    await hooks.stop();
+  });
+
+  test("a start probe that rejects makes the update wait, writes nothing and logs no error", async () => {
+    await setupOld(scratch);
+    const child = await liveChild(stopping);
+    writeHolder(`${child.pid}.json`, recordFor(child));
+    const timer = controlledTimer();
+    const logs: string[] = [];
+    const refusal = new Error("ps refused");
+    const host = hostAgentSkill(undefined, scratch.home, [extensionBundle("0.1.37")], {
+      startedAtMs: () => Promise.reject(refusal),
+    });
+    const hooks = skillHooks(
+      host,
+      () => {},
+      (line) => logs.push(line),
+      timer.timer,
+    );
+
+    await hooks.refreshOutdated();
+
+    expect(readFileSync(extensionFile(scratch), "utf8")).toContain("0.1.36");
+    expect((await hooks.status()).dirs).toEqual([
+      { dir: "~/.omo/agent/extensions", state: "outdated", version: "0.1.36", waiting: "open-session" },
+    ]);
+    expect(timer.armed()).toBe(1);
+    expect(logs.join("\n")).not.toContain(refusal.message);
     await hooks.stop();
   });
 
