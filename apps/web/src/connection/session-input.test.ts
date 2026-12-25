@@ -484,7 +484,7 @@ for (const [what, stallMs, says] of [
   });
 
 for (const heldMs of [12_000, 10 * 3_600_000])
-  test(`a line that is silent for 30 s is told though the timers are held back by ${heldMs / 1000} s: the page draws`, async () => {
+  test(`a line that is silent for 30 s with the question out is told though the timers are held back by ${heldMs / 1000} s: the page draws`, async () => {
     const setTimer = globalThis.setTimeout;
     Reflect.set(globalThis, "requestAnimationFrame", (run: () => void) => setTimer(run, 16));
     const { input, terminal, answers } = session();
@@ -497,6 +497,33 @@ for (const heldMs of [12_000, 10 * 3_600_000])
       expect(answers).toHaveLength(1);
       jest.advanceTimersByTime(30_000);
       answers[0]?.();
+      await settle();
+      expect(notices).toEqual(["late"]);
+    } finally {
+      timers.end();
+      Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    }
+  });
+
+for (const sinceMs of [50, 300, 900, 1_100])
+  test(`a silence that begins ${sinceMs} ms after an answer is told though the timers are held back: a frame asks`, async () => {
+    const setTimer = globalThis.setTimeout;
+    Reflect.set(globalThis, "requestAnimationFrame", (run: () => void) => setTimer(run, 16));
+    const timers = timersHeld(15_000);
+    try {
+      const { input, terminal, answers } = session();
+      const { held, notices } = terminal();
+      held.send("l");
+      jest.advanceTimersByTime(20);
+      input.heard();
+      answers[0]?.();
+      await settle();
+      jest.advanceTimersByTime(sinceMs);
+      held.send("s");
+      held.send("\r");
+      jest.advanceTimersByTime(12_000);
+      expect(answers).toHaveLength(2);
+      answers[1]?.();
       await settle();
       expect(notices).toEqual(["late"]);
     } finally {
