@@ -5,6 +5,13 @@ import { HOST_ID_PATTERN } from "@doriface/relay-client";
 export const shellQuote = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
 /**
+ * PowerShell literal quoting: single-quoted, with an embedded quote doubled. Inside single quotes `$`, a backtick and a
+ * double quote stay literal, where PowerShell double quotes expand `$` and backticks. This is for a person's shell;
+ * `windowsQuote` below is for `CommandLineToArgvW`, which is a different parser.
+ */
+export const powerShellQuote = (text: string): string => `'${text.replaceAll("'", "''")}'`;
+
+/**
  * One Windows argument, as `CommandLineToArgvW` reads it: double-quoted, with a trailing run of backslashes doubled
  * so it cannot escape the closing quote. A Windows path holds no `"`, so one in a path is refused, not escaped.
  */

@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { defaultStateDir } from "../state/files.ts";
 import type { AuthorizeIndex } from "./authorize-index.ts";
 import { runsFromSource } from "./program.ts";
-import { shellQuote } from "./via.ts";
+import { powerShellQuote, shellQuote } from "./via.ts";
 import { confirmFingerprint, fingerprintGiven } from "../connect/dial.ts";
 import type { ConnectTarget } from "../connect/target.ts";
 import { loadDeviceKey } from "../state/known-hosts.ts";
@@ -117,11 +117,22 @@ export function alreadyJoined(
 
 /**
  * The command that leaves this host's mesh, with the full path: a computer that only has the desktop app has no
- * doriface-host on its PATH (#5263).
+ * doriface-host on its PATH (#5263). POSIX gets sh quoting; Windows gets a PowerShell command, with the call operator
+ * `&` and literal single quotes, since its double quotes expand `$` and backticks.
  */
-export function meshLeaveCommand(stateDir: string): string {
-  const program = runsFromSource() ? "doriface-host" : shellQuote(process.execPath);
-  return `${program} mesh leave${stateDir === defaultStateDir() ? "" : ` --state-dir ${shellQuote(stateDir)}`}`;
+export function meshLeaveCommand(
+  stateDir: string,
+  platform: NodeJS.Platform = process.platform,
+  program?: string,
+): string {
+  const named = program === undefined && runsFromSource();
+  const resolved = program ?? (named ? "doriface-host" : process.execPath);
+  const state =
+    stateDir === defaultStateDir()
+      ? ""
+      : ` --state-dir ${platform === "win32" ? powerShellQuote(stateDir) : shellQuote(stateDir)}`;
+  if (platform === "win32") return `& ${powerShellQuote(resolved)} mesh leave${state}`;
+  return `${named ? resolved : shellQuote(resolved)} mesh leave${state}`;
 }
 
 /** The host's refusal for a join into a mesh it is in: its words, and the command that leaves that mesh as data (#5262). */
