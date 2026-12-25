@@ -268,6 +268,24 @@ test("the question goes out behind the key's echo: keys pressed together share i
   expect(answers).toHaveLength(1);
 });
 
+test("a key whose question goes out behind a large paste takes as long as that, and nothing is said", async () => {
+  const { terminal, answers } = session();
+  const { held, notices } = terminal();
+  held.send("ls");
+  jest.advanceTimersByTime(20);
+  held.send("\r");
+  held.send("a large paste", "paste");
+  answers[0]?.();
+  await settle();
+  jest.advanceTimersByTime(1_000);
+  await settle();
+  expect(answers).toHaveLength(2);
+  jest.advanceTimersByTime(45_000);
+  answers[1]?.();
+  await settle();
+  expect(notices).toEqual([]);
+});
+
 test("a connection that ends is asked about the last input only: an answer behind it settles it, a paste as well as a key", async () => {
   for (const kind of ["key", "paste"] as const) {
     const { terminal, answers } = session();

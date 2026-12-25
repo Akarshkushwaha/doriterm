@@ -130,8 +130,7 @@ export class SessionInput {
     this.#inputs += 1;
     if (kind === "paste") this.#pastes += 1;
     else {
-      const behindLarge = this.#pastes > this.#pastesThere || this.#uploading();
-      this.#unasked.push({ at, behindLarge, late });
+      this.#unasked.push({ at, behindLarge: this.#busy(), late });
     }
     if (this.#askSoon === undefined)
       this.#askSoon = setTimeout(() => {
@@ -139,6 +138,11 @@ export class SessionInput {
         this.#question();
       }, ASK_AFTER_MS);
     return true;
+  }
+
+  /** Something large may still be on its way: what goes behind it takes as long as it. */
+  #busy(): boolean {
+    return this.#pastes > this.#pastesThere || this.#uploading();
   }
 
   /**
@@ -153,12 +157,14 @@ export class SessionInput {
     const pastes = this.#pastes;
     const inputs = this.#inputs;
     const resumes = this.#resumes;
+    // Pasted since the keys were written: the question goes behind it, so its answer says when the paste was through.
+    const busy = this.#busy();
     const answered = (): void => {
       this.#pastesThere = Math.max(this.#pastesThere, pastes);
       this.#answeredTo = Math.max(this.#answeredTo, inputs);
       // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
       if (this.#resumes !== resumes) return;
-      const late = keys.filter(({ at, behindLarge }) => !behindLarge && ageMs(at) >= KEY_LATE_MS);
+      const late = keys.filter(({ at, behindLarge }) => !busy && !behindLarge && ageMs(at) >= KEY_LATE_MS);
       for (const tell of new Set(late.map((key) => key.late))) tell();
     };
     // A connection that ends first answers nothing: `endsAt`, or the terminal's own close, says what became of the keys.
