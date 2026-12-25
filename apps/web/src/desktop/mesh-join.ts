@@ -58,3 +58,14 @@ export function meshJoinProblem(answer: MeshJoinAnswer, again = "Join this compu
 /** What joining this computer does beside the machines already listed, said on both screens that offer it (#5262). */
 export const ADDS_THIS_COMPUTER =
   "Doriterm adds it beside your other machines, and installs herdr-core, which runs your terminals, if it is missing.";
+
+/**
+ * Whether the leave-mesh sentence names PowerShell: the desktop shell's own `platform` when the bridge gave one, else a
+ * leave command starting with PowerShell's call operator `& ` when there is no platform to read.
+ */
+export function leaveInPowerShell(leave: string | undefined, scope: object = globalThis): boolean {
+  const bridge: unknown = Reflect.get(scope, "doriface");
+  const platform: unknown = typeof bridge === "object" && bridge !== null ? Reflect.get(bridge, "platform") : undefined;
+  if (typeof platform === "string") return platform === "win32";
+  return leave !== undefined && leave.startsWith("& ");
+}

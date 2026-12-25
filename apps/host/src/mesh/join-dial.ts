@@ -8,6 +8,7 @@ import {
   secureLink,
 } from "@doriface/crypto";
 import { checkName } from "@doriface/mesh";
+import { meshLeaveWords } from "@doriface/protocol";
 import {
   connectRelayClient,
   type CreateSocket,
@@ -147,15 +148,20 @@ export interface InMeshRefusal {
  * there, and its vault is that mesh's alone. The refusal says what is in it and what to run, and carries that command
  * beside its words so the app never reads it from the text.
  */
-export function inMeshAlready(meshId: string, index: AuthorizeIndex | undefined, stateDir: string): InMeshRefusal {
-  const leave = meshLeaveCommand(stateDir);
+export function inMeshAlready(
+  meshId: string,
+  index: AuthorizeIndex | undefined,
+  stateDir: string,
+  platform: NodeJS.Platform = process.platform,
+): InMeshRefusal {
+  const leave = meshLeaveCommand(stateDir, platform);
   if (index === undefined || index.machineCount > 1)
     return { message: `this host is in mesh ${meshId} already: run mesh leave first`, leave };
   const clients = index.clients().map((client) => client.name);
   const held = clients.length === 0 ? "" : `, used by ${clients.join(", ")}`;
   return {
     message:
-      `this computer has a mesh of its own already${held}. To join another one, run this here, then join again: ${leave}\n` +
+      `this computer has a mesh of its own already${held}. ${meshLeaveWords(platform === "win32").joinAgain} ${leave}\n` +
       "Phones and browsers of its own mesh have to be paired again, and what its vault keeps, such as a voice key, is not carried over",
     leave,
   };

@@ -143,12 +143,14 @@ const stubComputer = (
   page: Page,
   core: string | null,
   answer: Readonly<Record<string, unknown>> = { joined: { meshId: "m1", hostId: "h1" } },
+  platform?: string,
 ) =>
   page.addInitScript(
-    ({ own, reply }) => {
+    ({ own, reply, system }) => {
       const joins: string[] = [];
       Reflect.set(window, "__joins", joins);
       Reflect.set(window, "doriface", {
+        ...(system === undefined ? {} : { platform: system }),
         localCore: async () => own,
         meshJoin: async (link: string) => {
           joins.push(link);
@@ -156,7 +158,7 @@ const stubComputer = (
         },
       });
     },
-    { own: core, reply: answer },
+    { own: core, reply: answer, system: platform },
   );
 
 async function openComputerTab(page: Page) {
@@ -203,6 +205,22 @@ test("a computer the host says is already a member says nothing changed and show
   await expect(dialog.getByRole("button", { name: "Copy the command that leaves the mesh" })).toBeVisible();
   await expect(dialog.getByText("This computer was added")).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("add-this-computer-already.png") });
+});
+
+test("on Windows the already card names PowerShell and shows its command (#5262)", async ({ page }, info) => {
+  const leave =
+    "& 'C:\\Program Files\\Doriterm\\doriface-host.exe' mesh leave --state-dir 'C:\\Users\\me\\AppData\\Roaming\\doriface'";
+  await stubComputer(page, null, { joined: { meshId: "m1", hostId: "h1" }, already: true, leave }, "win32");
+  const dialog = await openComputerTab(page);
+  await dialog.getByRole("button", { name: "Add this computer" }).click();
+  await expect(
+    dialog.getByText("If it was disconnected from the mesh, leave it here first in PowerShell, then add it again."),
+  ).toBeVisible();
+  await expect(dialog.locator("[data-copy-state] code")).toHaveText(leave);
+  await expect(
+    dialog.getByText("If it was disconnected from the mesh, leave it here first, then add it again."),
+  ).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("add-this-computer-already-windows.png") });
 });
 
 test("the host's refusal shows its leave command on its own line with a copy button (#5262)", async ({

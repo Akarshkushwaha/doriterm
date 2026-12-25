@@ -42,12 +42,29 @@ const textOf = (html: string): string =>
     .replaceAll("&amp;", "&");
 
 // The refusal the host really writes for a join into a mesh it is in, with the leave command it sends beside it.
-function hostRefusal(others = false): { readonly message: string; readonly leave: string } {
+function hostRefusal(
+  others = false,
+  platform: NodeJS.Platform = process.platform,
+): { readonly message: string; readonly leave: string } {
   const member = side("member");
   member.mesh.found(member.m.identity, ownOf(member));
   if (others) admitMembers(member, ["other"]);
-  return inMeshAlready("m1", member.mesh.authorizeIndex(), member.dir);
+  return inMeshAlready("m1", member.mesh.authorizeIndex(), member.dir, platform);
 }
+
+// The desktop bridge's platform decides the already sentence; a test renders with the shell it names, then restores it.
+const withPlatform = (platform: string | undefined, run: () => string): string => {
+  const had = Object.prototype.hasOwnProperty.call(globalThis, "doriface");
+  const previous: unknown = Reflect.get(globalThis, "doriface");
+  if (platform === undefined) Reflect.deleteProperty(globalThis, "doriface");
+  else Reflect.set(globalThis, "doriface", { platform });
+  try {
+    return run();
+  } finally {
+    if (had) Reflect.set(globalThis, "doriface", previous);
+    else Reflect.deleteProperty(globalThis, "doriface");
+  }
+};
 
 describe("Join this computer (#3416)", () => {
   test("names the inviting host and its key before the person joins", () => {
@@ -138,6 +155,44 @@ describe("Join this computer (#3416)", () => {
     expect(html).toContain("This computer is in this mesh already; nothing changed.");
     expect(html).not.toContain("This computer joined the mesh");
     expect(html).not.toContain("<code");
+  });
+
+  test("a Windows host refusal says PowerShell, from the host's own wording", () => {
+    const { message, leave } = hostRefusal(false, "win32");
+    const html = view({ step: "done", answer: { refused: "failed", reason: message, leave } });
+    expect(html).toContain("To join another one, run this here in PowerShell, then join again:");
+    expect(textOf(html)).toContain(leave);
+    expect(html).toContain("data-copy-state");
+  });
+
+  test("the already sentence names PowerShell on Windows only", () => {
+    const answer = {
+      joined: { meshId: "m1" },
+      already: true,
+      leave: "doriface-host mesh leave --state-dir '/x'",
+    } as const;
+    const showAnswer = (): string => view({ step: "done", answer });
+    for (const platform of ["linux", "darwin"]) {
+      const html = withPlatform(platform, showAnswer);
+      expect(html).toContain("If it was disconnected from the mesh, leave it here first, then add it again.");
+      expect(html).not.toContain("PowerShell");
+    }
+    const windows = withPlatform("win32", showAnswer);
+    expect(windows).toContain(
+      "If it was disconnected from the mesh, leave it here first in PowerShell, then add it again.",
+    );
+    expect(windows).not.toContain("If it was disconnected from the mesh, leave it here first, then add it again.");
+  });
+
+  test("without a bridge platform, a PowerShell command still chooses the PowerShell sentence", () => {
+    const leave = "& 'C:\\Program Files\\Doriterm\\doriface-host.exe' mesh leave --state-dir 'C:\\state'";
+    const html = withPlatform(undefined, () =>
+      view({ step: "done", answer: { joined: { meshId: "m1" }, already: true, leave } }),
+    );
+    expect(html).toContain(
+      "If it was disconnected from the mesh, leave it here first in PowerShell, then add it again.",
+    );
+    expect(html).toContain("data-copy-state");
   });
 
   test("a gesture refusal names the button this screen really has", () => {

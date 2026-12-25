@@ -1,5 +1,7 @@
 import { Notice } from "@doriface/ui";
+import { meshLeaveWords } from "@doriface/protocol";
 import { Fragment } from "react";
+import { leaveInPowerShell } from "../desktop/mesh-join.ts";
 import { Command } from "./mesh-rows.tsx";
 
 const LEAVE_COMMAND_LABEL = "Copy the command that leaves the mesh";
@@ -55,7 +57,7 @@ export function JoinRefusal({ text, leave }: { readonly text: string; readonly l
 export function JoinAlready({ leave }: { readonly leave?: string | undefined }) {
   return (
     <Notice title="This computer is in this mesh already; nothing changed.">
-      If it was disconnected from the mesh, leave it here first, then add it again.
+      {meshLeaveWords(leaveInPowerShell(leave)).already}
       {leave === undefined ? null : <Command command={leave} label={LEAVE_COMMAND_LABEL} />}
     </Notice>
   );
