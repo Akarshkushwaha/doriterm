@@ -1,7 +1,7 @@
 import type { HcConnection, StreamClose, TerminalStream } from "@doriface/client";
 import { INPUT_LATE_MS, INPUT_REFUSALS } from "@doriface/protocol";
 import type { HostClock, HostClocks, HostTime } from "../connection/host-clock.ts";
-import type { AnswerNews } from "../connection/input-answers.ts";
+import { type AnswerNews, BYTES_PER_MS } from "../connection/input-answers.ts";
 import type { Moment } from "../connection/moment.ts";
 import { sessionInput, watchAnswers } from "../connection/session-input.ts";
 import { InputMarks, type Refused, type Sent } from "./input-marks.ts";
@@ -36,8 +36,6 @@ export interface MarkedInputEvents {
   readonly unanswered: () => boolean;
 }
 
-/** A paste this slow still moves: its bytes give the machine's answer behind it that much more time. */
-const BYTES_PER_MS = 4;
 /** A line taken for dead is asked this often while something waits for it. */
 const DEAD_ASK_MS = 1_000;
 /** A host may keep input this long behind a Ctrl+C before it refuses it, while the core answers past it. */

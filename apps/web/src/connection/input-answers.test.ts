@@ -23,6 +23,7 @@ function rig() {
       questions.push(question);
       return question.promise;
     },
+    () => false,
     false,
     (what) => news.push(what),
   );
@@ -30,8 +31,7 @@ function rig() {
     answers,
     questions,
     news,
-    key: (nth: number) =>
-      answers.wrote(nth, { kind: "key", at: momentNow(), behindLarge: false, late: () => undefined }),
+    key: (nth: number) => answers.wrote(nth, { kind: "key", at: momentNow(), bytes: 0, late: () => undefined }),
     answer: async (nth = questions.length - 1) => {
       questions[nth]?.resolve(null);
       await settled();

@@ -76,8 +76,8 @@ export class SessionInput {
     const ask = (): Promise<unknown> => this.#ask(machine);
     const answers =
       machine === undefined
-        ? new InputAnswers(ask, this.#everyKey)
-        : new InputAnswers(ask, false, (news) => {
+        ? new InputAnswers(ask, this.#uploading, this.#everyKey)
+        : new InputAnswers(ask, this.#uploading, false, (news) => {
             for (const listener of listeners) listener(this, machine, news);
           });
     this.#answers.set(machine, answers);
@@ -116,7 +116,13 @@ export class SessionInput {
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
   write(
     write: () => boolean,
-    { kind, at, lineBegun, machine }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly machine?: string },
+    {
+      kind,
+      at,
+      lineBegun,
+      bytes,
+      machine,
+    }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly bytes: number; readonly machine?: string },
     { notSent, late }: InputNotices,
   ): boolean {
     // Nobody is told about these, and a session is not ended for them.
@@ -127,7 +133,7 @@ export class SessionInput {
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    this.#of(machine).wrote(this.#inputs, { kind, at, behindLarge: this.#uploading(), late });
+    this.#of(machine).wrote(this.#inputs, { kind, at, bytes, late });
     return true;
   }
 

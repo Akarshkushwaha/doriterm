@@ -368,7 +368,8 @@ export class HeldInput {
   }
 
   /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
-  #write(sink: InputSink, { data, person, kind, at, waited }: HeldEntry): boolean {
+  #write(sink: InputSink, entry: HeldEntry): boolean {
+    const { data, person, kind, at, waited } = entry;
     const { lineBegun } = this;
     const typed = kind === "key" || kind === "paste";
     const mark = typed ? { paste: kind === "paste", at, lineBegun } : undefined;
@@ -378,7 +379,8 @@ export class HeldInput {
     const machine = this.#hold?.machine();
     // A host that refuses what is late says so itself: an answer that took long means nothing.
     const notices = this.#hold?.marks?.judged === true ? this.#judgedNotices : this.#notices;
-    const input = { kind, at, lineBegun, ...(machine === undefined ? {} : { machine }) };
+    const bytes = kind === "paste" ? sizeOf(entry) : 0;
+    const input = { kind, at, lineBegun, bytes, ...(machine === undefined ? {} : { machine }) };
     const written = session.write(write, input, notices);
     if (written && typed) {
       const nth = session.inputs;

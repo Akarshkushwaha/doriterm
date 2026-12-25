@@ -3,6 +3,8 @@ import { ageMs, type Moment, momentNow, sleptSince } from "./moment.ts";
 
 /** A typed key reaches the terminal within this of the keystroke, or the person is told that it was not sent (#5286). */
 export const KEY_LATE_MS = 10_000;
+/** The slowest line a paste is still given its time on, 4 KB/s: what is behind it is no sign of a stalled one before that. */
+export const BYTES_PER_MS = 4;
 /** How long after an answer the next question may go out: a person's typing costs one small call a second at most. */
 const ASK_EVERY_MS = 1_000;
 /**
@@ -19,8 +21,8 @@ export interface AskedFor {
   readonly kind: "key" | "paste";
   /** The keystroke, or when it was pasted. */
   readonly at: Moment;
-  /** A large request may be on its way in front of it. */
-  readonly behindLarge: boolean;
+  /** How many bytes were pasted; 0 for a key. */
+  readonly bytes: number;
   readonly late: () => void;
 }
 
@@ -40,7 +42,8 @@ export class InputAnswers {
   /** Ask behind every key without waiting for the last answer. */
   readonly #everyKey: boolean;
   readonly #news: ((news: AnswerNews) => void) | undefined;
-  #unasked: AskedFor[] = [];
+  readonly #uploading: () => boolean;
+  #unasked: { readonly at: Moment; readonly allowMs: number; readonly late: () => void }[] = [];
   #asking = false;
   #askSoon: ReturnType<typeof setTimeout> | undefined;
   /** How often the session was carried on or ended: a question from before says nothing about how long its keys took. */
@@ -51,20 +54,26 @@ export class InputAnswers {
    */
   #last = 0;
   #answeredTo = 0;
-  /** Pastes written, and how many of them are there: what is typed behind one takes as long as it. */
-  #pastes = 0;
-  #pastesThere = 0;
+  /** Bytes pasted, and how many of them are there: what is typed behind them takes as long. */
+  #pasted = 0;
+  #pastedThere = 0;
 
   /** `ask`: a small call the core answers at once. `news`: told of another machine's answers and silences. */
-  constructor(ask: () => Promise<unknown>, everyKey: boolean, news?: (news: AnswerNews) => void) {
+  constructor(
+    ask: () => Promise<unknown>,
+    uploading: () => boolean,
+    everyKey: boolean,
+    news?: (news: AnswerNews) => void,
+  ) {
     this.#ask = ask;
+    this.#uploading = uploading;
     this.#everyKey = everyKey;
     this.#news = news;
   }
 
-  /** A paste is not known to be there yet. */
-  get #pasting(): boolean {
-    return this.#pastes > this.#pastesThere;
+  /** How much longer an answer may take for what is pasted and has none yet; a file's size is not known here. */
+  #allowMs(): number {
+    return this.#uploading() ? Number.POSITIVE_INFINITY : (this.#pasted - this.#pastedThere) / BYTES_PER_MS;
   }
 
   arrived(nth: number): boolean {
@@ -83,8 +92,8 @@ export class InputAnswers {
   /** The session's input `nth` went to this machine. */
   wrote(nth: number, input: AskedFor): void {
     this.#last = nth;
-    if (input.kind === "paste") this.#pastes += 1;
-    else this.#unasked.push({ ...input, behindLarge: input.behindLarge || this.#pasting });
+    if (input.kind === "paste") this.#pasted += input.bytes;
+    else this.#unasked.push({ at: input.at, allowMs: this.#allowMs(), late: input.late });
     if (this.#askSoon === undefined)
       this.#askSoon = setTimeout(() => {
         this.#askSoon = undefined;
@@ -98,7 +107,7 @@ export class InputAnswers {
   }
 
   #question(): void {
-    if (this.#asking || (this.#unasked.length === 0 && this.#pastes === this.#pastesThere)) return;
+    if (this.#asking || (this.#unasked.length === 0 && this.#pasted === this.#pastedThere)) return;
     this.#asking = !this.#everyKey;
     const settled = this.#put(this.#unasked.splice(0));
     if (this.#everyKey) return;
@@ -106,8 +115,10 @@ export class InputAnswers {
   }
 
   /** Asks once. An answer that takes long says of `keys` that they may have come late. */
-  async #put(keys: readonly AskedFor[]): Promise<void> {
-    const [pastes, last, breaks, behindPaste] = [this.#pastes, this.#last, this.#breaks, this.#pasting];
+  async #put(keys: typeof this.#unasked): Promise<void> {
+    const [pasted, last, breaks] = [this.#pasted, this.#last, this.#breaks];
+    // Pasted since the keys were written: the question goes behind it, so its answer says when the paste was through.
+    const nowMs = this.#allowMs();
     const asked = momentNow();
     const overdue = this.#news === undefined ? undefined : setTimeout(() => this.#overdue(asked), KEY_LATE_MS);
     try {
@@ -119,14 +130,12 @@ export class InputAnswers {
     } finally {
       clearTimeout(overdue);
     }
-    this.#pastesThere = Math.max(this.#pastesThere, pastes);
+    this.#pastedThere = Math.max(this.#pastedThere, pasted);
     this.arrivedTo(last);
     this.#news?.("answered");
     // The answer waited out a break, not the keys: the host had them, or the session has judged them.
     if (this.#breaks !== breaks) return;
-    // A paste written behind a key and before its question holds up the answer, not the key.
-    if (behindPaste) return;
-    const late = keys.filter(({ at, behindLarge }) => !behindLarge && ageMs(at) >= KEY_LATE_MS);
+    const late = keys.filter(({ at, allowMs }) => ageMs(at) >= KEY_LATE_MS + Math.max(allowMs, nowMs));
     for (const tell of new Set(late.map((key) => key.late))) tell();
   }
 
