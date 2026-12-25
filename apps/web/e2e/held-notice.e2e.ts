@@ -54,11 +54,12 @@ test("says it while the line is away and after, and sends nothing until Type on,
   );
   await expect(notice(page)).toContainText("The start of your line did arrive. Check it before you type on.");
   await expect(notice(page)).toContainText("While connected, Ctrl+C is still sent.");
-  // Sent with the next line in one instant, a shell can miss it: it is offered once the connection is back.
-  await expect(interrupts(page)).toHaveCount(0);
+  // Sent with the next line in one instant, a shell can miss it: it works once the connection is back, in the place it has.
+  await expect(interrupts(page)).toBeDisabled();
+  const placed = await typeOn(page).boundingBox();
   await back(page, socket);
-  await expect(notice(page)).toBeVisible();
-  await expect(interrupts(page)).toBeVisible();
+  await expect(interrupts(page)).toBeEnabled();
+  expect(await typeOn(page).boundingBox(), "no button moves under a finger on its way").toEqual(placed);
   // Escape comes last: with Tab behind it, it is the way out of the terminal.
   for (const key of ["Enter", "Space", "Tab", "Shift+Tab", "y", "Enter", "Space", "Escape"])
     // oxlint-disable-next-line no-await-in-loop -- keys are pressed one after another
@@ -118,10 +119,30 @@ test("the start of a line goes away with Send Ctrl+C, then type on", async ({ pa
   await expect(terminal).not.toContainText("printf %s echo");
 });
 
+test("a press that began while the second button was grey sends nothing as the line returns", async ({ page }) => {
+  const { terminal, socket } = await heldWith(page, "printf %s ");
+  const button = interrupts(page);
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAccessibleDescription("While connected, Ctrl+C is still sent.");
+  await button.click({ force: true });
+  await button.evaluate((element) => element.focus());
+  await expect(terminal.getByRole("textbox")).toBeFocused();
+  await button.hover({ force: true });
+  await page.mouse.down();
+  await back(page, socket);
+  await expect(button).toBeEnabled();
+  await page.mouse.up();
+  await expect(notice(page)).toBeVisible();
+  // Now that it is live, a press of its own counts.
+  await button.click();
+  await expect(notice(page)).toHaveCount(0);
+  await expect(terminal).toContainText("^C");
+});
+
 test("in bash the next line does not become part of the half line", async ({ page }) => {
   const { terminal, socket } = await heldWith(page, "printf %s ", "PS1='b> ' bash --norc --noprofile -i", "b>");
-  // While the line is away there is no such button: sent in one instant with the next line, bash can miss a Ctrl+C.
-  await expect(interrupts(page)).toHaveCount(0);
+  // While the line is away it cannot be pressed: sent in one instant with the next line, bash can miss a Ctrl+C.
+  await expect(interrupts(page)).toBeDisabled();
   await back(page, socket);
   await interrupts(page).click();
   await page.keyboard.type("echo new-$((40+2))");

@@ -1,7 +1,7 @@
 import { Button, cn } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { useConnection } from "../connection/store.ts";
 import { answersHeld } from "./held-keys.ts";
 import { noticeTop } from "./held-notice-place.ts";
@@ -56,6 +56,9 @@ function Notice({
   const link = useConnection();
   const machineDown = useMachineLine(connection, address, true) !== null;
   const connected = link.phase === "open" && link.resuming !== true && !machineDown;
+  const stillSent = useId();
+  /** The press under way began on the live button. One that began while it was grey sends nothing. */
+  const pressed = useRef(false);
   return (
     <div
       ref={notice}
@@ -78,10 +81,14 @@ function Notice({
           <p>The start of your line did arrive. Check it before you type on.</p>
         ) : null}
         <p>
-          Nothing you type now is sent or kept. <Seen beat={hold.beat} /> While connected, Ctrl+C is still sent.
+          Nothing you type now is sent or kept. <Seen beat={hold.beat} />{" "}
+          <span id={stillSent}>While connected, Ctrl+C is still sent.</span>
         </p>
       </div>
       <div
+        onPointerDownCapture={() => {
+          pressed.current = false;
+        }}
         className="pointer-events-auto flex flex-wrap gap-2 self-start pointer-coarse:flex-col pointer-coarse:self-stretch"
         // The terminal keeps the keyboard, and a phone's soft keyboard stays as it is.
         onMouseDown={(event) => event.preventDefault()}
@@ -92,8 +99,23 @@ function Notice({
             F8
           </kbd>
         </Button>
-        {lineBegun && connected ? (
-          <Button variant="ghost" tabIndex={-1} onClick={onInterrupt} className="pointer-coarse:min-h-11">
+        {/* It keeps its place while away: no button may appear under a finger on its way as the connection returns. */}
+        {lineBegun ? (
+          <Button
+            variant="ghost"
+            disabled={!connected}
+            tabIndex={-1}
+            aria-describedby={stillSent}
+            onPointerDown={() => {
+              pressed.current = connected;
+            }}
+            onClick={({ detail }) => {
+              // A screen reader's press comes without a pointer.
+              if (pressed.current || detail === 0) onInterrupt();
+              pressed.current = false;
+            }}
+            className="pointer-coarse:min-h-11"
+          >
             Send Ctrl+C, then type on
           </Button>
         ) : null}
