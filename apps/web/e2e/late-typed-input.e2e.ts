@@ -293,5 +293,9 @@ for (const which of HOSTS)
     // The paste may come late, the Enter may not run (#5183).
     await expect(notice(page)).toContainText("Not sent: your last typing", { timeout: 20_000 });
     await refused();
-    await expect.poll(got, { timeout: 20_000 }).toBe(PASTED.length);
+    // The reader writes its last bytes with the one it still waits for: the first key after "Type on", not the Enter.
+    await notice(page).getByRole("button", { name: "Type on", exact: true }).click();
+    await page.keyboard.press("x");
+    await expect.poll(got, { timeout: 20_000 }).toBe(PASTED.length + 1);
+    expect(readFileSync(file, "utf8")).toBe(`${PASTED}x`);
   });

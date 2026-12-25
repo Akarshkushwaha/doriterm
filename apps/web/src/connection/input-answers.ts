@@ -45,7 +45,7 @@ export type AnswerNews = "answered" | "silent" | "failed";
 /**
  * Runs `ask` after `ms`, or at once when the page is hidden or gets hidden before: a browser holds a hidden page's timers
  * back, for a minute and more, and nobody looks at an echo there that the answer could get in the way of. It can hold back
- * those of a page in use as well, so the answer runs `ask` when it is overdue.
+ * those of a page in use as well, so a drawn frame runs `ask` when it is overdue, and so does whoever calls the answer.
  */
 function soon(ask: () => void, ms: number): () => void {
   if (pageHidden()) {
@@ -54,16 +54,25 @@ function soon(ask: () => void, ms: number): () => void {
   }
   const from = momentNow();
   const page = globalThis.document as Document | undefined;
+  let gone = false;
   const now = (): void => {
+    if (gone) return;
+    gone = true;
     clearTimeout(timer);
     page?.removeEventListener("visibilitychange", now);
     ask();
   };
   const timer = setTimeout(now, ms);
   page?.addEventListener("visibilitychange", now);
-  return () => {
+  const overdue = (): void => {
     if (ageMs(from) >= ms) now();
   };
+  const drawn = (): void => {
+    overdue();
+    if (!gone) requestAnimationFrame(drawn);
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(drawn);
+  return overdue;
 }
 
 /**

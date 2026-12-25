@@ -137,3 +137,26 @@ test("the browser holds the timers back and goes on drawing: the machine's silen
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");
   }
 });
+
+test("the timers are held back and the line falls silent 300 ms after an answer: the question goes with a drawn frame, and the silence is told", async () => {
+  const setTimer = globalThis.setTimeout;
+  Reflect.set(globalThis, "requestAnimationFrame", (run: () => void) => setTimer(run, 16));
+  const it = rig();
+  it.key(1);
+  jest.advanceTimersByTime(20);
+  await it.answer();
+  Reflect.set(globalThis, "setTimeout", (run: () => void, ms = 0) => setTimer(run, ms + 3_600_000));
+  try {
+    jest.advanceTimersByTime(300);
+    it.key(2);
+    jest.advanceTimersByTime(600);
+    expect(it.questions).toHaveLength(1);
+    jest.advanceTimersByTime(200);
+    expect(it.questions).toHaveLength(2);
+    jest.advanceTimersByTime(11_000);
+    expect(it.news).toEqual(["answered", "silent"]);
+  } finally {
+    Reflect.set(globalThis, "setTimeout", setTimer);
+    Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+  }
+});
