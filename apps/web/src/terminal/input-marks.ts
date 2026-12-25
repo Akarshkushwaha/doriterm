@@ -24,7 +24,6 @@ export interface Sent {
   readonly lineBegun: boolean;
   /** A paste between the marks of paste mode, whose last piece holds the end mark. */
   readonly bracketed: boolean;
-  readonly bytes: number;
   /** When it was written (`performance.now()`). */
   readonly writtenAt: number;
 }
@@ -76,7 +75,6 @@ export class InputMarks {
       paste: typed.paste,
       lineBegun,
       bracketed: typed.paste && PASTE_START.every((byte, i) => bytes[i] === byte),
-      bytes: bytes.byteLength,
       writtenAt: performance.now(),
     });
     if (this.#sent.length > KEPT) this.#sent.shift();

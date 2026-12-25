@@ -229,7 +229,7 @@ test("while the terminal prints, or a large paste is still on its way, no answer
   const pasting = rig("b");
   pasting.held.send("x".repeat(160_000), "paste");
   await pasting.answer(near, far);
-  jest.advanceTimersByTime(25 * S);
+  jest.advanceTimersByTime(45 * S);
   expect(pasting.held.held).toBe(false);
   jest.advanceTimersByTime(10 * S);
   expect(pasting.held.held).toBe(true);
@@ -611,13 +611,15 @@ function random(seed: number): () => number {
 async function survives(seed: number): Promise<void> {
   const next = random(seed);
   const it = rig("b");
+  // No released host has a clock yet, so that has to hold as well.
+  const [ours, theirs] = seed % 2 === 0 ? [near, far] : [null, null];
   const steps: Record<string, () => unknown> = {
     key: () => it.held.send("k"),
     paste: () => it.held.send("p".repeat(6_000), "paste"),
     "sentence alone": () => it.stream()?.prints(next() < 0.5 ? LOST : LOST_BEFORE_23),
     "sentence and repaint": () => it.stream()?.prints(`${LOST_BEFORE_23}\u0018\u001b[!p$ `),
     output: () => it.stream()?.prints("$ "),
-    answers: () => it.answer(near, far),
+    answers: () => it.answer(ours, theirs),
     fails: () => it.fail(),
     "a second": () => jest.advanceTimersByTime(1 * S),
     "eleven seconds": () => jest.advanceTimersByTime(11 * S),
@@ -640,7 +642,7 @@ async function survives(seed: number): Promise<void> {
   const heal = async (seconds: number): Promise<void> => {
     if (seconds === 0) return;
     if (it.stream() === null) it.opened();
-    await it.answer(near, far);
+    await it.answer(ours, theirs);
     jest.advanceTimersByTime(1 * S);
     return heal(seconds - 1);
   };
@@ -678,4 +680,36 @@ test("a program that was started anew is owed no end of a paste that went to the
   it.held.lost([], "restarted");
   it.opened();
   expect(it.took.filter((each) => each.includes("automatic"))).toEqual([]);
+});
+
+test("hosts without a clock, as every one released so far: 10 s of silence are noticed all the same, and typing on works", async () => {
+  const it = rig("b");
+  it.marks.ready();
+  await it.answer(null, null);
+  await it.answer(null, null);
+  it.held.send("a");
+  expect(it.took).toEqual(["1 unmarked a"]);
+  jest.advanceTimersByTime(9 * S);
+  expect(it.held.held).toBe(false);
+  jest.advanceTimersByTime(2 * S);
+  expect(it.held.held).toBe(true);
+  it.held.typeOn();
+  it.held.send("b");
+  await it.answer(null, null);
+  it.opened();
+  await it.answer(null, null);
+  await it.answer(null, null);
+  expect([it.held.held, it.took.at(-1)?.endsWith(" b")]).toEqual([false, true]);
+});
+
+test("a large paste to a host without a clock, over a line of 5 KB a second: no silence", async () => {
+  const it = rig("b");
+  it.marks.ready();
+  await it.answer(null, null);
+  await it.answer(null, null);
+  it.held.send("x".repeat(200_000), "paste");
+  jest.advanceTimersByTime(40 * S);
+  expect(it.held.held).toBe(false);
+  await it.answer(null, null);
+  expect(it.held.held).toBe(false);
 });

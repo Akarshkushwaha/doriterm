@@ -17,8 +17,10 @@ export interface TypedInput {
 
 type Stream = Pick<TerminalStream, "channel" | "write" | "writeMarked" | "onData">;
 
-interface Marked {
+interface Opened {
   readonly marks: InputMarks;
+  /** What was written into it, marked or not, and has no answer of the machine yet, oldest first. */
+  unanswered: { readonly nth: number; readonly bytes: number; readonly writtenAt: number }[];
   /** When the terminal last printed something. */
   heardAt: number;
 }
@@ -35,7 +37,7 @@ export interface MarkedInputEvents {
 }
 
 /** A paste this slow still moves: its bytes give the machine's answer behind it that much more time. */
-const BYTES_PER_MS = 8;
+const BYTES_PER_MS = 4;
 /** A line taken for dead is asked this often while something waits for it. */
 const DEAD_ASK_MS = 1_000;
 /** A host may keep input this long behind a Ctrl+C before it refuses it, while the core answers past it. */
@@ -56,7 +58,7 @@ export class MarkedInput {
   readonly #connection: () => HcConnection;
   readonly #machine: () => string | undefined;
   readonly #stream: () => Stream | null;
-  readonly #streams = new WeakMap<object, Marked>();
+  readonly #streams = new WeakMap<object, Opened>();
   /**
    * The stream whose line to the machine broke or fell silent: what goes into it is lost. No single answer may decide
    * whether that ever ends, so whoever wants to type into it asks again ({@link ready}).
@@ -103,11 +105,12 @@ export class MarkedInput {
 
   /** A stream has opened: its output tells of the machine's line. */
   opened(stream: Stream, { go, doubt }: MarkedInputEvents): void {
-    const marked: Marked = {
+    const here: Opened = {
       marks: new InputMarks(stream.channel),
+      unanswered: [],
       heardAt: Number.NEGATIVE_INFINITY,
     };
-    this.#streams.set(stream, marked);
+    this.#streams.set(stream, here);
     const reader = new LineLostReader();
     stream.onData((bytes) => {
       const { machine } = this;
@@ -120,7 +123,7 @@ export class MarkedInput {
         this.#askDead();
         return;
       }
-      marked.heardAt = performance.now();
+      here.heardAt = performance.now();
       // Behind the sentence comes the repaint, over the new line; output alone does not say that a silent line goes on.
       if (this.#dead?.stream !== stream || (this.#dead.why !== "lost" && lost !== "earlier")) return;
       this.#dead = null;
@@ -129,11 +132,18 @@ export class MarkedInput {
   }
 
   write(stream: Stream, data: TerminalInput, { paste, at, lineBegun }: TypedInput): boolean {
-    const time = this.#time();
-    const marks = this.#streams.get(stream)?.marks;
-    if (!time || marks === undefined) return stream.write(data);
+    const here = this.#streams.get(stream);
+    if (here === undefined) return stream.write(data);
     const connection = this.#connection();
-    marks.settle((sent) => this.#there(sent) && performance.now() - sent.writtenAt > REFUSED_WITHIN_MS);
+    const now = performance.now();
+    const nth = (sessionInput.get(connection)?.inputs ?? 0) + 1;
+    const bytes = typeof data === "string" ? encoder.encode(data) : data;
+    here.unanswered = here.unanswered.filter((sent) => !this.#there(sent));
+    here.unanswered.push({ nth, bytes: bytes.byteLength, writtenAt: now });
+    const time = this.#time();
+    if (!time) return stream.write(data);
+    const { marks } = here;
+    marks.settle((sent) => this.#there(sent) && now - sent.writtenAt > REFUSED_WITHIN_MS);
     // Only the host this page is connected to sees the file whose way the key shares.
     const near = this.#clocks.of(connection, undefined);
     const typed = {
@@ -143,9 +153,8 @@ export class MarkedInput {
       behindPaste: marks.sent.some((sent) => sent.paste && !this.#there(sent)),
       behindUpload: connection.uploading && time.core === near.time?.core,
       lineBegun,
-      nth: (sessionInput.get(connection)?.inputs ?? 0) + 1,
+      nth,
     };
-    const bytes = typeof data === "string" ? encoder.encode(data) : data;
     let written = false;
     for (const { mark, bytes: piece } of marks.pieces(bytes, typed)) {
       // What went out is not taken back: refused as a whole, its beginning would be sent a second time.
@@ -222,20 +231,20 @@ export class MarkedInput {
 
   /** The answer takes long, but the line is not silent: output comes, or a file or a large paste is on its way. */
   #moves(stream: Stream): boolean {
-    const marked = this.#streams.get(stream);
-    if (marked === undefined) return true;
+    const here = this.#streams.get(stream);
+    if (here === undefined) return true;
     const now = performance.now();
-    const doubted = marked.marks.sent.filter((sent) => !this.#there(sent));
+    const doubted = here.unanswered.filter((sent) => !this.#there(sent));
     const since = doubted[0]?.writtenAt ?? now;
     const bytes = doubted.reduce((sum, sent) => sum + sent.bytes, 0);
     return (
       this.#connection().uploading ||
-      marked.heardAt > now - INPUT_LATE_MS ||
+      here.heardAt > now - INPUT_LATE_MS ||
       now - since < INPUT_LATE_MS + bytes / BYTES_PER_MS
     );
   }
 
-  #there({ nth }: Sent): boolean {
+  #there({ nth }: Pick<Sent, "nth">): boolean {
     return sessionInput.get(this.#connection())?.arrived(nth, this.machine) === true;
   }
 
