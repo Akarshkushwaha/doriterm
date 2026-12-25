@@ -95,20 +95,14 @@ describe("an open omo session in an agent directory", () => {
     expect(readFileSync(path, "utf8")).toBe(before);
   });
 
-  test("a dead pid, another boot or a reused pid does not hold the session open", async () => {
+  test("a dead pid or a reused pid does not hold the session open", async () => {
     const child = await liveChild();
     const boot = currentBootAtMs();
     const path = writeHolder(`${child.pid}.json`, {
       pid: child.pid,
-      bootAtMs: boot - 10 * 60_000,
-      processStartedAtMs: child.startedAtMs,
+      bootAtMs: boot,
+      processStartedAtMs: child.startedAtMs - 60_000,
     });
-    expect(await omoSessionOpen(agentDir)).toBe(false);
-
-    writeFileSync(
-      path,
-      JSON.stringify({ pid: child.pid, bootAtMs: boot, processStartedAtMs: child.startedAtMs - 60_000 }),
-    );
     expect(await omoSessionOpen(agentDir)).toBe(false);
 
     const gone = Bun.spawn(["true"]);
@@ -117,7 +111,7 @@ describe("an open omo session in an agent directory", () => {
     expect(await omoSessionOpen(agentDir)).toBe(false);
   });
 
-  test("boot and start times within omo's tolerances are still the same process", async () => {
+  test("a start within 3 s is the same process even when the boot time differs", async () => {
     const child = await liveChild();
     writeHolder(`${child.pid}.json`, {
       pid: child.pid,
@@ -167,6 +161,23 @@ describe("an open omo session in an agent directory", () => {
     );
   });
 
+  test("a clock step that moves only the boot keeps the live session open", async () => {
+    const child = await liveChild();
+    const boot = currentBootAtMs();
+    const start = child.startedAtMs;
+    writeHolder(`${child.pid}.json`, { pid: child.pid, bootAtMs: boot, processStartedAtMs: start });
+
+    await Promise.all(
+      [121_000, 200_000, 3_600_000, -121_000, -200_000, -3_600_000].map(async (step) => {
+        const probe = {
+          bootAtMs: () => Promise.resolve(boot + step),
+          startedAtMs: () => Promise.resolve(start),
+        };
+        expect(await omoSessionOpen(agentDir, probe)).toBe(true);
+      }),
+    );
+  });
+
   test("a pid reused 10 s later is still another process", async () => {
     const child = await liveChild();
     writeHolder(`${child.pid}.json`, {
@@ -178,7 +189,7 @@ describe("an open omo session in an agent directory", () => {
     expect(await omoSessionOpen(agentDir)).toBe(false);
   });
 
-  test("a holder record from another boot stays closed", async () => {
+  test("a holder record from another boot whose start differs absolutely and relative to boot stays closed", async () => {
     const child = await liveChild();
     const boot = currentBootAtMs();
     const relative = child.startedAtMs - boot;
@@ -189,6 +200,21 @@ describe("an open omo session in an agent directory", () => {
     });
 
     expect(await omoSessionOpen(agentDir)).toBe(false);
+  });
+
+  test("another boot's record with the same absolute or boot-relative start counts open", async () => {
+    const child = await liveChild();
+    const boot = currentBootAtMs();
+    const start = child.startedAtMs;
+    writeHolder(`${child.pid}.json`, { pid: child.pid, bootAtMs: boot - 3_600_000, processStartedAtMs: start });
+    expect(await omoSessionOpen(agentDir)).toBe(true);
+
+    writeHolder(`${child.pid}.json`, {
+      pid: child.pid,
+      bootAtMs: boot - 3_600_000,
+      processStartedAtMs: start - 3_600_000,
+    });
+    expect(await omoSessionOpen(agentDir)).toBe(true);
   });
 
   test("a start probe that rejects counts a living pid as open", async () => {

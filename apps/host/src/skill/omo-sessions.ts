@@ -7,8 +7,6 @@ import {
 } from "../resume/process-facts.ts";
 import { isRecord } from "../state/files.ts";
 
-/** How far apart two boot instants may be and still be the same boot (omo's own tolerance). */
-export const BOOT_TOLERANCE_MS = 120_000;
 /** How far apart a recorded and an observed process start may be and still be the same process (omo's own tolerance). */
 export const PROCESS_START_TOLERANCE_MS = 3_000;
 
@@ -106,22 +104,23 @@ async function anyConcurrent<T>(
 const SCAN_WIDTH = 8;
 
 /**
- * Holder records carry no boot id. On Linux a clock step moves btime and the start computed from it together, so
- * `started - boot` survives any step while the record keeps the old pair; an indistinguishable other boot with the same
- * pid and relative start counts open (a dead pid is always closed) rather than risk writing under a live session.
+ * Holder records carry no boot id. A clock step moves a process's start on some platforms and only the boot instant on
+ * others, so the same process matches by absolute start (3 s, same pid) or by start relative to boot (3 s); either one
+ * is enough, and an indistinguishable other boot counts open (a dead pid is still closed) rather than missing a session.
  */
 function startsSameProcess(started: number, boot: number, record: HolderRecord): boolean {
-  const sameBoot = Math.abs(boot - record.bootAtMs) <= BOOT_TOLERANCE_MS;
-  if (sameBoot && Math.abs(started - record.processStartedAtMs) <= PROCESS_START_TOLERANCE_MS) return true;
-  return Math.abs(started - boot - (record.processStartedAtMs - record.bootAtMs)) <= PROCESS_START_TOLERANCE_MS;
+  return (
+    Math.abs(started - record.processStartedAtMs) <= PROCESS_START_TOLERANCE_MS ||
+    Math.abs(started - boot - (record.processStartedAtMs - record.bootAtMs)) <= PROCESS_START_TOLERANCE_MS
+  );
 }
 
 /**
  * Whether an omo session is open for the agent directory `agentDir`: a holder record under
  * `<agentDir>/sessions/<project>/session-holders/<session>/<pid>.json` names a running process whose start matches
- * absolutely (3 s) on the same boot (120 s), or relative to boot (3 s). A living pid whose start cannot be read counts
- * as open; an unreadable or malformed record does not. Read-only: nothing in omo's folders is changed. Only sessions
- * inside this agent directory are seen: `--no-session` and a session directory elsewhere are not.
+ * absolutely (3 s) or relative to boot (3 s). A living pid whose start cannot be read counts as open; an unreadable or
+ * malformed record does not. Read-only: nothing in omo's folders is changed. Only sessions inside this agent directory
+ * are seen: `--no-session` and a session directory elsewhere are not.
  */
 export async function omoSessionOpen(agentDir: string, probe: Partial<OmoSessionProbe> = {}): Promise<boolean> {
   const { bootAtMs, startedAtMs, running } = { ...DEFAULT_PROBE, ...probe };

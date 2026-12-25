@@ -159,10 +159,16 @@ describe("an omo extension update waits for open omo sessions (#5249)", () => {
       },
     ],
     [
-      "another boot",
+      "another boot with another start absolute and relative to boot",
       async () => {
         const child = await liveChild(stopping);
-        writeHolder(`${child.pid}.json`, { ...recordFor(child), bootAtMs: currentBootAtMs() - 10 * 60_000 });
+        const boot = currentBootAtMs();
+        const relative = child.startedAtMs - boot;
+        writeHolder(`${child.pid}.json`, {
+          ...recordFor(child),
+          bootAtMs: boot - 10 * 60_000,
+          processStartedAtMs: boot - 10 * 60_000 + relative + 30_000,
+        });
       },
     ],
     [
