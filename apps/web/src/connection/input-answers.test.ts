@@ -115,3 +115,20 @@ test("a line that answers after it stood still says so, a quick one does not", a
   await it.answer();
   expect(it.moved).toHaveLength(1);
 });
+
+test("the browser holds the timers back and goes on drawing: the machine's silence is told all the same", () => {
+  const setTimer = globalThis.setTimeout;
+  Reflect.set(globalThis, "requestAnimationFrame", (run: () => void) => setTimer(run, 16));
+  const it = rig();
+  it.key(1);
+  jest.advanceTimersByTime(8);
+  Reflect.set(globalThis, "setTimeout", (run: () => void, ms = 0) => setTimer(run, ms + 3_600_000));
+  try {
+    it.answers.askNow();
+    jest.advanceTimersByTime(11_000);
+    expect(it.news).toEqual(["silent"]);
+  } finally {
+    Reflect.set(globalThis, "setTimeout", setTimer);
+    Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+  }
+});

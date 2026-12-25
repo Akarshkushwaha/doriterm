@@ -144,14 +144,26 @@ export class InputAnswers {
     this.#clock.stop();
   }
 
-  /** The session has a new line, and ends or goes on: the host has the records before `received`, which came before the line was lost. */
+  /** The host has the records before `received`: they came before the line was lost. */
   hostHas(received: number): void {
     this.#judge();
     this.#tellLate(({ last }) => last < received);
-    // What it lacks is judged by when it was typed (SessionInput.endsAt).
+  }
+
+  /** The session has ended, and that was told. */
+  ended(): void {
     this.#unanswered = [];
+  }
+
+  /** The session is carried on over a new line. */
+  lineBack(): void {
     this.#clock.goOn();
     this.#waitsFrom = this.#clock.ms;
+  }
+
+  /** Something came from the page's core, an echo perhaps: a question the browser's timers have held back goes out. */
+  heard(): void {
+    this.#booked?.();
   }
 
   /** Books the next question, for whatever has none yet: right behind the keys, and a second after the last answer. */

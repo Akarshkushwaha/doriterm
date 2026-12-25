@@ -142,6 +142,16 @@ export class SessionInput {
     for (const answers of this.#answers.values()) answers.lineLost();
   }
 
+  /** The session is carried on over a new line. */
+  lineBack(): void {
+    for (const answers of this.#answers.values()) answers.lineBack();
+  }
+
+  /** Something came from the core, an echo perhaps: a question the browser's timers have held back goes out behind it. */
+  heard(): void {
+    for (const answers of this.#answers.values()) answers.heard();
+  }
+
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
     for (const answers of this.#answers.values()) answers.hostHas(received);
@@ -155,6 +165,7 @@ export class SessionInput {
     if (first === undefined) return null;
     this.#end = first.first;
     this.#written = [];
+    for (const answers of this.#answers.values()) answers.ended();
     // Each terminal is told once, by its own first input that is not sent.
     const told = new Set<Written["notSent"]>();
     for (const { notSent, lineBegun } of behind)

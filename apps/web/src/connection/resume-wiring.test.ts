@@ -3,6 +3,7 @@ import type { SecureSession } from "@doriface/crypto";
 import { afterEach, beforeEach, expect, jest, mock, spyOn, test } from "bun:test";
 import { FakeCore } from "../../../../packages/client/src/testing/fake-core.ts";
 import { HELLO_REPLY_LINE, STATUS_REPLY, withId } from "../../../../packages/client/src/testing/fixtures.ts";
+import { hostClocks } from "./host-clock.ts";
 import { momentNow } from "./moment.ts";
 import { wireResume } from "./resume-wiring.ts";
 import { sessionInput } from "./session-input.ts";
@@ -14,8 +15,11 @@ afterEach(() => mock.restore());
 
 type ResumeOptions = NonNullable<Parameters<SecureSession["allowResume"]>[0]>;
 
+const settled = (turns = 30): Promise<void> =>
+  turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
+
 /** A session whose socket the test drops; the next socket carries it on. */
-function droppable() {
+function droppable(dialled: Promise<unknown> = Promise.resolve()) {
   let detached = false;
   let sent = 0;
   let endsAt: ResumeOptions["endsAt"];
@@ -41,7 +45,7 @@ function droppable() {
     },
   } as unknown as SecureSession;
   return {
-    session: { secure, redial: async () => socket },
+    session: { secure, redial: async () => (await dialled, socket) },
     record: () => (sent += 1) > 0,
     drop: () => {
       detached = true;
@@ -154,8 +158,6 @@ test("the line falls silent right after a resume, with a question from before it
     await back.promise;
     key("behind");
     jest.advanceTimersByTime(12_000);
-    const settled = (turns = 30): Promise<void> =>
-      turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
     let answered = 0;
     const answerAll = async (): Promise<void> => {
       await settled();
@@ -167,6 +169,54 @@ test("the line falls silent right after a resume, with a question from before it
     jest.advanceTimersByTime(1_100);
     await answerAll();
     expect(told).toEqual(["behind"]);
+  } finally {
+    jest.useRealTimers();
+    wiring?.stop();
+    connection.close();
+  }
+});
+
+test("the line is gone for 30 s behind a key the host has: it came before that, so it is not late; and the host's clock is read again", async () => {
+  const core = new FakeCore();
+  const opening = HcConnection.open(core.client);
+  await core.waitHello();
+  core.push(`${HELLO_REPLY_LINE}\n`);
+  const connection = await opening;
+  const dialled = Promise.withResolvers<void>();
+  const { session, drop, record } = droppable(dialled.promise);
+  const back = Promise.withResolvers<void>();
+  const wiring = wireResume(
+    { connection, path: "relay", session },
+    { resuming: (on) => void (on || back.resolve()), links: new UnprovenLinks() },
+  );
+  const clocks = (): number => core.requests().filter(({ method }) => method === "doc.get").length;
+  mock.restore();
+  jest.useFakeTimers();
+  try {
+    hostClocks.of(connection, undefined).ask();
+    await settled();
+    const [clock] = core.requests();
+    const value = { v: 1, core: "00d1f2a3b4c5d6e7", now: 5_000 };
+    const result = { name: "doriface-clock", value, version: 1 };
+    core.pushFrame(0, 0, JSON.stringify({ jsonrpc: "2.0", id: Number(clock?.id), result }));
+    await settled();
+    expect([clocks(), hostClocks.of(connection, undefined).time?.core]).toEqual([1, value.core]);
+
+    const told: string[] = [];
+    sessionInput
+      .get(connection)
+      ?.write(
+        record,
+        { kind: "key", at: momentNow(), lineBegun: false },
+        { late: () => void told.push("late"), notSent: () => void told.push("not sent") },
+      );
+    jest.advanceTimersByTime(3_000);
+    drop();
+    jest.advanceTimersByTime(30_000);
+    dialled.resolve();
+    await back.promise;
+    await settled();
+    expect([told, clocks()]).toEqual([[], 2]);
   } finally {
     jest.useRealTimers();
     wiring?.stop();
