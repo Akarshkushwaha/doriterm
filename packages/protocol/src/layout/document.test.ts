@@ -267,6 +267,35 @@ describe("spaces and their tabs' order (#404)", () => {
   });
 });
 
+/** Each space's stored `tabs`, as written. */
+const tabsOfSpaces = (doc: JsonObject | null): JsonValue[] =>
+  Array.isArray(doc?.["spaces"])
+    ? doc["spaces"].map((space) => (isJsonObject(space) ? (space["tabs"] ?? null) : null))
+    : [];
+
+describe("closing one entry of several with the same id, or with none (#5388)", () => {
+  test("a closed tab takes no other tab with it", () => {
+    const one = { name: "one", root: terminalBlock("p1", "t1") };
+    const other = { name: "other", root: terminalBlock("p2", "t2") };
+    const doc: JsonObject = { spaces: [{ id: "s", name: "s", tabs: [one, other] }] };
+    expect(tabsOfSpaces(removeTab(doc, ""))).toEqual([[other]]);
+    const twin = { id: "a", name: "twin", root: terminalBlock("p3", "t3") };
+    const twice: JsonObject = { spaces: [{ id: "s", name: "s", tabs: [{ id: "a", name: "first" }, twin] }] };
+    expect(tabsOfSpaces(removeTab(twice, "a"))).toEqual([[twin]]);
+  });
+
+  test("a closed space takes no other space with it", () => {
+    const first = { name: "first", tabs: [] };
+    const second = { name: "second", tabs: [] };
+    const doc: JsonObject = { spaces: [first, second] };
+    const closed = removeSpace(doc, "");
+    expect(closed?.["spaces"]).toEqual([second]);
+    expect(Array.isArray(closed?.["spaces"]) ? closed["spaces"][0] : null).toBe(second);
+    const twin = { id: "s", name: "twin", tabs: [] };
+    expect(removeSpace({ spaces: [{ id: "s", name: "first", tabs: [] }, twin] }, "s")?.["spaces"]).toEqual([twin]);
+  });
+});
+
 describe("a space's place among its machine's spaces (#610)", () => {
   const three: JsonObject = {
     other: { kept: true },
