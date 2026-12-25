@@ -6,7 +6,12 @@ import { evaluate, type Value } from "./gh-expression.ts";
 // A Windows change can be proven before its merge: the job is started by hand for one commit, alone (#1886).
 type Step = { uses?: string; if?: string; run?: string; with?: Record<string, string> };
 type Job = { uses?: string; if?: string; strategy?: { matrix: { include: { arch: string }[] } }; steps?: Step[] };
-type Workflow = { on: Record<string, unknown>; permissions?: unknown; jobs: Record<string, Job> };
+type Workflow = {
+  on: Record<string, unknown>;
+  permissions?: unknown;
+  "cache-mode"?: string;
+  jobs: Record<string, Job & { "cache-mode"?: string }>;
+};
 const read = (file: string): Workflow =>
   Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../.github/workflows", file), "utf8")) as Workflow;
 const windows = read("windows-private-state.yml");
@@ -31,15 +36,12 @@ test("it checks out the chosen commit, else the head it was started on", () => {
   expect([ref(SHA), ref("")]).toEqual([SHA, "head"]);
 });
 
-test("a chosen commit's code gets a token that only reads, and shares no cache with dev", () => {
+test("a chosen commit's code gets a token that only reads, and none for the cache dev reads", () => {
   expect(windows.permissions).toEqual({ contents: "read" });
   expect(
     readFileSync(join(import.meta.dir, "../../.github/workflows/windows-private-state.yml"), "utf8"),
   ).not.toContain("secrets.");
-  const setup = steps.find(({ uses }) => uses?.startsWith("oven-sh/setup-bun@"));
-  const noCache = (arch: string, commit: string): Value =>
-    evaluate(setup?.with?.["no-cache"] ?? "", { contexts: { matrix: { arch }, inputs: { commit } } });
-  expect([noCache("x64", SHA), noCache("arm64", ""), noCache("x64", "")]).toEqual([true, true, false]);
+  expect([windows["cache-mode"], job?.["cache-mode"]]).toEqual(["none", undefined]);
 });
 
 test.skipIf(process.platform === "win32")("anything but a full SHA is refused before the checkout", () => {

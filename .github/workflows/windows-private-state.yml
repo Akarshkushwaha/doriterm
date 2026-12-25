@@ -21,6 +21,10 @@ on:
 permissions:
   contents: read
 
+# A run by hand starts on dev, so it could save caches that dev and the release restore. The code of a chosen commit can take
+# the job's cache token whatever the steps do, so the token itself gets no access.
+cache-mode: none
+
 jobs:
   windows-private-state:
     name: Windows (${{ matrix.arch }})
@@ -51,9 +55,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
-          # setup-bun's cache restore on windows-11-arm comes back without bun.exe and the job re-saves the same key, so the arm64 leg opts out
-          # and a chosen commit's code never runs beside a cache dev reads
-          no-cache: ${{ matrix.arch == 'arm64' || inputs.commit != '' }}
+          no-cache: true
       - run: bun install --frozen-lockfile
       - name: Real-ACL suite (every case must run; a skip fails the job)
         shell: bash
