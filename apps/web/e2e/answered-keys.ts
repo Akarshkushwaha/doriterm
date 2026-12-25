@@ -13,7 +13,10 @@ export const noteAnswers = (page: Page): Promise<unknown> =>
       const behindKey =
         message?.method === "server.status" ||
         (message?.method === "doc.get" && Reflect.get(Object(message.params), "name") === "doriface-host");
-      if (behindKey) noted.push(`asked ${message.id}`);
+      if (behindKey) {
+        noted.push(`asked ${message.id}`);
+        Reflect.set(window, "lastAskedAt", Date.now());
+      }
       return write(...args);
     }) as typeof JSON.stringify;
     JSON.parse = ((...args: Parameters<typeof read>) => {
@@ -41,9 +44,9 @@ export const lastKeyAnswered = (page: Page): Promise<void> =>
     )
     .toBe(true);
 
-/** A question behind the page's last key is out. */
-export const lastKeyAsked = (page: Page): Promise<void> =>
-  expect
+/** A question behind the page's last key is out; when it went, by the page's clock. */
+export async function lastKeyAsked(page: Page): Promise<number> {
+  await expect
     .poll(
       () =>
         page.evaluate(() => {
@@ -53,6 +56,8 @@ export const lastKeyAsked = (page: Page): Promise<void> =>
       { timeout: 15_000 },
     )
     .toBe(true);
+  return page.evaluate(() => Reflect.get(window, "lastAskedAt") as number);
+}
 
 /** From now on the answers to those questions never reach the page, or do again; all else does. */
 export const loseAnswers = (page: Page, lost: boolean): Promise<unknown> =>

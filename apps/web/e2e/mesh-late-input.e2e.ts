@@ -122,20 +122,19 @@ for (const [seconds, what] of [
 }
 
 test("the line stands still a moment after the terminal's last output: what is typed never runs, and the person is told", async () => {
-  await type("near");
-  await expect.poll(ran, { timeout: 15_000 }).toContain("near");
+  await page.keyboard.type(`echo last >> ${folder}/ra`);
   await lastKeyAnswered(page);
-  // A line that stops in those few ms has taken the question, not its answer, and let the last output through.
+  // A line that stops in those few ms has taken the question, not its answer, and let the last output through. The
+  // question is the last letter's: one behind an earlier letter would not be followed by another.
   await loseAnswers(page, true);
-  await page.keyboard.type(`echo last >> ${folder}/ran`);
-  await lastKeyAsked(page);
+  await page.keyboard.press("n");
+  const askedAt = await lastKeyAsked(page);
   await page.keyboard.press("Enter");
   await expect.poll(ran, { timeout: 15_000 }).toContain("last");
   await ask("PAUSE");
-  const since = Date.now();
   await type("behind");
   await expect(notice()).toBeVisible({ timeout: 25_000 });
-  const toldAfterMs = Date.now() - since;
+  const toldAfterMs = (await page.evaluate(() => Date.now())) - askedAt;
   await loseAnswers(page, false);
   await ask("GOON");
   await notice().getByRole("button", { name: "Type on", exact: true }).click();
