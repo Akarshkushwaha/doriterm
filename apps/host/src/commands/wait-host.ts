@@ -18,11 +18,12 @@ export async function waitForTurn(
   log(
     `another doriface-host runs on ${stateDir}, as the Doriterm app does while it is open; this one waits for it to quit`,
   );
-  const next = async (): Promise<void> => {
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- waits for another process to quit; the next look follows its rest
     await Bun.sleep(everyMs);
-    if (await controlIsLive(stateDir)) return next();
-  };
-  await next();
+    // oxlint-disable-next-line no-await-in-loop -- one look at the control socket at a time
+    if (!(await controlIsLive(stateDir))) break;
+  }
   log("the other doriface-host has quit; this one starts");
 }
 
