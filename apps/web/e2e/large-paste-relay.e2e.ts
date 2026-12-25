@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { relayLine } from "./relay-line.ts";
 import { type FakeRelayHost, startFakeRelayHost } from "./relay-route.ts";
@@ -29,6 +30,40 @@ test.afterEach(async () => {
   rmSync(folder, { recursive: true });
 });
 
+const received = (): string => {
+  const file = join(folder, "received");
+  return existsSync(file) ? readFileSync(file, "latin1") : "";
+};
+
+/** What the page says of the key. A notice about the paste alone says nothing of it. */
+const NOT_SENT = /^(?:Not sent: (?:your last typing|what you typed)|Typed input was not sent)/m;
+const IN_DOUBT = /^Typed input may (?:not have arrived|have arrived late)/m;
+
+/**
+ * The key "k" behind the paste arrived, or the page speaks of it, and what it says is true: called "not sent", it is not
+ * there, or a person who believes the page types it twice.
+ */
+async function keyIsAccountedFor(page: Page): Promise<void> {
+  const told = page.locator("[data-held-input], [data-unsent-input]").filter({ visible: true });
+  let words = "";
+  await expect
+    .poll(async () => {
+      words = (await told.allInnerTexts()).join("\n");
+      return received() === `${PASTE}k` || NOT_SENT.test(words) || IN_DOUBT.test(words);
+    })
+    .toBe(true);
+  // Behind a key typed now nothing older can come: only then is it sure whether "k" did.
+  const typeOn = page.getByRole("button", { name: "Type on", exact: true });
+  if ((await typeOn.count()) > 0) await typeOn.click();
+  await page.locator("[data-terminal]").first().getByRole("textbox").focus();
+  await page.keyboard.press("z");
+  await expect.poll(() => received().at(-1), { timeout: 15_000 }).toBe("z");
+  expect(received().startsWith(PASTE), "the paste stands in front, in its order").toBe(true);
+  expect(received().slice(PASTE.length), `the page said: ${words || "nothing"}`).toMatch(
+    NOT_SENT.test(words) ? /^z$/ : IN_DOUBT.test(words) ? /^k?z$/ : /^kz$/,
+  );
+}
+
 test("a large paste arrives whole over a line that stands still and goes on, and the page says what becomes of a key behind it", async ({
   page,
 }) => {
@@ -55,12 +90,9 @@ test("a large paste arrives whole over a line that stands still and goes on, and
   const terminal = page.locator("[data-terminal]").first();
   await expect(terminal).toContainText("$", { timeout: 30_000 });
   await terminal.getByRole("textbox").focus();
-  const file = join(folder, "received");
-  await page.keyboard.type(`stty raw -echo; echo ready-$((40+2)); cat > ${file}`);
+  await page.keyboard.type(`stty raw -echo; echo ready-$((40+2)); cat > ${join(folder, "received")}`);
   await page.keyboard.press("Enter");
   await expect(terminal).toContainText("ready-42");
-  const received = (): string => (existsSync(file) ? readFileSync(file, "latin1") : "");
-
   left = 0;
   await terminal.getByRole("textbox").evaluate((field, text) => {
     const clipboard = new DataTransfer();
@@ -75,8 +107,5 @@ test("a large paste arrives whole over a line that stands still and goes on, and
 
   // The line lost nothing, so nothing of the paste may be missing, whatever the page says of it.
   await expect.poll(() => received().length, { timeout: 30_000 }).toBeGreaterThanOrEqual(PASTE.length);
-  // The key is older than 10 s by now: it arrives behind the paste, or the page says that it did not (#5286).
-  const told = page.locator("[data-held-input], [data-unsent-input]").filter({ visible: true });
-  await expect.poll(async () => received() === `${PASTE}k` || (await told.count()) > 0).toBe(true);
-  expect(`${PASTE}k`.startsWith(received()), "what arrived is what was sent, in its order").toBe(true);
+  await keyIsAccountedFor(page);
 });
