@@ -49,6 +49,19 @@ test("a session on a machine that just dropped shows the didn't-open screen, and
   await expect(pane.getByRole("heading", { name: "This terminal didn't open" })).toBeVisible({ timeout: 20_000 });
   await expect(pane).toContainText(`${MACHINE_NAME} can't be reached right now, so this terminal can't open.`);
   await expect(pane.getByRole("button", { name: "Try again" })).toBeVisible();
+  // The page still takes the machine for connected and asks for it again and again: the words stand meanwhile.
+  await page.evaluate(() => {
+    const gone: string[] = [];
+    Reflect.set(window, "__unopenedGone", gone);
+    const words = "This terminal didn't open";
+    new MutationObserver(() => {
+      if (document.body.textContent?.includes(words) !== true) gone.push(document.body.textContent?.slice(-200) ?? "");
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  const asks = (): number => socket.sent().filter((frame) => frame.includes("terminal.get")).length;
+  const before = asks();
+  await expect.poll(asks, { timeout: 20_000 }).toBeGreaterThan(before + 1);
+  expect(await page.evaluate(() => Reflect.get(window, "__unopenedGone"))).toEqual([]);
   expect(await pane.innerText()).not.toMatch(/HcRpcError|Could not open|sh -c|\[object/);
 
   reconnect();

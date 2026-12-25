@@ -119,9 +119,12 @@ export interface Attachment {
   readonly onEndNow: RefObject<((address: string, end: TerminalEnd) => void) | undefined>;
 }
 
-/** How long after an attach that its machine's line did not take the next one follows: longer each time, up to the second. */
+/** How long after an attach that its machine's line did not take the machine is asked: longer each time, up to the second. */
 const AWAY_AGAIN_MS = 1_000;
 const AWAY_AGAIN_MAX_MS = 30_000;
+
+/** The core has no line to the terminal's machine. */
+const isAway = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "unavailable";
 
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
@@ -151,7 +154,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   const reattachedFor = useRef(0);
   /** How many attaches this view has sent. */
   const attaches = useRef(0);
-  /** How many in a row its machine's line did not take. */
+  /** How often in a row its machine was not reached. */
   const refusedAway = useRef(0);
   const endHold = useRef<EndHolder | null>(null);
   const [unopened, setUnopened] = useState<string | null>(null);
@@ -239,7 +242,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         error: () => {
           const cause = "error" in answer ? answer.error : refusal?.cause;
           const machine = machineOf(address);
-          const away = machine !== undefined && cause instanceof HcRpcError && cause.kind === "unavailable";
+          const away = machine !== undefined && isAway(cause);
           // It had opened, and keeps its picture: the pane says that its machine is away (reconnect-status.tsx).
           const waits = away && attachedBefore.current;
           if (!waits) {
@@ -248,17 +251,24 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           }
           if (!away) return;
           const attempt = attaches.current;
-          // The core takes the viewer once it has dialed its machine anew. Until it says so nothing is asked.
-          const again = (): void => {
+          const later = (): void => {
+            setTimeout(() => void again(), Math.min(AWAY_AGAIN_MS * 2 ** refusedAway.current, AWAY_AGAIN_MAX_MS));
+            refusedAway.current += 1;
+          };
+          // The machine's core is asked first: a refused attach would swap this pane's words for an empty one each time.
+          const again = async (): Promise<void> => {
+            const over = (): boolean => connection.closed || unmounted.current || attaches.current !== attempt;
+            if (over()) return;
+            if (machineLines.down(connection, machine)) return void setTimeout(() => void again(), AWAY_AGAIN_MS);
+            const heard = await askCore(connection);
             // Another attach has been sent since, as by "Try again".
-            if (connection.closed || unmounted.current || attaches.current !== attempt) return;
-            if (machineLines.down(connection, machine)) return void setTimeout(again, AWAY_AGAIN_MS);
+            if (over()) return;
+            if ("error" in heard && isAway(heard.error)) return later();
             if (waits) return setLostStreams((count) => count + 1);
             setWt(null);
             setUnopened(null);
           };
-          setTimeout(again, Math.min(AWAY_AGAIN_MS * 2 ** refusedAway.current, AWAY_AGAIN_MAX_MS));
-          refusedAway.current += 1;
+          later();
         },
       };
       return then[settled(answer, program.current, !attachedBefore.current, refusal !== null)]();
