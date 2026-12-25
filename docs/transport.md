@@ -1,4 +1,4 @@
-# Doriterm transport contract v1.14
+# Doriterm transport contract v1.15
 
 This is the binding wire contract for every Doriterm package. Each rule below is the current one; the change log at the end records what each revision changed.
 
@@ -7,7 +7,7 @@ Layering, outermost first:
 1. WebSocket, binary messages only, permessage-deflate off. The only text messages are the ones listed under "Relay text messages".
 2. Relay routing header (relay path only, between relay and host; clients never see it).
 3. Noise record layer (E2EE, `@doriface/crypto`): one WebSocket message = one Noise message.
-4. Plaintext = a chunk of herdr-core's raw `hc connect` byte stream (JSON-RPC lines, then frames). The host pipes it to `hc connect` unchanged, with one exception, listed under "What the host adds".
+4. Plaintext = a chunk of herdr-core's raw `hc connect` byte stream (JSON-RPC lines, then frames). The host pipes it to `hc connect` unchanged, with the exceptions listed under "What the host adds" and "Input that comes too late".
 
 ## Identities
 
@@ -421,8 +421,19 @@ One more stream for a device (v1.12): the Model Context Protocol in place of her
 
 ## What the host adds
 
-- One change to a client's stream, and only with program resume on (docs/program-resume.md): a `terminal.run` request frame for the host's own core (no `on`) reaches hc with `OSC7577_TOKEN` set in its `params.env`, a fresh random token for that terminal; a value the client put there is replaced. The frame is re-encoded from the parsed request (`JSON.parse` then `JSON.stringify`), so its bytes differ: members keep the client's order and values as JSON reads them, which means a number beyond 2^53 loses precision, invalid UTF-8 becomes U+FFFD and of duplicate keys the last one stays. Clients send none of those in a run. A run whose frame header arrives split across records, and every other frame and byte in either direction, passes unchanged.
+- One change to a client's `terminal.run`, and only with program resume on (docs/program-resume.md): a `terminal.run` request frame for the host's own core (no `on`) reaches hc with `OSC7577_TOKEN` set in its `params.env`, a fresh random token for that terminal; a value the client put there is replaced. The frame is re-encoded from the parsed request (`JSON.parse` then `JSON.stringify`), so its bytes differ: members keep the client's order and values as JSON reads them, which means a number beyond 2^53 loses precision, invalid UTF-8 becomes U+FFFD and of duplicate keys the last one stays. Clients send none of those in a run. A run whose frame header arrives split across records gets its token too: the host puts the header together first. Every other frame and byte in either direction passes unchanged (but see "Input that comes too late").
 - The relay suite checks exactly this: every frame hc read equals the frame the client sent, or is byte for byte the frame the host makes of that run with the token found in its `params.env` (never for a run with `on`).
+
+## Input that comes too late
+
+A line can go silent for minutes and then deliver what was sent into it. A key typed before the silence must not run then (v1.15). Only the host of the computer the terminal runs on can tell, so that host judges, by its own clock:
+
+- **The clock.** `doc.get {name:"doriface-clock"}` is answered by the host itself and never reaches hc: `{"v":1,"core":"<first 16 hex digits of its core's id>","now":<ms>}` as the document's `value`. With `on:<machine>` the read passes unchanged, and that machine's host answers it. `now` counts from the start of the computer. It goes on while the computer sleeps and over a restart of the host, does not follow the wall clock, and moves in steps of up to a second. An older host has no such document, and hc answers `value: null`.
+- **The mark.** Right before a DATA frame of a person's input the client may send a frame of kind 200 on the same channel. Its payload, little-endian: the 8 bytes of `core` as a u64; `n` as a u32, this input's number in its terminal's stream, one count for keys and pastes; `at` as a f64, when the key was pressed or the paste made, in that host's time; one byte of flags: 1 a paste, 2 a paste with a line break, 4 typed behind a paste still on its way into this terminal, 8 typed or pasted behind a file still on its way on a line that ends at this host. Longer payloads are read by their first 21 bytes, up to 512.
+- **Who reads it.** A host takes out the marks that name its own core. It passes every other one, and hc passes it on to the machine the terminal is on. hc ignores a kind it does not know, so behind an older host the input is typed as before.
+- **What is late.** A key: more than 10 s old when it reaches the host. A paste with a line break: when no input for this terminal arrived for more than 10 s since the paste was made. Input without a mark counts, and so does every part of a frame, so a slow line that never stops is never late. A paste without one is never late. A key behind a paste: when such a silence came after it was typed. With flag 8, a key or a paste with a line break: when nothing at all arrived on the connection for more than 10 s since it was typed or made. Any input from more than 2 s in the future: its age is unknown.
+- **The refusal.** The late input and everything after it on that channel are dropped. hc gets CLOSE for the channel, and the client gets CLOSE with `{"reason":"late_input","from":<n>}`, the number of the first input that was not typed; nothing follows on the channel. Other channels go on. The client attaches again to type.
+- **Not covered.** Input without a mark. Input is judged when the header of its frame arrives: when the line falls silent inside a frame, the rest of that frame, at most 16 KiB, is still typed late. A key behind a file for a terminal on another machine is judged by its age alone. The core passes a frame on to another machine only once it is whole, so there a paste is refused when a single frame of it takes more than 10 s to arrive (a frame of 16 KiB below 1.6 KiB/s); a client may send smaller ones. A terminal on a machine that is attached to that other machine in turn. When the silence outlasts the first core's patience with the line, the refusal is lost with the line, though nothing late is typed.
 
 ## Close codes
 
@@ -443,6 +454,7 @@ One more stream for a device (v1.12): the Model Context Protocol in place of her
 
 ## Change log
 
+- v1.15 (wire, opt-in): the mark before a person's input (frame kind 200), the clock a host answers itself, and the CLOSE reason `late_input`. A client or host that does not know them works as before.
 - v1.14.2 (relay behaviour, no wire change): the relay's region tally counts a client session once its host has answered it; the Relay passes section now lists every per-host row the reference relay stores (place pseudonyms; a move candidate's hostId and client counts).
 - v1.14.1 (relay behaviour, no wire change): the slot-wide pairing budget meters only sessions the host answered; lookups are limited per source, so no group of sources can refuse another source's lookup.
 - v1.14 (wire, opt-in): hybrid X25519 + ML-KEM-768 session kinds `0x05`-`0x08`, the host's signed suite record (in message 2 when message 1 carries `"pq":1`, and at `GET /v1/suite`), close code 4414. Peers that do not use them keep v1.13 exactly: no member, kind or reply length they would see changes.
