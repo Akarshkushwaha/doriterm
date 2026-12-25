@@ -754,9 +754,13 @@ for (const machine of [undefined, "b"])
   });
 
 for (const [what, then, held] of [
-  ["the person types on instead", (it: ReturnType<typeof rig>) => it.held.typeOn(), false],
+  ["the person types on instead", (it) => it.held.typeOn(), false],
   ["the answer takes more than 10 s", () => jest.advanceTimersByTime(11 * S), true],
-] as const)
+  ["the program is lost and started again", (it) => (it.held.programLost(), it.held.lost([], "restarted")), true],
+  ["the program is lost", (it) => it.held.programLost(), true],
+  ["the program turns out to be another one", (it) => it.held.lost([], "restarted"), true],
+  ["the view is left", (it) => it.held.lost([], "left"), true],
+] as [string, (it: ReturnType<typeof rig>) => void, boolean][])
   test(`a press on "Send Ctrl+C" waits for the clock, and ${what}: no Ctrl+C goes out later`, async () => {
     const it = rig(undefined);
     it.held.send("a");

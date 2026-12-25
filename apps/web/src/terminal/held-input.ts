@@ -128,7 +128,7 @@ export class HeldInput {
     readonly nth: number;
     readonly waited: number;
   } | null = null;
-  /** When Ctrl+C was asked for that has not gone out. */
+  /** When Ctrl+C was asked for that has not gone out. It is for the program that ran then, never for a new one. */
   #interruptAt: Moment | undefined;
   #breaking: ReturnType<typeof setTimeout> | undefined;
   #expiry: ReturnType<typeof setTimeout> | undefined;
@@ -196,6 +196,7 @@ export class HeldInput {
    * restarted, which can turn out after the view was left. The new program has no half-typed line.
    */
   lost(entries: readonly HeldEntry[], why: "left" | "restarted"): void {
+    this.#interruptAt = undefined;
     this.#lose(entries, why);
     if (why === "restarted") this.#typing.set({ pasteOpen: false });
     const { hold } = this.#typing.get();
@@ -291,6 +292,7 @@ export class HeldInput {
    * have arrived. Anything else may as well have ended the program.
    */
   programLost(): void {
+    this.#interruptAt = undefined;
     const last = this.#last;
     if (last !== null && !last.session.arrived(last.session.freshFromBreak ? last.nth : last.waited, last.machine))
       this.unconfirmed();
