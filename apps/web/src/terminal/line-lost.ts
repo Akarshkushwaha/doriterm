@@ -8,6 +8,8 @@ const FORMS = [
   // 0.1.21 and 0.1.22. Older ones write it without the cancel in front, as any program writes a line: not read.
   ["\u0018\r\n", "\r\n"],
 ].map(([before = "", after = ""]) => ({ before: encoder.encode(before), after: encoder.encode(after) }));
+/** What it writes in place of the sentence into a terminal too narrow for it (0.1.23). It names no machine. */
+const SHORT = encoder.encode("[line lost]");
 const LONGEST_FORM = Math.max(...FORMS.map(({ before, after }) => before.byteLength + after.byteLength));
 
 const standsAt = (bytes: Uint8Array, at: number, part: Uint8Array): boolean =>
@@ -43,7 +45,7 @@ export class LineLostReader {
     const bytes = new Uint8Array(this.#tail.byteLength + output.byteLength);
     bytes.set(this.#tail);
     bytes.set(output, this.#tail.byteLength);
-    const end = endOfSentence(bytes, words);
+    const end = Math.max(endOfSentence(bytes, words), endOfSentence(bytes, SHORT));
     this.#tail = bytes.slice(Math.max(end, 0, bytes.byteLength - (words.byteLength + LONGEST_FORM - 1)));
     if (end === -1) return null;
     return end === bytes.byteLength ? "last" : "earlier";
