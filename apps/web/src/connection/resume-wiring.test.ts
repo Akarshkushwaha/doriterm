@@ -1,18 +1,24 @@
 import { type ByteLink, HcConnection } from "@doriface/client";
 import type { SecureSession } from "@doriface/crypto";
-import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, mock, spyOn, test } from "bun:test";
 import { FakeCore } from "../../../../packages/client/src/testing/fake-core.ts";
 import { HELLO_REPLY_LINE, STATUS_REPLY, withId } from "../../../../packages/client/src/testing/fixtures.ts";
+import { momentNow } from "./moment.ts";
 import { wireResume } from "./resume-wiring.ts";
+import { sessionInput } from "./session-input.ts";
 import { UnprovenLinks } from "./wake.ts";
 
 let now = 1_000;
 beforeEach(() => void spyOn(performance, "now").mockImplementation(() => now));
 afterEach(() => mock.restore());
 
+type ResumeOptions = NonNullable<Parameters<SecureSession["allowResume"]>[0]>;
+
 /** A session whose socket the test drops; the next socket carries it on. */
 function droppable() {
   let detached = false;
+  let sent = 0;
+  let endsAt: ResumeOptions["endsAt"];
   let onDetached: ((reason: Error) => void) | undefined;
   const socket: ByteLink = { send() {}, onData: () => () => {}, onClose: () => () => {}, close() {} };
   const secure = {
@@ -20,15 +26,23 @@ function droppable() {
       return detached;
     },
     closed: false,
-    allowResume: () => undefined,
+    get counters() {
+      return { sent };
+    },
+    allowResume: (options: ResumeOptions) => void (endsAt = options.endsAt),
     onDetached: (listener: (reason: Error) => void) => {
       onDetached = listener;
       return () => undefined;
     },
-    resume: async () => void (detached = false),
+    // The host says that it has everything.
+    resume: async () => {
+      endsAt?.(sent);
+      detached = false;
+    },
   } as unknown as SecureSession;
   return {
     session: { secure, redial: async () => socket },
+    record: () => (sent += 1) > 0,
     drop: () => {
       detached = true;
       onDetached?.(new Error("socket dropped"));
@@ -107,4 +121,55 @@ test("after a break what waited goes out behind an answer of the core, which say
   await next.promise;
   expect(settled).toEqual([true, false]);
   wiring?.stop();
+});
+
+test("the line falls silent right after a resume, with a question from before it still out: a key typed then is told as late", async () => {
+  const core = new FakeCore();
+  const opening = HcConnection.open(core.client);
+  await core.waitHello();
+  core.push(`${HELLO_REPLY_LINE}\n`);
+  const connection = await opening;
+  const { session, drop, record } = droppable();
+  const back = Promise.withResolvers<void>();
+  const wiring = wireResume(
+    { connection, path: "relay", session },
+    { resuming: (on) => void (on || back.resolve()), links: new UnprovenLinks() },
+  );
+  mock.restore();
+  jest.useFakeTimers();
+  try {
+    const told: string[] = [];
+    const key = (name: string): void =>
+      void sessionInput
+        .get(connection)
+        ?.write(
+          record,
+          { kind: "key", at: momentNow(), lineBegun: false },
+          { late: () => void told.push(name), notSent: () => void told.push(`${name} not sent`) },
+        );
+    key("before");
+    jest.advanceTimersByTime(3_000);
+    drop();
+    jest.advanceTimersByTime(3_000);
+    await back.promise;
+    key("behind");
+    jest.advanceTimersByTime(12_000);
+    const settled = (turns = 30): Promise<void> =>
+      turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
+    let answered = 0;
+    const answerAll = async (): Promise<void> => {
+      await settled();
+      for (const { id } of core.requests().slice(answered)) core.pushFrame(0, 0, withId(STATUS_REPLY, Number(id)));
+      answered = core.requests().length;
+      await settled();
+    };
+    await answerAll();
+    jest.advanceTimersByTime(1_100);
+    await answerAll();
+    expect(told).toEqual(["behind"]);
+  } finally {
+    jest.useRealTimers();
+    wiring?.stop();
+    connection.close();
+  }
 });

@@ -60,10 +60,17 @@ export class LineClock {
     this.#out -= 1;
   }
 
-  /** The line is gone: what was on it came by now or not at all. Runs again with the next question. */
+  /** The line is gone: what was on it came by now or not at all. Runs again with the next question, or {@link goOn}. */
   stop(): void {
     this.#look();
     this.#lost = true;
+  }
+
+  /** There is a new line, and a question from before may wait on it. */
+  goOn(): void {
+    this.#look();
+    this.#lost = false;
+    this.#run();
   }
 
   get #runs(): boolean {
