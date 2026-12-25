@@ -48,11 +48,14 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
    */
   const afterAnswer = async (): Promise<void> => {
     const since = breaks;
+    const { inputs } = input;
     const answered = await ask().then(
       () => true,
       () => false,
     );
-    if (since === breaks) hooks.links.settle(connection, answered);
+    if (since !== breaks) return;
+    if (answered) input.breakOver(inputs);
+    hooks.links.settle(connection, answered);
   };
   const resumer = new SessionResumer(session, {
     resuming: (on) => {
@@ -70,6 +73,7 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
       trackSessionResumed(opened.path);
     },
     failed: hooks.failed,
+    endInDoubt: () => input.endInDoubt,
     log: hooks.log,
     sight: hooks.sight,
   });

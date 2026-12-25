@@ -35,6 +35,8 @@ export interface HeldEntry {
   readonly kind: InputKind;
   /** The keystroke, or when it was pasted or answered. */
   readonly at: Moment;
+  /** It could not be written when it was given. */
+  readonly waited?: true;
 }
 
 /**
@@ -125,8 +127,8 @@ export class HeldInput {
   /** Fires when the oldest typed key waiting is HOLD_MS old. */
   #aging: ReturnType<typeof setTimeout> | undefined;
   readonly #typing: TypingStore;
-  /** When the person's last input was written (`performance.now()`), and into which session. */
-  #last: { readonly session: SessionInput; readonly at: number } | null = null;
+  /** The person's last input: its session, its number there, and the number of the last one that had waited here. */
+  #last: { readonly session: SessionInput; readonly nth: number; readonly waited: number } | null = null;
   #breaking: ReturnType<typeof setTimeout> | undefined;
   #expiry: ReturnType<typeof setTimeout> | undefined;
   /** The added machine the due drop waits for; undefined when it waits for this terminal's own stream (#2266 review 3). */
@@ -182,14 +184,17 @@ export class HeldInput {
 
   /**
    * Input that waited here is gone without having been written: the view it waited in was left, or its program
-   * restarted, which can turn out after the view was left. The new program has no half-typed line.
+   * restarted, which can turn out after the view was left. The new program has no half-typed line. Answers whether the
+   * core should be asked what became of the program.
    */
-  lost(entries: readonly HeldEntry[], why: "left" | "restarted"): void {
+  lost(entries: readonly HeldEntry[], why: "left" | "restarted"): boolean {
+    if (why === "restarted" && this.unsure) this.unconfirmed();
     this.#lose(entries, why);
     const { hold } = this.#typing.get();
     // By a late answer the person may have typed on already: what is at the prompt then is theirs.
-    if (why === "left" || (entries.length === 0 && hold?.why !== "left")) return;
+    if (why === "left" || (entries.length === 0 && hold?.why !== "left")) return entries.length > 0 || this.unsure;
     this.#typing.set({ lineBegun: false, hold: hold?.why === "left" ? { ...hold, why } : hold });
+    return false;
   }
 
   /**
@@ -256,23 +261,26 @@ export class HeldInput {
    * the core or the host says so, since output, credit and heartbeats come for what was sent before it too (#5183).
    */
   ended(): void {
-    if (this.#lastInDoubt()) this.unconfirmed();
-    this.#last = null;
+    if (this.#last?.session.onHost(this.#last.nth) === false) this.unconfirmed();
+    // On the host only it is there if the terminal still has the same program (`lost`, `drainTo`).
+    if (!this.unsure) this.#last = null;
+  }
+
+  /** The person's last input has no answer of the core. */
+  get unsure(): boolean {
+    return this.#last !== null && !this.#last.session.arrived(this.#last.nth);
   }
 
   /**
-   * The program is lost while its terminal may get another one. After a break it can have ended before what the page sends
-   * then: what it had written goes out once more as the session is carried on, and what waited follows. The core drops
-   * both, so unanswered input may not have arrived. Without a break the program may as well have ended by what was typed.
+   * The program is lost while its terminal may get another one. It can have ended before what waited here was written, or
+   * before what the page had written went out once more behind a break. The core drops both, so unanswered they may not
+   * have arrived. Anything else may as well have ended the program.
    */
   programLost(): void {
-    if (this.#lastInDoubt() && this.#last?.session.freshFromBreak === true) this.unconfirmed();
-    this.#last = null;
-  }
-
-  #lastInDoubt(): boolean {
     const last = this.#last;
-    return last !== null && !last.session.settled && !last.session.arrived(last.at);
+    if (last !== null && !last.session.arrived(last.session.freshFromBreak ? last.nth : last.waited))
+      this.unconfirmed();
+    this.#last = null;
   }
 
   /**
@@ -280,6 +288,7 @@ export class HeldInput {
    * either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
+    this.#last = null;
     this.#stop("unknown");
     this.#drop("unconfirmed", undefined);
   }
@@ -328,17 +337,23 @@ export class HeldInput {
 
   /** Hands what waits to a stream that has just opened, in order; what it refuses waits for the next. */
   drainTo(sink: InputSink): void {
+    // The same program: what the host had of the session before has reached it.
+    if (this.#last?.session !== sessionInput.get(this.#connection())) this.#last = null;
     this.#drain(sink);
   }
 
   /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
-  #write(sink: InputSink, { data, person, kind, at }: HeldEntry): boolean {
+  #write(sink: InputSink, { data, person, kind, at, waited }: HeldEntry): boolean {
     const write = (): boolean => sink.write(data, person);
     const session = sessionInput.get(this.#connection());
     const { lineBegun } = this;
     const written = session === undefined ? write() : session.write(write, { kind, at, lineBegun }, this.#notices);
     if (written && (kind === "key" || kind === "paste")) {
-      if (session !== undefined) this.#last = { session, at: performance.now() };
+      if (session !== undefined) {
+        const nth = session.inputs;
+        const before = this.#last?.session === session ? this.#last.waited : 0;
+        this.#last = { session, nth, waited: waited === true ? nth : before };
+      }
       this.#typing.set({ lineBegun: lineBegunAfter(textOf(data), lineBegun) });
     }
     return written;
@@ -348,6 +363,8 @@ export class HeldInput {
   readonly #notices: InputNotices = {
     notSent: (lineBegun) => {
       this.#stop("not sent", lineBegun);
+      // That is told now. Another terminal's input may still be on its way ahead of where the session ended.
+      this.#last = null;
       this.#release();
       this.pending.length = 0;
       this.#hold?.dropped("expired", undefined);
@@ -386,7 +403,7 @@ export class HeldInput {
   #wait(machine: string | undefined, entry: HeldEntry): void {
     if (this.pending.length === 0) this.#release();
     this.#heldBytes += sizeOf(entry);
-    this.pending.push(entry);
+    this.pending.push({ ...entry, waited: true });
     if (this.#heldBytes > HOLD_BYTES) return this.#drop("overflow", machine);
     if (machine !== undefined || this.#sink() === null) this.#expireIn(machine);
     this.#age();

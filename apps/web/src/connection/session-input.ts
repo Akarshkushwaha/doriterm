@@ -23,6 +23,8 @@ export const ageMs = ({ wall, ticks }: Moment): number => Math.max(Date.now() - 
 
 /** One input written into a session: the records it went out in, when its key was pressed, and whom to tell. */
 interface Written {
+  /** Its number among the inputs of its session. */
+  readonly nth: number;
   readonly first: number;
   readonly last: number;
   readonly kind: InputKind;
@@ -67,15 +69,22 @@ export class SessionInput {
   /** How often the session was carried on or ended: a question from before says nothing about its keys (`#question`). */
   #resumes = 0;
   #written: Written[] = [];
-  /** Where the session ended, once it did. */
+  /** Where the session ended, once it did, and how many inputs lie before that. */
   #end: number | null = null;
+  #beforeEnd = 0;
+  /** How many inputs the host has said to have. The core may not have them, or have dropped them for a lost program. */
+  #hostHas = 0;
   /** Pastes written, and how many of them an answer has shown to be there: what is typed behind one takes as long as it. */
   #pastes = 0;
   #pastesThere = 0;
-  /** When the last question that was answered had been asked (`performance.now()`). */
-  #answeredTo = Number.NEGATIVE_INFINITY;
-  /** When the session was last carried on (`performance.now()`). */
-  #carriedOnAt = Number.NEGATIVE_INFINITY;
+  /**
+   * Keys and pastes written, and how many of them an answer has shown to be there. Counted, not timed: a browser's clock
+   * can give a key and the question before it the same time.
+   */
+  #inputs = 0;
+  #answeredTo = 0;
+  /** Carried on, and what the page asked behind the break has no answer yet. */
+  #breakOpen = false;
 
   /**
    * `sent`: how many records the session has sent. `ask`: a small call the core answers at once. `uploading`: whether a
@@ -94,14 +103,35 @@ export class SessionInput {
     return this.#end !== null;
   }
 
-  /** Whether what was written at `at` (`performance.now()`) is known to have reached the core, by an answer from behind it. */
-  arrived(at: number): boolean {
-    return at <= this.#answeredTo;
+  /** How many keys and pastes were written so far. */
+  get inputs(): number {
+    return this.#inputs;
   }
 
-  /** Whether the session was carried on, and nothing the person typed has been answered since. */
+  /** Whether the input `nth` (1 for the first) is known to have reached the core, by an answer from behind it. */
+  arrived(nth: number): boolean {
+    return nth <= this.#answeredTo;
+  }
+
+  /** Whether at least the host has it. */
+  onHost(nth: number): boolean {
+    return nth <= Math.max(this.#answeredTo, this.#hostHas);
+  }
+
+  /** The session has ended, and input before its end is not known to be there: the host can say so if asked once more. */
+  get endInDoubt(): boolean {
+    return this.#end !== null && !this.onHost(this.#beforeEnd);
+  }
+
+  /** Whether a program may have ended during the last break without the page having heard of it (`breakOver`). */
   get freshFromBreak(): boolean {
-    return this.#carriedOnAt > this.#answeredTo;
+    return this.#breakOpen;
+  }
+
+  /** The core has answered a question asked behind the break and the first `inputs` inputs: it has them. */
+  breakOver(inputs: number): void {
+    this.#breakOpen = false;
+    this.#answeredTo = Math.max(this.#answeredTo, inputs);
   }
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
@@ -114,9 +144,11 @@ export class SessionInput {
     if (kind === "pointer" || kind === "answer") return write();
     const first = this.#sent();
     const written = write();
-    if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
+    if (this.#sent() > first)
+      this.#written.push({ nth: this.#inputs + 1, first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
+    this.#inputs += 1;
     if (kind === "paste") this.#pastes += 1;
     else {
       const behindLarge = this.#pastes > this.#pastesThere || this.#uploading();
@@ -140,11 +172,11 @@ export class SessionInput {
     this.#asking = !this.#everyKey;
     const keys = this.#unasked.splice(0);
     const pastes = this.#pastes;
-    const askedAt = performance.now();
+    const inputs = this.#inputs;
     const resumes = this.#resumes;
     const answered = (): void => {
       this.#pastesThere = Math.max(this.#pastesThere, pastes);
-      this.#answeredTo = Math.max(this.#answeredTo, askedAt);
+      this.#answeredTo = Math.max(this.#answeredTo, inputs);
       // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
       if (this.#resumes !== resumes) return;
       const late = keys.filter(({ at, behindLarge }) => !behindLarge && ageMs(at) >= KEY_LATE_MS);
@@ -159,15 +191,16 @@ export class SessionInput {
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
     this.#resumes += 1;
-    this.#carriedOnAt = performance.now();
+    this.#breakOpen = true;
     // It has ended, and that was told: another try must not send the rest after all.
-    if (this.#end !== null) return Math.max(this.#end, received);
+    if (this.#end !== null) return this.#endAt(this.#end, received);
     this.#written = this.#written.filter(({ last }) => last >= received);
     const late = this.#written.findIndex(({ kind, at }) => kind === "key" && ageMs(at) >= KEY_LATE_MS);
     const behind = late === -1 ? [] : this.#written.slice(late);
     const [first] = behind;
     if (first === undefined) return null;
     this.#end = first.first;
+    this.#beforeEnd = first.nth - 1;
     this.#written = [];
     // Each terminal is told once, by its own first input that is not sent.
     const told = new Set<Written["notSent"]>();
@@ -176,8 +209,14 @@ export class SessionInput {
         told.add(notSent);
         notSent(lineBegun);
       }
-    return first.first;
+    return this.#endAt(first.first, received);
   };
+
+  /** Notes what the host has: with every record up to the end, all input before it is there. */
+  #endAt(end: number, received: number): number {
+    if (received >= end) this.#hostHas = this.#beforeEnd;
+    return Math.max(end, received);
+  }
 }
 
 /** The input written into each connection the store has opened. */

@@ -225,10 +225,10 @@ test("a key is known to be there once a question asked behind it is answered, an
   const { input, terminal, answers } = session();
   const { held } = terminal();
   held.send("a");
-  const first = performance.now();
+  const first = input.inputs;
   jest.advanceTimersByTime(20);
   held.send("b");
-  const second = performance.now();
+  const second = input.inputs;
   expect([input.arrived(first), input.arrived(second)]).toEqual([false, false]);
   answers[0]?.();
   await settle();
@@ -246,7 +246,7 @@ test("without a session to carry on no question waits for an answer: a key's dou
   held.send("a");
   jest.advanceTimersByTime(30);
   held.send("b");
-  const second = performance.now();
+  const second = input.inputs;
   jest.advanceTimersByTime(30);
   expect(answers).toHaveLength(2);
   answers[1]?.();
@@ -323,27 +323,6 @@ test("a program lost behind a carried-on session: what was written before the br
   expect(input.endsAt(1)).toBeNull();
   held.programLost();
   expect([notices, held.held]).toEqual([["unconfirmed"], true]);
-});
-
-test("the end of a program that comes behind the core's answer to a break still puts what waited in doubt", async () => {
-  const { input, terminal, answers } = session();
-  const { held, notices } = terminal();
-  input.endsAt(0);
-  jest.advanceTimersByTime(200);
-  // The break's own question is answered: what waited goes out only now, and the end comes a moment later.
-  held.send("echo old\r");
-  held.programLost();
-  expect([notices, held.held]).toEqual([["unconfirmed"], true]);
-  held.typeOn();
-  held.send("ls\r");
-  jest.advanceTimersByTime(20);
-  for (const answer of answers) answer();
-  await settle();
-  jest.advanceTimersByTime(1_000);
-  // What is typed once an answer has come since the break is as without one.
-  held.send("kill -9 $$\r");
-  held.programLost();
-  expect([notices.length, held.held]).toEqual([1, false]);
 });
 
 test("what is in doubt lies before what was not sent: with both, the person is told that it may not have arrived", () => {
