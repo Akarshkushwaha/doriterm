@@ -2,6 +2,7 @@ import { devices } from "@playwright/test";
 import { startShell } from "./agents.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
+import { keyArrived } from "./key-arrived.ts";
 import { paneOf, seedSpaces } from "./layout-doc.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { fakeSoftKeyboard, key } from "./phone-key-bar.ts";
@@ -17,7 +18,8 @@ test("a bound key pressed during a blip reaches the shell in order with the typi
   await page.goto("/");
   const terminal = await openNewTerminal(page);
   await terminal.getByRole("textbox").focus();
-  await page.keyboard.type("echo blip-$((1+2)) WRONG");
+  // What the page shows may be its own prediction, and with the last key in doubt nothing behind it would be sent.
+  await keyArrived(socket, () => page.keyboard.type("echo blip-$((1+2)) WRONG"));
   await expect(terminal).toContainText("blip-$((1+2)) WRONG");
 
   await socket.drop(true);
