@@ -858,3 +858,59 @@ for (const [when, wordFirst] of [
     await it.answer(near, far);
     expect([it.cameLate, it.held.held]).toEqual([["late"], true]);
   });
+
+for (const machine of [undefined, "b"])
+  test(`"Send Ctrl+C, then type on" pressed before the clock of ${machine === undefined ? "this" : "another"} computer is known: Ctrl+C goes out with the answer, alone`, async () => {
+    const it = rig(machine);
+    it.held.send("a");
+    await it.answer(near, far);
+    it.held.ended();
+    it.ended({ by: "core", reason: "late_input", from: 0 });
+    it.opened();
+    expect(it.held.held).toBe(true);
+    const before = it.took.length;
+    it.held.interruptAndTypeOn();
+    it.held.send("next line\r");
+    expect([it.took.length, it.held.held]).toEqual([before, true]);
+    await it.answer(near, far);
+    expect([it.took.slice(before).map((each) => each.split(" ").at(-1)), it.held.held]).toEqual([["\u0003"], false]);
+    it.held.send("b");
+    expect(it.took.at(-1)).toEndWith(" b");
+  });
+
+for (const [what, then, held] of [
+  ["the person types on instead", (it) => it.held.typeOn(), false],
+  ["the answer takes more than 10 s", () => jest.advanceTimersByTime(11 * S), true],
+  ["the program is lost and started again", (it) => (it.held.programLost(), it.held.lost([], "restarted")), true],
+  ["the program is lost", (it) => it.held.programLost(), true],
+  ["the program turns out to be another one", (it) => it.held.lost([], "restarted"), true],
+  ["the view is left", (it) => it.held.lost([], "left"), true],
+] as [string, (it: ReturnType<typeof rig>) => void, boolean][])
+  test(`a press on "Send Ctrl+C" waits for the clock, and ${what}: no Ctrl+C goes out later`, async () => {
+    const it = rig(undefined);
+    it.held.send("a");
+    await it.answer(near);
+    it.ended({ by: "core", reason: "late_input", from: 0 });
+    it.opened();
+    const before = it.took.length;
+    it.held.interruptAndTypeOn();
+    then(it);
+    await it.answer(near);
+    expect([it.took.length, it.held.held]).toEqual([before, held]);
+  });
+
+test('a press on "Send Ctrl+C" while the line to another computer is dead: it goes into the new stream, alone', async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  it.held.send("b");
+  jest.advanceTimersByTime(12 * S);
+  expect(it.held.held).toBe(true);
+  it.held.interruptAndTypeOn();
+  jest.advanceTimersByTime(2 * S);
+  await it.answer(near, far);
+  const before = it.took.length;
+  it.opened();
+  await it.answer(near, far);
+  expect([it.took.slice(before).map((each) => each.split(" ").at(-1)), it.held.held]).toEqual([["\u0003"], false]);
+});

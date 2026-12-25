@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { MACHINE_LINE_PID, MACHINE_NAME } from "./machine.ts";
-import { hcOn, machineRow, newOn } from "./machine-switch.ts";
+import { MACHINE_NAME } from "./machine.ts";
+import { hcOn, lineProcesses, linesDialed, machineRow, newOn, redialedSince } from "./machine-switch.ts";
 
 // The line to another machine breaks in the middle of a word, and the core dials a new one within milliseconds: the
 // machine never shows as away, and the core drops what was on the old line. The program may get the word's beginning, never
@@ -12,8 +12,6 @@ test.setTimeout(120_000);
 
 const WORD = "abcdefghijklmnopqrst";
 const ROUNDS = 5;
-/** The line's process, as machine.ts notes it with every dial. */
-const line = (): number => Number(readFileSync(MACHINE_LINE_PID, "utf8").trim().split("\n").at(-1));
 const notice = (page: Page): Locator => page.locator("[data-held-input]");
 
 test("keys typed as the machine's line breaks and comes back at once: no hole in the word, and the person is told", async ({
@@ -38,13 +36,16 @@ test("keys typed as the machine's line breaks and comes back at once: no hole in
     const round = async (left: number): Promise<void> => {
       if (left === 0) return;
       const start = got().length;
-      const dialed = line();
+      // Every added machine's dials are noted together: the latest can be of one that an earlier spec added and stopped.
+      await expect.poll(() => lineProcesses().length, { timeout: 15_000 }).toBe(1);
+      const [serving = Number.NaN] = lineProcesses();
+      const dialed = linesDialed();
       const typing = page.keyboard.type(WORD, { delay: 30 });
       // The word is under way at the machine.
       await expect.poll(() => got().length - start, { intervals: [5], timeout: 15_000 }).toBeGreaterThan(3);
-      process.kill(dialed, "SIGKILL");
+      process.kill(serving, "SIGKILL");
       await typing;
-      await expect.poll(line, { timeout: 15_000 }).not.toBe(dialed);
+      await expect.poll(() => redialedSince(dialed), { timeout: 15_000 }).toBe(true);
       await expect(notice(page)).toBeVisible({ timeout: 15_000 });
       await notice(page).getByRole("button", { name: "Type on", exact: true }).click();
       await terminal.getByRole("textbox").focus();

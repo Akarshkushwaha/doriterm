@@ -128,6 +128,8 @@ export class HeldInput {
     readonly nth: number;
     readonly waited: number;
   } | null = null;
+  /** When Ctrl+C was asked for that has not gone out. It is for the program that ran then, never for a new one. */
+  #interruptAt: Moment | undefined;
   #breaking: ReturnType<typeof setTimeout> | undefined;
   #expiry: ReturnType<typeof setTimeout> | undefined;
   /** The added machine the due drop waits for; undefined when it waits for this terminal's own stream (#2266 review 3). */
@@ -153,6 +155,7 @@ export class HeldInput {
 
   /** The person has seen that something was not sent, and types on: what they type from here on is new. */
   typeOn(): void {
+    this.#interruptAt = undefined;
     this.#typing.set({ hold: null });
   }
 
@@ -161,9 +164,16 @@ export class HeldInput {
    * one instant with the next line, a shell can miss it and run both lines as one.
    */
   interruptAndTypeOn(): void {
-    if (!this.#open() || !this.#markable("key")) return;
+    this.#interruptAt = momentNow();
+    this.#interrupt();
+  }
+
+  /** Sends the Ctrl+C that was asked for, alone and once the host's clock is known; until then the input stays held. */
+  #interrupt(): void {
+    const at = this.#interruptAt;
+    if (at === undefined || ageMs(at) >= HOLD_MS || !this.#open() || !this.#markable("key")) return;
     this.typeOn();
-    this.send("\u0003");
+    this.send("\u0003", "key", at);
   }
 
   /**
@@ -186,6 +196,7 @@ export class HeldInput {
    * restarted, which can turn out after the view was left. The new program has no half-typed line.
    */
   lost(entries: readonly HeldEntry[], why: "left" | "restarted"): void {
+    this.#interruptAt = undefined;
     this.#lose(entries, why);
     if (why === "restarted") this.#typing.set({ pasteOpen: false });
     const { hold } = this.#typing.get();
@@ -281,6 +292,7 @@ export class HeldInput {
    * have arrived. Anything else may as well have ended the program.
    */
   programLost(): void {
+    this.#interruptAt = undefined;
     const last = this.#last;
     if (last !== null && !last.session.arrived(last.session.freshFromBreak ? last.nth : last.waited, last.machine))
       this.unconfirmed();
@@ -319,6 +331,7 @@ export class HeldInput {
 
   /** What input waited for may be there: the host's clock was read. */
   retry(): void {
+    this.#interrupt();
     if (this.pending.length > 0 && !this.#links.has(this.#connection())) this.flush();
   }
 
@@ -369,6 +382,7 @@ export class HeldInput {
   /** Hands what waits to a stream that has just opened, in order; what it refuses waits for the next. */
   drainTo(sink: InputSink): void {
     this.#drain(sink);
+    this.#interrupt();
   }
 
   /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
