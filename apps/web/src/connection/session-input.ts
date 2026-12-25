@@ -114,8 +114,8 @@ export class SessionInput {
   }
 
   /** Asks that core at once behind what was written for it (InputAnswers.askNow). */
-  askNow(machine: string | undefined): void {
-    this.#of(machine).askNow();
+  askNow(machine: string | undefined): Promise<boolean> {
+    return this.#of(machine).askNow();
   }
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */

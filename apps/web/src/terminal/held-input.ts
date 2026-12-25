@@ -75,6 +75,8 @@ export interface MachineHold {
   readonly marks?: Pick<MarkedInput, "ready" | "judged">;
   /** Typed input went out, but the line stalled and may have delivered it too late; nothing was dropped. */
   readonly cameLate?: () => void;
+  /** The host has refused what that was said of. */
+  readonly notLate?: () => void;
 }
 
 const encoder = new TextEncoder();
@@ -292,6 +294,8 @@ export class HeldInput {
    * either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
+    // Said of all that was written so far: that it came late is not said of it as well.
+    this.#notices = this.#noticesUntilTold();
     this.#stop("unknown");
     this.#drop("unconfirmed", undefined);
   }
@@ -304,6 +308,9 @@ export class HeldInput {
   refused(refused: Refused | null, why: "not sent" | "behind signal"): void {
     const told = this.#last === null;
     this.#last = null;
+    // It never ran: that it came late is not said beside it.
+    this.#notices = this.#noticesUntilTold();
+    this.#hold?.notLate?.();
     if (refused?.pasteOpen === true) this.#typing.set({ pasteOpen: true });
     if (told && !this.held) return;
     if (refused === null) this.#stop(why);
@@ -377,10 +384,8 @@ export class HeldInput {
     const session = sessionInput.get(this.#connection());
     if (session === undefined) return false;
     const machine = this.#hold?.machine();
-    // A host that refuses what is late says so itself: an answer that took long means nothing.
-    const notices = this.#hold?.marks?.judged === true ? this.#judgedNotices : this.#notices;
     const input = { kind, at, lineBegun, ...(machine === undefined ? {} : { machine }) };
-    const written = session.write(write, input, notices);
+    const written = session.write(write, input, this.#notices);
     if (written && typed) {
       const nth = session.inputs;
       const before = this.#last?.session === session ? this.#last.waited : 0;
@@ -391,18 +396,35 @@ export class HeldInput {
   }
 
   /** What became of input already written; when the host never got it, nothing typed behind it is sent either. */
-  readonly #notices: InputNotices = {
-    notSent: (lineBegun) => {
-      this.#stop("not sent", lineBegun);
-      // That is told now. Another terminal's input may still be on its way ahead of where the session ended.
-      this.#last = null;
-      this.#release();
-      this.pending.length = 0;
-      this.#hold?.dropped("expired", undefined);
-    },
-    late: () => this.#hold?.cameLate?.(),
+  readonly #notSent: InputNotices["notSent"] = (lineBegun) => {
+    this.#stop("not sent", lineBegun);
+    // That is told now. Another terminal's input may still be on its way ahead of where the session ended.
+    this.#last = null;
+    this.#release();
+    this.pending.length = 0;
+    this.#hold?.dropped("expired", undefined);
   };
-  readonly #judgedNotices: InputNotices = { notSent: this.#notices.notSent, late: () => undefined };
+  #notices = this.#noticesUntilTold();
+
+  /**
+   * Told of what is written until something else is said of it. A host that judges input takes a key for as old as its own
+   * clock says, which stands still while its computer is suspended: a key it took can have come late, too.
+   */
+  #noticesUntilTold(): InputNotices {
+    const notices: InputNotices = {
+      notSent: this.#notSent,
+      late: () => {
+        const tell = (): void => {
+          if (this.#notices === notices) this.#hold?.cameLate?.();
+        };
+        const session = this.#hold?.marks?.judged === true ? sessionInput.get(this.#connection()) : undefined;
+        if (session === undefined) return tell();
+        // The host may have refused it, and the core's answer have come first: behind one more answer the refusal is here.
+        void session.askNow(this.#hold?.machine()).then(tell);
+      },
+    };
+    return notices;
+  }
 
   /** Writes what waited once this view's link is proved or its machine is back; returns the cleanup for the view. */
   watch(): () => void {

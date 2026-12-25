@@ -50,6 +50,7 @@ interface Question {
 
 function rig(machine: string | undefined) {
   const questions: Question[] = [];
+  const clocks = new HostClocks();
   const put = (clock: boolean, on: string | undefined): Promise<{ value: unknown }> => {
     const answer = Promise.withResolvers<{ value: unknown }>();
     questions.push({ clock, on, answer });
@@ -66,6 +67,8 @@ function rig(machine: string | undefined) {
       () => 0,
       (_, on) => put(false, on),
       () => false,
+      false,
+      (on, long) => clocks.movesAgain(connection, on, long),
     ),
   );
   const took: string[] = [];
@@ -74,7 +77,7 @@ function rig(machine: string | undefined) {
   let stream: ReturnType<typeof fakeStream> | null = first;
   const lines = new MachineLines();
   const marks = new MarkedInput(
-    new HostClocks(),
+    clocks,
     () => connection,
     () => machine,
     () => stream,
@@ -106,6 +109,7 @@ function rig(machine: string | undefined) {
       renewViewer,
       marks,
       cameLate: () => cameLate.push("late"),
+      notLate: () => cameLate.splice(0),
     },
   );
   const events = {
@@ -369,19 +373,88 @@ for (const machine of [undefined, "b"]) {
   });
 }
 
-for (const [what, clock, told] of [
-  ["says that the key came late, if no host judges it", null, ["late"]],
-  ["says nothing of a key its host judges", near, []],
-] as const) {
-  test(`an answer behind a key that took 11 s ${what}`, async () => {
+for (const [what, clock] of [
+  ["a host without a clock", null],
+  ["a host that judges input, whose own clock may have stood still meanwhile", near],
+] as const)
+  for (const [seconds, told] of [
+    [5, []],
+    [9, []],
+    [11, ["late"]],
+  ] as const)
+    test(`an answer behind a key takes ${seconds} s, on ${what}: ${told.length === 0 ? "not a word" : "it may have come late"}`, async () => {
+      const it = rig(undefined);
+      it.held.send("a");
+      await it.answer(clock);
+      jest.advanceTimersByTime(seconds * S);
+      await it.answer(clock);
+      await it.answer(clock);
+      expect(it.cameLate).toEqual([...told]);
+    });
+
+for (const [order, answerFirst] of [
+  ["the core's answer comes first", true],
+  ["the refusal comes first", false],
+] as const)
+  for (const machine of [undefined, "b"])
+    test(`a key is refused as too old, ${order}, on ${machine === undefined ? "this machine" : "another"}: "Not sent" stands alone`, async () => {
+      const it = rig(machine);
+      it.held.send("a");
+      await it.answer(near, far);
+      // Another machine's silence is told as a doubt before that.
+      for (let second = 0; second < 12; second += 1) {
+        jest.advanceTimersByTime(1 * S);
+        it.stream()?.prints();
+      }
+      const refuse = (): void => it.ended({ by: "core", reason: "late_input", from: 0 });
+      if (!answerFirst) refuse();
+      await it.answer(near, far);
+      if (answerFirst) {
+        // Not a word yet that the refusal would have to take back.
+        expect(it.cameLate).toEqual([]);
+        refuse();
+      }
+      jest.advanceTimersByTime(1 * S);
+      await it.answer(near, far);
+      expect([it.cameLate, it.held.held]).toEqual([[], true]);
+    });
+
+test("what is typed on after a refusal is told again when it comes late", async () => {
+  const it = rig(undefined);
+  it.held.send("a");
+  await it.answer(near);
+  it.ended({ by: "core", reason: "late_input", from: 0 });
+  it.held.typeOn();
+  it.opened();
+  it.held.send("b");
+  await it.answer(near);
+  jest.advanceTimersByTime(12 * S);
+  await it.answer(near);
+  await it.answer(near);
+  expect(it.cameLate).toEqual(["late"]);
+});
+
+test("a line stands still under several keys, and their answers come one by one: it is said once", async () => {
+  for (const clock of [near, null]) {
     const it = rig(undefined);
     it.held.send("a");
+    // oxlint-disable-next-line no-await-in-loop -- one host after the other
     await it.answer(clock);
-    jest.advanceTimersByTime(11 * S);
-    await it.answer(clock);
-    expect(it.cameLate).toEqual([...told]);
-  });
-}
+    jest.advanceTimersByTime(20);
+    it.held.send("b");
+    it.held.send("c");
+    jest.advanceTimersByTime(12 * S);
+    const answers = async (left: number): Promise<void> => {
+      if (left === 0) return;
+      jest.advanceTimersByTime(1.1 * S);
+      await it.answer(clock);
+      return answers(left - 1);
+    };
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await answers(6);
+    expect(it.cameLate).toEqual(["late"]);
+  }
+});
 
 test("the refusal comes after the person was told of the doubt and typed on: not held a second time, what they typed goes on", async () => {
   const it = rig("b");
@@ -732,4 +805,26 @@ test("a large paste to a host without a clock, over a line of 5 KB a second: no 
   expect(it.held.held).toBe(false);
   await it.answer(null, null);
   expect(it.held.held).toBe(false);
+});
+
+test("another machine was silent for 10 s, and what was typed was said to be in doubt: it is not called late as well", async () => {
+  for (const clock of [far, null]) {
+    const it = rig("b");
+    it.held.send("a");
+    // oxlint-disable-next-line no-await-in-loop -- one host after the other
+    await it.answer(near, clock);
+    it.held.send("b");
+    jest.advanceTimersByTime(12 * S);
+    expect(it.held.held).toBe(true);
+    it.held.typeOn();
+    const answers = async (left: number): Promise<void> => {
+      if (left === 0) return;
+      await it.answer(near, clock);
+      jest.advanceTimersByTime(1.1 * S);
+      return answers(left - 1);
+    };
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await answers(4);
+    expect(it.cameLate).toEqual([]);
+  }
 });

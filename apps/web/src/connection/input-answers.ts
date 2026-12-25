@@ -142,9 +142,9 @@ export class InputAnswers {
   /** Asks between the pieces of a large input: the answers say that the line moves. */
   readonly between = (): void => void this.#question(true);
 
-  /** Asks at once, whatever is out: for whoever must know now whether the machine answers. */
-  askNow(): void {
-    void this.#question();
+  /** Asks at once, whatever is out: for whoever must know now whether the machine answers. False if a line ends first. */
+  askNow(): Promise<boolean> {
+    return this.#question();
   }
 
   /** The line under the session is gone. */
@@ -233,7 +233,7 @@ export class InputAnswers {
   #listen(): void {
     if (this.#out === 0 || this.#clock.stoodStill(this.#waitsFrom) < KEY_LATE_MS) return;
     this.#waitsFrom = this.#clock.ms;
-    this.askNow();
+    void this.askNow();
     this.#news?.("silent");
   }
 
@@ -249,6 +249,9 @@ export class InputAnswers {
   #tellLate(there: (key: Unanswered) => boolean): void {
     const arrived = this.#unanswered.filter(there);
     this.#unanswered = this.#unanswered.filter((key) => !there(key));
-    for (const tell of new Set(arrived.filter(({ tooLong }) => tooLong).map(({ late }) => late))) tell();
+    const told = new Set(arrived.filter(({ tooLong }) => tooLong).map(({ late }) => late));
+    // Once for a silence: the other keys that stood in it have their answers one by one.
+    this.#unanswered = this.#unanswered.filter(({ tooLong, late }) => !tooLong || !told.has(late));
+    for (const tell of told) tell();
   }
 }
