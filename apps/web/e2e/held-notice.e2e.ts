@@ -283,19 +283,20 @@ test.describe("phone", () => {
 
 const interruptSays = (page: Page): Locator => notice(page).locator("[data-interrupt]");
 
-for (const [surface, size] of [
+for (const [surface, width] of [
   ["desktop", null],
-  ["phone", { width: 390, height: 844 }],
-  ["narrow phone", { width: 320, height: 640 }],
+  ["phone", 390],
+  ["narrow phone", 320],
 ] as const)
   test.describe(`Send Ctrl+C on a ${surface}`, () => {
-    if (size !== null) test.use({ ...PHONE, viewport: size });
+    if (width !== null) test.use({ ...PHONE });
     test("a press before the host can take it shows that it waits, then that it was not sent; nothing moves, and it goes out once", async ({
       page,
     }) => {
       const socket = await routeHcSocket(page);
-      if (size === null) await page.goto("/");
-      const terminal = size === null ? await openNewTerminal(page) : await openPhoneTerminal(page);
+      if (width === null) await page.goto("/");
+      const terminal = width === null ? await openNewTerminal(page) : await openPhoneTerminal(page, width);
+      if (width !== null) expect(await page.evaluate(() => window.innerWidth)).toBe(width);
       await terminal.getByRole("textbox").focus();
       await keyArrived(socket, "printf %s ", () => page.keyboard.type("printf %s "));
       await socket.drop(true);
