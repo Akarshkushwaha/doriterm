@@ -332,11 +332,13 @@ export class HeldInput {
   }
 
   /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
-  #write(sink: InputSink, { data, person, kind, at, waited }: HeldEntry): boolean {
+  #write(sink: InputSink, entry: HeldEntry): boolean {
+    const { data, person, kind, at, waited } = entry;
     const write = (): boolean => sink.write(data, person);
     const session = sessionInput.get(this.#connection());
     const { lineBegun } = this;
-    const written = session === undefined ? write() : session.write(write, { kind, at, lineBegun }, this.#notices);
+    const about = { kind, at, lineBegun, bytes: kind === "paste" ? sizeOf(entry) : 0 };
+    const written = session === undefined ? write() : session.write(write, about, this.#notices);
     if (written && (kind === "key" || kind === "paste")) {
       if (session !== undefined) {
         const nth = session.inputs;

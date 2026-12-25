@@ -2,6 +2,8 @@ import type { HcConnection } from "@doriface/client";
 
 /** A typed key reaches the terminal within this of the keystroke, or the person is told that it was not sent (#5286). */
 export const KEY_LATE_MS = 10_000;
+/** The slowest line a paste is still given its time on, 4 KB/s: what is behind it is no sign of a stalled one before that. */
+export const BYTES_PER_MS = 4;
 /** More inputs than can be on their way: a session keeps 1 MiB of records, and one is never smaller than 50 bytes. */
 const KEPT = 20_000;
 
@@ -61,7 +63,7 @@ export class SessionInput {
   readonly #uploading: () => boolean;
   readonly #everyKey: boolean;
   /** Keys written since the last question, and whether one is out. */
-  #unasked: { readonly at: Moment; readonly behindLarge: boolean; readonly late: () => void }[] = [];
+  #unasked: { readonly at: Moment; readonly allowMs: number; readonly late: () => void }[] = [];
   #asking = false;
   #askSoon: ReturnType<typeof setTimeout> | undefined;
   /** How often the session was carried on or ended: a question from before says nothing about its keys (`#question`). */
@@ -69,9 +71,9 @@ export class SessionInput {
   #written: Written[] = [];
   /** Where the session ended, once it did. */
   #end: number | null = null;
-  /** Pastes written, and how many of them an answer has shown to be there: what is typed behind one takes as long as it. */
-  #pastes = 0;
-  #pastesThere = 0;
+  /** Bytes pasted, and how many of them an answer has shown to be there: what is typed behind them takes as long. */
+  #pasted = 0;
+  #pastedThere = 0;
   /**
    * Keys and pastes written, and how many of them an answer has shown to be there. Counted, not timed: a browser's clock
    * can give a key and the question before it the same time.
@@ -117,7 +119,7 @@ export class SessionInput {
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
   write(
     write: () => boolean,
-    { kind, at, lineBegun }: Pick<Written, "kind" | "at" | "lineBegun">,
+    { kind, at, lineBegun, bytes }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly bytes: number },
     { notSent, late }: InputNotices,
   ): boolean {
     // Nobody is told about these, and a session is not ended for them.
@@ -128,10 +130,8 @@ export class SessionInput {
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    if (kind === "paste") this.#pastes += 1;
-    else {
-      this.#unasked.push({ at, behindLarge: this.#busy(), late });
-    }
+    if (kind === "paste") this.#pasted += bytes;
+    else this.#unasked.push({ at, allowMs: this.#allowMs(), late });
     if (this.#askSoon === undefined)
       this.#askSoon = setTimeout(() => {
         this.#askSoon = undefined;
@@ -140,9 +140,9 @@ export class SessionInput {
     return true;
   }
 
-  /** Something large may still be on its way: what goes behind it takes as long as it. */
-  #busy(): boolean {
-    return this.#pastes > this.#pastesThere || this.#uploading();
+  /** How much longer an answer may take for what is pasted and has none yet; a file's size is not known here. */
+  #allowMs(): number {
+    return this.#uploading() ? Number.POSITIVE_INFINITY : (this.#pasted - this.#pastedThere) / BYTES_PER_MS;
   }
 
   /**
@@ -151,20 +151,20 @@ export class SessionInput {
    * program that prints gives them all the time.
    */
   #question(): void {
-    if (this.#asking || (this.#unasked.length === 0 && this.#pastes === this.#pastesThere)) return;
+    if (this.#asking || (this.#unasked.length === 0 && this.#pasted === this.#pastedThere)) return;
     this.#asking = !this.#everyKey;
     const keys = this.#unasked.splice(0);
-    const pastes = this.#pastes;
+    const pasted = this.#pasted;
     const inputs = this.#inputs;
     const resumes = this.#resumes;
     // Pasted since the keys were written: the question goes behind it, so its answer says when the paste was through.
-    const busy = this.#busy();
+    const nowMs = this.#allowMs();
     const answered = (): void => {
-      this.#pastesThere = Math.max(this.#pastesThere, pastes);
+      this.#pastedThere = Math.max(this.#pastedThere, pasted);
       this.#answeredTo = Math.max(this.#answeredTo, inputs);
       // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
       if (this.#resumes !== resumes) return;
-      const late = keys.filter(({ at, behindLarge }) => !busy && !behindLarge && ageMs(at) >= KEY_LATE_MS);
+      const late = keys.filter(({ at, allowMs }) => ageMs(at) >= KEY_LATE_MS + Math.max(allowMs, nowMs));
       for (const tell of new Set(late.map((key) => key.late))) tell();
     };
     // A connection that ends first answers nothing: `endsAt`, or the terminal's own close, says what became of the keys.
