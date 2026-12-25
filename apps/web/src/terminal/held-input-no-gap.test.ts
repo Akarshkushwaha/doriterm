@@ -17,6 +17,8 @@ afterEach(() => {
 const link = {} as HcConnection;
 let terminals = 0;
 
+const nameOf = (data: string | Uint8Array): number => Number.parseInt(String(data), 10);
+
 /** A terminal that is told each input by a name of its own, so that any gap in what its program got is seen. */
 function numbered() {
   const address = `t${(terminals += 1)}`;
@@ -24,7 +26,6 @@ function numbered() {
   /** How many writes the stream still takes before it closes. */
   let room = Number.POSITIVE_INFINITY;
   let open = true;
-  const nameOf = (data: string | Uint8Array): number => Number.parseInt(String(data), 10);
   const sink: InputSink = {
     write: (data) => {
       if (room <= 0) open = false;
