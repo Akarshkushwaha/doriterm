@@ -212,7 +212,7 @@
       "id": "auto-install",
       "spec": "specs/tla/auto-install.tla.ts",
       "watch": ["apps/desktop/src/main/auto-install.ts", "apps/desktop/src/main/main.ts"],
-      "description": "An automatic install keeps one timer, restarts only while on and unused, and never for a release that failed before"
+      "description": "An automatic install keeps one timer, restarts only while on and unused, and never for a release that failed or was refused before, even when that happens while it waits"
     },
     {
       "id": "push-presence",
