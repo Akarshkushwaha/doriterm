@@ -2,6 +2,7 @@ import type { SecureLink } from "@doriface/crypto";
 import { describe, expect, test } from "bun:test";
 import type { DataHandler, Link } from "../link.ts";
 import type { KillableLink } from "../mesh/hc-machines.ts";
+import { FakeClock } from "../mesh/testing/fake-clock.ts";
 import { comparedHello, PreparedHello } from "./prepared-hello.ts";
 
 const encoder = new TextEncoder();
@@ -121,65 +122,93 @@ describe("the host's own answer to a client's hello (#1271)", () => {
 });
 
 /** An admitted client that was sent `A`, with the core behind it. */
-function admitted() {
+function admitted(taken: () => Promise<void> = async () => undefined) {
+  const clock = new FakeClock();
   const client: string[] = [];
   const core: string[] = [];
+  const failed: string[] = [];
   const closes: (() => void)[] = [];
   let fromClient: DataHandler | undefined;
-  let stale = 0;
   const link: Link = {
     send: async (bytes) => void client.push(decoder.decode(bytes)),
     onData: (handler) => (fromClient = handler),
     onClose: (handler) => void closes.push(handler),
     close: () => undefined,
   };
-  const compared = comparedHello(link, encoder.encode(A), () => (stale += 1));
-  compared.onData(async (bytes) => void core.push(decoder.decode(bytes)));
+  const compared = comparedHello(link, encoder.encode(A), (code, why) => void failed.push(`${code} ${why}`), clock);
+  compared.onData((bytes) => {
+    core.push(decoder.decode(bytes));
+    return taken();
+  });
   return {
     client,
     core,
-    stale: () => stale,
+    failed,
+    clock,
     clientSends: (text: string) => Promise.resolve(fromClient?.(encoder.encode(text))),
     coreSends: (text: string) => compared.send(encoder.encode(text)),
     ends: () => closes.forEach((close) => close()),
   };
 }
 
+/** Whatever comes after the end reaches neither side, and it ends once. */
+const over = async (it: ReturnType<typeof admitted>, failed: string[]): Promise<void> => {
+  await it.clientSends("more");
+  await it.coreSends(A);
+  await it.coreSends("frame");
+  await it.clock.advance(60_000);
+  expect([it.core, it.client, it.failed]).toEqual([[HELLO], [], failed]);
+};
+
 describe("the comparison with the session's own answer (#1271)", () => {
-  test("what the client sent behind its hello waits for it, in one piece with the hello or later", async () => {
-    const it = admitted();
-    void it.clientSends(`${HELLO}call-1`);
-    const second = it.clientSends("call-2");
-    await Bun.sleep(0);
-    expect(it.core).toEqual([HELLO]);
+  test("what the client sent behind its hello waits for it, in one piece with the hello or later, and keeps its order", async () => {
+    const gate = Promise.withResolvers<void>();
+    const it = admitted(() => gate.promise);
+    void it.clientSends(`${HELLO}call-1,`);
+    void it.clientSends("call-2");
     await it.coreSends(A.slice(0, 9));
     expect(it.core).toEqual([HELLO]);
     await it.coreSends(`${A.slice(9)}frame`);
-    await second;
-    expect(it.core.toSorted()).toEqual(["call-1", "call-2", HELLO].toSorted());
-    expect(it.client).toEqual(["frame"]);
+    const third = it.clientSends("call-3");
+    expect(it.core).toEqual([HELLO, "call-1,call-2"]);
+    gate.resolve();
+    await third;
+    await it.clientSends("call-4");
     await it.coreSends("next");
-    expect([it.client, it.stale()]).toEqual([["frame", "next"], 0]);
+    expect(it.core).toEqual([HELLO, "call-1,call-2", "call-3", "call-4"]);
+    await it.clock.advance(60_000);
+    expect([it.client, it.failed]).toEqual([["frame", "next"], []]);
   });
 
   test("another answer ends the session, and the core never gets what was behind the hello", async () => {
     const it = admitted();
-    await it.clientSends(HELLO);
-    const call = it.clientSends("call");
+    await it.clientSends(`${HELLO}call`);
     await it.coreSends(`${B}frame`);
-    await call;
-    await it.clientSends("more");
-    await it.coreSends("frame");
-    expect([it.core, it.client, it.stale()]).toEqual([[HELLO], [], 1]);
+    await over(it, ["4415 the core changed"]);
+  });
+
+  test("a core that does not answer ends it after 10 s, with a code the client does not redial at once for", async () => {
+    const it = admitted();
+    await it.clientSends(`${HELLO}call`);
+    await it.clock.advance(9_999);
+    expect(it.failed).toEqual([]);
+    await it.clock.advance(1);
+    await over(it, ["1011 the core does not answer"]);
+  });
+
+  test("64 KB wait, one byte more ends it", async () => {
+    const it = admitted();
+    await it.clientSends(`${HELLO}${"x".repeat(40_000)}`);
+    await it.clientSends("x".repeat(65_536 - 40_000));
+    expect(it.failed).toEqual([]);
+    await it.clientSends("x");
+    await over(it, ["1011 too much before the core answered"]);
   });
 
   test("a client that goes before the core has answered leaves nothing for the core", async () => {
     const it = admitted();
-    await it.clientSends(HELLO);
-    const call = it.clientSends("call");
+    await it.clientSends(`${HELLO}call`);
     it.ends();
-    await call;
-    await it.coreSends(A);
-    expect([it.core, it.client, it.stale()]).toEqual([[HELLO], [], 0]);
+    await over(it, []);
   });
 });

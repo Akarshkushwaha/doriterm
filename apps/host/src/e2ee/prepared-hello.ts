@@ -1,6 +1,7 @@
-import type { SecureLink } from "@doriface/crypto";
+import { CloseCode, type SecureLink } from "@doriface/crypto";
+import type { DataHandler, Link } from "../link.ts";
+import { type Clock, monotonicClock } from "../mesh/clock.ts";
 import type { KillableLink } from "../mesh/hc-machines.ts";
-import type { Link } from "../link.ts";
 import { joined } from "../rpc-lines.ts";
 
 const LF = 0x0a;
@@ -78,46 +79,83 @@ export class PreparedHello {
   }
 }
 
+/** How long the core has for the session's own hello, once the client has an answer already. */
+export const COMPARE_MS = 10_000;
+/** What a client may send meanwhile. */
+export const COMPARE_HELD_BYTES = 64 * 1024;
+
+const INTERNAL_ERROR = 1011;
+
 /**
  * The admitted link of a client that was sent `line` for its hello already. The hello goes to the core, and what the
- * client sent behind it waits until the core has answered: the same, and the client does not see that answer again; or
- * another one, and `stale` ends the session before the core has had anything else of it.
+ * client sent behind it waits here until the core has answered. The same: it goes on, and the client does not see that
+ * answer again. Another one, none in time, or too much to hold: `fail` ends the session, and nothing behind this link
+ * has had anything else of it. So it belongs on the client's side of everything that reads a session (its log of calls,
+ * its judge of late input), which must see the core's own answer.
  */
-export function comparedHello(link: Link, line: Uint8Array, stale: () => void): Link {
-  const judged = Promise.withResolvers<void>();
+export function comparedHello(
+  link: Link,
+  line: Uint8Array,
+  fail: (code: number, reason: string) => void,
+  clock: Pick<Clock, "after"> = monotonicClock,
+): Link {
   let state: "hello" | "waiting" | "good" | "over" = "hello";
   let answer: Uint8Array = NONE;
+  let held: Uint8Array = NONE;
+  let deliver: DataHandler | undefined;
+  /** What was held is on its way: later bytes stay behind it. */
+  let released: Promise<void> | undefined;
+  let cancel: (() => void) | undefined;
+  const settle = (next: "good" | "over"): void => {
+    cancel?.();
+    state = next;
+  };
+  const end = (code: number, reason: string): void => {
+    settle("over");
+    held = NONE;
+    fail(code, reason);
+  };
+  const release = async (): Promise<void> => {
+    if (held.byteLength > 0) await deliver?.(held);
+    held = NONE;
+    released = undefined;
+  };
   link.onClose(() => {
-    if (state !== "good") state = "over";
-    judged.resolve();
+    if (state !== "good") settle("over");
   });
   return {
     async send(bytes) {
       if (state === "good") return link.send(bytes);
       if (state === "over") return undefined;
       answer = joined(answer, bytes);
-      const end = answer.indexOf(LF);
-      if (end === -1) return undefined;
-      const good = same(answer.subarray(0, end + 1), line);
-      state = good ? "good" : "over";
-      if (!good) stale();
-      judged.resolve();
-      const rest = answer.subarray(end + 1);
-      return good && rest.byteLength > 0 ? link.send(rest) : undefined;
+      const at = answer.indexOf(LF);
+      if (at === -1) return undefined;
+      if (!same(answer.subarray(0, at + 1), line)) return end(CloseCode.StaleHello, "the core changed");
+      settle("good");
+      released = release();
+      const rest = answer.subarray(at + 1);
+      return rest.byteLength > 0 ? link.send(rest) : undefined;
     },
-    onData: (handler) =>
-      link.onData(async (bytes) => {
-        let rest = bytes;
+    onData(handler) {
+      deliver = handler;
+      link.onData((bytes) => {
+        if (state === "good") return released === undefined ? handler(bytes) : released.then(() => handler(bytes));
+        if (state === "over") return undefined;
+        let more = bytes;
+        let hello: ReturnType<DataHandler> = undefined;
         if (state === "hello") {
           state = "waiting";
-          const end = bytes.indexOf(LF) + 1;
-          await handler(bytes.subarray(0, end));
-          rest = bytes.subarray(end);
-          if (rest.byteLength === 0) return undefined;
+          cancel = clock.after(COMPARE_MS, () => end(INTERNAL_ERROR, "the core does not answer"));
+          const at = bytes.indexOf(LF) + 1;
+          more = bytes.subarray(at);
+          hello = handler(bytes.subarray(0, at));
         }
-        await judged.promise;
-        return state === "good" ? handler(rest) : undefined;
-      }),
+        if (held.byteLength + more.byteLength > COMPARE_HELD_BYTES)
+          end(INTERNAL_ERROR, "too much before the core answered");
+        else held = joined(held, more);
+        return hello;
+      });
+    },
     onClose: (handler) => link.onClose(handler),
     close: () => link.close(),
   };

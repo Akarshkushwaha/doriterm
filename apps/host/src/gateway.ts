@@ -222,14 +222,12 @@ export function createGateway(options: GatewayOptions): Gateway {
     const link = gated.gate(plaintextLink(secure, wire));
     const close = (code: number, reason: string): void => secure.close(code, reason);
     const answered = options.preparedHello?.taken(secure);
-    const stale = (line: Uint8Array): void => {
-      options.preparedHello?.wrong(line);
-      close(CloseCode.StaleHello, "the core changed");
-    };
-    const hc = e2ee.sessions.guardHc(
-      secure,
-      answered === undefined ? link : comparedHello(link, answered, () => stale(answered)),
-    );
+    const compared = (line: Uint8Array): Link =>
+      comparedHello(link, line, (code, reason) => {
+        if (code === CloseCode.StaleHello) options.preparedHello?.wrong(line);
+        close(code, reason);
+      });
+    const hc = e2ee.sessions.guardHc(secure, answered === undefined ? link : compared(answered));
     const maxOutputBytes = secure.recordBatching ? MAX_BATCH_PLAINTEXT : undefined;
     if (room === undefined || room.allowed) return pipeTo(hc, close, maxOutputBytes, audited);
     log(`plan: a pairing session ends after its hello: ${room.message}`);
