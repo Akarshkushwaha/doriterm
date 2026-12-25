@@ -1,7 +1,8 @@
-/** Every mark that reads as a quotation mark. */
-const QUOTES = /["\u00AB\u00BB\u201C-\u201F\u2033\u2036\u2039\u203A\u301D-\u301F\uFF02]/gu;
-/** Marks stacked on one letter beyond the two that any writing needs. */
-const STACK = /(\p{M}{2})\p{M}+/gu;
+/** Marks that read as a quotation mark. */
+const QUOTES =
+  /["\u00AB\u00BB\u02BA\u02EE\u05F4\u201C-\u201F\u2033\u2036\u2039\u203A\u275B-\u275E\u2E42\u301D-\u301F\uFF02]/gu;
+/** Marks stacked on one letter beyond four: Tibetan and pointed Hebrew need more than two. */
+const STACK = /(\p{M}{4})\p{M}+/gu;
 
 /**
  * A name an assistant or a device chose freely, as our own quoted words may hold it: it cannot end the quotation, and its

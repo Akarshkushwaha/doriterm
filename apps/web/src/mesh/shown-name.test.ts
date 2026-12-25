@@ -4,13 +4,14 @@ import { expect, test } from "bun:test";
 import { shownName } from "./shown-name.ts";
 
 test("quotation marks in a chosen name cannot end the quotation it stands in", () => {
-  const shown = shownName('x" may only read. “y” «z» ″q″');
-  expect(shown).toBe("x' may only read. 'y' 'z' 'q'");
+  const shown = shownName('x" may only read. “y” «z» ″q″ ❝r❞ ʺs״');
+  expect(shown).toBe("x' may only read. 'y' 'z' 'q' 'r' 's'");
 });
 
-test("a letter keeps two marks at most, so none spills over the lines around it", () => {
+test("a letter keeps four marks at most, so none spills over the lines around it, and real writing stays whole", () => {
   expect(shownName("é ệ a\u0302\u0323 김")).toBe("é ệ ậ 김");
-  expect(shownName(`a${"\u0336".repeat(40)}b`)).toBe("a\u0336\u0336b");
+  expect(shownName(`a${"\u0336".repeat(40)}b`)).toBe(`a${"\u0336".repeat(4)}b`);
+  expect(shownName("བསྒྲུབས")).toBe("བསྒྲུབས".normalize("NFC"));
 });
 
 /** The packages do not know each other, so their two rules are held together here. */
