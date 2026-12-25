@@ -43,6 +43,13 @@ test("a sleep counts, to within the second or two that uptime's whole seconds le
   expect(clock() - before - slept).toBe(500);
 });
 
+test("where the running clock goes on through a sleep, the sleep counts once", () => {
+  const { clock, awake } = computer(5_000_700);
+  const before = clock();
+  awake(3_600_000);
+  expect(clock() - before).toBe(3_600_000);
+});
+
 test("the computer's own clock says about its uptime, in fractions of a second", () => {
   expect(Math.abs(sinceBoot() - uptime() * 1000)).toBeLessThan(2_000);
   const reads = new Set(Array.from({ length: 50 }, () => sinceBoot()));
