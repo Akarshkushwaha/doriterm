@@ -33,6 +33,7 @@ function opened(outcome: "ok" | "revoked" | "offline-then-ok") {
     get closed() {
       return closed;
     },
+    counters: { sent: 0, received: 0 },
     allowResume: () => void (calls.allowed = true),
     onDetached: (listener: (reason: Error) => void) => {
       onDetached = listener;

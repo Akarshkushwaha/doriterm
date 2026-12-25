@@ -59,11 +59,12 @@ test("keys held past HOLD_MS are dropped and said to be not sent; keys after the
   expect(held.pending).toEqual([]);
 
   line("connected");
+  held.typeOn();
   held.send("z");
   expect(took).toEqual(["z"]);
 });
 
-test("more than HOLD_BYTES held is dropped at once, and the next key starts a new hold", () => {
+test("more than HOLD_BYTES held is dropped at once, and what is typed after Type on goes through", () => {
   jest.useFakeTimers();
   const { held, took, dropped, line } = machineInput("rack");
   line("connecting");
@@ -76,7 +77,10 @@ test("more than HOLD_BYTES held is dropped at once, and the next key starts a ne
 
   held.send("c");
   line("connected");
-  expect(took).toEqual(["c"]);
+  expect(took).toEqual([]);
+  held.typeOn();
+  held.send("d");
+  expect(took).toEqual(["d"]);
 });
 
 test("a terminal on the page's own machine, or an added machine not listed yet, is written at once", () => {
