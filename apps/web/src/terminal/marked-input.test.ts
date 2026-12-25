@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { HcConnection, StreamClose } from "@doriface/client";
 import { HcRpcError, HEADER_BYTES, INPUT_PIECE_BYTES, readInputMark } from "@doriface/protocol";
 import { HostClocks } from "../connection/host-clock.ts";
+import { momentNow } from "../connection/moment.ts";
 import { SessionInput, sessionInput } from "../connection/session-input.ts";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
@@ -162,6 +163,15 @@ function rig(machine: string | undefined) {
     cameLate,
     leave,
     stream: () => stream,
+    /** A key in another terminal of the same machine. */
+    elsewhere: () =>
+      sessionInput
+        .get(connection)
+        ?.write(
+          () => true,
+          { kind: "key", at: momentNow(), lineBegun: false, ...(machine === undefined ? {} : { machine }) },
+          { notSent: () => undefined, late: () => undefined },
+        ),
   };
 }
 /** So many pieces of a paste, one every 3 s. */
@@ -914,3 +924,54 @@ test('a press on "Send Ctrl+C" while the line to another computer is dead: it go
   await it.answer(near, far);
   expect([it.took.slice(before).map((each) => each.split(" ").at(-1)), it.held.held]).toEqual([["\u0003"], false]);
 });
+
+/** An Enter typed 200 ms behind something else, both into the silence. Empty if it was told. */
+async function silentBehind(
+  front: "a paste" | "a key in another terminal",
+  machine: string | undefined,
+  ageMs: number,
+  stoodMs: number,
+): Promise<string[]> {
+  const it = rig(machine);
+  let now = 100_000;
+  const goes = (ms: number, hostMs = ms): void => void (jest.advanceTimersByTime(ms), (now += hostMs));
+  const answer = (): Promise<void> =>
+    machine === undefined ? it.answer({ ...near, now }) : it.answer(near, { ...far, now });
+  it.held.send("a");
+  await answer();
+  goes(20);
+  await answer();
+  goes(2 * S);
+  await answer();
+  if (front === "a paste") it.held.send("pasted", "paste");
+  else it.elsewhere();
+  // Its question is out, and the line stands still from here on.
+  goes(200);
+  it.held.send("\r");
+  goes(ageMs, Math.max(0, ageMs - stoodMs));
+  // The first answer behind the silence is not the Enter's: that comes a second later.
+  await answer();
+  goes(1 * S);
+  await answer();
+  goes(20);
+  await answer();
+  await answer();
+  it.leave();
+  // Of another computer that did not answer for 10 s the page says that the key may not have arrived, and holds.
+  const told = machine === undefined ? it.cameLate.length === 1 : it.held.held;
+  return told ? [] : [`${ageMs} ms old, the clock stood for ${stoodMs}`];
+}
+
+for (const machine of [undefined, "b"])
+  for (const front of ["a paste", "a key in another terminal"] as const)
+    test(`an Enter 200 ms behind ${front}, ${machine === undefined ? "this" : "another"} computer's clock standing for a part of the silence: what ran over 10 s old is told`, async () => {
+      const ages = [10_100, 10_500, 11_000];
+      const all: string[][] = [];
+      for (const ageMs of ages)
+        for (const stoodMs of [600, 1_200, 30_000])
+          // The host took it: by its clock it was less than 10 s old.
+          if (ageMs - stoodMs < 10 * S)
+            // oxlint-disable-next-line no-await-in-loop -- one course after another on one clock
+            all.push(await silentBehind(front, machine, ageMs, stoodMs));
+      expect(all.flat()).toEqual([]);
+    });
