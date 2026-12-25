@@ -504,6 +504,33 @@ for (const heldMs of [12_000, 10 * 3_600_000])
     }
   });
 
+for (const sinceMs of [50, 300, 900, 1_100])
+  test(`a silence that begins ${sinceMs} ms after an answer is told though the timers are held back: a frame asks`, async () => {
+    const setTimer = globalThis.setTimeout;
+    Reflect.set(globalThis, "requestAnimationFrame", (run: () => void) => setTimer(run, 16));
+    const timers = timersHeld(15_000);
+    try {
+      const { input, terminal, answers } = session();
+      const { held, notices } = terminal();
+      held.send("l");
+      jest.advanceTimersByTime(20);
+      input.heard();
+      answers[0]?.();
+      await settle();
+      jest.advanceTimersByTime(sinceMs);
+      held.send("s");
+      held.send("\r");
+      jest.advanceTimersByTime(12_000);
+      expect(answers).toHaveLength(2);
+      answers[1]?.();
+      await settle();
+      expect(notices).toEqual(["late"]);
+    } finally {
+      timers.end();
+      Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    }
+  });
+
 test("anything from the core sends an overdue question: a last key has its answer though the timers stand still", async () => {
   const timers = timersHeld(10 * 3_600_000);
   try {

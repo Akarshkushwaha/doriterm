@@ -208,6 +208,31 @@ test("a browser that holds the page's timers back makes no key late, on a line t
   await expect(notice(page)).toHaveCount(0);
 });
 
+test("a key on a silent line is told as late, also in a browser that holds the page's timers back", async ({
+  page,
+}) => {
+  const { terminal, wire } = await openTerminal(page);
+  await page.evaluate((heldMs) => {
+    const setTimer = window.setTimeout.bind(window);
+    window.setTimeout = ((task: () => void, ms = 0) =>
+      setTimer(task, ms < 1_500 ? ms + heldMs : ms)) as typeof window.setTimeout;
+  }, 15_000);
+  const file = join(folder, "silent");
+  await page.keyboard.type(`touch ${file}`);
+  await expect(terminal).toContainText(file);
+  // Not a word yet for what was typed on a line that works.
+  await expect(page.locator("[data-unsent-input]")).toHaveCount(0);
+  wire.pause();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(TOO_LONG_MS);
+  wire.goOn();
+  await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
+  await expect(page.locator("[data-unsent-input]")).toContainText("Typed input may have arrived late", {
+    timeout: 30_000,
+  });
+});
+
 test("an Enter behind a paste is told as late when the line stood still, however much is on its way", async ({
   page,
 }) => {
