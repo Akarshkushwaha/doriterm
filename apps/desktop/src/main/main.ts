@@ -35,6 +35,7 @@ import { launchBackground, secureWebPreferences, windowOptions } from "../config
 import { Channel, parsePlatform } from "../shared/bridge.ts";
 import { AppImageKeeper } from "./appimage-keeper.ts";
 import { lastWindowClosed, saveRunInBackground, savedRunInBackground } from "./background.ts";
+import { askOnceForPassword } from "./deb-password.ts";
 import { openDeepLink, routeDeepLinksTo, takePairingLink } from "./deep-link.ts";
 import { DictationHost } from "./dictation.ts";
 import { DirectForwarder } from "./direct-forward.ts";
@@ -463,6 +464,7 @@ function ready(): void {
           log: (line) => console.log(line),
         })
       : undefined;
+  if (updates !== undefined && platform === "linux") askOnceForPassword(electronUpdater.autoUpdater);
   if (updates !== undefined && platform === "darwin")
     squirrel.on("error", (error) => updates.stageFailed(error.message));
   app.on("will-quit", () => macKeeper?.leaving());
