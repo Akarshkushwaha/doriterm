@@ -211,12 +211,6 @@
   "apps/web/src/build/csp-sentry-origin.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/changes/changes-tab.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/changes/diff-pane.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/connection/direct-budget.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
@@ -241,14 +235,8 @@
   "apps/web/src/desktop/telemetry-bridge.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/files/files-machines.ts": {
-    "eslint/no-restricted-imports": 3
-  },
-  "apps/web/src/files/files-tree-body.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/files/files-view.tsx": {
-    "eslint/no-restricted-imports": 3
+    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/files/phone-files-place.ts": {
     "eslint/no-restricted-imports": 1
@@ -259,17 +247,11 @@
   "apps/web/src/files/phone-files.tsx": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/inspector/inspector-registry.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/inspector/phone-inspector.tsx": {
     "eslint/no-restricted-imports": 2
   },
   "apps/web/src/inspector/use-inspector.ts": {
     "eslint/no-restricted-imports": 2
-  },
-  "apps/web/src/layout/view-keys.ts": {
-    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/mesh/attention.tsx": {
     "eslint/no-restricted-imports": 2
@@ -295,6 +277,9 @@
   "apps/web/src/pair/join-entry.tsx": {
     "eslint/no-restricted-imports": 1
   },
+  "apps/web/src/panels/use-panels.ts": {
+    "eslint/no-restricted-imports": 3
+  },
   "apps/web/src/problems/problem.ts": {
     "eslint/no-restricted-imports": 1
   },
@@ -308,16 +293,13 @@
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/roster/doc-calls.ts": {
-    "eslint/no-restricted-imports": 2
-  },
-  "apps/web/src/roster/feed.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/roster/machines.ts": {
-    "eslint/no-restricted-imports": 2
+  "apps/web/src/roster/machine-entries.ts": {
+    "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/roster/roster.ts": {
-    "eslint/no-restricted-imports": 2
+  "apps/web/src/roster/use-machines.ts": {
+    "eslint/no-restricted-imports": 4
   },
   "apps/web/src/terminal/file-send.ts": {
     "eslint/no-restricted-imports": 1
@@ -332,10 +314,10 @@
     "doriterm-testing/no-flake-masking": 2
   },
   "apps/web/src/terminal/reattach-clear.ts": {
-    "eslint/no-restricted-imports": 2
+    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/terminal/terminal-links.tsx": {
-    "eslint/no-restricted-imports": 3
+    "eslint/no-restricted-imports": 2
   },
   "apps/web/src/terminal/terminal-view.tsx": {
     "eslint/no-restricted-imports": 1
@@ -374,7 +356,7 @@
     "doriterm-testing/no-flake-masking": 1
   },
   "apps/web/src/worktrees/worktrees-tab.tsx": {
-    "eslint/no-restricted-imports": 2
+    "eslint/no-restricted-imports": 1
   },
   "packages/client/src/event-feed.test.ts": {
     "doriterm-testing/no-fixed-sleep": 1
