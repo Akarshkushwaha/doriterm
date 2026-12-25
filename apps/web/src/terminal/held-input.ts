@@ -187,10 +187,11 @@ export class HeldInput {
    */
   lost(entries: readonly HeldEntry[], why: "left" | "restarted"): void {
     this.#lose(entries, why);
+    if (why === "restarted") this.#typing.set({ pasteOpen: false });
     const { hold } = this.#typing.get();
     // By a late answer the person may have typed on already: what is at the prompt then is theirs.
     if (why === "left" || (entries.length === 0 && hold?.why !== "left")) return;
-    this.#typing.set({ lineBegun: false, pasteOpen: false, hold: hold?.why === "left" ? { ...hold, why } : hold });
+    this.#typing.set({ lineBegun: false, hold: hold?.why === "left" ? { ...hold, why } : hold });
   }
 
   /**
@@ -258,8 +259,9 @@ export class HeldInput {
   }
 
   /**
-   * The connection ended, or the line to the terminal's machine did. The person's last input is there if a question asked behind it was answered; no other sign of
-   * the core or the host says so, since output, credit and heartbeats come for what was sent before it too (#5183).
+   * The connection ended, or the line to the terminal's machine did. The person's last input is there if a question asked
+   * behind it was answered; no other sign of the core or the host says so, since output, credit and heartbeats come for
+   * what was sent before it too (#5183).
    */
   ended(): void {
     const { unanswered } = this;

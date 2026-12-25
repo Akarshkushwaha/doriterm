@@ -660,3 +660,22 @@ async function surviveFrom(seed: number): Promise<void> {
 }
 
 test("no way a line can fail leaves a terminal that takes nothing: 400 random courses", () => surviveFrom(0));
+
+test("a machine without a host of ours: both clocks are asked before anything is typed, so the first key does not wait", async () => {
+  const it = rig("c");
+  it.marks.ready();
+  await it.answer(near, null);
+  await it.answer(near, null);
+  it.held.send("a");
+  expect(it.took).toEqual([`1 ${NEAR} a`]);
+});
+
+test("a program that was started anew is owed no end of a paste that went to the old one", async () => {
+  const it = rig(undefined);
+  it.held.send(`\u001b[200~${"x".repeat(20_000)}\u001b[201~`, "paste");
+  await it.answer(near);
+  it.ended({ by: "core", reason: "late_input", from: 1 });
+  it.held.lost([], "restarted");
+  it.opened();
+  expect(it.took.filter((each) => each.includes("automatic"))).toEqual([]);
+});

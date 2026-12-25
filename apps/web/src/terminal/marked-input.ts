@@ -170,7 +170,10 @@ export class MarkedInput {
    */
   watch(events: MarkedInputEvents): () => void {
     const clocks = this.#clocks.subscribe((connection, machine) => {
-      if (connection === this.#connection() && (machine === undefined || machine === this.machine)) events.go();
+      if (connection !== this.#connection() || (machine !== undefined && machine !== this.machine)) return;
+      // A machine without a clock is marked for this host: its clock is asked before a key has to wait for it.
+      this.ready();
+      events.go();
     });
     const answers = watchAnswers((input, machine, news) => {
       if (machine === this.machine && input === sessionInput.get(this.#connection())) this.#heard(news, events);
