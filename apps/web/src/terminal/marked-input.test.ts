@@ -109,7 +109,6 @@ function rig(machine: string | undefined) {
       renewViewer,
       marks,
       cameLate: () => cameLate.push("late"),
-      notLate: () => cameLate.splice(0),
     },
   );
   const events = {
@@ -828,3 +827,34 @@ test("another machine was silent for 10 s, and what was typed was said to be in 
     expect(it.cameLate).toEqual([]);
   }
 });
+
+for (const [when, wordFirst] of [
+  ["after that was said", true],
+  ["before it could be said", false],
+] as const)
+  test(`a key ran late, and the next one is refused ${when}: both are told`, async () => {
+    const it = rig("b");
+    const prints = (seconds: number): void => {
+      for (let second = 0; second < seconds; second += 1) {
+        jest.advanceTimersByTime(1 * S);
+        it.stream()?.prints();
+      }
+    };
+    it.held.send("a");
+    await it.answer(near, far);
+    it.held.send("b");
+    prints(12);
+    // Its host was suspended: it took "a" and "b" for fresh, and "c" for one from ahead of its time.
+    it.held.send("c");
+    await it.answer(near, far);
+    if (wordFirst) {
+      jest.advanceTimersByTime(1.1 * S);
+      await it.answer(near, far);
+      expect(it.cameLate).toEqual(["late"]);
+    }
+    it.ended({ by: "core", reason: "late_input", from: it.took.length - 1 });
+    await it.answer(near, far);
+    jest.advanceTimersByTime(1.1 * S);
+    await it.answer(near, far);
+    expect([it.cameLate, it.held.held]).toEqual([["late"], true]);
+  });

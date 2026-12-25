@@ -29,7 +29,7 @@ export interface InputNotices {
   /** The host never got it, and will not. `lineBegun`: it got the start of the line that this went on with. */
   readonly notSent: (lineBegun: boolean) => void;
   /** It reached the terminal, but too late: the line stalled and went on by itself, so nothing could hold it back. */
-  readonly late: () => void;
+  readonly late: (nth: number) => void;
 }
 
 /**

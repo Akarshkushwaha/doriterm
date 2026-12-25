@@ -24,7 +24,8 @@ export interface AskedFor {
   readonly kind: "key" | "paste";
   /** Its last record in the session. */
   readonly last: number;
-  readonly late: () => void;
+  /** Told once for a silence, of the first input that stood in it. */
+  readonly late: (nth: number) => void;
 }
 
 /** A key without an answer yet. */
@@ -249,9 +250,10 @@ export class InputAnswers {
   #tellLate(there: (key: Unanswered) => boolean): void {
     const arrived = this.#unanswered.filter(there);
     this.#unanswered = this.#unanswered.filter((key) => !there(key));
-    const told = new Set(arrived.filter(({ tooLong }) => tooLong).map(({ late }) => late));
+    const told = new Map<AskedFor["late"], number>();
+    for (const { tooLong, late, nth } of arrived) if (tooLong && !told.has(late)) told.set(late, nth);
     // Once for a silence: the other keys that stood in it have their answers one by one.
     this.#unanswered = this.#unanswered.filter(({ tooLong, late }) => !tooLong || !told.has(late));
-    for (const tell of told) tell();
+    for (const [tell, nth] of told) tell(nth);
   }
 }

@@ -75,8 +75,6 @@ export interface MachineHold {
   readonly marks?: Pick<MarkedInput, "ready" | "judged">;
   /** Typed input went out, but the line stalled and may have delivered it too late; nothing was dropped. */
   readonly cameLate?: () => void;
-  /** The host has refused what that was said of. */
-  readonly notLate?: () => void;
 }
 
 const encoder = new TextEncoder();
@@ -294,8 +292,8 @@ export class HeldInput {
    * either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
-    // Said of all that was written so far: that it came late is not said of it as well.
-    this.#notices = this.#noticesUntilTold();
+    // That is said of all that was written so far.
+    this.#told(0);
     this.#stop("unknown");
     this.#drop("unconfirmed", undefined);
   }
@@ -308,9 +306,8 @@ export class HeldInput {
   refused(refused: Refused | null, why: "not sent" | "behind signal"): void {
     const told = this.#last === null;
     this.#last = null;
-    // It never ran: that it came late is not said beside it.
-    this.#notices = this.#noticesUntilTold();
-    this.#hold?.notLate?.();
+    // What was refused never ran, so it is not called late. What was typed before it did run.
+    this.#told(refused?.nth ?? 0);
     if (refused?.pasteOpen === true) this.#typing.set({ pasteOpen: true });
     if (told && !this.held) return;
     if (refused === null) this.#stop(why);
@@ -385,7 +382,7 @@ export class HeldInput {
     if (session === undefined) return false;
     const machine = this.#hold?.machine();
     const input = { kind, at, lineBegun, ...(machine === undefined ? {} : { machine }) };
-    const written = session.write(write, input, this.#notices);
+    const written = session.write(write, input, { notSent: this.#notSent, late: this.#late.tell });
     if (written && typed) {
       const nth = session.inputs;
       const before = this.#last?.session === session ? this.#last.waited : 0;
@@ -404,18 +401,25 @@ export class HeldInput {
     this.pending.length = 0;
     this.#hold?.dropped("expired", undefined);
   };
-  #notices = this.#noticesUntilTold();
+  #late = this.#lateWord();
+
+  /** Something was said of the input from `nth` on: that it came late is not said of that as well. */
+  #told(nth: number): void {
+    this.#late.before = Math.min(this.#late.before, nth);
+    this.#late = this.#lateWord();
+  }
 
   /**
-   * Told of what is written until something else is said of it. A host that judges input takes a key for as old as its own
-   * clock says, which stands still while its computer is suspended: a key it took can have come late, too.
+   * The word for input that came late, about what is written until something else is said of it. A host that judges input
+   * takes a key for as old as its own clock says, which stands still while its computer is suspended: a key it took can
+   * have come late, too.
    */
-  #noticesUntilTold(): InputNotices {
-    const notices: InputNotices = {
-      notSent: this.#notSent,
-      late: () => {
+  #lateWord(): { before: number; readonly tell: InputNotices["late"] } {
+    const word = {
+      before: Number.POSITIVE_INFINITY,
+      tell: (nth: number): void => {
         const tell = (): void => {
-          if (this.#notices === notices) this.#hold?.cameLate?.();
+          if (nth < word.before) this.#hold?.cameLate?.();
         };
         const session = this.#hold?.marks?.judged === true ? sessionInput.get(this.#connection()) : undefined;
         if (session === undefined) return tell();
@@ -423,7 +427,7 @@ export class HeldInput {
         void session.askNow(this.#hold?.machine()).then(tell);
       },
     };
-    return notices;
+    return word;
   }
 
   /** Writes what waited once this view's link is proved or its machine is back; returns the cleanup for the view. */

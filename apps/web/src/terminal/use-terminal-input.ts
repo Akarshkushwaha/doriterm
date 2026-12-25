@@ -158,10 +158,6 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
             const { address: at } = latest.current;
             if (unsentInput.of(at) === null) unsentInput.note(at, MAY_BE_LATE);
           },
-          notLate: () => {
-            const { address: at } = latest.current;
-            if (unsentInput.of(at) === MAY_BE_LATE) unsentInput.dismiss(at);
-          },
           typing: typingOf(() => latest.current.address),
           marks,
         },
