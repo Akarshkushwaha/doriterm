@@ -152,6 +152,7 @@ export async function skillCommand(
             unchanged: "already current",
             edited: "left alone: it was changed by hand since it was installed",
             foreign: "left alone: a skill this host did not write is there",
+            waiting: "waits until no omo session is open",
           }),
         );
         if (values.dir.length > 0) recordSkillDirs(stateDir, targets);

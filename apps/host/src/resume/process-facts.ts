@@ -4,6 +4,7 @@
  * mistakes, such as a report for a process outside the terminal or one that runs as another user.
  */
 import { readFileSync, readlinkSync } from "node:fs";
+import { uptime as osUptime } from "node:os";
 
 export interface ProcessFacts {
   readonly uid: number;
@@ -72,8 +73,13 @@ function linuxStarts(pids: readonly number[]): ReadonlyMap<number, string> {
   return starts;
 }
 
-async function output(argv: readonly string[]): Promise<string> {
-  const child = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+async function output(argv: readonly string[], env?: Readonly<Record<string, string | undefined>>): Promise<string> {
+  const child = Bun.spawn([...argv], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+    ...(env === undefined ? {} : { env: { ...env } }),
+  });
   const [text] = await Promise.all([new Response(child.stdout).text(), child.exited]);
   return text;
 }
@@ -142,6 +148,117 @@ export const processFacts: FactsOf = (pid, options) =>
 /** Start stamps of live (non-zombie) processes in one batch, without looking up working directories. */
 export const processStarts = (pids: readonly number[]): Promise<ReadonlyMap<number, string>> =>
   process.platform === "linux" ? Promise.resolve(linuxStarts(pids)) : psStarts(pids);
+
+/** Linux's recorded boot time in epoch seconds (`btime`), or undefined when it cannot be read. */
+function linuxBootSeconds(): number | undefined {
+  try {
+    const match = /^btime (\d+)$/m.exec(readFileSync("/proc/stat", "utf8"));
+    const seconds = match === null ? NaN : Number(match[1]);
+    return Number.isFinite(seconds) ? seconds : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** When this machine booted, in epoch milliseconds: the kernel's record where it can be read, else now minus uptime. */
+export async function processBootAtMs(
+  platform: NodeJS.Platform = process.platform,
+  now: () => number = Date.now,
+): Promise<number> {
+  if (platform === "linux") {
+    const seconds = linuxBootSeconds();
+    if (seconds !== undefined) return seconds * 1000;
+  }
+  if (platform === "darwin") {
+    try {
+      const sysctl = Bun.spawn(["/usr/sbin/sysctl", "-n", "kern.boottime"], {
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "ignore",
+      });
+      const [text] = await Promise.all([new Response(sysctl.stdout).text(), sysctl.exited]);
+      const match = /sec = (\d+)/.exec(text);
+      if (match?.[1] !== undefined) return Number(match[1]) * 1000;
+    } catch {
+      // Fall back to uptime below.
+    }
+  }
+  return Math.round((now() - osUptime() * 1000) / 1000) * 1000;
+}
+
+/**
+ * When the process now wearing `pid` started, in epoch milliseconds, or undefined when it is gone, a zombie, or the OS
+ * cannot say. It is what a foreign process identity check compares with a recorded epoch start time: Linux from
+ * `/proc/<pid>/stat` and `btime`, macOS `ps -o lstart=` in UTC, Windows PowerShell's start time in UTC.
+ */
+export async function processStartedAtMs(
+  pid: number,
+  platform: NodeJS.Platform = process.platform,
+): Promise<number | undefined> {
+  if (platform === "linux") {
+    const stat = linuxStat(pid);
+    const ticks = stat === undefined ? NaN : Number(stat.started);
+    const boot = linuxBootSeconds();
+    if (!Number.isFinite(ticks) || boot === undefined) return undefined;
+    // Linux's USER_HZ is 100, the same assumption omo's own process probe makes.
+    return Math.round((boot + ticks / 100) * 1000);
+  }
+  if (platform === "darwin") {
+    const line = (
+      await output(["ps", "-o", "pid=,stat=,lstart=", "-p", String(pid)], {
+        ...process.env,
+        LC_ALL: "C",
+        LANG: "C",
+        TZ: "UTC",
+      })
+    ).trim();
+    const started = parsePsStarts(line).get(pid);
+    const parsed = started === undefined ? NaN : Date.parse(`${started.replace(/\s+/g, " ")} UTC`);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  if (platform === "win32") {
+    const text = (
+      await output([
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`,
+      ])
+    ).trim();
+    const parsed = Date.parse(text);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+/** Whether a process is running now: alive and not a zombie. A probe that cannot say reads as running. */
+export async function processRunning(pid: number, platform: NodeJS.Platform = process.platform): Promise<boolean> {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "EPERM")) return false;
+  }
+  if (platform === "linux") {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      return !stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z");
+    } catch {
+      return true;
+    }
+  }
+  if (platform === "darwin") {
+    try {
+      const ps = Bun.spawnSync(["/bin/ps", "-o", "stat=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore" });
+      if (ps.exitCode === 1) return false;
+      return !ps.stdout.toString().trim().startsWith("Z");
+    } catch {
+      return true;
+    }
+  }
+  return true;
+}
 
 /** Whether `pid` is `root` or one of its descendants. */
 export async function descends(pid: number, root: number, factsOf: FactsOf = processFacts): Promise<boolean> {
