@@ -19,7 +19,8 @@ test("a bound key pressed during a blip reaches the shell in order with the typi
   const terminal = await openNewTerminal(page);
   await terminal.getByRole("textbox").focus();
   // What the page shows may be its own prediction, and with the last key in doubt nothing behind it would be sent.
-  await keyArrived(socket, () => page.keyboard.type("echo blip-$((1+2)) WRONG"));
+  const line = "echo blip-$((1+2)) WRONG";
+  await keyArrived(socket, line, () => page.keyboard.type(line));
   await expect(terminal).toContainText("blip-$((1+2)) WRONG");
 
   await socket.drop(true);
@@ -47,8 +48,11 @@ test("keys typed as the connection was lost are not sent twice, and the person i
   );
   await page.keyboard.press("Enter");
   await expect(terminal).toContainText("tick-9-of");
+  // What the page asks behind its keys stays unanswered: an answer before the drop would settle the doubt.
+  const answer = socket.hold("server.status");
   await page.keyboard.type("ab");
   await socket.drop(true);
+  answer();
   await expect(page.locator("[data-held-input]")).toContainText("Typed input may not have arrived");
   socket.restore();
   await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toHaveCount(0, { timeout: 20_000 });
@@ -78,8 +82,10 @@ test.describe("two terminals side by side", () => {
     await expect(first).toContainText("$", { timeout: 15_000 });
     await expect(second).toContainText("$", { timeout: 15_000 });
     await first.getByRole("textbox").focus();
+    const answer = socket.hold("server.status");
     await page.keyboard.type("ab");
     await socket.drop(true);
+    answer();
     // Each terminal has its own notice, in its pane.
     const note = first.locator("[data-held-input]");
     const othersNote = second.locator("[data-held-input]");

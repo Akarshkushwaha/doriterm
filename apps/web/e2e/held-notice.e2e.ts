@@ -37,7 +37,7 @@ async function heldWith(
     await page.keyboard.press("Enter");
     await expect(terminal).toContainText(shows, { timeout: 20_000 });
   }
-  if (begun !== "") await keyArrived(socket, () => page.keyboard.type(begun));
+  if (begun !== "") await keyArrived(socket, begun, () => page.keyboard.type(begun));
   await socket.drop(true);
   await expect(reconnecting(page)).toBeVisible({ timeout: 20_000 });
   await page.keyboard.type("x");
