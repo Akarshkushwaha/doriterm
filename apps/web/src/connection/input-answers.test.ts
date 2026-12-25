@@ -55,14 +55,14 @@ test("an answer shows that what was written before its question is there, and no
   expect([it.answers.arrived(5), it.news]).toEqual([true, ["answered", "answered"]]);
 });
 
-test("an error of another kind shows nothing and says nothing: it is not about the line", async () => {
+test("an error that is not about the line is an answer, too: the core got as far as the question", async () => {
   const it = rig();
   it.key(1);
   jest.advanceTimersByTime(8);
   it.questions[0]?.reject(rpcError("machine_unknown"));
   await settled();
   jest.advanceTimersByTime(20_000);
-  expect([it.answers.arrived(1), it.news]).toEqual([false, []]);
+  expect([it.answers.arrived(1), it.news]).toEqual([true, ["answered"]]);
 });
 
 test("a question that comes back unanswered shows nothing, and says so", async () => {

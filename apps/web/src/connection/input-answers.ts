@@ -11,7 +11,7 @@ const ASK_EVERY_MS = 1_000;
  */
 const ASK_AFTER_MS = 8;
 
-/** Whether a question failed because a line is gone. Any other error of a core says nothing about what was typed. */
+/** Whether a question failed because a line is gone. Any other error comes from a core that got as far as it. */
 export const saysNoLine = (error: unknown): boolean => !(error instanceof HcRpcError) || error.kind === "unavailable";
 
 /** A key or a paste that went out. */
@@ -62,6 +62,11 @@ export class InputAnswers {
     this.#news = news;
   }
 
+  /** A paste is not known to be there yet. */
+  get #pasting(): boolean {
+    return this.#pastes > this.#pastesThere;
+  }
+
   arrived(nth: number): boolean {
     return nth <= this.#answeredTo;
   }
@@ -79,7 +84,7 @@ export class InputAnswers {
   wrote(nth: number, input: AskedFor): void {
     this.#last = nth;
     if (input.kind === "paste") this.#pastes += 1;
-    else this.#unasked.push({ ...input, behindLarge: input.behindLarge || this.#pastes > this.#pastesThere });
+    else this.#unasked.push({ ...input, behindLarge: input.behindLarge || this.#pasting });
     if (this.#askSoon === undefined)
       this.#askSoon = setTimeout(() => {
         this.#askSoon = undefined;
@@ -102,15 +107,15 @@ export class InputAnswers {
 
   /** Asks once. An answer that takes long says of `keys` that they may have come late. */
   async #put(keys: readonly AskedFor[]): Promise<void> {
-    const [pastes, last, breaks] = [this.#pastes, this.#last, this.#breaks];
+    const [pastes, last, breaks, behindPaste] = [this.#pastes, this.#last, this.#breaks, this.#pasting];
     const asked = momentNow();
     const overdue = this.#news === undefined ? undefined : setTimeout(() => this.#overdue(asked), KEY_LATE_MS);
     try {
       await this.#ask();
     } catch (error) {
       // A connection that ends answers nothing: its end says what became of the keys.
-      if (saysNoLine(error)) this.#news?.("failed");
-      return;
+      if (saysNoLine(error)) return this.#news?.("failed");
+      // Any other error is an answer: the core got as far as the question.
     } finally {
       clearTimeout(overdue);
     }
@@ -119,6 +124,8 @@ export class InputAnswers {
     this.#news?.("answered");
     // The answer waited out a break, not the keys: the host had them, or the session has judged them.
     if (this.#breaks !== breaks) return;
+    // A paste written behind a key and before its question holds up the answer, not the key.
+    if (behindPaste) return;
     const late = keys.filter(({ at, behindLarge }) => !behindLarge && ageMs(at) >= KEY_LATE_MS);
     for (const tell of new Set(late.map((key) => key.late))) tell();
   }

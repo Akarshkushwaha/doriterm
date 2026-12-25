@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { HcConnection, StreamClose } from "@doriface/client";
-import { HEADER_BYTES, readInputMark } from "@doriface/protocol";
+import { HcRpcError, HEADER_BYTES, readInputMark } from "@doriface/protocol";
 import { HostClocks } from "../connection/host-clock.ts";
 import { SessionInput, sessionInput } from "../connection/session-input.ts";
 import { UnprovenLinks } from "../connection/wake.ts";
@@ -526,4 +526,18 @@ test("a view that is left with everything answered asks nothing", async () => {
   await it.answer(near, far);
   it.leave();
   expect(it.questions).toEqual([]);
+});
+
+test("a core that answers every question with an error: hours later the end of the connection leaves no doubt", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, null);
+  await it.answer(near, null);
+  jest.advanceTimersByTime(1 * S);
+  for (const { answer } of it.questions.splice(0))
+    answer.reject(new HcRpcError({ code: -32_601, message: "no such method", data: { kind: "unknown_method" } }));
+  await settled();
+  jest.advanceTimersByTime(300 * S);
+  it.held.ended();
+  expect(it.held.held).toBe(false);
 });

@@ -354,3 +354,21 @@ test("input behind an upload that never finished may not have arrived; what was 
   second.held.ended();
   expect([first.notices, second.notices]).toEqual([[], ["unconfirmed"]]);
 });
+
+test("a key whose question goes out behind a large paste takes as long as that, and nothing is said", async () => {
+  const { terminal, answers } = session();
+  const { held, notices } = terminal();
+  held.send("ls");
+  jest.advanceTimersByTime(20);
+  held.send("\r");
+  held.send("a large paste", "paste");
+  answers[0]?.();
+  await settle();
+  jest.advanceTimersByTime(1_000);
+  await settle();
+  expect(answers).toHaveLength(2);
+  jest.advanceTimersByTime(45_000);
+  answers[1]?.();
+  await settle();
+  expect(notices).toEqual([]);
+});
