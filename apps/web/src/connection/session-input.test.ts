@@ -483,7 +483,7 @@ for (const [what, stallMs, says] of [
   });
 
 for (const heldMs of [12_000, 10 * 3_600_000])
-  test(`a line that is silent for 30 s is told though the timers are held back by ${heldMs / 1000} s: the page draws`, async () => {
+  test(`a line that is silent for 30 s with the question out is told though the timers are held back by ${heldMs / 1000} s: the page draws`, async () => {
     const setTimer = globalThis.setTimeout;
     Reflect.set(globalThis, "requestAnimationFrame", (run: () => void) => setTimer(run, 16));
     const { input, terminal, answers } = session();
