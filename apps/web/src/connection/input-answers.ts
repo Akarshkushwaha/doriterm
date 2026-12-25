@@ -13,6 +13,11 @@ const ASK_EVERY_MS = 1_000;
  */
 const ASK_AFTER_MS = 8;
 
+/**
+ * How much sooner than KEY_LATE_MS a key counts as late here: its wait in the page and the clock's looks are not in what
+ * the line's clock says. Better one word too many than a late key that nobody is told of.
+ */
+const JUDGE_EARLY_MS = 1_000;
 /** A line that stood still for this long: the computer behind it may have been suspended. */
 const STOOD_MS = 2_000;
 
@@ -242,7 +247,7 @@ export class InputAnswers {
   #judge(): void {
     this.#unanswered = this.#unanswered.map((key) => ({
       ...key,
-      tooLong: key.tooLong || this.#clock.stoodStill(key.from) >= KEY_LATE_MS,
+      tooLong: key.tooLong || this.#clock.stoodStill(key.from) >= KEY_LATE_MS - JUDGE_EARLY_MS,
     }));
   }
 
