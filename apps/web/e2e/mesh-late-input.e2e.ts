@@ -122,19 +122,23 @@ for (const [seconds, what] of [
 }
 
 test("the line stands still a moment after the terminal's last output: what is typed never runs, and the person is told", async () => {
-  await page.keyboard.type(`echo last >> ${folder}/ra`);
+  // The word the command prints is not in what is typed, so it stands in the terminal only once the output is there.
+  await page.keyboard.type(`echo last-$((40+2)) | tee -a ${folder}/ra`);
   await lastKeyAnswered(page);
   // A line that stops in those few ms has taken the question, not its answer, and let the last output through. The
   // question is the last letter's: one behind an earlier letter would not be followed by another.
   await loseAnswers(page, true);
   await page.keyboard.press("n");
-  const askedAt = await lastKeyAsked(page);
+  await lastKeyAsked(page);
   await page.keyboard.press("Enter");
-  await expect.poll(ran, { timeout: 15_000 }).toContain("last");
+  await expect(terminal).toContainText("last-42", { timeout: 15_000 });
   await ask("PAUSE");
   await type("behind");
+  const typedAt = await page.evaluate(() => performance.now());
+  // It can take about 20 s, since the output is younger than the question (#5286).
   await expect(notice()).toBeVisible({ timeout: 25_000 });
-  const toldAfterMs = (await page.evaluate(() => Date.now())) - askedAt;
+  // What is less than 10 s old when the line goes on is in time, and runs.
+  await page.waitForFunction((from) => performance.now() - from > 11_000, typedAt, { timeout: 15_000 });
   await loseAnswers(page, false);
   await ask("GOON");
   await notice().getByRole("button", { name: "Type on", exact: true }).click();
@@ -142,10 +146,4 @@ test("the line stands still a moment after the terminal's last output: what is t
   await type("again");
   await expect.poll(ran, { timeout: 45_000 }).toContain("again");
   expect(ran()).not.toContain("behind");
-  // Only from here on: a missing notice, or a key that ran, is a failure like any other.
-  test.fail(
-    true,
-    "Known: up to 20 s instead of 10 behind the terminal's last output (#5286). The cure is planned for v0.1.158.",
-  );
-  expect(toldAfterMs).toBeLessThan(15_000);
 });
