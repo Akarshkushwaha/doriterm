@@ -72,26 +72,23 @@ export function unreadOf(state: DocState | undefined, kept: JsonObject | null | 
   return state?.phase === "unavailable" && kept === undefined ? state.reason : undefined;
 }
 
-/** Why this screen has no saved tabs to show yet: the first never-read layout's failed read, else null (#2443). */
-export function unreadReason(layouts: readonly Pick<MachineLayout, "unread">[]): string | null {
-  return layouts.find((layout) => layout.unread !== undefined)?.unread ?? null;
-}
-
-/** A connected machine whose layout this version cannot read at all, and why (#5378). */
-export interface UnreadableLayout {
+/** A connected machine whose saved tabs could not be read, with the read's own reason (#2446). */
+export interface UnreadLayout {
   /** Its name: this core's own when `machine` is null, else the added machine's as the roster names it. */
   readonly machine: string;
   readonly reason: string;
 }
 
-/** Every connected machine whose layout parsed but this version cannot read, by name and why (#5378). */
-export function unreadableLayouts(
-  layouts: readonly Pick<MachineLayout, "machine" | "unreadable">[],
+/** Every connected machine whose layout cannot be shown, by name and why: a read that failed with nothing kept (#2446),
+ * or a document that parsed but this version cannot read (#5378). One entry per machine. */
+export function unreadLayouts(
+  layouts: readonly Pick<MachineLayout, "machine" | "unread" | "unreadable">[],
   thisMachine: string,
-): readonly UnreadableLayout[] {
-  return layouts.flatMap((layout) =>
-    layout.unreadable === undefined ? [] : [{ machine: layout.machine ?? thisMachine, reason: layout.unreadable }],
-  );
+): readonly UnreadLayout[] {
+  return layouts.flatMap((layout) => {
+    const reason = layout.unread ?? layout.unreadable;
+    return reason === undefined ? [] : [{ machine: layout.machine ?? thisMachine, reason }];
+  });
 }
 
 /**

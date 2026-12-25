@@ -75,12 +75,12 @@ export function terminalCommands(
   const besideView = () =>
     runParamsFor(
       terminals.find((terminal) => terminal.address === inView),
-      startSpace(layout.selectedSpace ?? undefined),
+      startSpace(layout.selectedSpace ?? layout.active?.spaceKey ?? undefined),
     );
   // A new tab goes to the selected space (openTerminal), so it starts where that space is when no terminal is in focus.
   const newTerminal = (template?: string): void => {
     if (lines.refused(tabMachine)) return;
-    const into = layout.selectedSpace ?? undefined;
+    const into = layout.selectedSpace ?? layout.active?.spaceKey ?? undefined;
     runs.start(
       {
         ...besideView(),

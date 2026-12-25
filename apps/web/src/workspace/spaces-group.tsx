@@ -22,7 +22,6 @@ import { MachinesListError } from "./machines-list-error.tsx";
 import { removable } from "./machine-removal.ts";
 import { SpaceList, type SpaceReorder } from "./space-list.tsx";
 import { SpaceNameInput } from "./space-name-input.tsx";
-import { UnreadableRowNotice } from "./unreadable-layout.tsx";
 import { filterMachineGroups, filterSpaces } from "./sidebar-filter.ts";
 import { FilterButton } from "./sidebar-filter-field.tsx";
 import { machineGroups } from "./sidebar-model.ts";
@@ -205,7 +204,7 @@ function SpacesLists({
           linkDown
             ? "unknown"
             : unreadable !== undefined
-              ? "layout unreadable"
+              ? `layout unreadable: ${unreadable}`
               : machine.local && ownComputer
                 ? "this machine"
                 : stateLabel(machine.state)
@@ -244,9 +243,6 @@ function SpacesLists({
       )}
       {grouped === undefined ? (
         <section aria-label={ownComputer ? "Spaces on this machine" : "Spaces on connected machine"}>
-          {unreadableOf?.(null) === undefined ? null : (
-            <UnreadableRowNotice machine={local?.name ?? ""} reason={unreadableOf(null) ?? ""} />
-          )}
           {listOf(shownSpaces, false)}
         </section>
       ) : (
@@ -268,9 +264,6 @@ function SpacesLists({
               {folded.has(machine.core) ? null : (
                 <>
                   {listOf(own, true)}
-                  {whatOf(machine) === undefined ? null : (
-                    <UnreadableRowNotice machine={machine.name} reason={whatOf(machine) ?? ""} />
-                  )}
                   {own.length > 0 || rail || filtering ? null : (
                     <NewSpaceThere waiting={waitOf(machine)} onClick={() => newSpaceOn(machine)} />
                   )}

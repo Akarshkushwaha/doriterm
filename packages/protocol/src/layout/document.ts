@@ -76,23 +76,28 @@ function storedTabs(space: JsonObject): readonly JsonValue[] | null {
   return Array.isArray(tabs) ? tabs : null;
 }
 
-/** `raw` with the new tab `added` put at `slot` among the space's tab objects; entries that are not objects stay where they were. */
-function insertTab(
-  raw: readonly JsonValue[],
-  placed: readonly JsonObject[],
-  slot: number,
-  added: JsonObject,
-): JsonValue[] {
-  const out = [...raw];
-  const before = slot === 0 ? undefined : placed[slot - 1];
-  const at = before === undefined ? -1 : raw.indexOf(before);
-  if (at >= 0) {
-    out.splice(at + 1, 0, added);
-    return out;
+/** `raw` with the new tab written at its place in the shown order; entries that are not objects keep their order. */
+function writeAddedTab(raw: readonly JsonValue[], placed: readonly JsonObject[], added: JsonObject): JsonValue[] {
+  const originals = raw.filter(isJsonObject);
+  if (originals.length === placed.length - 1 && raw.length === originals.length) return [...placed];
+  const ordered = placed.filter((each) => each !== added);
+  const slot = placed.indexOf(added);
+  const out: JsonValue[] = [];
+  let next = 0;
+  let wrote = false;
+  for (const entry of raw) {
+    if (!isJsonObject(entry)) {
+      out.push(entry);
+      continue;
+    }
+    if (!wrote && next === slot) {
+      out.push(added);
+      wrote = true;
+    }
+    out.push(ordered[next] ?? entry);
+    next += 1;
   }
-  const first = raw.findIndex(isJsonObject);
-  if (first >= 0) out.splice(first, 0, added);
-  else out.push(added);
+  if (!wrote) out.push(added);
   return out;
 }
 
@@ -165,7 +170,7 @@ export function addTab(
   const pinnedEnd = tabs.filter((each) => pins.has(text(each["id"]))).length;
   const slot = before === -1 ? tabs.length : Math.max(before + 1, pinnedEnd);
   const placed = tabs.toSpliced(slot, 0, tab);
-  const nextTabs = insertTab(stored, placed, slot, tab);
+  const nextTabs = writeAddedTab(stored, placed, tab);
   return { ...doc, spaces: spaces.with(at, { ...existing, tabs: nextTabs }) };
 }
 
@@ -289,11 +294,11 @@ export function moveTabToSpace(
   if (storedFrom === null || storedTo === null) return null;
   const moving = tabsIn(source).find((tab) => text(tab["id"]) === tabId);
   if (moving === undefined) return null;
-  const there = tabsIn(target);
+  const there = pinnedFirst(tabsIn(target), pins);
   const slot = pins.has(tabId) ? there.filter((tab) => pins.has(text(tab["id"]))).length : there.length;
   const placed = there.toSpliced(slot, 0, moving);
-  const nextTo = insertTab(storedTo, placed, slot, moving);
-  const left = storedFrom.filter((entry) => !(isJsonObject(entry) && text(entry["id"]) === tabId));
+  const nextTo = writeAddedTab(storedTo, placed, moving);
+  const left = storedFrom.filter((entry) => entry !== moving);
   const next = spaces.flatMap((space, index) => {
     if (index === to) return [{ ...target, tabs: nextTo }];
     if (index !== from) return [space];

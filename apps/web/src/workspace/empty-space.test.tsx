@@ -6,9 +6,9 @@ import { act, createElement, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EmptySpace } from "./empty-space.tsx";
+import { LayoutUnread } from "./layout-unread.tsx";
 import type { ListedSpace } from "./model.ts";
 import { SpaceCloseContext } from "./space-close-context.ts";
-import { UnreadableLayoutNotice, UnreadableRowNotice } from "./unreadable-layout.tsx";
 import type { Layout } from "./use-layout.ts";
 import { useLayout } from "./use-layout.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
@@ -56,6 +56,7 @@ interface Page {
   readonly layout: () => Layout;
   readonly doc: () => JsonObject | null;
   readonly writes: () => number;
+  readonly update: (change: (doc: JsonObject) => JsonObject) => void;
 }
 
 async function openPage(readOnly: string | null = null): Promise<Page> {
@@ -95,6 +96,10 @@ async function openPage(readOnly: string | null = null): Promise<Page> {
     },
     doc: () => store.doc,
     writes: () => store.writes,
+    update: (change) => {
+      store.doc = change(store.doc ?? {});
+      draw?.();
+    },
   };
 }
 
@@ -138,6 +143,25 @@ describe("an empty space on the desktop (#5378)", () => {
     expect(page.layout().shown).toHaveLength(1);
     expect(page.layout().focused?.address).toBe("t2");
   });
+
+  test("another device moving the tab in view takes the selected space with it, nothing left of the old space", async () => {
+    const page = await openPage();
+    await act(async () => page.layout().selectTab("tb-a"));
+    expect(page.layout().selectedSpace).toBe(spaceKey(null, "spc-a"));
+
+    await act(async () =>
+      page.update(() => ({
+        spaces: [
+          { folder: "", id: "spc-a", name: "alpha", tabs: [] },
+          { folder: "/home/me", id: "spc-b", name: "", tabs: [tab("tb-a", "t1")] },
+        ],
+      })),
+    );
+
+    expect(page.layout().active?.key).toBe("tb-a");
+    expect(page.layout().selectedSpace).toBe(spaceKey(null, "spc-b"));
+    expect(page.layout().shown.map((each) => each.key)).toEqual(["tb-a"]);
+  });
 });
 
 const listed: ListedSpace = {
@@ -173,15 +197,11 @@ describe("the empty space's screen (#5378)", () => {
     expect(refused.match(/\sdisabled=""/g)).toHaveLength(2);
   });
 
-  test("a machine whose layout cannot be read is named with why, on its row and the empty workspace", () => {
-    const unreadable = [{ machine: "compute-q-tokyo", reason: "a tab field is not text" }];
-    const whole = renderToStaticMarkup(<UnreadableLayoutNotice unreadable={unreadable} standalone />);
+  test("a machine whose layout cannot be read is named with why, once, in the empty workspace", () => {
+    const unread = [{ machine: "compute-q-tokyo", reason: "a tab field is not text" }];
+    const whole = renderToStaticMarkup(<LayoutUnread unread={unread} standalone />);
     expect(whole).toContain("Could not read the tabs on compute-q-tokyo");
     expect(whole).toContain("a tab field is not text");
-    const row = renderToStaticMarkup(
-      <UnreadableRowNotice machine="compute-q-tokyo" reason="a tab field is not text" />,
-    );
-    expect(row).toContain("Could not read the tabs on compute-q-tokyo");
-    expect(row).toContain("a tab field is not text");
+    expect(whole.match(/Could not read the tabs on compute-q-tokyo/g)).toHaveLength(1);
   });
 });

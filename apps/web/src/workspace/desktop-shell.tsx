@@ -39,7 +39,6 @@ import { trackFeatureUsed } from "../telemetry/track.ts";
 import { LayoutUnread } from "./layout-unread.tsx";
 import { NoTerminal } from "./no-terminal.tsx";
 import { EmptySpace } from "./empty-space.tsx";
-import { UnreadableLayoutNotice, type UnreadableLayout } from "./unreadable-layout.tsx";
 import { QuietBusy } from "../terminal/quiet-busy.tsx";
 import { usePaneSends } from "./pane-sends.ts";
 import { SplitPanes } from "./split-panes.tsx";
@@ -95,8 +94,6 @@ export interface DesktopShellProps {
   readonly layout: Layout;
   /** The space with no tab, when the person picked one: the empty workspace starts a shell in it (#5378). */
   readonly selectedSpace?: ListedSpace | undefined;
-  /** Connected machines whose layouts this version cannot read, and why (#5378). */
-  readonly unreadable: readonly UnreadableLayout[];
   /** Every space in the order the sidebar lists them (`spaceKey`s), for the space keys. */
   readonly spaceKeys: readonly string[];
   readonly onSelectSpace: (key: string) => void;
@@ -146,7 +143,6 @@ export function DesktopShell(props: DesktopShellProps) {
     onPalette,
     onSession,
     selectedSpace,
-    unreadable,
   } = props;
   const toasts = useToastManager();
   const [sidebar, setSidebar] = useSidebarShown();
@@ -586,18 +582,17 @@ export function DesktopShell(props: DesktopShellProps) {
             <main id={TERMINAL_TARGET} className="flex min-h-0 min-w-0 flex-1 flex-col">
               {layout.active === null && selectedSpace !== undefined ? (
                 <EmptySpace space={selectedSpace} onNew={onNew} />
-              ) : layout.tabs.length > 0 ? null : unreadable.length > 0 ? (
-                <UnreadableLayoutNotice unreadable={unreadable} standalone />
-              ) : layout.unread !== null ? (
-                <LayoutUnread reason={layout.unread} />
-              ) : nothingOpen ? (
+              ) : layout.unread.length > 0 ? (
+                <LayoutUnread
+                  unread={layout.unread}
+                  standalone={layout.tabs.length === 0}
+                  delayed={layout.tabs.length > 0}
+                />
+              ) : layout.tabs.length > 0 ? null : nothingOpen ? (
                 <NoTerminal onNew={onNew} waiting={props.newWaiting} />
               ) : (
                 <QuietBusy label="Restoring your tabs" text="Restoring your tabs…" className="flex-1" />
               )}
-              {unreadable.length > 0 && layout.tabs.length > 0 ? (
-                <UnreadableLayoutNotice unreadable={unreadable} />
-              ) : null}
               <div className="flex min-h-0 min-w-0 flex-1">
                 <SplitPanes
                   connection={connection}

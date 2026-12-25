@@ -137,7 +137,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
     route,
     runs,
   );
-  const { spaceSelection, countsRead, selectSpace, spaceKeys, spacesRead, layoutUnreadable } = useWorkspaceSpaces(
+  const { spaceSelection, countsRead, selectSpace, spaceKeys, spacesRead } = useWorkspaceSpaces(
     workspace,
     route,
     spaces,
@@ -236,7 +236,6 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                               })}
                               onPalette={openPalette}
                               onSession={onSession}
-                              unreadable={layoutUnreadable}
                             />
                           ) : (
                             <DesktopShell
@@ -246,7 +245,6 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                               loaded={fed.loaded}
                               layout={layout}
                               selectedSpace={emptySpace}
-                              unreadable={layoutUnreadable}
                               spaceKeys={spaceKeys}
                               onSelectSpace={selectSpace}
                               onNew={() => newTerminal()}

@@ -441,7 +441,61 @@ describe("entries an edit cannot show survive it untouched (#5378)", () => {
     ],
   };
 
-  test("a normal edit keeps a non-object space, a non-list tabs, a non-object tab and a rejected tree", () => {
+  test("a tab opened beside a pinned one lands right after it in the shown order, never after the unpinned ones (#1561)", () => {
+    const pinned: JsonObject = {
+      spaces: [{ folder: "", id: "sa", name: "alpha", tabs: [tab("t0"), tab("t1")] }],
+    };
+    const added = addTab(pinned, { id: "sa", folder: "" }, tab("NEW"), "t1", new Set(["t1"]));
+    expect(tabsOf(added ?? {}, new Set(["t1"])).map((each) => each.id)).toEqual(["t1", "NEW", "t0"]);
+    const other: JsonObject = {
+      spaces: [
+        { folder: "", id: "sa", name: "a", tabs: [tab("x0"), tab("x1")] },
+        { folder: "", id: "sb", name: "b", tabs: [tab("t0"), tab("t1")] },
+      ],
+    };
+    const moved = moveTabToSpace(other, "x1", "sb", new Set(["t1", "x1"]));
+    expect(tabsOf(moved ?? {}, new Set(["t1", "x1"])).map((each) => each.id)).toEqual(["x0", "t1", "x1", "t0"]);
+    expect(docSpaces(moved ?? {})[1]?.tabs).toEqual(["t1", "x1", "t0"]);
+  });
+
+  test("moving a tab leaves every other tab whose id matches or is missing (#5378 review)", () => {
+    const idless: JsonObject = {
+      spaces: [
+        { folder: "", id: "sa", name: "a", tabs: [{ name: "one" }, { name: "two" }] },
+        { folder: "", id: "sb", name: "b", tabs: [] },
+      ],
+    };
+    const moved = moveTabToSpace(idless, "", "sb");
+    expect(tabsOf(moved ?? {}).filter((each) => each.space === "sa")).toHaveLength(1);
+    expect(tabsOf(moved ?? {}).filter((each) => each.space === "sb")).toHaveLength(1);
+    const twins: JsonObject = {
+      spaces: [
+        {
+          folder: "",
+          id: "sa",
+          name: "a",
+          tabs: [
+            { ...tab("dup"), name: "one" },
+            { ...tab("dup"), name: "two" },
+          ],
+        },
+        { folder: "", id: "sb", name: "b", tabs: [] },
+      ],
+    };
+    const told = moveTabToSpace(twins, "dup", "sb");
+    expect(
+      tabsOf(told ?? {})
+        .filter((each) => each.space === "sa")
+        .map((each) => each.name),
+    ).toEqual(["two"]);
+    expect(
+      tabsOf(told ?? {})
+        .filter((each) => each.space === "sb")
+        .map((each) => each.name),
+    ).toEqual(["one"]);
+  });
+
+  test("the document's unknown entries survive every edit untouched (#5378)", () => {
     const spaces = spacesOfEdit(renameTab(doc, "a1", "renamed"));
     expect(spaces[1]).toBe(notSpace);
     expect(spaces[2]).toBe(notList);
