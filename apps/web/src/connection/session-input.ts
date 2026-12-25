@@ -1,7 +1,7 @@
 import type { HcConnection } from "@doriface/client";
+import { type AnswerNews, InputAnswers, KEY_LATE_MS } from "./input-answers.ts";
+import { ageMs, type Moment } from "./moment.ts";
 
-/** A typed key reaches the terminal within this of the keystroke, or the person is told that it was not sent (#5286). */
-export const KEY_LATE_MS = 10_000;
 /** More inputs than can be on their way: a session keeps 1 MiB of records, and one is never smaller than 50 bytes. */
 const KEPT = 20_000;
 
@@ -11,15 +11,6 @@ const KEPT = 20_000;
  * asked for them, an `answer` the terminal's own reply to a program: neither is told when it is not sent.
  */
 export type InputKind = "key" | "paste" | "pointer" | "answer";
-
-/** A moment on both clocks: one stands still while the computer sleeps, the other can be set back. */
-export interface Moment {
-  readonly wall: number;
-  readonly ticks: number;
-}
-export const momentNow = (): Moment => ({ wall: Date.now(), ticks: performance.now() });
-/** How long ago a moment was, by the clock that says more. */
-export const ageMs = ({ wall, ticks }: Moment): number => Math.max(Date.now() - wall, performance.now() - ticks);
 
 /** One input written into a session: the records it went out in, when its key was pressed, and whom to tell. */
 interface Written {
@@ -41,14 +32,6 @@ export interface InputNotices {
   readonly late: () => void;
 }
 
-/** How long after an answer the next question may go out: a person's typing costs one small call a second at most. */
-const ASK_EVERY_MS = 1_000;
-/**
- * How long after a key the question goes out. The host sends the first output at once and bundles what follows for 16 ms:
- * asked right behind the key, the answer would go first and its echo wait.
- */
-const ASK_AFTER_MS = 8;
-
 /**
  * What the person typed into one session, by the records it went out in; never the text. A key written into a line that
  * had gone silent is sent again when the session is carried on, however old it is by then (#5286). The host says first
@@ -57,40 +40,48 @@ const ASK_AFTER_MS = 8;
  */
 export class SessionInput {
   readonly #sent: () => number;
-  readonly #ask: () => Promise<unknown>;
+  readonly #ask: (machine: string | undefined) => Promise<unknown>;
   readonly #uploading: () => boolean;
   readonly #everyKey: boolean;
-  /** Keys written since the last question, and whether one is out. */
-  #unasked: { readonly at: Moment; readonly behindLarge: boolean; readonly late: () => void }[] = [];
-  #asking = false;
-  #askSoon: ReturnType<typeof setTimeout> | undefined;
-  /** How often the session was carried on or ended: a question from before says nothing about its keys (`#question`). */
-  #resumes = 0;
+  /** What each core has answered: the one the page is connected to, and those of the machines it lists, by name. */
+  readonly #answers = new Map<string | undefined, InputAnswers>();
   #written: Written[] = [];
   /** Where the session ended, once it did. */
   #end: number | null = null;
-  /** Pastes written, and how many of them an answer has shown to be there: what is typed behind one takes as long as it. */
-  #pastes = 0;
-  #pastesThere = 0;
-  /**
-   * Keys and pastes written, and how many of them an answer has shown to be there. Counted, not timed: a browser's clock
-   * can give a key and the question before it the same time.
-   */
+  /** Keys and pastes written. */
   #inputs = 0;
-  #answeredTo = 0;
   /** Carried on, and what the page asked behind the break has no answer yet. */
   #breakOpen = false;
 
   /**
-   * `sent`: how many records the session has sent. `ask`: a small call the core answers at once. `uploading`: whether a
-   * large request, a file, may still be on its way. `everyKey`: ask behind every key without waiting for
-   * the last answer.
+   * `sent`: how many records the session has sent. `ask`: a small call the core of that machine answers at once; without
+   * a name, the core the page is connected to. `uploading`: whether a large request, a file, may still be on its way.
+   * `everyKey`: ask behind every key without waiting for the last answer.
    */
-  constructor(sent: () => number, ask: () => Promise<unknown>, uploading: () => boolean, everyKey = false) {
+  constructor(
+    sent: () => number,
+    ask: (machine: string | undefined) => Promise<unknown>,
+    uploading: () => boolean,
+    everyKey = false,
+  ) {
     this.#everyKey = everyKey;
     this.#sent = sent;
     this.#ask = ask;
     this.#uploading = uploading;
+  }
+
+  #of(machine: string | undefined): InputAnswers {
+    const known = this.#answers.get(machine);
+    if (known !== undefined) return known;
+    const ask = (): Promise<unknown> => this.#ask(machine);
+    const answers =
+      machine === undefined
+        ? new InputAnswers(ask, this.#everyKey)
+        : new InputAnswers(ask, false, (news) => {
+            for (const listener of listeners) listener(this, machine, news);
+          });
+    this.#answers.set(machine, answers);
+    return answers;
   }
 
   /** How many keys and pastes were written so far. */
@@ -98,9 +89,12 @@ export class SessionInput {
     return this.#inputs;
   }
 
-  /** Whether the input `nth` (1 for the first) is known to have reached the core, by an answer from behind it. */
-  arrived(nth: number): boolean {
-    return nth <= this.#answeredTo;
+  /**
+   * Whether the input `nth` (1 for the first) is known to have reached the core it was written for, by an answer of that
+   * core from behind it. `machine`: the added machine its terminal is on.
+   */
+  arrived(nth: number, machine?: string): boolean {
+    return this.#of(machine).arrived(nth);
   }
 
   /** Whether a program may have ended during the last break without the page having heard of it (`breakOver`). */
@@ -111,13 +105,18 @@ export class SessionInput {
   /** The core has answered a question asked behind the break and the first `inputs` inputs: it has them. */
   breakOver(inputs: number): void {
     this.#breakOpen = false;
-    this.#answeredTo = Math.max(this.#answeredTo, inputs);
+    this.#of(undefined).arrivedTo(inputs);
+  }
+
+  /** Asks that core at once behind what was written for it (InputAnswers.askNow). */
+  askNow(machine: string | undefined): void {
+    this.#of(machine).askNow();
   }
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
   write(
     write: () => boolean,
-    { kind, at, lineBegun }: Pick<Written, "kind" | "at" | "lineBegun">,
+    { kind, at, lineBegun, machine }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly machine?: string },
     { notSent, late }: InputNotices,
   ): boolean {
     // Nobody is told about these, and a session is not ended for them.
@@ -128,48 +127,13 @@ export class SessionInput {
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    if (kind === "paste") this.#pastes += 1;
-    else {
-      const behindLarge = this.#pastes > this.#pastesThere || this.#uploading();
-      this.#unasked.push({ at, behindLarge, late });
-    }
-    if (this.#askSoon === undefined)
-      this.#askSoon = setTimeout(() => {
-        this.#askSoon = undefined;
-        this.#question();
-      }, ASK_AFTER_MS);
+    this.#of(machine).wrote(this.#inputs, { kind, at, behindLarge: this.#uploading(), late });
     return true;
-  }
-
-  /**
-   * Asks the core something right behind the keys just written. It gets them in that order, so its answer says that they
-   * are there: with one of them too old by then, it may have come late. Any other sign of the core would not do, since a
-   * program that prints gives them all the time.
-   */
-  #question(): void {
-    if (this.#asking || (this.#unasked.length === 0 && this.#pastes === this.#pastesThere)) return;
-    this.#asking = !this.#everyKey;
-    const keys = this.#unasked.splice(0);
-    const pastes = this.#pastes;
-    const inputs = this.#inputs;
-    const resumes = this.#resumes;
-    const answered = (): void => {
-      this.#pastesThere = Math.max(this.#pastesThere, pastes);
-      this.#answeredTo = Math.max(this.#answeredTo, inputs);
-      // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
-      if (this.#resumes !== resumes) return;
-      const late = keys.filter(({ at, behindLarge }) => !behindLarge && ageMs(at) >= KEY_LATE_MS);
-      for (const tell of new Set(late.map((key) => key.late))) tell();
-    };
-    // A connection that ends first answers nothing: `endsAt`, or the terminal's own close, says what became of the keys.
-    const settled = this.#ask().then(answered, () => undefined);
-    if (this.#everyKey) return;
-    void settled.then(() => setTimeout(() => ((this.#asking = false), this.#question()), ASK_EVERY_MS));
   }
 
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
-    this.#resumes += 1;
+    for (const answers of this.#answers.values()) answers.broke();
     this.#breakOpen = true;
     // It has ended, and that was told: another try must not send the rest after all.
     if (this.#end !== null) return Math.max(this.#end, received);
@@ -193,3 +157,11 @@ export class SessionInput {
 
 /** The input written into each connection the store has opened. */
 export const sessionInput = new WeakMap<HcConnection, SessionInput>();
+
+type Listener = (input: SessionInput, machine: string, news: AnswerNews) => void;
+const listeners = new Set<Listener>();
+/** Tells what other machines answer to the questions behind the input written for them, on every connection. */
+export function watchAnswers(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}

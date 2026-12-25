@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
+import { HostClock } from "./host-clock.ts";
+import { momentNow } from "./moment.ts";
+
+beforeEach(() => void jest.useFakeTimers());
+afterEach(() => {
+  setSystemTime();
+  jest.useRealTimers();
+});
+
+const CORE = "00d1f2a3b4c5d6e7";
+/** The computer sleeps: the wall clock goes on, the page's running clock and its timers do not. */
+const sleep = (ms: number): void => void setSystemTime(new Date(Date.now() + ms));
+const settled = (turns = 4): Promise<void> =>
+  turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
+
+function rig() {
+  const questions: PromiseWithResolvers<unknown>[] = [];
+  const events: string[] = [];
+  const clock = new HostClock(
+    () => {
+      const question = Promise.withResolvers<unknown>();
+      questions.push(question);
+      return question.promise;
+    },
+    () => void events.push("answered"),
+  );
+  const answer = async (value: unknown, at = questions.length - 1): Promise<void> => {
+    questions[at]?.resolve(value);
+    await settled();
+  };
+  return { clock, questions, events, answer };
+}
+const at = (now: number) => ({ v: 1, core: CORE, now });
+
+test("a key's time in the host's clock is never too young: the answer's way counts as age", async () => {
+  const { clock, answer, events } = rig();
+  expect(clock.time).toBeUndefined();
+  clock.ask();
+  clock.ask();
+  jest.advanceTimersByTime(400);
+  await answer(at(50_000));
+  jest.advanceTimersByTime(1_000);
+  const key = momentNow();
+  jest.advanceTimersByTime(2_000);
+  expect([clock.time?.core, clock.time?.of(key), events]).toEqual([CORE, 51_000, ["answered"]]);
+});
+
+/** One question, answered after `way` with the host's time `now`. */
+async function answered({ clock, answer }: ReturnType<typeof rig>, way: number, now: number): Promise<void> {
+  clock.ask();
+  jest.advanceTimersByTime(way);
+  await answer(at(now));
+}
+
+test("the answer that can be wrong by the least counts: a slow one never takes the place of a quick one", async () => {
+  const it = rig();
+  await answered(it, 900, 1_000);
+  await answered(it, 100, 1_900);
+  expect(it.clock.time?.of(momentNow())).toBe(1_900);
+  jest.advanceTimersByTime(60_000);
+  // This one took a stall of 8 s: by it, a key would look 8 s too old.
+  await answered(it, 8_000, 61_900);
+  expect(it.clock.time?.of(momentNow())).toBe(69_900);
+  // After an hour the two clocks may have drifted apart, and a quick answer is better again.
+  jest.advanceTimersByTime(3_600_000);
+  await answered(it, 150, 4_000_000);
+  expect(it.clock.time?.of(momentNow())).toBe(4_000_000);
+  jest.advanceTimersByTime(6 * 3_600_000 + 1);
+  expect(it.clock.time).toBeUndefined();
+});
+
+test("two keys typed in one go keep their distance, whatever the clock says between them", async () => {
+  const it = rig();
+  await answered(it, 900, 1_000);
+  const first = it.clock.time?.of(momentNow()) ?? 0;
+  await answered(it, 100, 2_000);
+  expect((it.clock.time?.of(momentNow()) ?? 0) - first).toBe(100);
+  jest.advanceTimersByTime(1_001);
+  expect(it.clock.time?.of(momentNow())).toBe(3_001);
+});
+
+test("while the person types, the clock is read again once a minute", async () => {
+  const it = rig();
+  await answered(it, 100, 1_000);
+  it.clock.refresh();
+  jest.advanceTimersByTime(60_001);
+  it.clock.refresh();
+  expect(it.questions).toHaveLength(2);
+});
+
+test("after a sleep the old time is not used, nor an answer to a question from before it", async () => {
+  const { clock, questions, answer } = rig();
+  clock.ask();
+  await answer(at(50_000));
+  clock.ask();
+  sleep(3_600_000);
+  expect(clock.time).toBeUndefined();
+  await answer(at(50_010), 1);
+  expect([clock.time, questions.length]).toEqual([undefined, 3]);
+  await answer(at(3_650_000));
+  expect(clock.time?.of(momentNow())).toBe(3_650_000);
+});
+
+test("a key from before a sleep keeps its age", async () => {
+  const { clock, answer } = rig();
+  const key = momentNow();
+  sleep(20_000);
+  clock.ask();
+  await answer(at(90_000));
+  expect(clock.time?.of(key)).toBe(70_000);
+});
+
+for (const [what, value] of [
+  ["none", null],
+  ["one without a core", { v: 1, core: "", now: 5 }],
+] as const) {
+  test(`a host whose clock is ${what} has none, and that is an answer`, async () => {
+    const { clock, answer, events } = rig();
+    clock.ask();
+    await answer(value);
+    expect([clock.time, events]).toEqual([null, ["answered"]]);
+  });
+}
+
+test("without an answer for 10 s it asks anew, and takes only the answer to the last question", async () => {
+  const { clock, answer, questions, events } = rig();
+  clock.ask();
+  jest.advanceTimersByTime(10_000);
+  expect(questions).toHaveLength(2);
+  await answer(at(1), 0);
+  expect(events).toEqual([]);
+  await answer(at(500));
+  expect([events, clock.time?.of(momentNow())]).toEqual([["answered"], 500]);
+  jest.advanceTimersByTime(20_000);
+  expect(questions).toHaveLength(2);
+});
+
+test("a question that fails is no answer, and the next one goes out", async () => {
+  const { clock, questions, events } = rig();
+  clock.ask();
+  questions[0]?.reject(new Error("the machine's line is down"));
+  await settled();
+  clock.ask();
+  expect([events, questions.length]).toEqual([[], 2]);
+});

@@ -3,6 +3,7 @@ import { type HcConnection, HcTimeoutError } from "@doriface/client";
 import { DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "../connection/settings.ts";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink } from "./held-input.ts";
+import { sessionLink } from "./session-link.test-support.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 
 // store.ts builds the app's store from localStorage as it loads; bun has none, so an empty one stands in for that load.
@@ -25,7 +26,7 @@ function stream(refuseAfter = Infinity): InputSink & { readonly took: TerminalIn
   };
 }
 
-const link = {} as HcConnection;
+const link = sessionLink();
 
 function input(sink: InputSink | null, links = new UnprovenLinks()) {
   const held = new HeldInput(
@@ -114,7 +115,7 @@ test("a stream that refuses a write while what waited is flushed keeps the rest,
 test("another connection's answer releases nothing here", () => {
   const sink = stream();
   const { held, links } = input(sink);
-  const other = {} as HcConnection;
+  const other = sessionLink();
   links.start(link);
   links.start(other);
   held.send("a");

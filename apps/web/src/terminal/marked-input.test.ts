@@ -1,0 +1,529 @@
+import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import type { HcConnection, StreamClose } from "@doriface/client";
+import { HEADER_BYTES, readInputMark } from "@doriface/protocol";
+import { HostClocks } from "../connection/host-clock.ts";
+import { SessionInput, sessionInput } from "../connection/session-input.ts";
+import { UnprovenLinks } from "../connection/wake.ts";
+import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
+import { MachineLines } from "./machine-lines.ts";
+import { MarkedInput } from "./marked-input.ts";
+
+// Input marked for the host its terminal runs behind (contract v1.15), for a terminal on this machine and on another.
+beforeEach(() => void jest.useFakeTimers());
+afterEach(() => void jest.useRealTimers());
+
+const NEAR = "00d1f2a3b4c5d6e7";
+const FAR = "11d1f2a3b4c5d6e7";
+const S = 1_000;
+const text = new TextDecoder();
+const settled = (turns = 6): Promise<void> =>
+  turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
+
+/** What one stream was given: the text, with the core its mark names. */
+function fakeStream(channel: number, took: string[]) {
+  const listeners: ((bytes: Uint8Array) => void)[] = [];
+  return {
+    channel,
+    write: (data: string | Uint8Array) => (took.push(`${channel} unmarked ${String(data)}`), true),
+    writeAutomatic: (data: string | Uint8Array) => (took.push(`${channel} automatic ${String(data)}`), true),
+    writeMarked: (mark: Uint8Array, piece: Uint8Array) => {
+      took.push(`${channel} ${readInputMark(mark.subarray(HEADER_BYTES))?.core ?? "?"} ${text.decode(piece)}`);
+      return true;
+    },
+    onData: (listener: (bytes: Uint8Array) => void) => (listeners.push(listener), () => undefined),
+    prints: (output = "x") => {
+      for (const listener of listeners) listener(new TextEncoder().encode(output));
+    },
+  };
+}
+
+interface Question {
+  /** Of the clock, or behind an input. */
+  readonly clock: boolean;
+  readonly on: string | undefined;
+  readonly answer: PromiseWithResolvers<{ value: unknown }>;
+}
+
+function rig(machine: string | undefined) {
+  const questions: Question[] = [];
+  const put = (clock: boolean, on: string | undefined): Promise<{ value: unknown }> => {
+    const answer = Promise.withResolvers<{ value: unknown }>();
+    questions.push({ clock, on, answer });
+    return answer.promise;
+  };
+  const connection = {
+    uploading: false,
+    onClose: () => () => undefined,
+    call: (_: string, { on }: { readonly on?: string }) => put(true, on),
+  } as unknown as HcConnection;
+  sessionInput.set(
+    connection,
+    new SessionInput(
+      () => 0,
+      (on) => put(false, on),
+      () => false,
+    ),
+  );
+  const took: string[] = [];
+  const cameLate: string[] = [];
+  const first = fakeStream(1, took);
+  let stream: ReturnType<typeof fakeStream> | null = first;
+  const lines = new MachineLines();
+  const marks = new MarkedInput(
+    new HostClocks(),
+    () => connection,
+    () => machine,
+    () => stream,
+  );
+  const sinkOf = (to: ReturnType<typeof fakeStream>): InputSink =>
+    streamSink(to, (data, typed) => marks.write(to, data, typed));
+  const renewed: number[] = [];
+  const ended = (close: Pick<StreamClose, "by" | "reason" | "from">): void => {
+    const was = stream;
+    stream = null;
+    if (was === null) return;
+    const refused = marks.refused(was, { exit_code: null, signal: null, finished_ms: null, ...close });
+    if (close.reason === "left") return;
+    if (refused !== undefined) held.refused(refused, "not sent");
+    else if (close.by === "viewer" && marks.machine !== undefined) held.ended();
+  };
+  const renewViewer = (): void => {
+    renewed.push(performance.now());
+    ended({ by: "viewer", reason: "detached" });
+  };
+  const held = new HeldInput(
+    new UnprovenLinks(),
+    () => connection,
+    () => (stream === null ? null : sinkOf(stream)),
+    {
+      lines,
+      machine: () => machine,
+      dropped: () => undefined,
+      renewViewer,
+      marks,
+      cameLate: () => cameLate.push("late"),
+    },
+  );
+  const events = {
+    go: () => held.retry(),
+    doubt: () => held.ended(),
+    renew: renewViewer,
+    unanswered: () => held.unanswered,
+  };
+  held.watch();
+  const leave = marks.watch(events);
+  marks.opened(first, events);
+  const opened = (): void => {
+    stream = fakeStream((took.length + 1) * 10, took);
+    marks.opened(stream, events);
+    held.drainTo(sinkOf(stream));
+  };
+  /** Answers every question that is out; a clock's with `near` or `far`, which left out leaves the machine's alone. */
+  const answer = async (near: unknown, far?: unknown): Promise<void> => {
+    for (const question of questions.splice(0)) {
+      const value = question.on === undefined ? near : far;
+      if (value === undefined) questions.push(question);
+      else question.answer.resolve({ value });
+    }
+    await settled();
+  };
+  const fail = async (): Promise<void> => {
+    for (const { answer: question } of questions.splice(0)) question.reject(new Error("lost the line"));
+    await settled();
+  };
+  const line = (state: string): void => {
+    if (machine !== undefined) lines.heard(connection, [{ name: machine, state }]);
+  };
+  return {
+    held,
+    marks,
+    took,
+    questions,
+    answer,
+    fail,
+    ended,
+    opened,
+    line,
+    renewed,
+    cameLate,
+    leave,
+    stream: () => stream,
+  };
+}
+const near = { v: 1, core: NEAR, now: 5_000 };
+const far = { v: 1, core: FAR, now: 90_000 };
+
+test("the first keys wait for the host's clock and then go in order, marked for it; answers of the terminal do not wait", async () => {
+  const it = rig(undefined);
+  it.held.send("a");
+  it.held.send("b");
+  expect([it.took, it.held.ready()]).toEqual([[], false]);
+  await it.answer(near);
+  expect(it.took).toEqual([`1 ${NEAR} a`, `1 ${NEAR} b`]);
+
+  const other = rig(undefined);
+  other.held.send("\u001b[?1;2c", "answer");
+  expect(other.took).toEqual(["1 automatic \u001b[?1;2c"]);
+});
+
+test("a host without a clock gets the input as before", async () => {
+  const it = rig(undefined);
+  it.held.send("a");
+  await it.answer(null);
+  it.held.send("b");
+  expect(it.took).toEqual(["1 unmarked a", "1 unmarked b"]);
+});
+
+test("a large paste waits for the clock alone, whatever its size", async () => {
+  const it = rig(undefined);
+  it.held.send("x".repeat(10_000), "paste");
+  expect(it.held.held).toBe(false);
+  await it.answer(near);
+  expect(it.took).toHaveLength(1);
+});
+
+test("a terminal on another machine is marked for that one; for a machine without a host of ours, for this one", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  expect(it.took).toEqual([`1 ${FAR} a`]);
+
+  const byHand = rig("c");
+  byHand.held.send("a");
+  await byHand.answer(near, null);
+  await byHand.answer(near, null);
+  expect(byHand.took).toEqual([`1 ${NEAR} a`]);
+});
+
+test("the last machine does not answer behind a key for 10 s: held at once, and the dead viewer is renewed when it does", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.held.send("b");
+  jest.advanceTimersByTime(10 * S);
+  expect(it.held.held).toBe(false);
+  jest.advanceTimersByTime(1 * S);
+  expect([it.held.held, it.renewed]).toEqual([true, []]);
+  it.held.typeOn();
+  it.held.send("new");
+  expect(it.took).toHaveLength(2);
+  await it.answer(near, far);
+  expect(it.renewed).toHaveLength(1);
+  it.opened();
+  await it.answer(near, far);
+  expect(it.took.slice(2).map((each) => each.split(" ").at(-1))).toEqual(["new"]);
+});
+
+test("while the terminal prints, or a large paste is still on its way, no answer yet is no silence", async () => {
+  const printing = rig("b");
+  printing.held.send("a");
+  await printing.answer(near, far);
+  for (let second = 0; second < 30; second += 1) {
+    jest.advanceTimersByTime(1 * S);
+    printing.stream()?.prints();
+  }
+  expect(printing.held.held).toBe(false);
+
+  const pasting = rig("b");
+  pasting.held.send("x".repeat(160_000), "paste");
+  await pasting.answer(near, far);
+  jest.advanceTimersByTime(25 * S);
+  expect(pasting.held.held).toBe(false);
+  jest.advanceTimersByTime(10 * S);
+  expect(pasting.held.held).toBe(true);
+});
+
+test("the machine's line breaks behind a key: held, and what waits never reaches the renewed stream", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  it.line("connecting");
+  it.held.send("rest");
+  expect(it.held.held).toBe(false);
+  it.line("connected");
+  expect(it.held.held).toBe(true);
+  it.opened();
+  await it.answer(near, far);
+  expect(it.took).toEqual([`1 ${FAR} a`]);
+});
+
+test("the machine's line breaks with all input confirmed: nothing is held, and what waited goes to the renewed stream", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.line("connecting");
+  it.held.send("rest");
+  it.line("connected");
+  it.opened();
+  await it.answer(near, far);
+  expect([it.held.held, it.took.map((each) => each.split(" ").at(-1))]).toEqual([false, ["a", "rest"]]);
+});
+
+test("the question behind a key comes back unanswered, as when the machine is down: held", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.fail();
+  expect(it.held.held).toBe(true);
+});
+
+test("a host refuses from some input on: held, told whether the line began, and nothing goes before Type on", async () => {
+  const it = rig(undefined);
+  it.held.send("l");
+  await it.answer(near);
+  it.held.send("s");
+  it.held.send("\r");
+  it.ended({ by: "core", reason: "late_input", from: 1 });
+  expect([it.held.held, it.held.lineBegun]).toEqual([true, true]);
+  it.held.send("x");
+  it.opened();
+  await it.answer(near);
+  expect(it.took).toHaveLength(3);
+  it.held.typeOn();
+  it.held.send("y");
+  await it.answer(near);
+  expect(it.took.at(-1)).toEndWith(" y");
+});
+
+test("a paste cut in paste mode: its end mark is the first thing in the next stream, once", async () => {
+  const it = rig(undefined);
+  it.held.send(`\u001b[200~${"x".repeat(20_000)}\u001b[201~`, "paste");
+  await it.answer(near);
+  it.ended({ by: "core", reason: "late_input", from: 1 });
+  it.opened();
+  expect(it.took.at(-1)).toEndWith(" automatic \u001b[201~");
+  const count = it.took.length;
+  it.ended({ by: "connection", reason: "connection_closed" });
+  it.opened();
+  expect(it.took).toHaveLength(count);
+});
+
+test("a refusal that does not say from where on holds too, and an ordinary end is no refusal", async () => {
+  const it = rig(undefined);
+  it.held.send("a");
+  await it.answer(near);
+  it.ended({ by: "core", reason: "behind_signal" });
+  expect(it.held.held).toBe(true);
+
+  const plain = rig(undefined);
+  plain.held.send("a");
+  await plain.answer(near);
+  plain.ended({ by: "core", reason: "closed" });
+  expect(plain.held.held).toBe(false);
+});
+
+test("a host that refused may have been started anew: its time is asked again; a line that was only away changes nothing", async () => {
+  const away = rig("b");
+  away.held.send("a");
+  await away.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await away.answer(near, far);
+  away.line("connecting");
+  away.line("connected");
+  away.held.send("b");
+  expect(away.took).toHaveLength(2);
+
+  const refused = rig(undefined);
+  refused.held.send("a");
+  await refused.answer(near);
+  refused.ended({ by: "core", reason: "late_input", from: 0 });
+  refused.held.typeOn();
+  refused.opened();
+  refused.held.send("b");
+  expect(refused.took).toHaveLength(1);
+  await refused.answer({ ...near, now: 10 });
+  expect(refused.took).toHaveLength(2);
+});
+
+for (const [where, machine, pieces] of [
+  ["this machine goes in large pieces", undefined, 2],
+  ["another machine in small ones", "b", 5],
+] as const) {
+  test(`a paste for ${where}`, async () => {
+    const it = rig(machine);
+    it.held.send("x".repeat(20 * 1024), "paste");
+    await it.answer(near, far);
+    expect(it.took).toHaveLength(pieces);
+  });
+}
+
+for (const [what, clock, told] of [
+  ["says that the key came late, if no host judges it", null, ["late"]],
+  ["says nothing of a key its host judges", near, []],
+] as const) {
+  test(`an answer behind a key that took 11 s ${what}`, async () => {
+    const it = rig(undefined);
+    it.held.send("a");
+    await it.answer(clock);
+    jest.advanceTimersByTime(11 * S);
+    await it.answer(clock);
+    expect(it.cameLate).toEqual([...told]);
+  });
+}
+
+test("the refusal comes after the person was told of the doubt and typed on: not held a second time, what they typed goes on", async () => {
+  const it = rig("b");
+  it.held.send(`\u001b[200~${"x".repeat(10_000)}\u001b[201~`, "paste");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(25 * S);
+  expect(it.held.held).toBe(true);
+  it.held.typeOn();
+  it.held.send("new");
+  it.ended({ by: "core", reason: "late_input", from: 1 });
+  expect([it.held.held, it.held.pending.length]).toEqual([false, 1]);
+  it.opened();
+  await it.answer(near, far);
+  await it.answer(near, far);
+  expect(it.took.slice(-2).map((each) => each.split(" ").slice(1).join(" "))).toEqual([
+    "automatic \u001b[201~",
+    `${FAR} new`,
+  ]);
+});
+
+test("a question that failed: what is typed on into the same stream goes on counting, and its refusal holds", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.fail();
+  it.held.typeOn();
+  it.held.send("b");
+  await it.answer(near, far);
+  it.ended({ by: "core", reason: "late_input", from: 1 });
+  expect(it.held.held).toBe(true);
+});
+
+const LOST = "\u0018\r\u001b[0m\u001b[2K[line to b lost; reconnecting...]";
+
+test("the machine's line breaks and is redialed at once: machine.list never shows it, and the old keys are in doubt all the same", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.held.send("b");
+  it.stream()?.prints(LOST);
+  // The question behind b goes over the new line, and its answer says nothing of b.
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  expect(it.held.held).toBe(true);
+});
+
+test("the line breaks with all input confirmed: what is typed before the repaint waits for it, and then goes in order", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.stream()?.prints(LOST);
+  it.held.send("b");
+  it.held.send("c");
+  expect([it.held.held, it.took.length]).toEqual([false, 1]);
+  it.stream()?.prints("\u0018\u001b[!p");
+  expect(it.took.map((each) => each.split(" ").at(-1))).toEqual(["a", "b", "c"]);
+});
+
+test("on the page's own computer those words are a program's output like any other", async () => {
+  const it = rig(undefined);
+  it.held.send("a");
+  await it.answer(near);
+  it.stream()?.prints(LOST);
+  it.held.send("b");
+  expect([it.held.held, it.took.length]).toEqual([false, 2]);
+});
+
+test("the core answers past a host that refuses a moment later: it is still known what of a paste arrived", async () => {
+  const it = rig("b");
+  it.held.send(`\u001b[200~${"x".repeat(10_000)}\u001b[201~`, "paste");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.held.send("a");
+  it.ended({ by: "core", reason: "behind_signal", from: 1 });
+  it.opened();
+  expect([it.held.held, it.took.at(-1)?.endsWith(" automatic \u001b[201~")]).toEqual([true, true]);
+});
+
+test("a paste whose host does not say its time for 10 s is not sent, and the person is told", async () => {
+  const it = rig(undefined);
+  it.held.send("text", "paste");
+  jest.advanceTimersByTime(10 * S);
+  expect([it.held.held, it.took]).toEqual([true, []]);
+});
+
+test("a program prints the core's own sentence: what is typed next is not lost, but goes once the machine answers", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.stream()?.prints(LOST);
+  it.held.send("b");
+  expect([it.held.held, it.took.length]).toEqual([false, 1]);
+  await it.answer(near, far);
+  expect(it.renewed).toHaveLength(1);
+  it.opened();
+  await it.answer(near, far);
+  expect([it.held.held, it.took.at(-1)?.endsWith(" b")]).toEqual([false, true]);
+});
+
+test("the sentence comes bundled with the repaint: the old key is in doubt, and what is typed on need not wait", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  it.stream()?.prints(`$ ${LOST}\u0018\u001b[!p$ `);
+  expect(it.held.held).toBe(true);
+  it.held.typeOn();
+  it.held.send("b");
+  expect(it.took.at(-1)).toEndWith(" b");
+});
+
+test("a core that says it in other words: the question that fails with the line still tells the person", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  it.stream()?.prints(LOST.replace("lost", "down"));
+  expect(it.held.held).toBe(false);
+  await it.fail();
+  expect(it.held.held).toBe(true);
+});
+
+for (const [what, how, told] of [
+  ["the machine's line breaks before the answer", "breaks", true],
+  ["the machine falls silent", "silent", true],
+  ["the machine answers", "answers", false],
+] as const) {
+  test(`a view is left right behind a key, and ${what}: ${told ? "held when it is opened again" : "nothing is held"}`, async () => {
+    const it = rig("b");
+    it.held.send("a");
+    await it.answer(near, far);
+    it.leave();
+    it.ended({ by: "connection", reason: "left" });
+    // At once, not after the pace of the questions: what breaks from here on answers it with an error.
+    expect(it.questions.map(({ clock, on }) => [clock, on])).toEqual([[false, "b"]]);
+    if (how === "breaks") await it.fail();
+    if (how === "silent") jest.advanceTimersByTime(10 * S);
+    if (how === "answers") {
+      await it.answer(near, far);
+      jest.advanceTimersByTime(1 * S);
+      await it.fail();
+    }
+    expect(it.held.held).toBe(told);
+  });
+}
+
+test("a view that is left with everything answered asks nothing", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.leave();
+  expect(it.questions).toEqual([]);
+});

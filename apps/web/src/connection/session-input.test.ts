@@ -3,7 +3,8 @@ import type { HcConnection } from "@doriface/client";
 import { HeldInput, type InputSink } from "../terminal/held-input.ts";
 import { MachineLines } from "../terminal/machine-lines.ts";
 import { typingOf, typingStates } from "../terminal/typing-state.ts";
-import { KEY_LATE_MS, SessionInput, sessionInput } from "./session-input.ts";
+import { KEY_LATE_MS } from "./input-answers.ts";
+import { SessionInput, sessionInput } from "./session-input.ts";
 import { UnprovenLinks } from "./wake.ts";
 
 // #5286, a line that went silent: what is typed into it is sealed in the session's records and would be sent again when

@@ -1,5 +1,5 @@
 import { remoteCopy } from "./remote-copy.ts";
-import type { HcConnection, TerminalStream } from "@doriface/client";
+import type { HcConnection, StreamClose, TerminalStream } from "@doriface/client";
 import type { OutputPosition, SizeControlNotice } from "@doriface/protocol";
 import { useCommittedRef, useToastManager } from "@doriface/ui";
 import type { WTerm } from "@wterm/react";
@@ -59,6 +59,8 @@ interface AttachSources {
   readonly programLost: () => void;
   /** Hands what waits to the stream that has just opened (HeldInput.drainTo). */
   readonly drainTo: (stream: TerminalStream) => void;
+  /** The stream ended while its pane is here (TerminalInputPath.streamEnded). */
+  readonly streamEnded: (stream: TerminalStream, close: StreamClose) => void;
   /** What waited is gone unwritten (HeldInput.lost). */
   readonly lost: HeldInput["lost"];
   readonly pacer: OutputPacer;
@@ -131,6 +133,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
     connectionEnded,
     programLost,
     drainTo,
+    streamEnded,
     lost,
   } = sources;
   const toasts = useToastManager();
@@ -516,6 +519,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             // A core paint this stream was bringing will not close now: it is drawn as it stands (#2794).
             pacer.streamClosed();
             if (close.by === "connection") connectionEnded();
+            if (!unmounted.current) streamEnded(attached, close);
             // A viewer detached while its pane is still mounted is being renewed for held input.
             // The next attach checks the program identity before releasing the queue (#4113).
             if (close.by === "viewer" && !unmounted.current && !connection.closed) {

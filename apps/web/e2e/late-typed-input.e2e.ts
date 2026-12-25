@@ -180,15 +180,16 @@ test("a command typed too long ago in one terminal does not cut off the paste un
   await expect(shown).toContainText("Typed input may not have arrived");
 });
 
-test("a line that stalls and goes on by itself delivers late, and the person is told", async ({ page }) => {
+test("a line that stalls and goes on by itself delivers late: the host refuses the command, and the person is told", async ({
+  page,
+}) => {
   const { wire } = await openTerminal(page);
   const file = join(folder, "stalled");
   wire.pause();
   await run(page, `touch ${file}`);
   await page.waitForTimeout(TOO_LONG_MS);
   wire.goOn();
-  await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
-  await expect(page.locator("[data-unsent-input]")).toContainText("Typed input may have arrived late", {
-    timeout: 15_000,
-  });
+  await expect(notice(page)).toContainText("Not sent: your last typing", { timeout: 15_000 });
+  await works(page);
+  expect(existsSync(file)).toBe(false);
 });

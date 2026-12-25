@@ -1,0 +1,226 @@
+import type { HcConnection, StreamClose, TerminalStream } from "@doriface/client";
+import { INPUT_LATE_MS, INPUT_REFUSALS } from "@doriface/protocol";
+import type { HostClock, HostClocks, HostTime } from "../connection/host-clock.ts";
+import type { AnswerNews } from "../connection/input-answers.ts";
+import type { Moment } from "../connection/moment.ts";
+import { sessionInput, watchAnswers } from "../connection/session-input.ts";
+import { InputMarks, type Refused, type Sent } from "./input-marks.ts";
+import { LineLostReader } from "./line-lost.ts";
+import type { TerminalInput } from "./terminal-view-props.ts";
+
+/** What a mark says of an input: what it is, when it was typed, and whether a line was half-typed before it. */
+export interface TypedInput {
+  readonly paste: boolean;
+  readonly at: Moment;
+  readonly lineBegun: boolean;
+}
+
+type Stream = Pick<TerminalStream, "channel" | "write" | "writeMarked" | "onData">;
+
+interface Marked {
+  readonly marks: InputMarks;
+  /** When the terminal last printed something. */
+  heardAt: number;
+}
+
+export interface MarkedInputEvents {
+  /** Input that waited may go. */
+  readonly go: () => void;
+  /** What was written and not answered may not have arrived. */
+  readonly doubt: () => void;
+  /** The machine answers again, over a new line: the old viewer is dead, though nobody closed it. */
+  readonly renew: () => void;
+  /** Whether the person's last input here has no answer yet. */
+  readonly unanswered: () => boolean;
+}
+
+/** A paste this slow still moves: its bytes give the machine's answer behind it that much more time. */
+const BYTES_PER_MS = 8;
+/** A host may keep input this long behind a Ctrl+C before it refuses it, while the core answers past it. */
+const REFUSED_WITHIN_MS = 2_000;
+const encoder = new TextEncoder();
+
+/**
+ * The marks of one view's typed input (contract v1.15): the host the terminal runs behind does not type what a silent
+ * line delivers too late, if it is told when each key was pressed. A machine without a host of ours has no clock; its
+ * terminals are marked for the host this page is connected to, which guards the way up to there.
+ *
+ * For a terminal on another machine it also says when that line broke or fell silent, which the page's own connection
+ * does not show: the core dials a new line within milliseconds, so machine.list may say "connected" throughout. It drops
+ * the keys that were on the old line, and those that come before it has reattached the viewer.
+ */
+export class MarkedInput {
+  readonly #clocks: HostClocks;
+  readonly #connection: () => HcConnection;
+  readonly #machine: () => string | undefined;
+  readonly #stream: () => Stream | null;
+  readonly #streams = new WeakMap<object, Marked>();
+  /** The stream whose line to the machine broke or fell silent: what goes into it is lost. */
+  #dead: { readonly stream: Stream; readonly why: "lost" | "silent" } | null = null;
+
+  constructor(
+    clocks: HostClocks,
+    connection: () => HcConnection,
+    machine: () => string | undefined,
+    stream: () => Stream | null,
+  ) {
+    this.#clocks = clocks;
+    this.#connection = connection;
+    this.#machine = machine;
+    this.#stream = stream;
+  }
+
+  /** The added machine the terminal is on. */
+  get machine(): string | undefined {
+    return this.#machine();
+  }
+
+  /** Whether typed input can go now; if not, asks for what is missing. */
+  ready(): boolean {
+    if (this.#dead !== null && this.#dead.stream === this.#stream()) return false;
+    if (this.#time() !== undefined) return true;
+    const own = this.#clock();
+    if (own.time === undefined) own.ask();
+    else this.#clocks.of(this.#connection(), undefined).ask();
+    return false;
+  }
+
+  /** Whether a host judges the age of what is typed now, so that the page need not. */
+  get judged(): boolean {
+    return Boolean(this.#time());
+  }
+
+  /** A stream has opened: its output tells of the machine's line. */
+  opened(stream: Stream, { go, doubt }: MarkedInputEvents): void {
+    const marked: Marked = {
+      marks: new InputMarks(stream.channel, this.machine !== undefined),
+      heardAt: Number.NEGATIVE_INFINITY,
+    };
+    this.#streams.set(stream, marked);
+    const reader = new LineLostReader();
+    stream.onData((bytes) => {
+      const { machine } = this;
+      const lost = machine === undefined ? null : reader.read(bytes, machine);
+      if (lost !== null) doubt();
+      if (lost === "last") {
+        this.#dead = { stream, why: "lost" };
+        // The core reattaches the viewer and repaints. When a program has printed the sentence no repaint comes: then the
+        // machine's answer ends the wait, with a new viewer.
+        sessionInput.get(this.#connection())?.askNow(machine);
+        return;
+      }
+      marked.heardAt = performance.now();
+      if (this.#dead?.stream !== stream || this.#dead.why !== "lost") return;
+      this.#dead = null;
+      go();
+    });
+  }
+
+  write(stream: Stream, data: TerminalInput, { paste, at, lineBegun }: TypedInput): boolean {
+    const time = this.#time();
+    const marks = this.#streams.get(stream)?.marks;
+    if (!time || marks === undefined) return stream.write(data);
+    const connection = this.#connection();
+    marks.settle((sent) => this.#there(sent) && performance.now() - sent.writtenAt > REFUSED_WITHIN_MS);
+    // Only the host this page is connected to sees the file whose way the key shares.
+    const near = this.#clocks.of(connection, undefined);
+    const typed = {
+      core: time.core,
+      at: time.of(at),
+      paste,
+      behindPaste: marks.sent.some((sent) => sent.paste && !this.#there(sent)),
+      behindUpload: connection.uploading && time.core === near.time?.core,
+      lineBegun,
+      nth: (sessionInput.get(connection)?.inputs ?? 0) + 1,
+    };
+    const bytes = typeof data === "string" ? encoder.encode(data) : data;
+    let written = false;
+    for (const { mark, bytes: piece } of marks.pieces(bytes, typed)) {
+      // What went out is not taken back: refused as a whole, its beginning would be sent a second time.
+      if (!stream.writeMarked(mark, piece)) return written;
+      written = true;
+    }
+    this.#clock().refresh();
+    return true;
+  }
+
+  /** What a CLOSE says of the input: undefined when it is no refusal, null when it does not say from where on. */
+  refused(stream: object, { reason, from }: StreamClose): Refused | null | undefined {
+    if (!INPUT_REFUSALS.has(reason)) return undefined;
+    // It may have been started anew, and count from there.
+    this.#clock().forget();
+    return (from === undefined ? undefined : this.#streams.get(stream)?.marks.refused(from)) ?? null;
+  }
+
+  /**
+   * Listens for the view; the returned function is for when it is left. For a terminal on another machine that asks at
+   * once and goes on listening until the last input is answered: nobody reads the core's sentence about the line any more.
+   */
+  watch(events: MarkedInputEvents): () => void {
+    const clocks = this.#clocks.subscribe((connection, machine) => {
+      if (connection === this.#connection() && (machine === undefined || machine === this.machine)) events.go();
+    });
+    const answers = watchAnswers((input, machine, news) => {
+      if (machine === this.machine && input === sessionInput.get(this.#connection())) this.#heard(news, events);
+    });
+    return () => {
+      clocks();
+      answers();
+      const [connection, machine] = [this.#connection(), this.machine];
+      const session = sessionInput.get(connection);
+      if (machine === undefined || session === undefined || !events.unanswered()) return;
+      const stop = watchAnswers((input, on, news) => {
+        if (input !== session || on !== machine) return;
+        if (news === "answered" ? events.unanswered() : news === "silent" && connection.uploading) return;
+        stop();
+        if (news !== "answered") events.doubt();
+      });
+      session.askNow(machine);
+    };
+  }
+
+  #heard(news: AnswerNews, { doubt, renew }: MarkedInputEvents): void {
+    const stream = this.#stream();
+    if (news === "answered") {
+      const dead = this.#dead?.stream;
+      if (dead === undefined) return;
+      this.#dead = null;
+      if (dead === stream) renew();
+      return;
+    }
+    if (news === "silent") {
+      if (stream === null || this.#moves(stream)) return;
+      this.#dead = { stream, why: "silent" };
+      this.#clock().forget();
+    }
+    doubt();
+  }
+
+  /** The answer takes long, but the line is not silent: output comes, or a file or a large paste is on its way. */
+  #moves(stream: Stream): boolean {
+    const marked = this.#streams.get(stream);
+    if (marked === undefined) return true;
+    const now = performance.now();
+    const doubted = marked.marks.sent.filter((sent) => !this.#there(sent));
+    const since = doubted[0]?.writtenAt ?? now;
+    const bytes = doubted.reduce((sum, sent) => sum + sent.bytes, 0);
+    return (
+      this.#connection().uploading ||
+      marked.heardAt > now - INPUT_LATE_MS ||
+      now - since < INPUT_LATE_MS + bytes / BYTES_PER_MS
+    );
+  }
+
+  #there({ nth }: Sent): boolean {
+    return sessionInput.get(this.#connection())?.arrived(nth, this.machine) === true;
+  }
+
+  #clock(): HostClock {
+    return this.#clocks.of(this.#connection(), this.machine);
+  }
+
+  #time(): HostTime | null | undefined {
+    const { time } = this.#clock();
+    return time === null && this.machine !== undefined ? this.#clocks.of(this.#connection(), undefined).time : time;
+  }
+}

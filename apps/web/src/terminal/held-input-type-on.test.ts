@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
-import type { HcConnection, TerminalStream } from "@doriface/client";
+import type { TerminalStream } from "@doriface/client";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { type Dropped, HeldInput, HOLD_MS, type InputSink } from "./held-input.ts";
+import { sessionLink } from "./session-link.test-support.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { typingOf, typingStates } from "./typing-state.ts";
@@ -12,7 +13,7 @@ import { typingOf, typingStates } from "./typing-state.ts";
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-const link = {} as HcConnection;
+const link = sessionLink();
 let terminals = 0;
 afterEach(() => typingStates.keepOf(new Set()));
 

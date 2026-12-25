@@ -1,0 +1,61 @@
+import { existsSync, readFileSync } from "node:fs";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { MACHINE_LINE_PID, MACHINE_NAME } from "./machine.ts";
+import { hcOn, machineRow, newOn } from "./machine-switch.ts";
+
+// The line to another machine breaks in the middle of a word, and the core dials a new one within milliseconds: the
+// machine never shows as away, and the core drops what was on the old line. The program may get the word's beginning, never
+// a word with a hole in it, and the person is told that the rest was not sent (#2003, #5286).
+test.use({ serviceWorkers: "block" });
+test.setTimeout(120_000);
+
+const WORD = "abcdefghijklmnopqrst";
+const ROUNDS = 5;
+/** The line's process, as machine.ts notes it with every dial. */
+const line = (): number => Number(readFileSync(MACHINE_LINE_PID, "utf8").trim().split("\n").at(-1));
+const notice = (page: Page): Locator => page.locator("[data-held-input]");
+
+test("keys typed as the machine's line breaks and comes back at once: no hole in the word, and the person is told", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await expect(machineRow(page)).toContainText("connected", { timeout: 40_000 });
+  await newOn(page).click({ force: true });
+  const focused = page.locator('[data-focused="true"] [data-terminal]');
+  await expect(focused).toHaveAttribute("data-terminal", new RegExp(`^${MACHINE_NAME}/t`), { timeout: 15_000 });
+  const address = (await focused.getAttribute("data-terminal")) ?? "";
+  const terminal = page.locator(`[data-terminal="${address}"]`);
+  const file = info.outputPath("got");
+  const got = (): string => (existsSync(file) ? readFileSync(file, "latin1") : "");
+  try {
+    await expect(terminal).toContainText("$", { timeout: 15_000 });
+    await terminal.getByRole("textbox").focus();
+    await page.keyboard.type(`stty raw -echo; echo rec''ording; cat > ${file}`);
+    await page.keyboard.press("Enter");
+    await expect(terminal).toContainText("recording", { timeout: 20_000 });
+
+    const round = async (left: number): Promise<void> => {
+      if (left === 0) return;
+      const start = got().length;
+      const dialed = line();
+      const typing = page.keyboard.type(WORD, { delay: 30 });
+      // The word is under way at the machine.
+      await expect.poll(() => got().length - start, { intervals: [5], timeout: 15_000 }).toBeGreaterThan(3);
+      process.kill(dialed, "SIGKILL");
+      await typing;
+      await expect.poll(line, { timeout: 15_000 }).not.toBe(dialed);
+      await expect(notice(page)).toBeVisible({ timeout: 15_000 });
+      await notice(page).getByRole("button", { name: "Type on", exact: true }).click();
+      await terminal.getByRole("textbox").focus();
+      await page.keyboard.press("0");
+      await expect.poll(() => got().endsWith("0"), { timeout: 20_000 }).toBe(true);
+      const arrived = got().slice(start, -1);
+      expect(WORD.startsWith(arrived), `arrived: ${arrived}`).toBe(true);
+      return round(left - 1);
+    };
+    await round(ROUNDS);
+  } finally {
+    hcOn("machine", ["kill", address.slice(MACHINE_NAME.length + 1)]);
+  }
+});
