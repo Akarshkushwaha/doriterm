@@ -159,3 +159,58 @@ test("phone at 390 px: the Spaces screen names a failed layout read and clears i
     endAgent("machine", remoteTab);
   }
 });
+
+test("desktop at 1280 px: a short failure keeps the panes' height and the inline notice waits 3 s", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const coreTab = startShell("host", "unread-height-core");
+  const remoteTab = startShell("machine", "unread-height-remote");
+  try {
+    seedSpaces([
+      { id: "spc-core", name: "core-space", folder: "/tmp", tabs: [{ id: "tb-core", name: "", terminal: coreTab }] },
+    ]);
+    seedSpaces(
+      [
+        {
+          id: "spc-remote",
+          name: "remote-space",
+          folder: "/tmp",
+          tabs: [{ id: "tb-remote", name: "", terminal: remoteTab }],
+        },
+      ],
+      MACHINE_NAME,
+    );
+    const link = await failLayoutReads(page, undefined);
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start + 1_000);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/");
+    const remote = page.locator(`[data-terminal="${MACHINE_NAME}/${remoteTab}"]`);
+    await expect(remote).toBeAttached({ timeout: 30_000 });
+    const notice = page.getByRole("status").filter({ hasText: "Could not read the tabs on studio" });
+    const pane = paneOf(page, `${MACHINE_NAME}/${remoteTab}`);
+    const before = await pane.boundingBox();
+    expect(before).not.toBeNull();
+    await page.clock.runFor(500);
+    await expect(notice).toHaveCount(0);
+    const during = await pane.boundingBox();
+    expect(during?.height).toBe(before?.height);
+    await page.clock.runFor(2_500);
+    await expect(notice).toBeVisible();
+    expect(await pane.boundingBox()).not.toEqual(before);
+    link.succeed();
+    await page.clock.runFor(3_000);
+    await expect(notice).toHaveCount(0);
+    const restored = paneOf(page, coreTab);
+    await expect(restored).toBeAttached();
+    expect((await restored.boundingBox())?.height).toBe(before?.height);
+    await page.clock.runFor(5_000);
+    await expect(notice).toHaveCount(0);
+    expect((await restored.boundingBox())?.height).toBe(before?.height);
+  } finally {
+    endAgent("host", coreTab);
+    endAgent("machine", remoteTab);
+  }
+});

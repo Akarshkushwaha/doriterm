@@ -577,7 +577,11 @@ export function DesktopShell(props: DesktopShellProps) {
             {/* The page's one main landmark: the panes, between the tab strip and the status bar (#1378). */}
             <main id={TERMINAL_TARGET} className="flex min-h-0 min-w-0 flex-1 flex-col">
               {layout.unread.length > 0 ? (
-                <LayoutUnread unread={layout.unread} standalone={layout.tabs.length === 0} />
+                <LayoutUnread
+                  unread={layout.unread}
+                  standalone={layout.tabs.length === 0}
+                  delayed={layout.tabs.length > 0}
+                />
               ) : layout.tabs.length > 0 ? null : nothingOpen ? (
                 <NoTerminal onNew={onNew} waiting={props.newWaiting} />
               ) : (

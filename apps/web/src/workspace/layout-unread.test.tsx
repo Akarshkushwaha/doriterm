@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { ToastProvider } from "@doriface/ui";
@@ -9,6 +9,7 @@ import type { LayoutTab } from "./layout-model.ts";
 import type { Layout } from "./use-layout.ts";
 
 const { DesktopShell } = await import("./desktop-shell.tsx");
+const { LayoutUnread } = await import("./layout-unread.tsx");
 const { PhoneShell } = await import("./phone-shell.tsx");
 const { layout, tab, noop } = await import("./shell-actions.fixture.ts");
 const { layoutStore } = await import("./layout-store.ts");
@@ -19,6 +20,14 @@ Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
+});
+
+beforeEach(() => {
+  jest.useFakeTimers();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
@@ -47,6 +56,10 @@ const statusText = (container: HTMLElement): string =>
     .map((node) => node.textContent ?? "")
     .join(" ")
     .replace(/\s+/g, " ");
+
+const advance = async (ms: number): Promise<void> => {
+  await act(async () => jest.advanceTimersByTime(ms));
+};
 
 async function mountDesktop(shown: Layout) {
   layoutStore.update({ sidebar: false });
@@ -96,10 +109,14 @@ async function mountDesktop(shown: Layout) {
   };
 }
 
-test("desktop: this core's layout unread while another machine's tab is shown names the machine and why (#2446)", async () => {
+test("desktop: this core's layout unread while another machine's tab is shown names the machine and why after 3 s (#2446)", async () => {
   const view = await mountDesktop(withTabs([remoteTab], [{ machine: "studio", reason: FAILED }]));
   try {
     expect(view.container.textContent).toContain("Waiting for this terminal to start…");
+    expect(statusText(view.container)).not.toContain("Could not read the tabs on studio");
+    await advance(500);
+    expect(statusText(view.container)).not.toContain("Could not read the tabs on studio");
+    await advance(2_500);
     expect(statusText(view.container)).toContain("Could not read the tabs on studio");
     expect(statusText(view.container)).toContain(FAILED);
   } finally {
@@ -107,10 +124,12 @@ test("desktop: this core's layout unread while another machine's tab is shown na
   }
 });
 
-test("desktop: an added machine's layout unread while this core's tabs are shown names it and why (#2446)", async () => {
+test("desktop: an added machine's layout unread while this core's tabs are shown names it and why after 3 s (#2446)", async () => {
   const view = await mountDesktop(withTabs([tab], [{ machine: "build-box", reason: FAILED }]));
   try {
     expect(view.container.textContent).toContain("Waiting for this terminal to start…");
+    expect(statusText(view.container)).not.toContain("Could not read the tabs on build-box");
+    await advance(3_000);
     expect(statusText(view.container)).toContain("Could not read the tabs on build-box");
     expect(statusText(view.container)).toContain(FAILED);
   } finally {
@@ -118,11 +137,13 @@ test("desktop: an added machine's layout unread while this core's tabs are shown
   }
 });
 
-test("desktop: the notice goes away when the layout is read (#2446)", async () => {
+test("desktop: a read that lands before 3 s never shows the inline notice and does not bring it back (#2446)", async () => {
   const view = await mountDesktop(withTabs([remoteTab], [{ machine: "studio", reason: FAILED }]));
   try {
-    expect(statusText(view.container)).toContain(FAILED);
-    await view.draw(withTabs([remoteTab, tab], []));
+    await advance(500);
+    expect(statusText(view.container)).not.toContain("Could not read the tabs on studio");
+    await view.draw(withTabs([remoteTab], []));
+    await advance(5_000);
     expect(statusText(view.container)).not.toContain(FAILED);
     expect(view.container.textContent).not.toContain("Could not read the tabs on studio");
   } finally {
@@ -130,13 +151,42 @@ test("desktop: the notice goes away when the layout is read (#2446)", async () =
   }
 });
 
-test("desktop: the empty workspace names the machine whose tabs could not be read (#2446)", async () => {
+test("desktop: the notice goes away when the layout is read and does not come back (#2446)", async () => {
+  const view = await mountDesktop(withTabs([remoteTab], [{ machine: "studio", reason: FAILED }]));
+  try {
+    await advance(3_000);
+    expect(statusText(view.container)).toContain(FAILED);
+    await view.draw(withTabs([remoteTab, tab], []));
+    expect(statusText(view.container)).not.toContain(FAILED);
+    expect(view.container.textContent).not.toContain("Could not read the tabs on studio");
+    await advance(5_000);
+    expect(statusText(view.container)).not.toContain(FAILED);
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("desktop: the empty workspace names the machine whose tabs could not be read at once (#2446)", async () => {
   const view = await mountDesktop(withTabs([], [{ machine: "studio", reason: FAILED }]));
   try {
     expect(view.container.textContent).toContain("Could not read the tabs on studio");
     expect(view.container.textContent).toContain(FAILED);
   } finally {
     await view.unmount();
+  }
+});
+
+test("the delayed inline notice leaves no timer behind when it unmounts (#2446)", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<LayoutUnread unread={[{ machine: "studio", reason: FAILED }]} delayed />));
+    expect(jest.getTimerCount()).toBe(1);
+    await act(async () => root.unmount());
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    container.remove();
   }
 });
 
@@ -214,7 +264,7 @@ async function mountPhone(shown: Layout) {
   };
 }
 
-test("phone: the Spaces screen shows a failed layout read with its machine and why, and clears once read (#2446)", async () => {
+test("phone: the Spaces screen shows a failed layout read at once with its machine and why, and clears once read (#2446)", async () => {
   const view = await mountPhone(withTabs([], [{ machine: "studio", reason: FAILED }]));
   try {
     expect(view.container.textContent).toContain("Spaces");
@@ -223,6 +273,8 @@ test("phone: the Spaces screen shows a failed layout read with its machine and w
     await view.draw(withTabs([], []));
     expect(statusText(view.container)).not.toContain(FAILED);
     expect(view.container.textContent).not.toContain("Could not read the tabs on studio");
+    await advance(5_000);
+    expect(statusText(view.container)).not.toContain(FAILED);
   } finally {
     await view.unmount();
   }
