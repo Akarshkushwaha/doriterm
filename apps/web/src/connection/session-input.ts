@@ -74,6 +74,8 @@ export class SessionInput {
   #pastesThere = 0;
   /** When the last question that was answered had been asked (`performance.now()`). */
   #answeredTo = Number.NEGATIVE_INFINITY;
+  /** When the session was last carried on (`performance.now()`). */
+  #carriedOnAt = Number.NEGATIVE_INFINITY;
 
   /**
    * `sent`: how many records the session has sent. `ask`: a small call the core answers at once. `uploading`: whether a
@@ -95,6 +97,11 @@ export class SessionInput {
   /** Whether what was written at `at` (`performance.now()`) is known to have reached the core, by an answer from behind it. */
   arrived(at: number): boolean {
     return at <= this.#answeredTo;
+  }
+
+  /** Whether the session was carried on, and nothing the person typed has been answered since. */
+  get freshFromBreak(): boolean {
+    return this.#carriedOnAt > this.#answeredTo;
   }
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
@@ -152,6 +159,7 @@ export class SessionInput {
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
     this.#resumes += 1;
+    this.#carriedOnAt = performance.now();
     // It has ended, and that was told: another try must not send the rest after all.
     if (this.#end !== null) return Math.max(this.#end, received);
     this.#written = this.#written.filter(({ last }) => last >= received);

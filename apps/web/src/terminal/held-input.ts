@@ -6,6 +6,7 @@ import {
   KEY_LATE_MS,
   type Moment,
   momentNow,
+  type SessionInput,
   sessionInput,
 } from "../connection/session-input.ts";
 import type { UnprovenLinks } from "../connection/wake.ts";
@@ -124,6 +125,8 @@ export class HeldInput {
   /** Fires when the oldest typed key waiting is HOLD_MS old. */
   #aging: ReturnType<typeof setTimeout> | undefined;
   readonly #typing: TypingStore;
+  /** When the person's last input was written (`performance.now()`), and into which session. */
+  #last: { readonly session: SessionInput; readonly at: number } | null = null;
   #breaking: ReturnType<typeof setTimeout> | undefined;
   #expiry: ReturnType<typeof setTimeout> | undefined;
   /** The added machine the due drop waits for; undefined when it waits for this terminal's own stream (#2266 review 3). */
@@ -162,10 +165,17 @@ export class HeldInput {
     this.send("\u0003");
   }
 
-  /** Holds the person's input. The first reason stands: it is the one they have to look into. */
+  /**
+   * Holds the person's input. The first reason stands: it is the one they have to look into. Only a doubt takes its place,
+   * since what was written lies before what waited behind it.
+   */
   #stop(why: Hold["why"], lineBegun = this.lineBegun, what: Hold["what"] = "typing"): void {
     const since = why === "unknown" ? momentNow() : null;
-    const hold = this.#typing.get().hold ?? { why, what, longer: why === "not sent", since, beat: false };
+    const { hold: held } = this.#typing.get();
+    const hold =
+      held === null || (why === "unknown" && held.why !== "unknown")
+        ? { why, what, longer: why === "not sent" || held?.longer === true, since, beat: held?.beat ?? false }
+        : held;
     this.#typing.set({ hold, lineBegun });
     this.#timeBreak();
   }
@@ -176,8 +186,9 @@ export class HeldInput {
    */
   lost(entries: readonly HeldEntry[], why: "left" | "restarted"): void {
     this.#lose(entries, why);
-    if (why === "left") return;
     const { hold } = this.#typing.get();
+    // By a late answer the person may have typed on already: what is at the prompt then is theirs.
+    if (why === "left" || (entries.length === 0 && hold?.why !== "left")) return;
     this.#typing.set({ lineBegun: false, hold: hold?.why === "left" ? { ...hold, why } : hold });
   }
 
@@ -241,8 +252,32 @@ export class HeldInput {
   }
 
   /**
-   * The connection ended and the person's last input may not have arrived (HcConnection.arrived). It is not written again,
-   * and what waited after it is not written either: the program could get a command with a hole in it.
+   * The connection ended. The person's last input is there if a question asked behind it was answered; no other sign of
+   * the core or the host says so, since output, credit and heartbeats come for what was sent before it too (#5183).
+   */
+  ended(): void {
+    if (this.#lastInDoubt()) this.unconfirmed();
+    this.#last = null;
+  }
+
+  /**
+   * The program is lost while its terminal may get another one. After a break it can have ended before what the page sends
+   * then: what it had written goes out once more as the session is carried on, and what waited follows. The core drops
+   * both, so unanswered input may not have arrived. Without a break the program may as well have ended by what was typed.
+   */
+  programLost(): void {
+    if (this.#lastInDoubt() && this.#last?.session.freshFromBreak === true) this.unconfirmed();
+    this.#last = null;
+  }
+
+  #lastInDoubt(): boolean {
+    const last = this.#last;
+    return last !== null && !last.session.settled && !last.session.arrived(last.at);
+  }
+
+  /**
+   * The person's last input may not have arrived. It is not written again, and what waited after it is not written
+   * either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
     this.#stop("unknown");
@@ -302,8 +337,10 @@ export class HeldInput {
     const session = sessionInput.get(this.#connection());
     const { lineBegun } = this;
     const written = session === undefined ? write() : session.write(write, { kind, at, lineBegun }, this.#notices);
-    if (written && (kind === "key" || kind === "paste"))
+    if (written && (kind === "key" || kind === "paste")) {
+      if (session !== undefined) this.#last = { session, at: performance.now() };
       this.#typing.set({ lineBegun: lineBegunAfter(textOf(data), lineBegun) });
+    }
     return written;
   }
 

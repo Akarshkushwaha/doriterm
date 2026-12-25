@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
 import { HeldInput, type InputSink } from "../terminal/held-input.ts";
 import { MachineLines } from "../terminal/machine-lines.ts";
+import { typingOf, typingStates } from "../terminal/typing-state.ts";
 import { KEY_LATE_MS, SessionInput, sessionInput } from "./session-input.ts";
 import { UnprovenLinks } from "./wake.ts";
 
@@ -25,17 +26,18 @@ function session(options: { readonly everyKey?: boolean } = {}) {
   );
   sessionInput.set(connection, input);
   const open: InputSink = { write: () => ((sent += 1), true) };
-  const terminal = () => {
+  const terminal = (address?: string, reachable = true) => {
     const notices: string[] = [];
     const held = new HeldInput(
       new UnprovenLinks(),
       () => connection,
-      () => open,
+      () => (reachable ? open : null),
       {
         lines: new MachineLines(),
         machine: () => undefined,
         dropped: (why) => notices.push(why),
         cameLate: () => notices.push("late"),
+        ...(address === undefined ? {} : { typing: typingOf(() => address) }),
       },
     );
     held.watch();
@@ -264,4 +266,111 @@ test("the question goes out behind the key's echo: keys pressed together share i
   expect(answers).toHaveLength(0);
   jest.advanceTimersByTime(10);
   expect(answers).toHaveLength(1);
+});
+
+test("a connection that ends is asked about the last input only: an answer behind it settles it, a paste as well as a key", async () => {
+  for (const kind of ["key", "paste"] as const) {
+    const { terminal, answers } = session();
+    const quiet = terminal();
+    const { held, notices } = terminal();
+    held.send("a", kind);
+    jest.advanceTimersByTime(20);
+    answers[0]?.();
+    // oxlint-disable-next-line no-await-in-loop -- one session after the other
+    await settle();
+    held.ended();
+    expect([kind, notices, held.held]).toEqual([kind, [], false]);
+    held.send("b", kind);
+    // A click and a program's answer are nobody's typing.
+    held.send("click", "pointer");
+    held.ended();
+    quiet.held.ended();
+    expect([kind, notices, held.held, quiet.notices]).toEqual([kind, ["unconfirmed"], true, []]);
+    // Told once: the next connection's end says nothing about it.
+    held.typeOn();
+    held.ended();
+    expect(notices).toHaveLength(1);
+  }
+});
+
+test("a session that ended at an old key has told every terminal: its end says nothing more", () => {
+  const { input, terminal } = session();
+  const { held, notices } = terminal();
+  held.send("x");
+  jest.advanceTimersByTime(KEY_LATE_MS);
+  input.endsAt(0);
+  held.ended();
+  expect(notices).toEqual(["expired"]);
+});
+
+test("a program lost behind a carried-on session: what was written before the break and is unanswered is in doubt", async () => {
+  const { input, terminal, answers } = session();
+  const { held, notices } = terminal();
+  // Without a break the end is the program's own, as after a command that ended it.
+  held.send("kill -9 $$\r");
+  held.programLost();
+  expect([notices, held.held]).toEqual([[], false]);
+  jest.advanceTimersByTime(20);
+  answers[0]?.();
+  await settle();
+  input.endsAt(1);
+  held.programLost();
+  expect(notices).toEqual([]);
+
+  jest.advanceTimersByTime(1_000);
+  held.send("echo old\r");
+  jest.advanceTimersByTime(2_000);
+  expect(input.endsAt(1)).toBeNull();
+  held.programLost();
+  expect([notices, held.held]).toEqual([["unconfirmed"], true]);
+});
+
+test("the end of a program that comes behind the core's answer to a break still puts what waited in doubt", async () => {
+  const { input, terminal, answers } = session();
+  const { held, notices } = terminal();
+  input.endsAt(0);
+  jest.advanceTimersByTime(200);
+  // The break's own question is answered: what waited goes out only now, and the end comes a moment later.
+  held.send("echo old\r");
+  held.programLost();
+  expect([notices, held.held]).toEqual([["unconfirmed"], true]);
+  held.typeOn();
+  held.send("ls\r");
+  jest.advanceTimersByTime(20);
+  for (const answer of answers) answer();
+  await settle();
+  jest.advanceTimersByTime(1_000);
+  // What is typed once an answer has come since the break is as without one.
+  held.send("kill -9 $$\r");
+  held.programLost();
+  expect([notices.length, held.held]).toEqual([1, false]);
+});
+
+test("what is in doubt lies before what was not sent: with both, the person is told that it may not have arrived", () => {
+  const { terminal } = session();
+  const { held } = terminal("t-both");
+  held.send("a paste that is still going out", "paste");
+  const away = terminal("t-both", false);
+  away.held.send("ls\r");
+  jest.advanceTimersByTime(KEY_LATE_MS);
+  expect(typingStates.of("t-both")?.hold).toMatchObject({ why: "not sent", what: "typing" });
+  held.ended();
+  expect(typingStates.of("t-both")?.hold).toMatchObject({ why: "unknown", longer: true });
+  typingStates.keepOf(new Set());
+});
+
+test("input behind an upload that never finished may not have arrived; what was answered before it has", async () => {
+  const { terminal, answers, upload } = session();
+  const first = terminal();
+  first.held.send("a");
+  jest.advanceTimersByTime(20);
+  answers[0]?.();
+  await settle();
+  upload(true);
+  const second = terminal();
+  second.held.send("b");
+  jest.advanceTimersByTime(5_000);
+  first.held.ended();
+  second.held.ended();
+  expect([first.notices, second.notices]).toEqual([[], ["unconfirmed"]]);
 });
