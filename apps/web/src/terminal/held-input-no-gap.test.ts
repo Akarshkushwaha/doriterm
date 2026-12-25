@@ -85,7 +85,7 @@ function numbered() {
     unconfirmed: () => held.unconfirmed(),
     /** The view goes away with what waits, as when the person leaves the terminal, and comes back later. */
     left: () => {
-      held.lost(held.pending.splice(0));
+      held.lost(held.pending.splice(0), "left");
       held = make();
     },
     typeOn: () => {

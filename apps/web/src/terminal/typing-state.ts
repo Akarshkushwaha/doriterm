@@ -4,7 +4,7 @@ import { terminalNotes } from "./terminal-notes.ts";
 
 /** Something the person typed was not sent, or may not have arrived: until they say "Type on" nothing more is sent. */
 export interface Hold {
-  readonly why: "not sent" | "too much" | "left" | "unknown";
+  readonly why: "not sent" | "too much" | "left" | "restarted" | "unknown";
   /** What the first thing was that was not sent. */
   readonly what: "typing" | "paste";
   /** The connection was away for more than 10 s; not known to be so while `since` says when it went. */

@@ -334,3 +334,18 @@ test("what was not sent first is named: a paste as a paste, a key as typing", ()
   jest.advanceTimersByTime(HOLD_MS);
   expect([holdOf("t-pasted")?.what, holdOf("t-typed")?.what, pasted.took]).toEqual(["paste", "typing", []]);
 });
+
+test("a program that restarted while something waited: held for the new one, which has no half-typed line", () => {
+  const it = terminal("t-restarted");
+  it.type("echo ");
+  it.lost();
+  it.type("a");
+  // The view goes away first, and the core says what became of the program a moment later.
+  it.held.lost(it.held.pending.splice(0), "left");
+  expect([holdOf("t-restarted")?.why, it.held.lineBegun]).toEqual(["left", true]);
+  it.held.lost([], "restarted");
+  expect([holdOf("t-restarted")?.why, it.held.lineBegun]).toEqual(["restarted", false]);
+  it.held.typeOn();
+  it.held.lost([], "restarted");
+  expect(it.held.held).toBe(false);
+});

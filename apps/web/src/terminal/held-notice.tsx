@@ -22,6 +22,7 @@ const REASON: Record<Hold["why"], string> = {
   "not sent": " (the connection was away for more than 10 seconds)",
   "too much": " (too much was typed while the connection was away)",
   left: "",
+  restarted: " (the program restarted)",
   unknown: "",
 };
 

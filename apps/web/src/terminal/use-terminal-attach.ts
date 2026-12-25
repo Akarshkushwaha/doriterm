@@ -14,10 +14,9 @@ import { countReattach } from "../perf/reattach-counts.ts";
 import { type Backfill, backfillBytes, catchUp, leftOffOf, viewHistoryLines } from "./history-backfill.ts";
 import { clearHistoryGap, noteHistoryGap } from "./history-gap-notice.ts";
 import { RepaintLines } from "./repaint-lines.ts";
-import { notSentNote, unsentInput } from "./unsent-notice.ts";
 import { type EndHolder, fromEndOf, holdFromEnd, readerInputOn } from "./hold-view-from-end.ts";
 import { sessionInput } from "../connection/session-input.ts";
-import type { HeldEntry } from "./held-input.ts";
+import type { HeldEntry, HeldInput } from "./held-input.ts";
 import type { KittyPngTranscoder } from "./kitty-png.ts";
 import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
 import type { DspSession } from "../dsp/session.ts";
@@ -60,7 +59,7 @@ interface AttachSources {
   /** Hands what waits to the stream that has just opened (HeldInput.drainTo). */
   readonly drainTo: (stream: TerminalStream) => void;
   /** What waited is gone unwritten (HeldInput.lost). */
-  readonly lost: (entries: readonly HeldEntry[]) => void;
+  readonly lost: HeldInput["lost"];
   readonly pacer: OutputPacer;
   readonly output: KittyPngTranscoder;
   /** Reads the live output for a program's surfaces while the native-surfaces setting is on. */
@@ -163,12 +162,12 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   /** Where the last stream left off in the terminal's output, on a core that counts positions; null on any other. */
   const leftAt = useRef<OutputPosition | null>(null);
   const program = useRef(pid);
-  // A restarted program keeps its terminal, so the note stays with it (unsent-notice.ts); an ended one has no terminal
+  // A restarted program keeps its terminal, whose own notice says it (held-notice.tsx); an ended one has no terminal
   // left to say it beside, so a toast says it.
   const reportUnsent = (why: Unsent): void => {
+    if (why === "restarted") return;
     const title = why === null ? "Typed input was not sent" : `Typed input was not sent because the program ${why}`;
-    if (why === "restarted") unsentInput.note(address, notSentNote(title));
-    else toasts.add({ type: "warning", title });
+    toasts.add({ type: "warning", title });
   };
   /** The core's answer about this terminal over `over`, as a CoreAnswer. */
   const askCore = (over: HcConnection): Promise<CoreAnswer> =>
@@ -181,11 +180,15 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   useEffect(() => {
     unsent.current = () => {
       const queued = pending.current.splice(0);
-      lost(queued);
+      lost(queued, "left");
       const latest = attachedTo.current;
       if (queued.length === 0 || latest.closed) return;
       // A question the dropped line cannot answer still reports, without a reason.
-      void askCore(latest).then((answer) => reportUnsent(unsentReason(answer, program.current)));
+      void askCore(latest).then((answer) => {
+        const why = unsentReason(answer, program.current);
+        if (why === "restarted") lost([], why);
+        return reportUnsent(why);
+      });
     };
   });
   // Read when the stream ends, not when it attached, so an end acts on the tabs as they are by then.
@@ -311,7 +314,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           pending.current,
         );
         if (restart.close) {
-          lost(queued);
+          lost(queued, "restarted");
           void attached.close();
           if (restart.unsent !== null) reportUnsent(restart.unsent);
           return undefined;

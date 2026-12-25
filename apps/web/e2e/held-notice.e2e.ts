@@ -133,6 +133,9 @@ test("a press that began while the second button was grey sends nothing as the l
   await expect(button).toBeEnabled();
   await page.mouse.up();
   await expect(notice(page)).toBeVisible();
+  // A mouse is let off by the browser. A finger's tap is decided where it lifts, and leaves this click without a press.
+  await button.dispatchEvent("click", { detail: 1 });
+  await expect(notice(page)).toBeVisible();
   // Now that it is live, a press of its own counts.
   await button.click();
   await expect(notice(page)).toHaveCount(0);

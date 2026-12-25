@@ -172,10 +172,13 @@ export class HeldInput {
 
   /**
    * Input that waited here is gone without having been written: the view it waited in was left, or its program
-   * restarted.
+   * restarted, which can turn out after the view was left. The new program has no half-typed line.
    */
-  lost(entries: readonly HeldEntry[]): void {
-    this.#lose(entries, "left");
+  lost(entries: readonly HeldEntry[], why: "left" | "restarted"): void {
+    this.#lose(entries, why);
+    if (why === "left") return;
+    const { hold } = this.#typing.get();
+    this.#typing.set({ lineBegun: false, hold: hold?.why === "left" ? { ...hold, why } : hold });
   }
 
   /**

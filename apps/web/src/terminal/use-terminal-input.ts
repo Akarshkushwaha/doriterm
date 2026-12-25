@@ -24,7 +24,7 @@ export interface TerminalInputPath {
    */
   readonly pending: RefObject<HeldEntry[]>;
   /** What waited is gone unwritten (HeldInput.lost). */
-  readonly lost: (entries: readonly HeldEntry[]) => void;
+  readonly lost: HeldInput["lost"];
   /**
    * The terminal's own answers to a program (query replies, focus reports), as the renderer marks them: sent in order
    * with what is typed, as is, and never taken for the person typing (#2794).
@@ -251,7 +251,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     held.interruptAndTypeOn();
     if (!held.held) unsentInput.dismiss(latest.current.address);
   }, [held, latest]);
-  const lost = useCallback((entries: readonly HeldEntry[]): void => held.lost(entries), [held]);
+  const lost = useCallback<HeldInput["lost"]>((entries, why) => held.lost(entries, why), [held]);
   return {
     pending,
     lost,
