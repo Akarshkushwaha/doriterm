@@ -25,6 +25,7 @@ import { PeekedWire } from "./e2ee/peeked-wire.ts";
 import { ResumableSessions } from "./e2ee/resumes.ts";
 import { classOfSession } from "./e2ee/session-class.ts";
 import { withoutFirstLine } from "./e2ee/speculative-hello.ts";
+import { withoutLateInput } from "./late-input/late-input.ts";
 import type { Link } from "./link.ts";
 import type { AuthorizeIndex } from "./mesh/authorize-index.ts";
 import { mountOwnerRoutes } from "./owner-routes.ts";
@@ -127,7 +128,10 @@ export function createGateway(options: GatewayOptions): Gateway {
     const sink = options.audit;
     void bridge(
       link,
-      sink === undefined || audited === undefined ? core : auditedLink(core, { ...audited, sink }),
+      withoutLateInput(
+        sink === undefined || audited === undefined ? core : auditedLink(core, { ...audited, sink }),
+        log,
+      ),
       (error) => log(`connection closed: ${String(error)}`),
     );
   };
