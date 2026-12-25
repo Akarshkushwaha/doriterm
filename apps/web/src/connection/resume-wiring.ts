@@ -1,5 +1,6 @@
 import { trackSessionResumed } from "../telemetry/track.ts";
 import type { OpenConnection } from "./connect.ts";
+import { SessionInput, sessionInput } from "./session-input.ts";
 import { SessionResumer } from "./session-resume.ts";
 import type { ReconnectSight } from "./visibility-watch.ts";
 import type { UnprovenLinks } from "./wake.ts";
@@ -16,6 +17,9 @@ export interface ResumeWiringHooks {
   readonly sight?: ReconnectSight | undefined;
 }
 
+/** A line silent for longer is given up long before (HEARTBEAT_TIMEOUT_MS): no answer later than this is waited for. */
+const STALL_MAX_MS = 120_000;
+
 /** A connection's session resume, as the store drives it: starts on a detach, is kicked by a wake, stops with the connection. */
 export interface ResumeWiring {
   readonly resumer: SessionResumer;
@@ -30,7 +34,13 @@ export interface ResumeWiring {
  */
 export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): ResumeWiring | null {
   const { session, connection } = opened;
-  if (session === undefined) return null;
+  const ask = async (): Promise<unknown> => connection.call("server.status", {}, { timeoutMs: STALL_MAX_MS });
+  const uploading = (): boolean => connection.uploading;
+  if (session === undefined) {
+    // Nothing says afterwards which records arrived, so the doubt is kept short: this path ends on the computer itself.
+    sessionInput.set(connection, new SessionInput(() => 0, ask, uploading, true));
+    return null;
+  }
   const resumer = new SessionResumer(session, {
     resuming: (on) => {
       if (on) hooks.links.start(connection);
@@ -47,7 +57,9 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
     log: hooks.log,
     sight: hooks.sight,
   });
-  session.secure.allowResume();
+  const input = new SessionInput(() => session.secure.counters.sent, ask, uploading);
+  sessionInput.set(connection, input);
+  session.secure.allowResume({ endsAt: input.endsAt });
   const unsubscribe = session.secure.onDetached((reason) => resumer.start(reason));
   return {
     resumer,

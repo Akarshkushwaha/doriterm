@@ -14,9 +14,9 @@ import { countReattach } from "../perf/reattach-counts.ts";
 import { type Backfill, backfillBytes, catchUp, leftOffOf, viewHistoryLines } from "./history-backfill.ts";
 import { clearHistoryGap, noteHistoryGap } from "./history-gap-notice.ts";
 import { RepaintLines } from "./repaint-lines.ts";
-import { notSentNote, unsentInput } from "./unsent-notice.ts";
 import { type EndHolder, fromEndOf, holdFromEnd, readerInputOn } from "./hold-view-from-end.ts";
-import { type HeldEntry, streamSink } from "./held-input.ts";
+import { sessionInput } from "../connection/session-input.ts";
+import type { HeldEntry, HeldInput } from "./held-input.ts";
 import type { KittyPngTranscoder } from "./kitty-png.ts";
 import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
 import type { DspSession } from "../dsp/session.ts";
@@ -56,6 +56,10 @@ interface AttachSources {
   readonly pending: RefObject<HeldEntry[]>;
   /** The connection ended and the last input may not have arrived (HeldInput.unconfirmed). */
   readonly unconfirmed: () => void;
+  /** Hands what waits to the stream that has just opened (HeldInput.drainTo). */
+  readonly drainTo: (stream: TerminalStream) => void;
+  /** What waited is gone unwritten (HeldInput.lost). */
+  readonly lost: HeldInput["lost"];
   readonly pacer: OutputPacer;
   readonly output: KittyPngTranscoder;
   /** Reads the live output for a program's surfaces while the native-surfaces setting is on. */
@@ -94,12 +98,6 @@ export function replayOnAttach(pacer: OutputPacer, options: ReplayOptions, fresh
   pacer.replay(options);
 }
 
-/** What was typed while no stream was open goes to the new one, in order, each input as typed or as an answer. */
-export function writeQueued(pending: HeldEntry[], stream: Pick<TerminalStream, "write" | "writeAutomatic">): void {
-  const sink = streamSink(stream);
-  for (const { data, person } of pending.splice(0)) sink.write(data, person);
-}
-
 export interface Attachment {
   /** The first attach is unanswered: the pane says it is opening, not a ready shell with nothing in it (#483). */
   readonly opening: boolean;
@@ -120,7 +118,8 @@ export interface Attachment {
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
   const { connection, address, pid, live, shown, wt, setWt, stream, pending, pacer, output } = sources;
-  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp, unconfirmed } = sources;
+  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp, unconfirmed, drainTo, lost } =
+    sources;
   const toasts = useToastManager();
   // Read when a reattach is answered: the core's version as it is then, not when the effect last ran.
   const repaintingCore = useCommittedRef(useRepaintingCore(connection, address));
@@ -163,12 +162,12 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   /** Where the last stream left off in the terminal's output, on a core that counts positions; null on any other. */
   const leftAt = useRef<OutputPosition | null>(null);
   const program = useRef(pid);
-  // A restarted program keeps its terminal, so the note stays with it (unsent-notice.ts); an ended one has no terminal
+  // A restarted program keeps its terminal, whose own notice says it (held-notice.tsx); an ended one has no terminal
   // left to say it beside, so a toast says it.
   const reportUnsent = (why: Unsent): void => {
+    if (why === "restarted") return;
     const title = why === null ? "Typed input was not sent" : `Typed input was not sent because the program ${why}`;
-    if (why === "restarted") unsentInput.note(address, notSentNote(title));
-    else toasts.add({ type: "warning", title });
+    toasts.add({ type: "warning", title });
   };
   /** The core's answer about this terminal over `over`, as a CoreAnswer. */
   const askCore = (over: HcConnection): Promise<CoreAnswer> =>
@@ -180,11 +179,16 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   // sent; say so once the core says which, unless the reattach below already did.
   useEffect(() => {
     unsent.current = () => {
-      const queued = pending.current.splice(0).length;
+      const queued = pending.current.splice(0);
+      lost(queued, "left");
       const latest = attachedTo.current;
-      if (queued === 0 || latest.closed) return;
+      if (queued.length === 0 || latest.closed) return;
       // A question the dropped line cannot answer still reports, without a reason.
-      void askCore(latest).then((answer) => reportUnsent(unsentReason(answer, program.current)));
+      void askCore(latest).then((answer) => {
+        const why = unsentReason(answer, program.current);
+        if (why === "restarted") lost([], why);
+        return reportUnsent(why);
+      });
     };
   });
   // Read when the stream ends, not when it attached, so an end acts on the tabs as they are by then.
@@ -302,6 +306,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         if (unmounted.current) return attached.close();
         setOpening(false);
         // The program restarted while the line was down: what was typed for it must not reach the new one.
+        const queued = [...pending.current];
         const restart = restartOnReattach(
           attachedBefore.current,
           attached.terminal.pid,
@@ -309,6 +314,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           pending.current,
         );
         if (restart.close) {
+          lost(queued, "restarted");
           void attached.close();
           if (restart.unsent !== null) reportUnsent(restart.unsent);
           return undefined;
@@ -497,7 +503,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             // A core paint this stream was bringing will not close now: it is drawn as it stands (#2794).
             pacer.streamClosed();
             const { lastInputAt } = attached;
-            if (close.by === "connection" && lastInputAt !== null && !connection.arrived(lastInputAt)) unconfirmed();
+            const input = sessionInput.get(connection);
+            // A session that ended knowing what the host got has told every terminal concerned already.
+            const doubt = lastInputAt !== null && input?.settled !== true && input?.arrived(lastInputAt) !== true;
+            if (close.by === "connection" && doubt && !connection.arrived(lastInputAt)) unconfirmed();
             // A viewer detached while its pane is still mounted is being renewed for held input.
             // The next attach checks the program identity before releasing the queue (#4113).
             if (close.by === "viewer" && !unmounted.current && !connection.closed) {
@@ -509,7 +518,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           onEndNow.current?.(address, end);
           if (end === "lost") settle(null);
         });
-        writeQueued(pending.current, attached);
+        drainTo(attached);
         focusWhenFree(ready);
         return attached;
       },

@@ -32,13 +32,14 @@ import { useMachineOrder } from "./use-machine-order.ts";
 import { useTerminals } from "./use-terminals.ts";
 import { historyGaps } from "../terminal/history-gap-notice.ts";
 import { useForgetEndedNotes } from "../terminal/terminal-notes.ts";
+import { typingStates } from "../terminal/typing-state.ts";
 import { unsentInput } from "../terminal/unsent-notice.ts";
 import { useStableCallback } from "./use-stable-callback.ts";
 
 type WorkspaceToasts = Pick<ReturnType<typeof useToastManager>, "add" | "close">;
 
 /** The terminals' own notes, dropped with the terminal they were raised for (#2292). */
-const TERMINAL_NOTES = [historyGaps, unsentInput];
+const TERMINAL_NOTES = [historyGaps, unsentInput, typingStates];
 
 /** The connection's roster, layout and device-local preferences, shared by both shell sizes. */
 export function useWorkspaceState(connection: HcConnection) {
