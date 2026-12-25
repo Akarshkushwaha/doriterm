@@ -1,5 +1,5 @@
 // Opening a session whose machine dropped before the page heard: the attach fails, and the pane says why in plain
-// words with Try again, instead of hc's error text.
+// words with Try again, instead of hc's error text. Once the machine is back the terminal opens by itself (#5358).
 import { agentRow, endAgent, startIdleShell, startShell } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
@@ -26,7 +26,7 @@ test.afterEach(() => {
   endAgent("host", local);
 });
 
-test("a session on a machine that just dropped shows the didn't-open screen, and Try again attaches", async ({
+test("a session on a machine that just dropped shows the didn't-open screen, and opens once the machine is back", async ({
   page,
 }) => {
   const socket = await routeHcSocket(page);
@@ -48,6 +48,7 @@ test("a session on a machine that just dropped shows the didn't-open screen, and
   const pane = page.locator('[data-focused="true"]');
   await expect(pane.getByRole("heading", { name: "This terminal didn't open" })).toBeVisible({ timeout: 20_000 });
   await expect(pane).toContainText(`${MACHINE_NAME} can't be reached right now, so this terminal can't open.`);
+  await expect(pane.getByRole("button", { name: "Try again" })).toBeVisible();
   expect(await pane.innerText()).not.toMatch(/HcRpcError|Could not open|sh -c|\[object/);
 
   reconnect();
@@ -57,9 +58,8 @@ test("a session on a machine that just dropped shows the didn't-open screen, and
   await expect.poll(() => hcOn("host", ["machine", "ls"]), { timeout: 25_000 }).not.toContain("unreachable");
   const looseTab = page.locator('[data-tab-id^="loose:"]');
   await expect(looseTab).toBeVisible({ timeout: 15_000 });
-  await pane.getByRole("button", { name: "Try again" }).click();
   const terminal = pane.locator(`[data-terminal="${MACHINE_NAME}/${remote}"]`);
-  await expect(terminal).toContainText("$", { timeout: 15_000 });
+  await expect(terminal).toContainText("$", { timeout: 30_000 });
   await terminal.click();
   await page.keyboard.type("echo again-$((40+2))\r");
   saveLayout();
