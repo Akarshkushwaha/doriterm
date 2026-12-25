@@ -99,17 +99,23 @@ export class SharedOrder {
         if (reread) void held.refresh();
         continue;
       }
+      const holder: { doc?: LayoutDoc } = {};
+      const orderReread = new Reread(() => void holder.doc?.refresh(), this.#reading, this.#schedule);
+      this.#rereads.set(id, orderReread);
+      let published = false;
       const doc: LayoutDoc = new LayoutDoc(
         this.#calls,
         id,
         (state) => {
-          this.#rereads.get(id)?.published(state.phase);
-          this.#landed();
+          orderReread.published(state.phase);
+          if (holder.doc === undefined) published = true;
+          else this.#landed();
         },
         readOrderDocument,
       );
+      holder.doc = doc;
       this.#live.set(id, doc);
-      this.#rereads.set(id, new Reread(() => void doc.refresh(), this.#reading, this.#schedule));
+      if (published) this.#landed();
       void doc.refresh();
     }
     // A machine read that leaves the copies as they were changes nothing, and tells no one (#2184).
