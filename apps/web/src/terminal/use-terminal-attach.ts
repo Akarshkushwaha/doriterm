@@ -20,6 +20,7 @@ import type { KittyPngTranscoder } from "./kitty-png.ts";
 import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
 import type { DspSession } from "../dsp/session.ts";
 import { machineOf } from "@doriface/protocol";
+import { machineLines } from "./machine-lines.ts";
 import { openFailure } from "./open-failure.ts";
 import { saysNoLine } from "../connection/input-answers.ts";
 import { screenText } from "./screen-text.ts";
@@ -235,11 +236,15 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         error: () => {
           const cause = "error" in answer ? answer.error : refusal?.cause;
           // Renewed while the line to its machine was still down: the core takes the viewer once it has dialed again.
-          if (attachedBefore.current && machineOf(address) !== undefined && saysNoLine(cause)) {
-            setTimeout(() => {
-              if (!connection.closed && !unmounted.current) setLostStreams((count) => count + 1);
-            }, AWAY_AGAIN_MS);
-            return;
+          const machine = machineOf(address);
+          if (attachedBefore.current && machine !== undefined && saysNoLine(cause)) {
+            // Away, the pane says so (reconnect-status.tsx) and nothing is asked.
+            const again = (): void => {
+              if (connection.closed || unmounted.current) return;
+              if (machineLines.down(connection, machine)) return void setTimeout(again, AWAY_AGAIN_MS);
+              setLostStreams((count) => count + 1);
+            };
+            return void setTimeout(again, AWAY_AGAIN_MS);
           }
           unopenedAt(address);
           setUnopened(openFailure(address, cause));
