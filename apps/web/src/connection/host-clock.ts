@@ -119,6 +119,11 @@ export class HostClock {
     if (performance.now() - this.#askedAt >= every) this.ask();
   }
 
+  /** The host's computer may have been suspended, and its clock with it: reads it again if it has one. */
+  recheck(): void {
+    if (this.#answer) this.ask();
+  }
+
   /** The host may have been started anew: its time is not known until it answers again. */
   forget(): void {
     this.#set(undefined);
@@ -146,6 +151,8 @@ export class HostClock {
     const answer = { core: clock.core, ahead: clock.now - at.ticks, wayMs: at.ticks - asked.ticks, at };
     const old = this.#better ?? this.#answer;
     if (!old || !this.time || old.core !== clock.core) return this.#set(answer);
+    // Even with its whole way on top the new one is behind: the host's clock has stood still, as with a suspended VM.
+    if (answer.ahead + answer.wayMs < old.ahead - ageMs(old.at) * DRIFT) return this.#set(answer);
     // Neither can be ahead of the host's time, so the later of the two is nearer to it, and no key turns older by this.
     const drift = ageMs(old.at) * DRIFT;
     const ahead = Math.max(answer.ahead, old.ahead - drift);
@@ -181,6 +188,16 @@ export class HostClocks {
     );
     clocks.set(machine, clock);
     return clock;
+  }
+
+  /** The line to that machine moves again after it stood still. */
+  movesAgain(connection: HcConnection, machine: string | undefined): void {
+    this.#clocks.get(connection)?.get(machine)?.recheck();
+  }
+
+  /** The connection goes on over a new line. */
+  carriedOn(connection: HcConnection): void {
+    for (const clock of this.#clocks.get(connection)?.values() ?? []) clock.recheck();
   }
 
   /** Tells when a clock's {@link HostClock.time} was read. */

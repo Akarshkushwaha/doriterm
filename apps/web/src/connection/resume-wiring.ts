@@ -1,3 +1,4 @@
+import { hostClocks } from "./host-clock.ts";
 import { trackSessionResumed } from "../telemetry/track.ts";
 import type { OpenConnection } from "./connect.ts";
 import { SessionInput, sessionInput } from "./session-input.ts";
@@ -35,10 +36,10 @@ export interface ResumeWiring {
 export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): ResumeWiring | null {
   const { session, connection } = opened;
   // Behind input for another machine that machine's core has to answer, not its host: any document will do but the clock.
-  const ask = async (machine?: string): Promise<unknown> =>
+  const ask = async (queued = false, machine?: string): Promise<unknown> =>
     machine === undefined
-      ? connection.call("server.status", {}, { timeoutMs: STALL_MAX_MS })
-      : connection.call("doc.get", { name: "doriface-host", on: machine }, { timeoutMs: STALL_MAX_MS });
+      ? connection.call("server.status", {}, { timeoutMs: STALL_MAX_MS, queued })
+      : connection.call("doc.get", { name: "doriface-host", on: machine }, { timeoutMs: STALL_MAX_MS, queued });
   const uploading = (): boolean => connection.uploading;
   if (session === undefined) {
     // Nothing says afterwards which records arrived, so the doubt is kept short: this path ends on the computer itself.
@@ -74,16 +75,26 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
     },
     carried: () => {
       connection.carriedOn();
+      hostClocks.carriedOn(connection);
       trackSessionResumed(opened.path);
     },
     failed: hooks.failed,
     log: hooks.log,
     sight: hooks.sight,
   });
-  const input = new SessionInput(() => session.secure.counters.sent, ask, uploading);
+  const input = new SessionInput(
+    () => session.secure.counters.sent,
+    ask,
+    uploading,
+    false,
+    (machine) => hostClocks.movesAgain(connection, machine),
+  );
   sessionInput.set(connection, input);
   session.secure.allowResume({ endsAt: input.endsAt });
-  const unsubscribe = session.secure.onDetached((reason) => resumer.start(reason));
+  const unsubscribe = session.secure.onDetached((reason) => {
+    input.lineLost();
+    resumer.start(reason);
+  });
   return {
     resumer,
     lost: (reason) => session.secure.lost(reason),

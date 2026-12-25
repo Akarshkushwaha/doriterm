@@ -10,7 +10,7 @@ export function sessionLink(
     link,
     new SessionInput(
       () => 0,
-      ask,
+      (_, machine) => ask(machine),
       () => false,
     ),
   );

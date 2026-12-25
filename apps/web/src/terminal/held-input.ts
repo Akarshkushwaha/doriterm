@@ -14,9 +14,9 @@ import { type Hold, ownTyping, type TypingStore } from "./typing-state.ts";
 export interface InputSink {
   /**
    * `person`: the person typed it, not the terminal answering a program's query (#2794). `typed`: it is a key or a paste,
-   * which the host may have to judge by its age.
+   * which the host may have to judge by its age. `between`: runs after each piece of a large input but its last.
    */
-  write(data: TerminalInput, person: boolean, typed?: TypedInput): boolean;
+  write(data: TerminalInput, person: boolean, between?: () => void, typed?: TypedInput): boolean;
 }
 
 /**
@@ -25,12 +25,12 @@ export interface InputSink {
  */
 export function streamSink(
   stream: Pick<TerminalStream, "write" | "writeAutomatic">,
-  marked?: (data: TerminalInput, typed: TypedInput) => boolean,
+  marked?: (data: TerminalInput, typed: TypedInput, between?: () => void) => boolean,
 ): InputSink {
   return {
-    write: (data, person, typed) => {
+    write: (data, person, between, typed) => {
       if (!person) return stream.writeAutomatic(data);
-      return typed === undefined || marked === undefined ? stream.write(data) : marked(data, typed);
+      return typed === undefined || marked === undefined ? stream.write(data, between) : marked(data, typed, between);
     },
   };
 }
@@ -373,14 +373,13 @@ export class HeldInput {
     const { lineBegun } = this;
     const typed = kind === "key" || kind === "paste";
     const mark = typed ? { paste: kind === "paste", at, lineBegun } : undefined;
-    const write = (): boolean => sink.write(data, person, mark);
+    const write = (between: () => void): boolean => sink.write(data, person, between, mark);
     const session = sessionInput.get(this.#connection());
     if (session === undefined) return false;
     const machine = this.#hold?.machine();
     // A host that refuses what is late says so itself: an answer that took long means nothing.
     const notices = this.#hold?.marks?.judged === true ? this.#judgedNotices : this.#notices;
-    const bytes = kind === "paste" ? sizeOf(entry) : 0;
-    const input = { kind, at, lineBegun, bytes, ...(machine === undefined ? {} : { machine }) };
+    const input = { kind, at, lineBegun, ...(machine === undefined ? {} : { machine }) };
     const written = session.write(write, input, notices);
     if (written && typed) {
       const nth = session.inputs;

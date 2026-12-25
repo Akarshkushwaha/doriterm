@@ -1,7 +1,7 @@
 import type { HcConnection, StreamClose, TerminalStream } from "@doriface/client";
-import { INPUT_LATE_MS, INPUT_REFUSALS } from "@doriface/protocol";
+import { INPUT_REFUSALS } from "@doriface/protocol";
 import type { HostClock, HostClocks, HostTime } from "../connection/host-clock.ts";
-import { type AnswerNews, BYTES_PER_MS } from "../connection/input-answers.ts";
+import { type AnswerNews, KEY_LATE_MS } from "../connection/input-answers.ts";
 import type { Moment } from "../connection/moment.ts";
 import { sessionInput, watchAnswers } from "../connection/session-input.ts";
 import { InputMarks, type Refused, type Sent } from "./input-marks.ts";
@@ -20,7 +20,7 @@ type Stream = Pick<TerminalStream, "channel" | "write" | "writeMarked" | "onData
 interface Opened {
   readonly marks: InputMarks;
   /** What was written into it, marked or not, and has no answer of the machine yet, oldest first. */
-  unanswered: { readonly nth: number; readonly bytes: number; readonly writtenAt: number }[];
+  unanswered: { readonly nth: number; readonly writtenAt: number }[];
   /** When the terminal last printed something. */
   heardAt: number;
 }
@@ -129,17 +129,17 @@ export class MarkedInput {
     });
   }
 
-  write(stream: Stream, data: TerminalInput, { paste, at, lineBegun }: TypedInput): boolean {
+  write(stream: Stream, data: TerminalInput, { paste, at, lineBegun }: TypedInput, between?: () => void): boolean {
     const here = this.#streams.get(stream);
-    if (here === undefined) return stream.write(data);
+    if (here === undefined) return stream.write(data, between);
     const connection = this.#connection();
     const now = performance.now();
     const nth = (sessionInput.get(connection)?.inputs ?? 0) + 1;
     const bytes = typeof data === "string" ? encoder.encode(data) : data;
     here.unanswered = here.unanswered.filter((sent) => !this.#there(sent));
-    here.unanswered.push({ nth, bytes: bytes.byteLength, writtenAt: now });
+    here.unanswered.push({ nth, writtenAt: now });
     const time = this.#time();
-    if (!time) return stream.write(data);
+    if (!time) return stream.write(data, between);
     const { marks } = here;
     marks.settle((sent) => this.#there(sent) && now - sent.writtenAt > REFUSED_WITHIN_MS);
     // Only the host this page is connected to sees the file whose way the key shares.
@@ -155,6 +155,7 @@ export class MarkedInput {
     };
     let written = false;
     for (const { mark, bytes: piece } of marks.pieces(bytes, typed)) {
+      if (written) between?.();
       // What went out is not taken back: refused as a whole, its beginning would be sent a second time.
       if (!stream.writeMarked(mark, piece)) return written;
       written = true;
@@ -227,19 +228,10 @@ export class MarkedInput {
     if (news === "failed" && this.#dead?.stream === stream) setTimeout(go, DEAD_ASK_MS);
   }
 
-  /** The answer takes long, but the line is not silent: output comes, or a file or a large paste is on its way. */
+  /** The answer takes long, but the line is not silent: output comes, or a file is on its way. */
   #moves(stream: Stream): boolean {
     const here = this.#streams.get(stream);
-    if (here === undefined) return true;
-    const now = performance.now();
-    const doubted = here.unanswered.filter((sent) => !this.#there(sent));
-    const since = doubted[0]?.writtenAt ?? now;
-    const bytes = doubted.reduce((sum, sent) => sum + sent.bytes, 0);
-    return (
-      this.#connection().uploading ||
-      here.heardAt > now - INPUT_LATE_MS ||
-      now - since < INPUT_LATE_MS + bytes / BYTES_PER_MS
-    );
+    return here === undefined || this.#connection().uploading || here.heardAt > performance.now() - KEY_LATE_MS;
   }
 
   #there({ nth }: Pick<Sent, "nth">): boolean {

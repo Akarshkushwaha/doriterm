@@ -215,3 +215,24 @@ test("a new answer never makes keys look older, not even one that came quicker: 
   expect(now).toBeGreaterThan(3_700);
   expect(now).toBeLessThanOrEqual(3_701);
 });
+
+test("a host whose computer was suspended has a clock that stood still: the next answer shows it, and keys are not from its future", async () => {
+  const it = rig();
+  await answered(it, 100, 50_000);
+  jest.advanceTimersByTime(30_000);
+  // Its line stood still and moves again. It was away for 20 s: a wait of 100 ms cannot be the reason.
+  it.clock.recheck();
+  jest.advanceTimersByTime(100);
+  await it.answer(at(60_100));
+  expect(it.clock.time?.of(momentNow())).toBe(60_100);
+});
+
+test("a clock that is not known, or a host without one, is not read again only because its line moves", async () => {
+  const it = rig();
+  it.clock.recheck();
+  expect(it.questions).toHaveLength(0);
+  it.clock.ask();
+  await it.answer(null);
+  it.clock.recheck();
+  expect(it.questions).toHaveLength(1);
+});

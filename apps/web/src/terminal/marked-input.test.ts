@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { HcConnection, StreamClose } from "@doriface/client";
-import { HcRpcError, HEADER_BYTES, readInputMark } from "@doriface/protocol";
+import { HcRpcError, HEADER_BYTES, INPUT_PIECE_BYTES, readInputMark } from "@doriface/protocol";
 import { HostClocks } from "../connection/host-clock.ts";
 import { SessionInput, sessionInput } from "../connection/session-input.ts";
 import { UnprovenLinks } from "../connection/wake.ts";
@@ -24,7 +24,11 @@ function fakeStream(channel: number, took: string[]) {
   const listeners: ((bytes: Uint8Array) => void)[] = [];
   return {
     channel,
-    write: (data: string | Uint8Array) => (took.push(`${channel} unmarked ${String(data)}`), true),
+    write: (data: string | Uint8Array, between?: () => void) => {
+      for (let piece = 1; piece * INPUT_PIECE_BYTES < data.length; piece += 1) between?.();
+      took.push(`${channel} unmarked ${String(data)}`);
+      return true;
+    },
     writeAutomatic: (data: string | Uint8Array) => (took.push(`${channel} automatic ${String(data)}`), true),
     writeMarked: (mark: Uint8Array, piece: Uint8Array) => {
       took.push(`${channel} ${readInputMark(mark.subarray(HEADER_BYTES))?.core ?? "?"} ${text.decode(piece)}`);
@@ -60,7 +64,7 @@ function rig(machine: string | undefined) {
     connection,
     new SessionInput(
       () => 0,
-      (on) => put(false, on),
+      (_, on) => put(false, on),
       () => false,
     ),
   );
@@ -76,7 +80,7 @@ function rig(machine: string | undefined) {
     () => stream,
   );
   const sinkOf = (to: ReturnType<typeof fakeStream>): InputSink =>
-    streamSink(to, (data, typed) => marks.write(to, data, typed));
+    streamSink(to, (data, typed, between) => marks.write(to, data, typed, between));
   const renewed: number[] = [];
   const ended = (close: Pick<StreamClose, "by" | "reason" | "from">): void => {
     const was = stream;
@@ -127,6 +131,12 @@ function rig(machine: string | undefined) {
     }
     await settled();
   };
+  /** Answers the machine's oldest question alone: a line that is slow and moves. */
+  const answerOldest = async (): Promise<void> => {
+    const at = questions.findIndex(({ clock, on }) => !clock && on === machine);
+    if (at !== -1) questions.splice(at, 1)[0]?.answer.resolve({ value: null });
+    await settled();
+  };
   const fail = async (): Promise<void> => {
     for (const { answer: question } of questions.splice(0)) question.reject(new Error("lost the line"));
     await settled();
@@ -140,6 +150,7 @@ function rig(machine: string | undefined) {
     took,
     questions,
     answer,
+    answerOldest,
     fail,
     ended,
     opened,
@@ -150,6 +161,14 @@ function rig(machine: string | undefined) {
     stream: () => stream,
   };
 }
+/** So many pieces of a paste, one every 3 s. */
+async function slowly(it: ReturnType<typeof rig>, pieces: number): Promise<void> {
+  if (pieces === 0) return;
+  jest.advanceTimersByTime(3 * S);
+  await it.answerOldest();
+  return slowly(it, pieces - 1);
+}
+
 const near = { v: 1, core: NEAR, now: 5_000 };
 const far = { v: 1, core: FAR, now: 90_000 };
 
@@ -229,9 +248,10 @@ test("while the terminal prints, or a large paste is still on its way, no answer
   const pasting = rig("b");
   pasting.held.send("x".repeat(160_000), "paste");
   await pasting.answer(near, far);
-  jest.advanceTimersByTime(45 * S);
+  // 160 KB at 5 KB a second: an answer from between the pieces every 3 s.
+  await slowly(pasting, 9);
   expect(pasting.held.held).toBe(false);
-  jest.advanceTimersByTime(10 * S);
+  jest.advanceTimersByTime(11 * S);
   expect(pasting.held.held).toBe(true);
 });
 
@@ -527,7 +547,7 @@ for (const [what, how, told] of [
     // At once, not after the pace of the questions: what breaks from here on answers it with an error.
     expect(it.questions.map(({ clock, on }) => [clock, on])).toEqual([[false, "b"]]);
     if (how === "breaks") await it.fail();
-    if (how === "silent") jest.advanceTimersByTime(10 * S);
+    if (how === "silent") jest.advanceTimersByTime(11 * S);
     if (how === "answers") {
       await it.answer(near, far);
       jest.advanceTimersByTime(1 * S);
@@ -708,7 +728,7 @@ test("a large paste to a host without a clock, over a line of 5 KB a second: no 
   await it.answer(null, null);
   await it.answer(null, null);
   it.held.send("x".repeat(200_000), "paste");
-  jest.advanceTimersByTime(40 * S);
+  await slowly(it, 12);
   expect(it.held.held).toBe(false);
   await it.answer(null, null);
   expect(it.held.held).toBe(false);

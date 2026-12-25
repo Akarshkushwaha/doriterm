@@ -1,10 +1,10 @@
 import { HcRpcError } from "@doriface/protocol";
-import { ageMs, type Moment, momentNow, sleptSince } from "./moment.ts";
+import { LineClock } from "./line-clock.ts";
+import { ageMs, type Moment, momentNow } from "./moment.ts";
+import { pageHidden } from "./visibility-watch.ts";
 
 /** A typed key reaches the terminal within this of the keystroke, or the person is told that it was not sent (#5286). */
 export const KEY_LATE_MS = 10_000;
-/** The slowest line a paste is still given its time on, 4 KB/s: what is behind it is no sign of a stalled one before that. */
-export const BYTES_PER_MS = 4;
 /** How long after an answer the next question may go out: a person's typing costs one small call a second at most. */
 const ASK_EVERY_MS = 1_000;
 /**
@@ -13,22 +13,27 @@ const ASK_EVERY_MS = 1_000;
  */
 const ASK_AFTER_MS = 8;
 
+/** A line that stood still for this long: the computer behind it may have been suspended. */
+const STOOD_MS = 2_000;
+
 /** Whether a question failed because a line is gone. Any other error comes from a core that got as far as it. */
 export const saysNoLine = (error: unknown): boolean => !(error instanceof HcRpcError) || error.kind === "unavailable";
 
 /** A key or a paste that went out. */
 export interface AskedFor {
   readonly kind: "key" | "paste";
-  /** The keystroke, or when it was pasted. */
-  readonly at: Moment;
-  /** How many bytes were pasted; 0 for a key. */
-  readonly bytes: number;
+  /** Its last record in the session. */
+  readonly last: number;
   readonly late: () => void;
 }
 
-/** A key whose question has not gone out, and how much later than a key may be its answer may come. */
-interface UnaskedKey extends Pick<AskedFor, "at" | "late"> {
-  readonly allowMs: number;
+/** A key without an answer yet. */
+interface Unanswered extends Pick<AskedFor, "last" | "late"> {
+  readonly nth: number;
+  /** What the line's clock said when it was written. */
+  readonly from: number;
+  /** The line stood still for too long with this key on it. */
+  readonly tooLong: boolean;
 }
 
 /**
@@ -38,47 +43,75 @@ interface UnaskedKey extends Pick<AskedFor, "at" | "late"> {
 export type AnswerNews = "answered" | "silent" | "failed";
 
 /**
- * Which of the keys and pastes written for one machine's core are known to have reached it: it is asked something right
- * behind them and gets both in that order. Any other sign of it would not do, since a program that prints gives them all
- * the time.
+ * Runs `ask` after `ms`, or at once when the page is hidden or gets hidden before: a browser holds a hidden page's timers
+ * back, for a minute and more, and nobody looks at an echo there that the answer could get in the way of. It can hold back
+ * those of a page in use as well, so the answer runs `ask` when it is overdue.
+ */
+function soon(ask: () => void, ms: number): () => void {
+  if (pageHidden()) {
+    ask();
+    return () => undefined;
+  }
+  const from = momentNow();
+  const page = globalThis.document as Document | undefined;
+  const now = (): void => {
+    clearTimeout(timer);
+    page?.removeEventListener("visibilitychange", now);
+    ask();
+  };
+  const timer = setTimeout(now, ms);
+  page?.addEventListener("visibilitychange", now);
+  return () => {
+    if (ageMs(from) >= ms) now();
+  };
+}
+
+/**
+ * Which of the keys and pastes written for one machine's core are known to have reached it, and which came late: it is
+ * asked something right behind them and gets both in that order. Any other sign of it would not do, since a program that
+ * prints gives them all the time.
  */
 export class InputAnswers {
-  readonly #ask: () => Promise<unknown>;
+  readonly #ask: (queued: boolean) => Promise<unknown>;
   /** Ask behind every key without waiting for the last answer. */
   readonly #everyKey: boolean;
+  readonly #movesAgain: () => void;
   readonly #news: ((news: AnswerNews) => void) | undefined;
-  readonly #uploading: () => boolean;
-  #unasked: UnaskedKey[] = [];
+  /** Its line's: no other machine's answer says that this one moves. */
+  readonly #clock: LineClock;
+  #unanswered: Unanswered[] = [];
+  /** A question is out, and no other goes before its answer. */
   #asking = false;
-  #askSoon: ReturnType<typeof setTimeout> | undefined;
-  /** How often the session was carried on or ended: a question from before says nothing about how long its keys took. */
-  #breaks = 0;
+  /** A question is booked: asks when it is overdue. */
+  #booked: (() => void) | undefined;
+  /** When the last answer came. */
+  #answeredAt: Moment | undefined;
+  /** Questions out, and what the clock said when the first of them went, or when silence was last told. */
+  #out = 0;
+  #waitsFrom = 0;
   /**
    * The last input written for this machine, and up to which an answer has shown them to be there. Counted, not timed: a
    * browser's clock can give a key and the question before it the same time.
    */
   #last = 0;
   #answeredTo = 0;
-  /** Bytes pasted, and how many of them are there: what is typed behind them takes as long. */
-  #pasted = 0;
-  #pastedThere = 0;
 
-  /** `ask`: a small call the core answers at once. `news`: told of another machine's answers and silences. */
+  /**
+   * `ask`: a small call the core answers at once; `queued` when it goes out between the pieces of a large input. `news`:
+   * told of another machine's answers and silences. `movesAgain`: the line stood still for a while, and has answered.
+   */
   constructor(
-    ask: () => Promise<unknown>,
+    ask: (queued: boolean) => Promise<unknown>,
     uploading: () => boolean,
     everyKey: boolean,
+    movesAgain: () => void,
     news?: (news: AnswerNews) => void,
   ) {
     this.#ask = ask;
-    this.#uploading = uploading;
     this.#everyKey = everyKey;
+    this.#movesAgain = movesAgain;
     this.#news = news;
-  }
-
-  /** How much longer an answer may take for what is pasted and has none yet; a file's size is not known here. */
-  #allowMs(): number {
-    return this.#uploading() ? Number.POSITIVE_INFINITY : (this.#pasted - this.#pastedThere) / BYTES_PER_MS;
+    this.#clock = new LineClock(uploading, news === undefined ? undefined : () => this.#listen());
   }
 
   arrived(nth: number): boolean {
@@ -90,63 +123,110 @@ export class InputAnswers {
     this.#answeredTo = Math.max(this.#answeredTo, inputs);
   }
 
-  broke(): void {
-    this.#breaks += 1;
+  /** The session's input `nth` went to this machine. */
+  wrote(nth: number, { kind, last, late }: AskedFor): void {
+    this.#last = nth;
+    if (kind === "key") this.#unanswered.push({ nth, last, late, from: this.#clock.ms, tooLong: false });
+    if (this.#booked === undefined) this.#book();
+    else this.#booked();
   }
 
-  /** The session's input `nth` went to this machine. */
-  wrote(nth: number, input: AskedFor): void {
-    this.#last = nth;
-    if (input.kind === "paste") this.#pasted += input.bytes;
-    else this.#unasked.push({ at: input.at, allowMs: this.#allowMs(), late: input.late });
-    if (this.#askSoon === undefined)
-      this.#askSoon = setTimeout(() => {
-        this.#askSoon = undefined;
-        this.#question();
-      }, ASK_AFTER_MS);
-  }
+  /** Asks between the pieces of a large input: the answers say that the line moves. */
+  readonly between = (): void => void this.#question(true);
 
   /** Asks at once, whatever is out: for whoever must know now whether the machine answers. */
   askNow(): void {
-    void this.#put(this.#unasked.splice(0));
+    void this.#question();
   }
 
-  #question(): void {
-    if (this.#asking || (this.#unasked.length === 0 && this.#pasted === this.#pastedThere)) return;
+  /** The line under the session is gone. */
+  lineLost(): void {
+    this.#clock.stop();
+  }
+
+  /** The session goes on, or has ended: the host has the records before `received`, which came before the line was lost. */
+  hostHas(received: number): void {
+    this.#judge();
+    this.#tellLate(({ last }) => last < received);
+    // What it lacks is judged by when it was typed (SessionInput.endsAt).
+    this.#unanswered = [];
+  }
+
+  /** Books the next question, for whatever has none yet: right behind the keys, and a second after the last answer. */
+  #book(): void {
+    if (this.#asking || this.#last <= this.#answeredTo) return;
+    const paceMs = this.#answeredAt === undefined ? 0 : ASK_EVERY_MS - ageMs(this.#answeredAt);
+    let asked = false;
+    const overdue = soon(
+      () => {
+        asked = true;
+        this.#booked = undefined;
+        void this.#paced();
+      },
+      Math.max(ASK_AFTER_MS, paceMs),
+    );
+    if (!asked) this.#booked = overdue;
+  }
+
+  /** The question behind the input: one at a time, but behind every key where nothing says afterwards what arrived. */
+  async #paced(): Promise<void> {
     this.#asking = !this.#everyKey;
-    const settled = this.#put(this.#unasked.splice(0));
-    if (this.#everyKey) return;
-    void settled.then(() => setTimeout(() => ((this.#asking = false), this.#question()), ASK_EVERY_MS));
+    const answered = await this.#question();
+    this.#asking = false;
+    if (!answered || this.#everyKey) return;
+    this.#answeredAt = momentNow();
+    this.#book();
   }
 
-  /** Asks once. An answer that takes long says of `keys` that they may have come late. */
-  async #put(keys: readonly UnaskedKey[]): Promise<void> {
-    const [pasted, last, breaks] = [this.#pasted, this.#last, this.#breaks];
-    // Pasted since the keys were written: the question goes behind it, so its answer says when the paste was through.
-    const nowMs = this.#allowMs();
-    const asked = momentNow();
-    const overdue = this.#news === undefined ? undefined : setTimeout(() => this.#overdue(asked), KEY_LATE_MS);
+  /** Asks once. False when a line ends first: whoever closes it says then what became of the keys. */
+  async #question(queued = false): Promise<boolean> {
+    const last = this.#last;
+    this.#clock.asked();
+    const from = this.#clock.ms;
+    if (this.#out === 0) this.#waitsFrom = this.#clock.ms;
+    this.#out += 1;
     try {
-      await this.#ask();
+      await this.#ask(queued);
     } catch (error) {
-      // A connection that ends answers nothing: its end says what became of the keys.
-      if (saysNoLine(error)) return this.#news?.("failed");
+      if (saysNoLine(error)) {
+        this.#out -= 1;
+        this.#clock.failed();
+        this.#news?.("failed");
+        return false;
+      }
       // Any other error is an answer: the core got as far as the question.
-    } finally {
-      clearTimeout(overdue);
     }
-    this.#pastedThere = Math.max(this.#pastedThere, pasted);
+    this.#out -= 1;
+    this.#judge();
+    const stood = this.#clock.stoodStill(from) >= STOOD_MS;
+    this.#clock.answered();
+    if (stood) this.#movesAgain();
     this.arrivedTo(last);
     this.#news?.("answered");
-    // The answer waited out a break, not the keys: the host had them, or the session has judged them.
-    if (this.#breaks !== breaks) return;
-    const late = keys.filter(({ at, allowMs }) => ageMs(at) >= KEY_LATE_MS + Math.max(allowMs, nowMs));
-    for (const tell of new Set(late.map((key) => key.late))) tell();
+    this.#tellLate(({ nth }) => nth <= last);
+    return true;
   }
 
-  /** Asks anew: the first question may be on a line that is gone. Time asleep was not the machine's silence. */
-  #overdue(asked: Moment): void {
-    void this.#put([]);
-    if (!sleptSince(asked)) this.#news?.("silent");
+  /** Asks anew when nothing was answered for too long: the first question may be on a line that is gone. */
+  #listen(): void {
+    if (this.#out === 0 || this.#clock.stoodStill(this.#waitsFrom) < KEY_LATE_MS) return;
+    this.#waitsFrom = this.#clock.ms;
+    this.askNow();
+    this.#news?.("silent");
+  }
+
+  /** Marks the keys that were on the line while it stood still for too long. */
+  #judge(): void {
+    this.#unanswered = this.#unanswered.map((key) => ({
+      ...key,
+      tooLong: key.tooLong || this.#clock.stoodStill(key.from) >= KEY_LATE_MS,
+    }));
+  }
+
+  /** The keys `there` have reached the core: a terminal with one that was on its way too long is told, once. */
+  #tellLate(there: (key: Unanswered) => boolean): void {
+    const arrived = this.#unanswered.filter(there);
+    this.#unanswered = this.#unanswered.filter((key) => !there(key));
+    for (const tell of new Set(arrived.filter(({ tooLong }) => tooLong).map(({ late }) => late))) tell();
   }
 }

@@ -40,9 +40,10 @@ export interface InputNotices {
  */
 export class SessionInput {
   readonly #sent: () => number;
-  readonly #ask: (machine: string | undefined) => Promise<unknown>;
+  readonly #ask: (queued: boolean, machine: string | undefined) => Promise<unknown>;
   readonly #uploading: () => boolean;
   readonly #everyKey: boolean;
+  readonly #movesAgain: ((machine: string | undefined) => void) | undefined;
   /** What each core has answered: the one the page is connected to, and those of the machines it lists, by name. */
   readonly #answers = new Map<string | undefined, InputAnswers>();
   #written: Written[] = [];
@@ -56,28 +57,32 @@ export class SessionInput {
   /**
    * `sent`: how many records the session has sent. `ask`: a small call the core of that machine answers at once; without
    * a name, the core the page is connected to. `uploading`: whether a large request, a file, may still be on its way.
-   * `everyKey`: ask behind every key without waiting for the last answer.
+   * `everyKey`: ask behind every key without waiting for the last answer. `queued`: it goes out between the pieces of a
+   * large input. `movesAgain`: the line to that machine's core moves again after it stood still for a while.
    */
   constructor(
     sent: () => number,
-    ask: (machine: string | undefined) => Promise<unknown>,
+    ask: (queued: boolean, machine: string | undefined) => Promise<unknown>,
     uploading: () => boolean,
     everyKey = false,
+    movesAgain?: (machine: string | undefined) => void,
   ) {
     this.#everyKey = everyKey;
     this.#sent = sent;
     this.#ask = ask;
     this.#uploading = uploading;
+    this.#movesAgain = movesAgain;
   }
 
   #of(machine: string | undefined): InputAnswers {
     const known = this.#answers.get(machine);
     if (known !== undefined) return known;
-    const ask = (): Promise<unknown> => this.#ask(machine);
+    const ask = (queued: boolean): Promise<unknown> => this.#ask(queued, machine);
+    const moves = (): void => this.#movesAgain?.(machine);
     const answers =
       machine === undefined
-        ? new InputAnswers(ask, this.#uploading, this.#everyKey)
-        : new InputAnswers(ask, this.#uploading, false, (news) => {
+        ? new InputAnswers(ask, this.#uploading, this.#everyKey, moves)
+        : new InputAnswers(ask, this.#uploading, false, moves, (news) => {
             for (const listener of listeners) listener(this, machine, news);
           });
     this.#answers.set(machine, answers);
@@ -115,31 +120,31 @@ export class SessionInput {
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
   write(
-    write: () => boolean,
-    {
-      kind,
-      at,
-      lineBegun,
-      bytes,
-      machine,
-    }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly bytes: number; readonly machine?: string },
+    write: (between: () => void) => boolean,
+    { kind, at, lineBegun, machine }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly machine?: string },
     { notSent, late }: InputNotices,
   ): boolean {
     // Nobody is told about these, and a session is not ended for them.
-    if (kind === "pointer" || kind === "answer") return write();
+    if (kind === "pointer" || kind === "answer") return write(() => undefined);
     const first = this.#sent();
-    const written = write();
+    const answers = this.#of(machine);
+    const written = write(answers.between);
     if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    this.#of(machine).wrote(this.#inputs, { kind, at, bytes, late });
+    answers.wrote(this.#inputs, { kind, last: this.#sent() - 1, late });
     return true;
+  }
+
+  /** The line under the session is gone. */
+  lineLost(): void {
+    for (const answers of this.#answers.values()) answers.lineLost();
   }
 
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
-    for (const answers of this.#answers.values()) answers.broke();
+    for (const answers of this.#answers.values()) answers.hostHas(received);
     this.#breakOpen = true;
     // It has ended, and that was told: another try must not send the rest after all.
     if (this.#end !== null) return Math.max(this.#end, received);

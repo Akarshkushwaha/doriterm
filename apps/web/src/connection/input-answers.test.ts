@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
 import { HcRpcError } from "@doriface/protocol";
 import { InputAnswers } from "./input-answers.ts";
-import { momentNow } from "./moment.ts";
 
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => {
@@ -17,6 +16,7 @@ const settled = (turns = 6): Promise<void> =>
 function rig() {
   const questions: PromiseWithResolvers<unknown>[] = [];
   const news: string[] = [];
+  const moved: string[] = [];
   const answers = new InputAnswers(
     () => {
       const question = Promise.withResolvers<unknown>();
@@ -25,13 +25,15 @@ function rig() {
     },
     () => false,
     false,
+    () => void moved.push("moves"),
     (what) => news.push(what),
   );
   return {
     answers,
     questions,
     news,
-    key: (nth: number) => answers.wrote(nth, { kind: "key", at: momentNow(), bytes: 0, late: () => undefined }),
+    moved,
+    key: (nth: number) => answers.wrote(nth, { kind: "key", last: nth, late: () => undefined }),
     answer: async (nth = questions.length - 1) => {
       questions[nth]?.resolve(null);
       await settled();
@@ -73,18 +75,43 @@ test("a question that comes back unanswered shows nothing, and says so", async (
   expect([it.answers.arrived(1), it.news]).toEqual([false, ["failed"]]);
 });
 
-test("no answer for 10 s is a silence, told each time anew until one comes; time asleep is none", async () => {
+test("no answer for 10 s is a silence, told each time anew until one comes; an hour asleep is hardly any", async () => {
   const it = rig();
   it.key(1);
-  jest.advanceTimersByTime(8 + 9_999);
+  jest.advanceTimersByTime(8 + 9_000);
   expect(it.news).toEqual([]);
-  jest.advanceTimersByTime(1);
+  jest.advanceTimersByTime(1_000);
   expect([it.news, it.questions.length]).toEqual([["silent"], 2]);
   jest.advanceTimersByTime(5_000);
   setSystemTime(new Date(Date.now() + 3_600_000));
-  jest.advanceTimersByTime(5_000);
-  expect([it.news, it.questions.length]).toEqual([["silent"], 3]);
+  jest.advanceTimersByTime(2_000);
+  expect(it.news).toEqual(["silent"]);
+  jest.advanceTimersByTime(3_000);
+  expect([it.news, it.questions.length]).toEqual([["silent", "silent"], 3]);
   await it.answer();
   jest.advanceTimersByTime(60_000);
-  expect([it.news, it.questions.length]).toEqual([["silent", "answered"], 3]);
+  expect([it.news.slice(0, 3), it.answers.arrived(1)]).toEqual([["silent", "silent", "answered"], true]);
+});
+
+test("the browser holds the page back for a minute: the machine is not called silent for it", async () => {
+  const it = rig();
+  it.key(1);
+  jest.advanceTimersByTime(8 + 1_000);
+  setSystemTime(new Date(Date.now() + 60_000));
+  jest.advanceTimersByTime(1_000);
+  await it.answer();
+  expect(it.news).toEqual(["answered"]);
+});
+
+test("a line that answers after it stood still says so, a quick one does not", async () => {
+  const it = rig();
+  it.key(1);
+  jest.advanceTimersByTime(8 + 100);
+  await it.answer();
+  expect(it.moved).toHaveLength(0);
+  jest.advanceTimersByTime(2_000);
+  it.key(2);
+  jest.advanceTimersByTime(8 + 3_000);
+  await it.answer();
+  expect(it.moved).toHaveLength(1);
 });

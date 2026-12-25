@@ -119,7 +119,7 @@ function usePasting(wt: WTerm | null): () => boolean {
 }
 
 const sinkOf = (stream: TerminalStream, marks: MarkedInput): InputSink =>
-  streamSink(stream, (data, typed) => marks.write(stream, data, typed));
+  streamSink(stream, (data, typed, between) => marks.write(stream, data, typed, between));
 
 /** What a pane does with what the person types: one ordered path to the program, queued while no stream is open. */
 export function useTerminalInput(sources: InputSources): TerminalInputPath {
