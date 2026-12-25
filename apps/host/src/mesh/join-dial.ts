@@ -115,6 +115,15 @@ export function alreadyJoined(
 }
 
 /**
+ * The command that leaves this host's mesh, with the full path: a computer that only has the desktop app has no
+ * doriface-host on its PATH (#5263).
+ */
+export function meshLeaveCommand(stateDir: string): string {
+  const program = runsFromSource() ? "doriface-host" : shellQuote(process.execPath);
+  return `${program} mesh leave${stateDir === defaultStateDir() ? "" : ` --state-dir ${shellQuote(stateDir)}`}`;
+}
+
+/**
  * A computer that runs its own terminals in the desktop app has a mesh of its own, made by the app without a question
  * (#3258), so "leave first" is news to the person (#5263). The host never leaves it by itself: a phone may be paired
  * there, and its vault is that mesh's alone. The refusal says what is in it and what to run.
@@ -123,9 +132,7 @@ function inMeshAlready(meshId: string, index: AuthorizeIndex | undefined, stateD
   if (index === undefined || index.machineCount > 1)
     return `this host is in mesh ${meshId} already: run mesh leave first`;
   const clients = index.clients().map((client) => client.name);
-  // The full path: a computer that only has the desktop app has no doriface-host on its PATH.
-  const program = runsFromSource() ? "doriface-host" : shellQuote(process.execPath);
-  const leave = `${program} mesh leave${stateDir === defaultStateDir() ? "" : ` --state-dir ${shellQuote(stateDir)}`}`;
+  const leave = meshLeaveCommand(stateDir);
   const held = clients.length === 0 ? "" : `, used by ${clients.join(", ")}`;
   return (
     `this computer has a mesh of its own already${held}. To join another one, run this here, then join again: ${leave}\n` +
