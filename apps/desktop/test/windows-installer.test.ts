@@ -28,7 +28,8 @@ type Installer = "starts" | "may not run" | "gone";
 
 /**
  * electron-updater's own Windows install, with programs of ours for the installer and for elevate.exe. The real one ends
- * with 1 when Windows did not start what it was given, for a person's No as well, and says why on its error output.
+ * with 1 when Windows did not start what it was given, for a person's No as well, and only the first letter of its words
+ * arrives.
  */
 function windowsInstall(installer: Installer, elevate = 0, admin = false) {
   const dir = mkdtempSync(join(tmpdir(), "windows-installer-"));
@@ -37,7 +38,7 @@ function windowsInstall(installer: Installer, elevate = 0, admin = false) {
   const setup = join(dir, "setup.exe");
   const log = join(dir, "log");
   const steps: string[] = [];
-  program(join(dir, "elevate.exe"), `echo "elevate $*" >> ${log}; echo "Access is denied." >&2; exit ${elevate}`);
+  program(join(dir, "elevate.exe"), `echo "elevate $*" >> ${log}; printf T >&2; exit ${elevate}`);
   if (installer !== "gone") program(setup, `echo "setup $*" >> ${log}`);
   if (installer === "may not run") chmodSync(setup, 0o644);
   let tell: () => void = quiet;
@@ -112,7 +113,7 @@ onUnix("one that Windows does not start is told, the app stays, and the next pre
   pc.hold();
   await pc.press(2);
   await quitWouldHaveCome();
-  const said = "Windows did not start the installer as administrator: Access is denied";
+  const said = "Windows did not start the installer as administrator";
   expect(pc.steps).toEqual(["asking", said]);
   expect(pc.ran()).toBe(`elevate ${pc.setup} --updated --force-run\n`);
   chmodSync(pc.setup, 0o755);

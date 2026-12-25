@@ -22,19 +22,17 @@ export interface InstallerStart {
 
 const sentence = (text: string): string => text.trim().replace(/\.$/, "");
 
-/** Runs elevate.exe, which ends once Windows has started the program or has not: 0 or 1, with the reason in words. */
+/**
+ * Runs elevate.exe, which ends once Windows has started the program or has not: 0 or 1. Its words are not read: on
+ * Windows 2025 only the first letter of them arrives.
+ */
 const elevate = (program: string, args: readonly string[]): Promise<void> =>
   new Promise((resolve, reject) => {
-    const asked = spawn(program, args, { stdio: ["ignore", "ignore", "pipe"], detached: true });
-    let words = "";
-    asked.stderr.setEncoding("utf8").on("data", (part: string) => (words += part));
+    const asked = spawn(program, args, { stdio: "ignore", detached: true });
     asked.on("error", reject);
-    asked.on("close", (code) => {
-      if (code === 0) return resolve();
-      // It writes them in the system's language, but not in one encoding: only plain letters are sure to be right.
-      const reason = /^[\x20-\x7e\r\n]+$/.test(words) ? `: ${sentence(words)}` : "";
-      reject(new Error(`Windows did not start the installer as administrator${reason}`));
-    });
+    asked.on("close", (code) =>
+      code === 0 ? resolve() : reject(new Error("Windows did not start the installer as administrator")),
+    );
   });
 
 function reasonOf(error: unknown): string {
