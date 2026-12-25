@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { endSweeper } from "../end-sweeper.ts";
 import { type HcTarget } from "../mesh/hc-machines.ts";
-import { FakeCore } from "../testing/fake-core.ts";
+import { AnsweringCore } from "../testing/answering-core.ts";
 import { resumeWatch, type ResumeWatch } from "./resume-watch.ts";
 
 /** The handshake deadline the test core names; the production default is 10 s (HcConnection's own). */
@@ -20,7 +20,7 @@ const REPLIES: Record<string, object> = {
 };
 
 /** A watch over `core`, with its scratch state dir; tests remove the dir when done. */
-function watched(core: FakeCore): { readonly resume: ResumeWatch; readonly dir: string } {
+function watched(core: AnsweringCore): { readonly resume: ResumeWatch; readonly dir: string } {
   const dir = mkdtempSync(join(tmpdir(), "resume-watch-stop-"));
   return {
     resume: resumeWatch({
@@ -51,7 +51,7 @@ async function unhandledRejectionsDuring(run: () => Promise<void>): Promise<unkn
 
 describe("a resume watch that stops while its core connection is under way", () => {
   test("stop ends an unanswered hello promptly instead of waiting out the handshake deadline", async () => {
-    const core = new FakeCore(undefined);
+    const core = new AnsweringCore(undefined);
     const { resume, dir } = watched(core);
     try {
       void resume.ensure();
@@ -69,7 +69,7 @@ describe("a resume watch that stops while its core connection is under way", () 
   });
 
   test("a watch that opened answers its hello, and stop stays prompt after it finished", async () => {
-    const core = new FakeCore(REPLIES);
+    const core = new AnsweringCore(REPLIES);
     const { resume, dir } = watched(core);
     try {
       await resume.ensure(); // the handshake, subscribe and restore all land
@@ -83,7 +83,7 @@ describe("a resume watch that stops while its core connection is under way", () 
   });
 
   test("a second stop settles at once", async () => {
-    const core = new FakeCore(REPLIES);
+    const core = new AnsweringCore(REPLIES);
     const { resume, dir } = watched(core);
     try {
       await resume.ensure();
@@ -97,7 +97,7 @@ describe("a resume watch that stops while its core connection is under way", () 
   });
 
   test("the end sweeper over the same silent core stops promptly: the harness reads the deadline", async () => {
-    const core = new FakeCore(undefined);
+    const core = new AnsweringCore(undefined);
     const ends = endSweeper(
       CORE,
       () => undefined,

@@ -30,7 +30,7 @@ export type Reply = object | ((params: unknown) => object | Promise<object>);
  * `replies`, or, given none, stays silent — a core that never answers a hello. `helloArrived`
  * settles once the client's hello is in, so a test can stop while the handshake is in flight.
  */
-export class FakeCore implements ByteLink {
+export class AnsweringCore implements ByteLink {
   readonly helloArrived = Promise.withResolvers<void>();
   closed = false;
   readonly #replies: Readonly<Record<string, Reply>> | undefined;

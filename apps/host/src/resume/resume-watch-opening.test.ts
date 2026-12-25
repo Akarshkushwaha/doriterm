@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FakeCore } from "../testing/fake-core.ts";
+import { AnsweringCore } from "../testing/answering-core.ts";
 import { ResumeStore } from "./records.ts";
 import { resumeWatch, type ResumeWatch } from "./resume-watch.ts";
 import type { RunStarted } from "./run-tokens.ts";
@@ -44,7 +44,7 @@ function opening(
     return known;
   };
   let channel = 10;
-  const core = new FakeCore({
+  const core = new AnsweringCore({
     "events.subscribe": { channel: 5, seq: 0, terminals: [] },
     "terminal.list": list,
     "terminal.get": (params) => live(addressOf(params)),
