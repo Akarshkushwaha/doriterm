@@ -137,7 +137,10 @@ export class TerminalStream implements ChannelHandler {
     return () => {};
   }
 
-  /** Human input. False when the stream is no longer open. */
+  /**
+   * Human input. False when the stream is no longer open and nothing of it went out; the connection's end says what became
+   * of input that went out in part.
+   */
   write(data: string | Uint8Array): boolean {
     return this.#input(FrameKind.Data, data);
   }
@@ -266,7 +269,8 @@ export class TerminalStream implements ChannelHandler {
     const bytes = typeof data === "string" ? utf8.encode(data) : data;
     for (let offset = 0; offset < bytes.byteLength; offset += INPUT_CHUNK_BYTES) {
       const chunk = bytes.subarray(offset, offset + INPUT_CHUNK_BYTES);
-      if (!this.#sent(() => this.#wire.send(this.channel, kind, chunk))) return false;
+      // What went out is not taken back: refused as a whole, the caller would send its beginning a second time.
+      if (!this.#sent(() => this.#wire.send(this.channel, kind, chunk))) return offset > 0;
     }
     return true;
   }

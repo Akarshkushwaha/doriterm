@@ -73,7 +73,7 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
       trackSessionResumed(opened.path);
     },
     failed: hooks.failed,
-    endInDoubt: () => input.endInDoubt,
+    askEndAgain: () => input.askEndAgain(),
     log: hooks.log,
     sight: hooks.sight,
   });

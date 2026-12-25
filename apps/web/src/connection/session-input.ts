@@ -74,6 +74,8 @@ export class SessionInput {
   #beforeEnd = 0;
   /** How many inputs the host has said to have. The core may not have them, or have dropped them for a lost program. */
   #hostHas = 0;
+  /** The host has said how much it has since `askEndAgain` was last answered. */
+  #endHeard = false;
   /** Pastes written, and how many of them an answer has shown to be there: what is typed behind one takes as long as it. */
   #pastes = 0;
   #pastesThere = 0;
@@ -118,9 +120,14 @@ export class SessionInput {
     return nth <= Math.max(this.#answeredTo, this.#hostHas);
   }
 
-  /** The session has ended, and input before its end is not known to be there: the host can say so if asked once more. */
-  get endInDoubt(): boolean {
-    return this.#end !== null && !this.onHost(this.#beforeEnd);
+  /**
+   * Whether to ask the host once more what it has: the session has ended, and input before its end is not known to be
+   * there. Not again after a try the host refused without a word about it, since it holds the session no longer.
+   */
+  askEndAgain(): boolean {
+    const heard = this.#endHeard;
+    this.#endHeard = false;
+    return heard && !this.onHost(this.#beforeEnd);
   }
 
   /** Whether a program may have ended during the last break without the page having heard of it (`breakOver`). */
@@ -214,6 +221,7 @@ export class SessionInput {
 
   /** Notes what the host has: with every record up to the end, all input before it is there. */
   #endAt(end: number, received: number): number {
+    this.#endHeard = true;
     if (received >= end) this.#hostHas = this.#beforeEnd;
     return Math.max(end, received);
   }

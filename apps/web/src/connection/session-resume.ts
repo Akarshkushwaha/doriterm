@@ -45,7 +45,7 @@ export interface ResumeHooks {
    * A refusal is final, but the session ended at a key that must not be sent any more, and what lies before it is not
    * known to be there: the next try hears what the host has, and sends the rest up to that key again.
    */
-  readonly endInDoubt?: (() => boolean) | undefined;
+  readonly askEndAgain?: (() => boolean) | undefined;
   readonly log?: ((line: string) => void) | undefined;
   readonly now?: (() => number) | undefined;
   /** Whether the page is in the background now; the document's own visibility unless a test passes another. */
@@ -66,7 +66,7 @@ export class ResumeAbandonedError extends SecureLinkError {
   }
 }
 
-/** How often the host is asked what it has of a session that ended (`ResumeHooks.endInDoubt`). */
+/** How often the host is asked what it has of a session that ended (`ResumeHooks.askEndAgain`). */
 const END_ASKED_AT_MOST = 3;
 
 /**
@@ -236,7 +236,7 @@ export class SessionResumer {
           if (error === WOKE) continue;
           last = error;
           if (isFinal(error)) {
-            if (this.#hooks.endInDoubt?.() !== true || endAsked >= END_ASKED_AT_MOST) break;
+            if (this.#hooks.askEndAgain?.() !== true || endAsked >= END_ASKED_AT_MOST) break;
             endAsked += 1;
             continue;
           }

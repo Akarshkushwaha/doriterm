@@ -24,6 +24,13 @@ async function settle(ms = 0): Promise<void> {
   for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
 }
 
+interface Next {
+  readonly arrives: number;
+  readonly stays: boolean;
+  /** The host holds the session no longer once it has ended. */
+  readonly forgets?: boolean;
+}
+
 type Record_ =
   | {
       readonly kind: "input";
@@ -43,6 +50,7 @@ function shared(id: string) {
   const knows = [0, 0];
   let breaks = 0;
   let dials = 0;
+  let ended = false;
   /** Typed while the connection was away or not yet proven. */
   const waited = new Set<number>();
   /** Written to a program that had just ended, with no break in between: nobody can tell that from a command that ended it. */
@@ -56,7 +64,7 @@ function shared(id: string) {
   let detach: ((reason: Error) => void) | undefined;
   let endsAt: ((from: number) => number | null) | undefined;
   /** How the next try to carry the session on goes: how much of what is sent then arrives, and whether the line stays. */
-  let next: { readonly arrives: number; readonly stays: boolean } = { arrives: Number.POSITIVE_INFINITY, stays: true };
+  let next: Next = { arrives: Number.POSITIVE_INFINITY, stays: true };
   let detached = false;
   let closed = false;
   const held = [0, 1].map((nth) => {
@@ -143,8 +151,10 @@ function shared(id: string) {
       onDetached: (listener: typeof detach) => ((detach = listener), () => undefined),
       abandon: over,
       resume: async () => {
+        if (next.forgets === true && ended) throw Object.assign(new Error("the host does not hold it"), { code: 4413 });
         const end = endsAt?.(received) ?? null;
         if (end !== null) {
+          ended = true;
           deliver(next.arrives, end);
           throw Object.assign(new Error("a record must not be sent any more"), { code: 4413 });
         }
@@ -181,7 +191,7 @@ function shared(id: string) {
       held[nth]?.send(`${name} `, kind);
     },
     /** The line goes away; the session is carried on as `how` says, once the time for a try has come. */
-    breaks: (ms: number, how: typeof next) => {
+    breaks: (ms: number, how: Next) => {
       if (line !== "up") return;
       next = how;
       line = "away";
@@ -233,6 +243,15 @@ test("a paste in one terminal, cut off as a key too old in the other ends the se
     // One dial for each time the host is asked.
     expect(whole.dials()).toBe(arrives === 1 ? 3 : 2);
   }
+});
+
+test("a host that does not hold the session any more is not asked again", async () => {
+  const both = shared("forgets");
+  both.held[0]?.send("1", "paste");
+  both.held[1]?.send("2");
+  both.breaks(HOLD_MS + 1_000, { arrives: 0, stays: false, forgets: true });
+  await settle(20);
+  expect([both.dials(), both.holdOf(0)?.why]).toEqual([2, "unknown"]);
 });
 
 test("the host has it, but the program it was for is another one by then: it is in doubt", async () => {
