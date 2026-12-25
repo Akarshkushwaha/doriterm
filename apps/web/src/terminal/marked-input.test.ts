@@ -399,34 +399,46 @@ test("a question that failed: what is typed on into the same stream goes on coun
 });
 
 const LOST = "\u0018\r\u001b[0m\u001b[2K[line to b lost; reconnecting...]";
+/** As cores 0.1.21 and 0.1.22 write it. */
+const LOST_BEFORE_23 = "\u0018\r\n[line to b lost; reconnecting...]\r\n";
 
-test("the machine's line breaks and is redialed at once: machine.list never shows it, and the old keys are in doubt all the same", async () => {
-  const it = rig("b");
-  it.held.send("a");
-  await it.answer(near, far);
-  jest.advanceTimersByTime(1 * S);
-  await it.answer(near, far);
-  it.held.send("b");
-  it.stream()?.prints(LOST);
-  // The question behind b goes over the new line, and its answer says nothing of b.
-  jest.advanceTimersByTime(1 * S);
-  await it.answer(near, far);
-  expect(it.held.held).toBe(true);
-});
+for (const [core, lost] of [
+  ["0.1.23", LOST],
+  ["0.1.22", LOST_BEFORE_23],
+] as const) {
+  test(`the machine's line breaks and is redialed at once: machine.list never shows it, and the old keys are in doubt all the same (core ${core})`, async () => {
+    const it = rig("b");
+    it.held.send("a");
+    await it.answer(near, far);
+    jest.advanceTimersByTime(1 * S);
+    await it.answer(near, far);
+    it.held.send("b");
+    it.stream()?.prints(lost);
+    // The question behind b goes over the new line, and its answer says nothing of b.
+    jest.advanceTimersByTime(1 * S);
+    await it.answer(near, far);
+    expect(it.held.held).toBe(true);
+  });
+}
 
-test("the line breaks with all input confirmed: what is typed before the repaint waits for it, and then goes in order", async () => {
-  const it = rig("b");
-  it.held.send("a");
-  await it.answer(near, far);
-  jest.advanceTimersByTime(1 * S);
-  await it.answer(near, far);
-  it.stream()?.prints(LOST);
-  it.held.send("b");
-  it.held.send("c");
-  expect([it.held.held, it.took.length]).toEqual([false, 1]);
-  it.stream()?.prints("\u0018\u001b[!p");
-  expect(it.took.map((each) => each.split(" ").at(-1))).toEqual(["a", "b", "c"]);
-});
+for (const [core, lost] of [
+  ["0.1.23", LOST],
+  ["0.1.22", LOST_BEFORE_23],
+] as const) {
+  test(`the line breaks with all input confirmed: what is typed before the repaint waits for it, and then goes in order (core ${core})`, async () => {
+    const it = rig("b");
+    it.held.send("a");
+    await it.answer(near, far);
+    jest.advanceTimersByTime(1 * S);
+    await it.answer(near, far);
+    it.stream()?.prints(lost);
+    it.held.send("b");
+    it.held.send("c");
+    expect([it.held.held, it.took.length]).toEqual([false, 1]);
+    it.stream()?.prints("\u0018\u001b[!p");
+    expect(it.took.map((each) => each.split(" ").at(-1))).toEqual(["a", "b", "c"]);
+  });
+}
 
 test("on the page's own computer those words are a program's output like any other", async () => {
   const it = rig(undefined);
@@ -456,32 +468,42 @@ test("a paste whose host does not say its time for 10 s is not sent, and the per
   expect([it.held.held, it.took]).toEqual([true, []]);
 });
 
-test("a program prints the core's own sentence: what is typed next is not lost, but goes once the machine answers", async () => {
-  const it = rig("b");
-  it.held.send("a");
-  await it.answer(near, far);
-  jest.advanceTimersByTime(1 * S);
-  await it.answer(near, far);
-  it.stream()?.prints(LOST);
-  it.held.send("b");
-  expect([it.held.held, it.took.length]).toEqual([false, 1]);
-  await it.answer(near, far);
-  expect(it.renewed).toHaveLength(1);
-  it.opened();
-  await it.answer(near, far);
-  expect([it.held.held, it.took.at(-1)?.endsWith(" b")]).toEqual([false, true]);
-});
+for (const [core, lost] of [
+  ["0.1.23", LOST],
+  ["0.1.22", LOST_BEFORE_23],
+] as const) {
+  test(`a program prints the core's own sentence: what is typed next is not lost, but goes once the machine answers (core ${core})`, async () => {
+    const it = rig("b");
+    it.held.send("a");
+    await it.answer(near, far);
+    jest.advanceTimersByTime(1 * S);
+    await it.answer(near, far);
+    it.stream()?.prints(lost);
+    it.held.send("b");
+    expect([it.held.held, it.took.length]).toEqual([false, 1]);
+    await it.answer(near, far);
+    expect(it.renewed).toHaveLength(1);
+    it.opened();
+    await it.answer(near, far);
+    expect([it.held.held, it.took.at(-1)?.endsWith(" b")]).toEqual([false, true]);
+  });
+}
 
-test("the sentence comes bundled with the repaint: the old key is in doubt, and what is typed on need not wait", async () => {
-  const it = rig("b");
-  it.held.send("a");
-  await it.answer(near, far);
-  it.stream()?.prints(`$ ${LOST}\u0018\u001b[!p$ `);
-  expect(it.held.held).toBe(true);
-  it.held.typeOn();
-  it.held.send("b");
-  expect(it.took.at(-1)).toEndWith(" b");
-});
+for (const [core, lost] of [
+  ["0.1.23", LOST],
+  ["0.1.22", LOST_BEFORE_23],
+] as const) {
+  test(`the sentence comes bundled with the repaint: the old key is in doubt, and what is typed on need not wait (core ${core})`, async () => {
+    const it = rig("b");
+    it.held.send("a");
+    await it.answer(near, far);
+    it.stream()?.prints(`$ ${lost}\u0018\u001b[!p$ `);
+    expect(it.held.held).toBe(true);
+    it.held.typeOn();
+    it.held.send("b");
+    expect(it.took.at(-1)).toEndWith(" b");
+  });
+}
 
 test("a core that says it in other words: the question that fails with the line still tells the person", async () => {
   const it = rig("b");
