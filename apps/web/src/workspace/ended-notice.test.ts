@@ -48,18 +48,18 @@ describe("what the workspace line says about an end from outside", () => {
     expect(endedText(note, 70_000)).toBe("nightly-build ended 1m ago: killed by signal 9");
   });
 
-  test("a lost holder says the process running it died", () => {
-    expect(endedWhyText(noteOf({ reason: "holder_lost" }).why)).toBe("the process running it died");
+  test("a lost terminal says it was lost, whether its holder died or a kept restart failed", () => {
+    expect(endedWhyText(noteOf({ reason: "holder_lost" }).why)).toBe("the terminal was lost");
   });
 
-  test("a terminal stopped by a restart says the machine restarted without it", () => {
-    expect(endedWhyText(noteOf({ reason: "stopped_by_restart" }).why)).toBe("the machine restarted without it");
+  test("a terminal stopped by a restart says it was no longer running after a restart", () => {
+    expect(endedWhyText(noteOf({ reason: "stopped_by_restart" }).why)).toBe("it was no longer running after a restart");
   });
 
-  test("the core's other reasons each have plain words", () => {
+  test("the core's other reasons each have plain words true in every path", () => {
     for (const [reason, text] of [
-      ["server_stop", "the core stopped"],
-      ["host_shutdown", "the machine shut down"],
+      ["server_stop", "Doriterm's terminals were stopped on the computer it ran on"],
+      ["host_shutdown", "the computer was shutting down, restarting or signing out"],
       ["signaled", "killed by a signal"],
     ] as const)
       expect(endedWhyText(noteOf({ reason }).why)).toBe(text);
@@ -87,7 +87,9 @@ describe("what the workspace line says about an end from outside", () => {
   });
 
   test("an added machine is named with the terminal", () => {
-    expect(endedWho(noteOf({ address: "box/t4", reason: "holder_lost" }))).toBe("nightly-build on box");
+    const note = noteOf({ address: "box/t4", reason: "holder_lost" });
+    expect(endedWho(note)).toBe("nightly-build on box");
+    expect(endedText(note, 10_000)).toBe("nightly-build on box ended just now: the terminal was lost");
   });
 
   test("ages read just now, minutes, hours and days", () => {
@@ -106,9 +108,15 @@ describe("ends that stay silent", () => {
       expect(endedWhy({ state: "finished", reason: "exited", exit_code, signal: null })).toBeNull();
   });
 
-  test("Ctrl+C and Ctrl+\\ say nothing", () => {
-    for (const signal of [2, 3])
+  test("Ctrl+C and Ctrl+\\ say nothing, whether exited or signaled", () => {
+    for (const signal of [2, 3]) {
       expect(endedWhy({ state: "finished", reason: "exited", exit_code: null, signal })).toBeNull();
+      expect(endedWhy({ state: "finished", reason: "signaled", exit_code: null, signal })).toBeNull();
+    }
+    expect(endedWhy({ state: "finished", reason: "signaled", exit_code: null, signal: 9 })).toEqual({
+      kind: "signal",
+      signal: 9,
+    });
   });
 
   test("a terminal the person closed here or on another device says nothing", () => {
@@ -135,7 +143,7 @@ describe("the workspace line", () => {
     const notes = endedNotices.snapshot();
     expect(endedLineLabel(notes, 70_000)).toBe("build ended just now: killed by signal 9 (+1 earlier)");
     expect(endedLineDetail(notes, 70_000)).toBe(
-      "build ended just now: killed by signal 9. api ended 1m ago: the process running it died.",
+      "build ended just now: killed by signal 9. api ended 1m ago: the terminal was lost.",
     );
   });
 
@@ -155,7 +163,7 @@ describe("the workspace line", () => {
     expect(endedNotices.saysEnded("t7")).toBe(false);
     recordEnded(finished({ address: "t9", name: "test", reason: "stopped_by_restart", finished_ms: 80_000 }));
     expect(endedLineLabel(endedNotices.snapshot(), 80_000)).toBe(
-      "test ended just now: the machine restarted without it",
+      "test ended just now: it was no longer running after a restart",
     );
   });
 

@@ -4,8 +4,10 @@ import type { Page } from "@playwright/test";
 import { crashProgram, startShell } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
 import { paneOf, type SeedSpace, seedSpaces } from "./layout-doc.ts";
+import { MACHINE_NAME } from "./machine.ts";
 import { hcOn } from "./machine-switch.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
+import { rows } from "./sidebar-measure.ts";
 import { tabs } from "./tab-strip.ts";
 
 endOwnTerminals();
@@ -85,7 +87,7 @@ test("a shell killed with signal 9 leaves a line after a minute until dismissed,
   await expect(paneOf(page, next)).toBeVisible();
 });
 
-test("a lost holder leaves a line saying the process running it died", async ({ page }) => {
+test("a lost holder leaves a line saying the terminal was lost", async ({ page }) => {
   const address = startShell("host", "holder-ended");
   seed([{ id: "tb-holder", name: "", terminal: address }]);
   await page.goto("/");
@@ -101,11 +103,11 @@ test("a lost holder leaves a line saying the process running it died", async ({ 
   await expect(paneOf(page, address)).toBeHidden({ timeout: 15_000 });
   const line = ended(page);
   await expect(line).toBeVisible({ timeout: 15_000 });
-  await expect(line).toHaveText("holder-ended ended just now: the process running it died");
+  await expect(line).toHaveText("holder-ended ended just now: the terminal was lost");
   await noEndedToast(page);
 });
 
-test("a core and its holder lost together say the machine restarted without it", async ({ page }) => {
+test("a core and its holder lost together say it was no longer running after a restart", async ({ page }) => {
   test.setTimeout(120_000);
   const address = startShell("host", "restart-ended");
   seed([{ id: "tb-restart", name: "", terminal: address }]);
@@ -138,7 +140,7 @@ test("a core and its holder lost together say the machine restarted without it",
     .toBe(true);
   const line = ended(page);
   await expect(line).toBeVisible({ timeout: 30_000 });
-  await expect(line).toHaveText(/^restart-ended ended .*: the machine restarted without it$/);
+  await expect(line).toHaveText(/^restart-ended ended .*: it was no longer running after a restart$/);
   await expect(paneOf(page, address)).toBeHidden({ timeout: 30_000 });
   await noEndedToast(page);
 });
@@ -236,6 +238,38 @@ test("a tab taken out of the layout leaves no line while its terminal keeps runn
   await expect(ended(page)).toHaveCount(0);
   const record: unknown = JSON.parse(hcOn("host", ["get", here, "--json"]));
   expect(typeof record === "object" && record !== null ? Reflect.get(record, "state") : undefined).toBe("live");
+});
+
+test("a terminal on another computer names that computer in its line", async ({ page }) => {
+  const local = startShell("machine", "remote-ended");
+  const address = `${MACHINE_NAME}/${local}`;
+  seedSpaces(
+    [
+      {
+        id: "spc-remote",
+        name: "remote-space",
+        folder: "/tmp",
+        tabs: [{ id: "tb-remote", name: "", terminal: local }],
+      },
+    ],
+    MACHINE_NAME,
+  );
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Spaces" })).toBeVisible({ timeout: 20_000 });
+  const group = page.getByRole("region", { name: "Spaces" }).getByRole("region", { name: MACHINE_NAME, exact: true });
+  await rows(group).filter({ hasText: "remote-space" }).click();
+  const tab = page.getByRole("tablist", { name: "Tabs" }).getByRole("tab");
+  await expect(tab).toHaveCount(1, { timeout: 15_000 });
+  await tab.first().click();
+  await expect(paneOf(page, address)).toContainText("$", { timeout: 15_000 });
+  await paneOf(page, address).getByRole("textbox").focus();
+  await page.keyboard.type("ab");
+  await expect(paneOf(page, address)).toContainText("$ ab");
+  crashProgram("machine", local);
+  await expect(paneOf(page, address)).toBeHidden({ timeout: 15_000 });
+  const line = ended(page);
+  await expect(line).toBeVisible({ timeout: 15_000 });
+  await expect(line).toHaveText(`remote-ended on ${MACHINE_NAME} ended just now: killed by signal 9`);
 });
 
 test("at phone width the line sits under the header and Dismiss works from the keyboard", async ({ page }) => {

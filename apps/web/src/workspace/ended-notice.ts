@@ -63,6 +63,7 @@ export function endedWhy(record: EndRecord, knownAbnormal = false): EndedWhy | n
     case "host_shutdown":
       return { kind: "host-shutdown" };
     case "signaled":
+      if (signal !== null && TYPED_SIGNALS.has(signal)) return null;
       return signal !== null ? { kind: "signal", signal } : { kind: "signaled" };
     case null:
       break;
@@ -80,13 +81,13 @@ export function endedWhyText(why: EndedWhy): string | null {
     case "signal":
       return `killed by signal ${why.signal}`;
     case "holder-lost":
-      return "the process running it died";
+      return "the terminal was lost";
     case "stopped-by-restart":
-      return "the machine restarted without it";
+      return "it was no longer running after a restart";
     case "server-stop":
-      return "the core stopped";
+      return "Doriterm's terminals were stopped on the computer it ran on";
     case "host-shutdown":
-      return "the machine shut down";
+      return "the computer was shutting down, restarting or signing out";
     case "signaled":
       return "killed by a signal";
     case "unknown":
