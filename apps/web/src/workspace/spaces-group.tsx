@@ -22,6 +22,7 @@ import { MachinesListError } from "./machines-list-error.tsx";
 import { removable } from "./machine-removal.ts";
 import { SpaceList, type SpaceReorder } from "./space-list.tsx";
 import { SpaceNameInput } from "./space-name-input.tsx";
+import { UnreadableRowNotice } from "./unreadable-layout.tsx";
 import { filterMachineGroups, filterSpaces } from "./sidebar-filter.ts";
 import { FilterButton } from "./sidebar-filter-field.tsx";
 import { machineGroups } from "./sidebar-model.ts";
@@ -191,24 +192,37 @@ function SpacesLists({
   const waitOf = (machine: MachineEntry) => lines.of(machine.local ? null : machine.name);
   // While this device's own link is down, the machine list it last read is not news: no row claims a live link (#476).
   const linkDown = useCutOff() !== null;
-  const header = (machine: MachineEntry, tabs: number | undefined, button: HeaderButton | undefined) => (
-    <MachineHeader
-      {...(button === undefined ? {} : { buttonProps: button })}
-      name={machine.name}
-      local={machine.local && ownComputer}
-      state={linkDown ? "unknown" : machine.local && ownComputer ? "this machine" : stateLabel(machine.state)}
-      alarm={!linkDown && ALARM.has(machine.state)}
-      tabs={tabs}
-      connected={!linkDown && machine.state === "connected"}
-      rail={rail}
-      collapsed={folded.has(machine.core)}
-      // A filter opens every machine to show its matches, so a fold toggle there would change a state nothing shows (#850).
-      {...(filtering ? {} : { onToggle: () => toggle(machine.core) })}
-      onNewSpace={() => newSpaceOn(machine)}
-      waiting={waitOf(machine)}
-      {...(machine.first === undefined ? {} : { onOpen: () => onOpen(machine.first ?? "") })}
-    />
-  );
+  const unreadableOf = use(CountsReadContext).unreadable;
+  const whatOf = (machine: MachineEntry): string | undefined => unreadableOf?.(machine.local ? null : machine.name);
+  const header = (machine: MachineEntry, tabs: number | undefined, button: HeaderButton | undefined) => {
+    const unreadable = whatOf(machine);
+    return (
+      <MachineHeader
+        {...(button === undefined ? {} : { buttonProps: button })}
+        name={machine.name}
+        local={machine.local && ownComputer}
+        state={
+          linkDown
+            ? "unknown"
+            : unreadable !== undefined
+              ? "layout unreadable"
+              : machine.local && ownComputer
+                ? "this machine"
+                : stateLabel(machine.state)
+        }
+        alarm={!linkDown && (unreadable !== undefined || ALARM.has(machine.state))}
+        tabs={tabs}
+        connected={!linkDown && unreadable === undefined && machine.state === "connected"}
+        rail={rail}
+        collapsed={folded.has(machine.core)}
+        // A filter opens every machine to show its matches, so a fold toggle there would change a state nothing shows (#850).
+        {...(filtering ? {} : { onToggle: () => toggle(machine.core) })}
+        onNewSpace={() => newSpaceOn(machine)}
+        waiting={waitOf(machine)}
+        {...(machine.first === undefined ? {} : { onOpen: () => onOpen(machine.first ?? "") })}
+      />
+    );
+  };
   return (
     <SidebarSection
       title="Spaces"
@@ -230,6 +244,9 @@ function SpacesLists({
       )}
       {grouped === undefined ? (
         <section aria-label={ownComputer ? "Spaces on this machine" : "Spaces on connected machine"}>
+          {unreadableOf?.(null) === undefined ? null : (
+            <UnreadableRowNotice machine={local?.name ?? ""} reason={unreadableOf(null) ?? ""} />
+          )}
           {listOf(shownSpaces, false)}
         </section>
       ) : (
@@ -251,6 +268,9 @@ function SpacesLists({
               {folded.has(machine.core) ? null : (
                 <>
                   {listOf(own, true)}
+                  {whatOf(machine) === undefined ? null : (
+                    <UnreadableRowNotice machine={machine.name} reason={whatOf(machine) ?? ""} />
+                  )}
                   {own.length > 0 || rail || filtering ? null : (
                     <NewSpaceThere waiting={waitOf(machine)} onClick={() => newSpaceOn(machine)} />
                   )}

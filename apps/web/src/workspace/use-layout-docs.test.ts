@@ -5,6 +5,7 @@ import { graceViews, OFFLINE_GRACE_MS } from "../roster/machine-grace.ts";
 import { machineCause } from "../roster/machine-cause.ts";
 import { stateLabel } from "../roster/machine-entries.ts";
 import { docCalls, docEdit, layoutsRestored, LAYOUT_LOADING, noEditsWhy, readOnlyOf } from "./use-layout-docs.ts";
+import { unreadableLayouts } from "./use-layout-docs.ts";
 
 const noChange = (): null => null;
 
@@ -205,4 +206,14 @@ test("a layout read that failed because the link is down takes no edits until th
   const failed = { phase: "unavailable", reason: "the connection closed" } as const;
   expect(readOnlyOf(failed, "unused", false)).toBe("the connection closed");
   expect(readOnlyOf(failed, "unused", true)).toBeNull();
+});
+
+test("a connected machine whose layout parsed but cannot be read is named with why (#5378)", () => {
+  expect(unreadableLayouts([{ machine: null, unreadable: "a tab field is not text" }], "studio")).toEqual([
+    { machine: "studio", reason: "a tab field is not text" },
+  ]);
+  expect(unreadableLayouts([{ machine: "box", unreadable: "a bad tree" }], "studio")).toEqual([
+    { machine: "box", reason: "a bad tree" },
+  ]);
+  expect(unreadableLayouts([{ machine: "box", unreadable: undefined }], "studio")).toEqual([]);
 });

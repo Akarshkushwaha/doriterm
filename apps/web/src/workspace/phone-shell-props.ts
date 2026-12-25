@@ -8,6 +8,7 @@ import type { SpaceTab } from "./space-segment-memory.ts";
 import type { MachineIds } from "../layout/tab-keys.ts";
 import type { SessionVerb } from "./use-app-actions.ts";
 import type { Layout } from "./use-layout.ts";
+import type { UnreadableLayout } from "./use-layout-docs.ts";
 
 /** What the phone's shell is drawn from: the route's place, the sessions, and every navigation it hands back. */
 export interface PhoneShellProps {
@@ -74,4 +75,6 @@ export interface PhoneShellProps {
   readonly onOpenPanel: (tab: string, pane: string) => void;
   /** The file last opened in the space's Files on any device; null when none is recorded. */
   readonly recent: string | null;
+  /** Connected machines whose layouts this version cannot read, and why (#5378). */
+  readonly unreadable: readonly UnreadableLayout[];
 }

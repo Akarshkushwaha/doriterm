@@ -63,6 +63,7 @@ function shell(open: string, onLeave: () => void) {
       ids={{ byName: new Map(), byId: new Map() }}
       open={open}
       space={null}
+      unreadable={[]}
       pushed={false}
       terminalPushed={false}
       section="agents"

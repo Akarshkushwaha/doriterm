@@ -35,6 +35,8 @@ export interface MachineLayout {
   readonly unread?: string | undefined;
   /** Why edits are refused now, or null when they are taken. */
   readonly readOnly: string | null;
+  /** Why the document parsed but this version cannot read it at all, or undefined (#5378). */
+  readonly unreadable?: string | undefined;
   readonly edit: (change: DocEdit, shown?: EditShown, sent?: SentWrite) => Promise<boolean>;
   /** The ids of its pinned tabs (#1561), from the machine's own pins document, never from herdr-app's. */
   readonly pins?: ReadonlySet<string>;
@@ -73,6 +75,23 @@ export function unreadOf(state: DocState | undefined, kept: JsonObject | null | 
 /** Why this screen has no saved tabs to show yet: the first never-read layout's failed read, else null (#2443). */
 export function unreadReason(layouts: readonly Pick<MachineLayout, "unread">[]): string | null {
   return layouts.find((layout) => layout.unread !== undefined)?.unread ?? null;
+}
+
+/** A connected machine whose layout this version cannot read at all, and why (#5378). */
+export interface UnreadableLayout {
+  /** Its name: this core's own when `machine` is null, else the added machine's as the roster names it. */
+  readonly machine: string;
+  readonly reason: string;
+}
+
+/** Every connected machine whose layout parsed but this version cannot read, by name and why (#5378). */
+export function unreadableLayouts(
+  layouts: readonly Pick<MachineLayout, "machine" | "unreadable">[],
+  thisMachine: string,
+): readonly UnreadableLayout[] {
+  return layouts.flatMap((layout) =>
+    layout.unreadable === undefined ? [] : [{ machine: layout.machine ?? thisMachine, reason: layout.unreadable }],
+  );
 }
 
 /**
@@ -182,6 +201,7 @@ function layoutOf(read: ReturnType<typeof readMachine>): MachineLayout {
     loaded: state?.phase === "ready" || kept !== undefined,
     unread: unreadOf(state, kept),
     readOnly,
+    ...(state?.phase === "unreadable" ? { unreadable: state.reason } : {}),
     edit: docEdit(read.live, why),
     pins: storedPins(read.keptPins ?? null),
     editPins: docEdit(read.livePins, why),

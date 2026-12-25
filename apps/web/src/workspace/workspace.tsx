@@ -137,12 +137,17 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
     route,
     runs,
   );
-  const { spaceSelection, countsRead, selectSpace, spaceKeys, spacesRead } = useWorkspaceSpaces(
+  const { spaceSelection, countsRead, selectSpace, spaceKeys, spacesRead, layoutUnreadable } = useWorkspaceSpaces(
     workspace,
     route,
     spaces,
     sessions,
   );
+  // The space with no tab the person picked: the workspace over the panes starts a shell in it (#5378).
+  const emptySpace =
+    layout.selectedSpace === null || layout.active !== null
+      ? undefined
+      : spaces.find((each) => each.id === layout.selectedSpace);
   const { listedSpace, phoneSpace, phoneUi, phoneRecent, openOnPhone } = usePhoneSpace(
     workspace,
     route,
@@ -231,6 +236,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                               })}
                               onPalette={openPalette}
                               onSession={onSession}
+                              unreadable={layoutUnreadable}
                             />
                           ) : (
                             <DesktopShell
@@ -239,6 +245,8 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                               ids={ids}
                               loaded={fed.loaded}
                               layout={layout}
+                              selectedSpace={emptySpace}
+                              unreadable={layoutUnreadable}
                               spaceKeys={spaceKeys}
                               onSelectSpace={selectSpace}
                               onNew={() => newTerminal()}

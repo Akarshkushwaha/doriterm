@@ -8,6 +8,7 @@ import { liveTabs, spaceOfAddress, type ListedSpace, type Session } from "./mode
 import { useSpaceMove } from "./space-order.ts";
 import { useSteady } from "./steady.ts";
 import { useStableCallback } from "./use-stable-callback.ts";
+import { unreadableLayouts } from "./use-layout-docs.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { TabClosing } from "./use-tab-closing.ts";
 
@@ -15,7 +16,7 @@ import type { TabClosing } from "./use-tab-closing.ts";
 const readKey = (machine: string | null): string => (machine === null ? "local" : `machine:${machine}`);
 
 export function useWorkspaceSpaces(
-  { connection, entries, fed, layout, layouts, failed, narrow }: WorkspaceState,
+  { connection, attachedName, entries, fed, layout, layouts, failed, narrow }: WorkspaceState,
   { phone }: WorkspaceRoute,
   spaces: readonly ListedSpace[],
   sessions: readonly Session[],
@@ -23,7 +24,7 @@ export function useWorkspaceSpaces(
   const selectSpace = useStableCallback(layout.selectSpace);
   // The space keys count the spaces as the sidebar lists them, so "space 2" is the second row a person sees.
   const spaceKeys = useMemo(() => spacesInOrder(entries, spaces).map((space) => space.id), [entries, spaces]);
-  const selectedSpace = layout.active?.spaceKey ?? null;
+  const selectedSpace = layout.selectedSpace;
   const moveSpace = useSpaceMove(layouts, failed);
   // A phone's space row opens that space's screen (#1387); the desktop's selection is not the phone's, so none is marked.
   // Its rows count the tabs that screen lists, so a count there is the number of rows it heads (#2122); kept while
@@ -48,9 +49,15 @@ export function useWorkspaceSpaces(
   const coreId = connection.hello.core.id;
   const countsRead = useMemo(() => {
     const read = new Set(readLayouts === "" ? [] : readLayouts.split("\n"));
-    return { core: coreId, layout: (machine: string | null) => read.has(readKey(machine)), terminals: fed.loaded };
-  }, [coreId, readLayouts, fed.loaded]);
-  return { spaceSelection, countsRead, selectSpace, spaceKeys, spacesRead };
+    return {
+      core: coreId,
+      layout: (machine: string | null) => read.has(readKey(machine)),
+      terminals: fed.loaded,
+      unreadable: (machine: string | null) => layouts.find((each) => each.machine === machine)?.unreadable,
+    };
+  }, [coreId, readLayouts, fed.loaded, layouts]);
+  const layoutUnreadable = useMemo(() => unreadableLayouts(layouts, attachedName), [layouts, attachedName]);
+  return { spaceSelection, countsRead, selectSpace, spaceKeys, spacesRead, layoutUnreadable };
 }
 
 export function usePhoneSpace(
