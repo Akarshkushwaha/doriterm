@@ -72,8 +72,14 @@ export class SessionInput {
   /** Pastes written, and how many of them an answer has shown to be there: what is typed behind one takes as long as it. */
   #pastes = 0;
   #pastesThere = 0;
-  /** When the last question that was answered had been asked (`performance.now()`). */
-  #answeredTo = Number.NEGATIVE_INFINITY;
+  /**
+   * Keys and pastes written, and how many of them an answer has shown to be there. Counted, not timed: a browser's clock
+   * can give a key and the question before it the same time.
+   */
+  #inputs = 0;
+  #answeredTo = 0;
+  /** Carried on, and what the page asked behind the break has no answer yet. */
+  #breakOpen = false;
 
   /**
    * `sent`: how many records the session has sent. `ask`: a small call the core answers at once. `uploading`: whether a
@@ -87,14 +93,25 @@ export class SessionInput {
     this.#uploading = uploading;
   }
 
-  /** Whether the session ended knowing what the host got: everybody concerned has been told. */
-  get settled(): boolean {
-    return this.#end !== null;
+  /** How many keys and pastes were written so far. */
+  get inputs(): number {
+    return this.#inputs;
   }
 
-  /** Whether what was written at `at` (`performance.now()`) is known to have reached the core, by an answer from behind it. */
-  arrived(at: number): boolean {
-    return at <= this.#answeredTo;
+  /** Whether the input `nth` (1 for the first) is known to have reached the core, by an answer from behind it. */
+  arrived(nth: number): boolean {
+    return nth <= this.#answeredTo;
+  }
+
+  /** Whether a program may have ended during the last break without the page having heard of it (`breakOver`). */
+  get freshFromBreak(): boolean {
+    return this.#breakOpen;
+  }
+
+  /** The core has answered a question asked behind the break and the first `inputs` inputs: it has them. */
+  breakOver(inputs: number): void {
+    this.#breakOpen = false;
+    this.#answeredTo = Math.max(this.#answeredTo, inputs);
   }
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
@@ -110,6 +127,7 @@ export class SessionInput {
     if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
+    this.#inputs += 1;
     if (kind === "paste") this.#pastes += 1;
     else {
       const behindLarge = this.#pastes > this.#pastesThere || this.#uploading();
@@ -133,11 +151,11 @@ export class SessionInput {
     this.#asking = !this.#everyKey;
     const keys = this.#unasked.splice(0);
     const pastes = this.#pastes;
-    const askedAt = performance.now();
+    const inputs = this.#inputs;
     const resumes = this.#resumes;
     const answered = (): void => {
       this.#pastesThere = Math.max(this.#pastesThere, pastes);
-      this.#answeredTo = Math.max(this.#answeredTo, askedAt);
+      this.#answeredTo = Math.max(this.#answeredTo, inputs);
       // The answer waited out a break, not the keys: the host had them, or `endsAt` has judged them.
       if (this.#resumes !== resumes) return;
       const late = keys.filter(({ at, behindLarge }) => !behindLarge && ageMs(at) >= KEY_LATE_MS);
@@ -152,6 +170,7 @@ export class SessionInput {
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
     this.#resumes += 1;
+    this.#breakOpen = true;
     // It has ended, and that was told: another try must not send the rest after all.
     if (this.#end !== null) return Math.max(this.#end, received);
     this.#written = this.#written.filter(({ last }) => last >= received);
