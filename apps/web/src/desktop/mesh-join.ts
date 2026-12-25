@@ -9,7 +9,7 @@ export type MeshJoinAnswer =
       /** The host's own command that leaves that mesh, when it sent one; older hosts send none. */
       readonly leave?: string;
     }
-  | { readonly refused: "invalid" | "gesture" | "failed"; readonly reason?: string };
+  | { readonly refused: "invalid" | "gesture" | "failed"; readonly reason?: string; readonly leave?: string };
 
 const answerOf = (value: unknown): MeshJoinAnswer => {
   const field = (key: string): unknown =>
@@ -27,8 +27,13 @@ const answerOf = (value: unknown): MeshJoinAnswer => {
   }
   const refused = field("refused");
   const reason = field("reason");
+  const leave = field("leave");
   if (refused === "invalid" || refused === "gesture") return { refused };
-  return { refused: "failed", reason: typeof reason === "string" ? reason : "the desktop app returned no answer" };
+  return {
+    refused: "failed",
+    reason: typeof reason === "string" ? reason : "the desktop app returned no answer",
+    ...(typeof leave === "string" ? { leave } : {}),
+  };
 };
 
 /**
@@ -53,25 +58,3 @@ export function meshJoinProblem(answer: MeshJoinAnswer, again = "Join this compu
 /** What joining this computer does beside the machines already listed, said on both screens that offer it (#5262). */
 export const ADDS_THIS_COMPUTER =
   "Doriterm adds it beside your other machines, and installs herdr-core, which runs your terminals, if it is missing.";
-
-/** A host refusal taken apart at the command its first line ends with, before the line break after it. */
-export interface RefusalParts {
-  readonly before: string;
-  readonly command: string;
-  readonly after: string;
-}
-
-/**
- * The host writes a refusal that names a command as `<words>: <command>` on its first line, a line break, then the rest.
- * Only that line structure is read; no word of the text is matched. Undefined when the structure is not there.
- */
-export function refusalParts(text: string): RefusalParts | undefined {
-  const lineBreak = text.indexOf("\n");
-  if (lineBreak === -1) return undefined;
-  const first = text.slice(0, lineBreak);
-  const colon = first.indexOf(": ");
-  if (colon <= 0) return undefined;
-  const command = first.slice(colon + 2);
-  if (command.trim() === "") return undefined;
-  return { before: first.slice(0, colon + 1), command, after: text.slice(lineBreak + 1) };
-}

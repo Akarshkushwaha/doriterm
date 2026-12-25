@@ -31,6 +31,7 @@ import { MeshStore } from "../state/mesh.ts";
 import { PairingStore } from "../state/pairing.ts";
 import { SuitePins } from "../state/suite-pins.ts";
 import { type JoinTarget, type MeshInvite, meshInviteOf } from "@doriface/mesh/join";
+import { InMeshRefused } from "./in-mesh-refused.ts";
 import { JoinRefused } from "./invite.ts";
 import { JOINER_EXPECTS, MeshLines } from "./lines.ts";
 import { JOIN_DEADLINE_MS, runJoiner } from "./join.ts";
@@ -123,21 +124,30 @@ export function meshLeaveCommand(stateDir: string): string {
   return `${program} mesh leave${stateDir === defaultStateDir() ? "" : ` --state-dir ${shellQuote(stateDir)}`}`;
 }
 
+/** The host's refusal for a join into a mesh it is in: its words, and the command that leaves that mesh as data (#5262). */
+export interface InMeshRefusal {
+  readonly message: string;
+  readonly leave: string;
+}
+
 /**
  * A computer that runs its own terminals in the desktop app has a mesh of its own, made by the app without a question
  * (#3258), so "leave first" is news to the person (#5263). The host never leaves it by itself: a phone may be paired
- * there, and its vault is that mesh's alone. The refusal says what is in it and what to run.
+ * there, and its vault is that mesh's alone. The refusal says what is in it and what to run, and carries that command
+ * beside its words so the app never reads it from the text.
  */
-export function inMeshAlready(meshId: string, index: AuthorizeIndex | undefined, stateDir: string): string {
-  if (index === undefined || index.machineCount > 1)
-    return `this host is in mesh ${meshId} already: run mesh leave first`;
-  const clients = index.clients().map((client) => client.name);
+export function inMeshAlready(meshId: string, index: AuthorizeIndex | undefined, stateDir: string): InMeshRefusal {
   const leave = meshLeaveCommand(stateDir);
+  if (index === undefined || index.machineCount > 1)
+    return { message: `this host is in mesh ${meshId} already: run mesh leave first`, leave };
+  const clients = index.clients().map((client) => client.name);
   const held = clients.length === 0 ? "" : `, used by ${clients.join(", ")}`;
-  return (
-    `this computer has a mesh of its own already${held}. To join another one, run this here, then join again: ${leave}\n` +
-    "Phones and browsers of its own mesh have to be paired again, and what its vault keeps, such as a voice key, is not carried over"
-  );
+  return {
+    message:
+      `this computer has a mesh of its own already${held}. To join another one, run this here, then join again: ${leave}\n` +
+      "Phones and browsers of its own mesh have to be paired again, and what its vault keeps, such as a voice key, is not carried over",
+    leave,
+  };
 }
 
 /**
@@ -147,7 +157,10 @@ export function inMeshAlready(meshId: string, index: AuthorizeIndex | undefined,
 async function refuseEarly(options: JoinOptions): Promise<MeshInvite> {
   const store = new MeshStore(options.stateDir, { log: options.log });
   const mesh = store.read();
-  if (mesh !== undefined) throw new JoinRefused(inMeshAlready(mesh.meshId, store.authorizeIndex(), options.stateDir));
+  if (mesh !== undefined) {
+    const refusal = inMeshAlready(mesh.meshId, store.authorizeIndex(), options.stateDir);
+    throw new InMeshRefused(refusal.message, refusal.leave);
+  }
   if (!checkName(options.name)) throw new JoinRefused(`"${options.name}" is not a valid mesh name`);
   const { target } = options;
   const invite = meshInviteOf(joinTargetOf(target));

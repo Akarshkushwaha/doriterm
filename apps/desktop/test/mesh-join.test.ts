@@ -115,6 +115,21 @@ describe("requestMeshJoin", () => {
     expect(isMeshJoinAnswer({ joined: { meshId: "mesh-1", hostId: "self" }, already: true, leave: 1 })).toBe(false);
   });
 
+  test("a refusal's leave command comes through as data, checked as a string at the boundary", async () => {
+    const leave = "doriface-host mesh leave --state-dir '/x'";
+    const reason = "this host is in mesh m1 already: run mesh leave first";
+    const refused = serve(() => Response.json({ error: reason, leave }, { status: 409 }));
+    const answer = await requestMeshJoin(refused, MACHINE, undefined);
+    expect(answer).toEqual({ refused: "failed", reason, leave });
+    expect(isMeshJoinAnswer(answer)).toBe(true);
+    const older = serve(() => Response.json({ error: reason }, { status: 409 }));
+    expect(await requestMeshJoin(older, MACHINE, undefined)).toEqual({ refused: "failed", reason });
+    const wrong = serve(() => Response.json({ error: reason, leave: 7 }, { status: 409 }));
+    expect(await requestMeshJoin(wrong, MACHINE, undefined)).toEqual({ refused: "failed", reason });
+    expect(isMeshJoinAnswer({ refused: "failed", reason, leave })).toBe(true);
+    expect(isMeshJoinAnswer({ refused: "failed", reason, leave: 7 })).toBe(false);
+  });
+
   test("the host's refusal, an older host and an unreachable one each come back as a reason", async () => {
     const refused = serve(() => Response.json({ error: "this invite was used" }, { status: 409 }));
     expect(await requestMeshJoin(refused, MACHINE, undefined)).toEqual({

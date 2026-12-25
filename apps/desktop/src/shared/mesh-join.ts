@@ -5,9 +5,9 @@ export const MeshJoinChannel = {
 
 /**
  * What the join did: this computer's host is a member of `meshId` now (`already: true` when it was before, so nothing
- * changed), or why not. `leave` is the host's own command that leaves that mesh, sent with `already` on hosts that know
- * it; older hosts send none. `invalid` is anything but a machine invite (`doriface://pair#…&m=1`); `gesture` is a call
- * that did not follow the person's own click or key; `refused` carries the host's reason (the invite was used or
+ * changed), or why not. `leave` is the host's own command that leaves that mesh, sent with `already` or a refusal on hosts
+ * that know it; older hosts send none. `invalid` is anything but a machine invite (`doriface://pair#…&m=1`); `gesture` is
+ * a call that did not follow the person's own click or key; `refused` carries the host's reason (the invite was used or
  * expired, this host is in a mesh already).
  */
 export type MeshJoinAnswer =
@@ -17,24 +17,22 @@ export type MeshJoinAnswer =
       readonly leave?: string;
     }
   | { readonly refused: "invalid" | "gesture" }
-  | { readonly refused: "failed"; readonly reason: string };
+  | { readonly refused: "failed"; readonly reason: string; readonly leave?: string };
 
 export function isMeshJoinAnswer(value: unknown): value is MeshJoinAnswer {
   if (typeof value !== "object" || value === null) return false;
+  const leave: unknown = Reflect.get(value, "leave");
+  if (leave !== undefined && typeof leave !== "string") return false;
   const joined: unknown = Reflect.get(value, "joined");
   if (typeof joined === "object" && joined !== null) {
     if (typeof Reflect.get(joined, "meshId") !== "string" || typeof Reflect.get(joined, "hostId") !== "string")
       return false;
     const already: unknown = Reflect.get(value, "already");
-    const leave: unknown = Reflect.get(value, "leave");
-    return (already === undefined || already === true) && (leave === undefined || typeof leave === "string");
+    return already === undefined || already === true;
   }
   const refused: unknown = Reflect.get(value, "refused");
-  return (
-    refused === "invalid" ||
-    refused === "gesture" ||
-    (refused === "failed" && typeof Reflect.get(value, "reason") === "string")
-  );
+  if (refused === "invalid" || refused === "gesture") return true;
+  return refused === "failed" && typeof Reflect.get(value, "reason") === "string";
 }
 
 export interface MeshJoinBridge {

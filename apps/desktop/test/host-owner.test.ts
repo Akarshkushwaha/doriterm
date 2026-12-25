@@ -348,6 +348,28 @@ describe("adding this computer to a mesh (#5262)", () => {
       already: true,
     });
   });
+
+  test("a refused join keeps the host's leave command, and a leave that is not a string is not passed", async () => {
+    const stateDir = makeStateDir("dh5262-leave-");
+    const leave = "doriface-host mesh leave --state-dir '/x'";
+    const reason = "this host is in mesh m1 already: run mesh leave first";
+    let reply: Record<string, unknown> = { ok: false, error: reason, leave };
+    await listenStubControl(stateDir, () => reply);
+    const owner = createHostOwner({
+      runningEndpoint: () => undefined,
+      stateDir: () => stateDir,
+      startWithoutOffer: async () => {
+        throw new Error("should not start a second host");
+      },
+    });
+    const answer = await owner.meshJoin(JOIN_LINK, undefined);
+    expect(answer).toEqual({ refused: "failed", reason, leave });
+    expect(isMeshJoinAnswer(answer)).toBe(true);
+    reply = { ok: false, error: reason };
+    expect(await owner.meshJoin(JOIN_LINK, undefined)).toEqual({ refused: "failed", reason });
+    reply = { ok: false, error: reason, leave: 7 };
+    expect(await owner.meshJoin(JOIN_LINK, undefined)).toEqual({ refused: "failed", reason });
+  });
 });
 
 const outside = (stateDir: string, start: () => Promise<never>) =>

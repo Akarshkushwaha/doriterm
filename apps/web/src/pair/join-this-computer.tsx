@@ -26,7 +26,8 @@ export function JoinThisComputerView({
   readonly onJoin: () => void;
   readonly onOpen?: (() => void) | undefined;
 }) {
-  const problem = phase.step === "done" ? meshJoinProblem(phase.answer) : null;
+  const refusal = phase.step === "done" && "refused" in phase.answer ? phase.answer : null;
+  const problem = refusal === null ? null : meshJoinProblem(refusal);
   if (phase.step === "done" && problem === null) {
     if ("joined" in phase.answer && phase.answer.already === true) return <JoinAlready leave={phase.answer.leave} />;
     return (
@@ -54,9 +55,9 @@ export function JoinThisComputerView({
         <dt className="text-muted-foreground">Host key</dt>
         <dd className="font-mono break-all">{offer.fingerprint}</dd>
       </dl>
-      {problem === null ? null : (
+      {problem === null || refusal === null ? null : (
         <Notice tone="error" title="Not joined">
-          <JoinRefusal text={problem} />
+          <JoinRefusal text={problem} leave={refusal.leave} />
         </Notice>
       )}
       <Button variant="primary" loading={phase.step === "joining"} onClick={onJoin}>

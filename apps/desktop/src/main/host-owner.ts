@@ -56,6 +56,11 @@ const meshFailed = (reason: string): { readonly refused: "failed"; readonly reas
   refused: "failed",
   reason,
 });
+const meshJoinFailed = (reason: string, leave?: string): MeshJoinAnswer => ({
+  refused: "failed",
+  reason,
+  ...(leave === undefined ? {} : { leave }),
+});
 
 function devicesOf(value: unknown, key: string): readonly PairedDevice[] | undefined {
   if (typeof value !== "object" || value === null) return undefined;
@@ -147,14 +152,14 @@ function parseMeshRevoke(result: unknown): MeshRevokeAnswer {
 function mapControlReply<T>(
   reply: Exclude<RunningHostReply, { readonly kind: "no-host" }>,
   parseOk: (result: unknown) => T,
-  onUnavailable: (reason: string) => T,
+  onUnavailable: (reason: string, leave?: string) => T,
   tooOldMessage: string,
 ): T {
   switch (reply.kind) {
     case "ok":
       return parseOk(reply.result);
     case "error":
-      return onUnavailable(reply.message === "unknown control request" ? tooOldMessage : reply.message);
+      return onUnavailable(reply.message === "unknown control request" ? tooOldMessage : reply.message, reply.leave);
     case "unavailable":
       return onUnavailable(reply.reason);
   }
@@ -167,7 +172,7 @@ async function runOwnerOp<T>(
     readonly timeoutMs?: number;
     readonly viaEndpoint: (endpoint: LocalHostEndpoint) => Promise<T>;
     readonly parseControl: (result: unknown) => T;
-    readonly onUnavailable: (reason: string) => T;
+    readonly onUnavailable: (reason: string, leave?: string) => T;
     readonly tooOldMessage: string;
     /** How this operation starts the bundled host, where it does more than start it. */
     readonly start?: () => Promise<LocalHostEndpoint>;
@@ -280,7 +285,7 @@ export function createHostOwner(target: HostOwnerTarget, installCore?: () => Pro
         start: startInstalling,
         viaEndpoint: (endpoint) => requestMeshJoin(endpoint, link, name),
         parseControl: parseMeshJoin,
-        onUnavailable: meshFailed,
+        onUnavailable: meshJoinFailed,
         tooOldMessage: "This computer's doriface-host service is too old to join a mesh; update and restart it.",
       }),
     meshRevoke: async (member, expect) =>

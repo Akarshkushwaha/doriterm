@@ -1,5 +1,6 @@
 import { parsePairingLink } from "@doriface/crypto";
 import { JoinRefused } from "@doriface/mesh/join";
+import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
 import { type Context, type Hono, type Next } from "hono";
 import { checkBearer } from "./auth.ts";
 import { AmbiguousDeviceError, type DeviceSurface, UnknownDeviceError } from "./device-surface.ts";
@@ -152,7 +153,10 @@ export function mountOwnerRoutes(
         return c.json(await meshJoin.join(invite.link, invite.name));
       } catch (error) {
         if (error instanceof JoinRefused || error instanceof LocalOnlyError)
-          return c.json({ error: error.message }, 409);
+          return c.json(
+            { error: error.message, ...(error instanceof InMeshRefused ? { leave: error.leave } : {}) },
+            409,
+          );
         throw error;
       }
     });

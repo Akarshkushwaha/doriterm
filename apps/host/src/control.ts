@@ -2,6 +2,7 @@ import type { Socket, UnixSocketListener } from "bun";
 import { chmodSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type ControlRequest, parseRequest } from "./control-requests.ts";
+import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
 import { hostPeerCheck, type PeerCheck } from "./peer-credentials.ts";
 import { SocketWriter, type WritableSocket } from "./socket-writer.ts";
 
@@ -178,7 +179,11 @@ export function listenControl(
             .then(
               (result) => reply(socket, { ok: true, result }),
               (error: unknown) =>
-                reply(socket, { ok: false, error: error instanceof Error ? error.message : String(error) }),
+                reply(socket, {
+                  ok: false,
+                  error: error instanceof Error ? error.message : String(error),
+                  ...(error instanceof InMeshRefused ? { leave: error.leave } : {}),
+                }),
             );
         }
       },
@@ -196,6 +201,13 @@ export function listenControl(
 /** The running host answered a control request with a refusal: the command line was fine, and the reason is the fix. */
 export class HostRefused extends Error {
   override readonly name = "HostRefused";
+  /** The host's own leave command, when the refusal carries one as data (#5262). */
+  readonly leave: string | undefined;
+
+  constructor(message: string, leave?: string) {
+    super(message);
+    this.leave = leave;
+  }
 }
 
 /** Sends one request to the running host; resolves undefined when no host listens on this state dir. */
@@ -254,7 +266,12 @@ export async function requestControl(
   }
   const answer: unknown = JSON.parse(await promise);
   if (typeof answer !== "object" || answer === null || !("ok" in answer)) throw new Error("bad control reply");
-  if (answer.ok !== true)
-    throw new HostRefused(`the running host refused: ${"error" in answer ? String(answer.error) : "?"}`);
+  if (answer.ok !== true) {
+    const leave: unknown = Reflect.get(answer, "leave");
+    throw new HostRefused(
+      `the running host refused: ${"error" in answer ? String(answer.error) : "?"}`,
+      typeof leave === "string" ? leave : undefined,
+    );
+  }
   return "result" in answer ? answer.result : undefined;
 }

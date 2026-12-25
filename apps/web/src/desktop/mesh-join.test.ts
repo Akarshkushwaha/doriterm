@@ -49,4 +49,15 @@ describe("Join this computer from the page (#3416)", () => {
     const older = shell({ joined: { meshId: "mesh-1", hostId: "self" }, already: true });
     expect(await desktopMeshJoin(older.scope)?.("l")).toEqual({ joined: { meshId: "mesh-1" }, already: true });
   });
+
+  test("a refusal's leave command passes through only as a string", async () => {
+    const leave = "doriface-host mesh leave --state-dir '/x'";
+    const reason = "this host is in mesh m1 already: run mesh leave first";
+    const withLeave = shell({ refused: "failed", reason, leave });
+    expect(await desktopMeshJoin(withLeave.scope)?.("l")).toEqual({ refused: "failed", reason, leave });
+    const older = shell({ refused: "failed", reason });
+    expect(await desktopMeshJoin(older.scope)?.("l")).toEqual({ refused: "failed", reason });
+    const wrong = shell({ refused: "failed", reason, leave: 7 });
+    expect(await desktopMeshJoin(wrong.scope)?.("l")).toEqual({ refused: "failed", reason });
+  });
 });

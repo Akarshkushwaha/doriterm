@@ -214,6 +214,7 @@ test("the host's refusal shows its leave command on its own line with a copy but
     reason:
       `this computer has a mesh of its own already. To join another one, run this here, then join again: ${leave}\n` +
       "Phones and browsers of its own mesh have to be paired again, and what its vault keeps, such as a voice key, is not carried over",
+    leave,
   });
   const dialog = await openComputerTab(page);
   await dialog.getByRole("button", { name: "Add this computer" }).click();
@@ -222,6 +223,16 @@ test("the host's refusal shows its leave command on its own line with a copy but
   await expect(dialog.getByRole("button", { name: "Copy the command that leaves the mesh" })).toBeVisible();
   await expect(dialog).toContainText("Phones and browsers of its own mesh have to be paired again");
   await page.screenshot({ path: info.outputPath("add-this-computer-refused.png") });
+});
+
+test("an error with a colon and no leave command shows no copy button (#5262)", async ({ page }) => {
+  await stubComputer(page, null, { refused: "failed", reason: "hc could not start: exit code 1\n<stderr>" });
+  const dialog = await openComputerTab(page);
+  await dialog.getByRole("button", { name: "Add this computer" }).click();
+  await expect(dialog.getByText("hc could not start: exit code 1", { exact: false })).toBeVisible();
+  await expect(dialog).toContainText("<stderr>");
+  await expect(dialog.locator("[data-copy-state]")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Copy the command that leaves the mesh" })).toHaveCount(0);
 });
 
 test("a refused click tells the person to click the button this card has (#5262)", async ({ page }) => {

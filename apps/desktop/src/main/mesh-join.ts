@@ -54,9 +54,11 @@ export async function requestMeshJoin(
     };
   }
   const reason = field("error");
+  const leave = field("leave");
   return {
     refused: "failed",
     reason: typeof reason === "string" ? reason : `This computer's host answered ${response.status}.`,
+    ...(typeof leave === "string" ? { leave } : {}),
   };
 }
 

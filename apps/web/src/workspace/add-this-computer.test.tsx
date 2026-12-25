@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inMeshAlready, meshLeaveCommand } from "../../../host/src/mesh/join-dial.ts";
+import { inMeshAlready } from "../../../host/src/mesh/join-dial.ts";
 import { admitMembers, ownOf, removeSides, side } from "../../../host/src/testing/join-harness.ts";
 import { AddThisComputerView } from "./add-this-computer.tsx";
 
@@ -16,12 +16,12 @@ const textOf = (html: string): string =>
     .replaceAll("&quot;", '"')
     .replaceAll("&amp;", "&");
 
-/** The refusal the host really writes for a join into a mesh it is in (#5263), from the host's own wording. */
-function refusal(others = false): { readonly text: string; readonly command: string } {
+// The refusal the host really writes for a join into a mesh it is in, with the leave command it sends beside it.
+function hostRefusal(others = false): { readonly message: string; readonly leave: string } {
   const member = side("member");
   member.mesh.found(member.m.identity, ownOf(member));
   if (others) admitMembers(member, ["other"]);
-  return { text: inMeshAlready("m1", member.mesh.authorizeIndex(), member.dir), command: meshLeaveCommand(member.dir) };
+  return inMeshAlready("m1", member.mesh.authorizeIndex(), member.dir);
 }
 
 describe("adding this computer from an app paired with another one (#5262)", () => {
@@ -37,11 +37,21 @@ describe("adding this computer from an app paired with another one (#5262)", () 
     expect(shown({ step: { kind: "done", answer: { joined: { meshId: "m1" } } } })).not.toContain("<button");
   });
 
-  test("a refused join shows the host's leave command on its own line, with its copy button", () => {
-    const { text, command } = refusal();
-    const html = shown({ step: { kind: "done", answer: { refused: "failed", reason: text } } });
+  test("a multi-line error with a colon and no leave shows no copy button", () => {
+    const html = shown({
+      step: { kind: "done", answer: { refused: "failed", reason: "hc could not start: exit code 1\n<stderr>" } },
+    });
+    expect(html).toMatch(/hc could not start: exit code 1<br\s*\/?>&lt;stderr&gt;/);
+    expect(html).not.toContain("data-copy-state");
+    expect(html).not.toContain("<code");
+    expect(html).not.toContain("Copy the command");
+  });
+
+  test("a real refusal from the host with its leave command shows the command on its own line", () => {
+    const { message, leave } = hostRefusal();
+    const html = shown({ step: { kind: "done", answer: { refused: "failed", reason: message, leave } } });
     expect(html).toContain("data-copy-state");
-    expect(textOf(html)).toContain(command);
+    expect(textOf(html)).toContain(leave);
     const prose = html.indexOf("then join again:");
     const code = html.indexOf("<code");
     const rest = html.indexOf("Phones and browsers of its own mesh");
@@ -50,14 +60,33 @@ describe("adding this computer from an app paired with another one (#5262)", () 
     expect(rest).toBeGreaterThan(code);
   });
 
-  test("a refusal without that line structure is shown whole, its line breaks kept", () => {
-    const { text } = refusal(true);
-    const plain = shown({ step: { kind: "done", answer: { refused: "failed", reason: text } } });
-    expect(textOf(plain)).toContain(text);
-    expect(plain).not.toContain("<code");
-    const lines = shown({ step: { kind: "done", answer: { refused: "failed", reason: "first line\nsecond line" } } });
-    expect(lines).toMatch(/first line<br\s*\/?>second line/);
-    expect(lines).not.toContain("<code");
+  test("a real refusal whose text lacks the command shows the text whole, then the host's leave command", () => {
+    const { message, leave } = hostRefusal(true);
+    const html = shown({ step: { kind: "done", answer: { refused: "failed", reason: message, leave } } });
+    expect(html).toContain(message);
+    const prose = html.indexOf("this host is in mesh m1 already");
+    const code = html.indexOf("<code");
+    expect(prose).toBeGreaterThan(-1);
+    expect(code).toBeGreaterThan(prose);
+    expect(textOf(html)).toContain(leave);
+    expect(html).toContain("data-copy-state");
+  });
+
+  test("an older host's refusal text without leave is shown whole, its line breaks kept and no copy button", () => {
+    const { message } = hostRefusal();
+    const html = shown({ step: { kind: "done", answer: { refused: "failed", reason: message } } });
+    const [first, second] = message.split("\n");
+    expect(textOf(html)).toContain(first ?? "");
+    expect(textOf(html)).toContain(second ?? "");
+    const prose = html.indexOf("then join again:");
+    const lineBreak = html.indexOf("<br");
+    const rest = html.indexOf("Phones and browsers");
+    expect(prose).toBeGreaterThan(-1);
+    expect(lineBreak).toBeGreaterThan(prose);
+    expect(rest).toBeGreaterThan(lineBreak);
+    expect(html).not.toContain("data-copy-state");
+    expect(html).not.toContain("<code");
+    expect(html).not.toContain("Copy the command");
   });
 
   test("an already-member answer says nothing changed and shows the leave command the host sent", () => {

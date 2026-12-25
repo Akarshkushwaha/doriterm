@@ -42,7 +42,8 @@ export function AddThisComputerView({
   readonly ready: boolean;
   readonly onAdd: () => void;
 }) {
-  const problem = step.kind === "done" ? meshJoinProblem(step.answer, "Add this computer") : null;
+  const refusal = step.kind === "done" && "refused" in step.answer ? step.answer : null;
+  const problem = refusal === null ? null : meshJoinProblem(refusal, "Add this computer");
   if (step.kind === "done" && problem === null) {
     if ("joined" in step.answer && step.answer.already === true) return <JoinAlready leave={step.answer.leave} />;
     return (
@@ -60,9 +61,9 @@ export function AddThisComputerView({
       <p className="max-w-measure text-prose text-muted-foreground">
         This computer is not in the list yet. {ADDS_THIS_COMPUTER}
       </p>
-      {problem === null ? null : (
+      {problem === null || refusal === null ? null : (
         <Notice tone="error" title="This computer was not added">
-          <JoinRefusal text={problem} />
+          <JoinRefusal text={problem} leave={refusal.leave} />
         </Notice>
       )}
       <div>

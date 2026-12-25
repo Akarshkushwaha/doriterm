@@ -1,6 +1,5 @@
 import { Notice } from "@doriface/ui";
 import { Fragment } from "react";
-import { refusalParts } from "../desktop/mesh-join.ts";
 import { Command } from "./mesh-rows.tsx";
 
 const LEAVE_COMMAND_LABEL = "Copy the command that leaves the mesh";
@@ -20,19 +19,32 @@ function KeptLines({ text }: { readonly text: string }) {
 }
 
 /**
- * A host refusal: the command at the end of its first line is shown on its own line with its copy button, and every
- * other refusal is shown whole, its line breaks kept.
+ * A refusal with the host's leave command, when it sent one as data: the command takes its place inside the text when
+ * that text holds it verbatim, else the whole text stands first and the command below; without `leave`, text only.
  */
-export function JoinRefusal({ text }: { readonly text: string }) {
-  const parts = refusalParts(text);
-  if (parts === undefined) return <KeptLines text={text} />;
+export function JoinRefusal({ text, leave }: { readonly text: string; readonly leave?: string | undefined }) {
+  if (leave === undefined) return <KeptLines text={text} />;
+  const at = text.indexOf(leave);
+  if (at === -1)
+    return (
+      <>
+        <KeptLines text={text} />
+        <Command command={leave} label={LEAVE_COMMAND_LABEL} />
+      </>
+    );
+  const before = text.slice(0, at).trimEnd();
+  const after = text.slice(at + leave.length).trimStart();
   return (
     <>
-      <span className="block">{parts.before}</span>
-      <Command command={parts.command} label={LEAVE_COMMAND_LABEL} />
-      {parts.after === "" ? null : (
+      {before === "" ? null : (
         <span className="block">
-          <KeptLines text={parts.after} />
+          <KeptLines text={before} />
+        </span>
+      )}
+      <Command command={leave} label={LEAVE_COMMAND_LABEL} />
+      {after === "" ? null : (
+        <span className="block">
+          <KeptLines text={after} />
         </span>
       )}
     </>
