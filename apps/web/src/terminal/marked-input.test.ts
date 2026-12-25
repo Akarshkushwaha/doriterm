@@ -5,6 +5,7 @@ import { HostClocks } from "../connection/host-clock.ts";
 import { SessionInput, sessionInput } from "../connection/session-input.ts";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
+import { ownTyping } from "./typing-state.ts";
 import { MachineLines } from "./machine-lines.ts";
 import { MarkedInput } from "./marked-input.ts";
 
@@ -95,6 +96,7 @@ function rig(machine: string | undefined) {
     renewed.push(performance.now());
     ended({ by: "viewer", reason: "detached" });
   };
+  const typing = ownTyping();
   const held = new HeldInput(
     new UnprovenLinks(),
     () => connection,
@@ -105,6 +107,7 @@ function rig(machine: string | undefined) {
       dropped: () => undefined,
       renewViewer,
       marks,
+      typing,
       cameLate: () => cameLate.push("late"),
     },
   );
@@ -114,7 +117,7 @@ function rig(machine: string | undefined) {
     renew: renewViewer,
     unanswered: () => held.unanswered,
   };
-  held.watch();
+  const unwatch = held.watch();
   const leave = marks.watch(events);
   marks.opened(first, events);
   const opened = (): void => {
@@ -158,6 +161,9 @@ function rig(machine: string | undefined) {
     renewed,
     cameLate,
     leave,
+    unwatch,
+    /** What the notice says of the Ctrl+C that was asked for; undefined while nothing is held. */
+    interrupt: () => typing.get().hold?.interrupt,
     stream: () => stream,
   };
 }
@@ -773,6 +779,78 @@ for (const [what, then, held] of [
     await it.answer(near);
     expect([it.took.length, it.held.held]).toEqual([before, held]);
   });
+
+/** Held, connected again, the host's clock not known yet, and "Send Ctrl+C, then type on" pressed. */
+async function pressed() {
+  const it = rig(undefined);
+  it.held.send("a");
+  await it.answer(near);
+  it.ended({ by: "core", reason: "late_input", from: 0 });
+  it.opened();
+  expect(it.interrupt()).toBeNull();
+  it.held.interruptAndTypeOn();
+  return it;
+}
+
+test('a press on "Send Ctrl+C" shows that it waits, for the 10 s that it may, and then that it was not sent; the next one waits anew', async () => {
+  const it = await pressed();
+  expect(it.interrupt()).toBe("waiting");
+  jest.advanceTimersByTime(9_900);
+  expect(it.interrupt()).toBe("waiting");
+  jest.advanceTimersByTime(100);
+  expect([it.interrupt(), it.held.held]).toEqual(["not sent", true]);
+  it.held.interruptAndTypeOn();
+  jest.advanceTimersByTime(5 * S);
+  it.held.interruptAndTypeOn();
+  // The first press's 10 s are over, the second one's are not.
+  jest.advanceTimersByTime(6 * S);
+  expect(it.interrupt()).toBe("waiting");
+  await it.answer(near);
+  expect([it.interrupt(), it.held.held, it.took.filter((each) => each.endsWith("\u0003")).length]).toEqual([
+    undefined,
+    false,
+    1,
+  ]);
+});
+
+for (const [what, then, says] of [
+  ["it goes out", (it) => it.answer(near), undefined],
+  ["the person types on instead", (it) => it.held.typeOn(), undefined],
+  ["the program is lost", (it) => it.held.programLost(), null],
+  ["the program was started again", (it) => it.held.lost([], "restarted"), null],
+  ["the view is left", (it) => it.unwatch(), "not sent"],
+] as [string, (it: ReturnType<typeof rig>) => unknown, "not sent" | null | undefined][])
+  test(`a press on "Send Ctrl+C" waits, and ${what}: the notice says ${says === undefined ? "nothing more" : (says ?? "nothing of it")}, then and later`, async () => {
+    const it = await pressed();
+    await then(it);
+    expect(it.interrupt()).toBe(says);
+    jest.advanceTimersByTime(11 * S);
+    expect(it.interrupt()).toBe(says);
+  });
+
+const interrupts = (it: ReturnType<typeof rig>): number => it.took.filter((each) => each.endsWith("\u0003")).length;
+
+test('a press on "Send Ctrl+C" lapsed, and Ctrl+C typed on the keyboard goes out: the notice does not say any more that none was sent', async () => {
+  const it = await pressed();
+  jest.advanceTimersByTime(10 * S);
+  expect(it.interrupt()).toBe("not sent");
+  await it.answer(near);
+  it.held.send("\u0003");
+  expect([interrupts(it), it.interrupt(), it.held.held]).toEqual([1, null, true]);
+  jest.advanceTimersByTime(11 * S);
+  expect([interrupts(it), it.interrupt()]).toEqual([1, null]);
+});
+
+test('a press on "Send Ctrl+C" waits, and Ctrl+C is typed as well: one goes out, and the notice says of none that it waits', async () => {
+  const it = await pressed();
+  it.held.send("\u0003");
+  expect([interrupts(it), it.interrupt()]).toEqual([0, "waiting"]);
+  await it.answer(near);
+  expect([interrupts(it), it.interrupt(), it.held.held]).toEqual([1, null, true]);
+  jest.advanceTimersByTime(11 * S);
+  await it.answer(near);
+  expect([interrupts(it), it.interrupt()]).toEqual([1, null]);
+});
 
 test('a press on "Send Ctrl+C" while the line to another computer is dead: it goes into the new stream, alone', async () => {
   const it = rig("b");
