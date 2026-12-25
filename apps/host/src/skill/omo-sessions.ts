@@ -32,6 +32,13 @@ interface HolderRecord {
   readonly processStartedAtMs: number;
 }
 
+const HOLDER_FILE = /^(\d+)\.json$/;
+
+function filePid(name: string): number | undefined {
+  const pid = Number(HOLDER_FILE.exec(name)?.[1]);
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined;
+}
+
 function holderRecord(text: string): HolderRecord | undefined {
   let value: unknown;
   try {
@@ -72,34 +79,72 @@ async function anySequential<T>(items: readonly T[], test: (item: T) => Promise<
   return anySequential(items, test, index + 1);
 }
 
+/** The same, with up to `width` tests in flight so thousands of old folders are listed through the fs thread pool. */
+async function anyConcurrent<T>(
+  items: readonly T[],
+  width: number,
+  test: (item: T) => Promise<boolean>,
+): Promise<boolean> {
+  let next = 0;
+  let found = false;
+  const worker = async (): Promise<void> => {
+    if (found) return;
+    const item = items[next];
+    next += 1;
+    if (item === undefined) return;
+    if (await test(item)) {
+      found = true;
+      return;
+    }
+    return worker();
+  };
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, () => worker()));
+  return found;
+}
+
+/** Old session folders are listed a few at a time, and stop once an open session is found. */
+const SCAN_WIDTH = 8;
+
+/**
+ * Holder records carry no boot id. On Linux a clock step moves btime and the start computed from it together, so
+ * `started - boot` survives any step while the record keeps the old pair; an indistinguishable other boot with the same
+ * pid and relative start counts open (a dead pid is always closed) rather than risk writing under a live session.
+ */
+function startsSameProcess(started: number, boot: number, record: HolderRecord): boolean {
+  const sameBoot = Math.abs(boot - record.bootAtMs) <= BOOT_TOLERANCE_MS;
+  if (sameBoot && Math.abs(started - record.processStartedAtMs) <= PROCESS_START_TOLERANCE_MS) return true;
+  return Math.abs(started - boot - (record.processStartedAtMs - record.bootAtMs)) <= PROCESS_START_TOLERANCE_MS;
+}
+
 /**
  * Whether an omo session is open for the agent directory `agentDir`: a holder record under
- * `<agentDir>/sessions/<project>/session-holders/<session>/<pid>.json` names a process that is still running, on this
- * boot (120 s tolerance), that started when the record says (3 s tolerance). A living pid whose start time cannot be
- * read counts as open; an unreadable or malformed record does not. Read-only: nothing in omo's folders is changed.
- * Only sessions inside this agent directory are seen: `--no-session` and a session directory elsewhere are not.
+ * `<agentDir>/sessions/<project>/session-holders/<session>/<pid>.json` names a running process whose start matches
+ * absolutely (3 s) on the same boot (120 s), or relative to boot (3 s). A living pid whose start cannot be read counts
+ * as open; an unreadable or malformed record does not. Read-only: nothing in omo's folders is changed. Only sessions
+ * inside this agent directory are seen: `--no-session` and a session directory elsewhere are not.
  */
 export async function omoSessionOpen(agentDir: string, probe: Partial<OmoSessionProbe> = {}): Promise<boolean> {
   const { bootAtMs, startedAtMs, running } = { ...DEFAULT_PROBE, ...probe };
-  let boot: number | undefined;
-  const bootInstant = async (): Promise<number> => (boot ??= await bootAtMs());
-  const holds = async (path: string): Promise<boolean> => {
+  let boot: Promise<number> | undefined;
+  const bootInstant = (): Promise<number> => (boot ??= bootAtMs());
+  const holds = async (path: string, name: string): Promise<boolean> => {
+    const namedPid = filePid(name);
+    if (namedPid !== undefined && !(await running(namedPid))) return false;
     const record = await readHolder(path);
     if (record === undefined) return false;
-    if (!(await running(record.pid))) return false;
-    if (Math.abs((await bootInstant()) - record.bootAtMs) > BOOT_TOLERANCE_MS) return false;
+    if (record.pid !== namedPid && !(await running(record.pid))) return false;
     const started = await startedAtMs(record.pid).catch(() => undefined);
-    if (started !== undefined) return Math.abs(started - record.processStartedAtMs) <= PROCESS_START_TOLERANCE_MS;
+    if (started !== undefined) return startsSameProcess(started, await bootInstant(), record);
     // A living pid whose start could not be read is taken as the same process, unless it ended meanwhile.
     return running(record.pid);
   };
   const projects = await names(join(agentDir, "sessions"));
-  return anySequential(projects, async (project) => {
+  return anyConcurrent(projects, SCAN_WIDTH, async (project) => {
     const root = join(agentDir, "sessions", project, "session-holders");
-    return anySequential(await names(root), async (session) => {
+    return anyConcurrent(await names(root), SCAN_WIDTH, async (session) => {
       const dir = join(root, session);
       const files = (await names(dir)).filter((name) => name.endsWith(".json"));
-      return anySequential(files, (name) => holds(join(dir, name)));
+      return anySequential(files, (name) => holds(join(dir, name), name));
     });
   });
 }
