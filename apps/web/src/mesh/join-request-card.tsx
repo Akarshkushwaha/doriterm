@@ -10,6 +10,7 @@ import { useNow } from "../workspace/use-now.ts";
 import { refusalText, settledText } from "./join-answer-text.ts";
 import { pendingAnswer } from "./groups.ts";
 import { holderOf, type JoinRequest } from "./mesh-reader.ts";
+import { shownName } from "./shown-name.ts";
 import { useJoinAnswer } from "./use-join-answer.ts";
 import { useMesh } from "./use-mesh.ts";
 
@@ -24,7 +25,7 @@ const TITLES: Readonly<Record<JoinRequest["join"]["kind"], (name: string) => str
   client: (name) => `${name} wants to join`,
   machine: (name) => `${name} wants to join`,
   // Its own free words, unlike a mesh name: quoted, so they cannot pass for ours.
-  agent: (name) => `The agent "${name}" wants to connect`,
+  agent: (name) => `The agent "${shownName(name)}" wants to connect`,
 };
 const ICONS = { client: Smartphone, machine: Monitor, agent: Bot } as const;
 
