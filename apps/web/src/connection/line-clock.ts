@@ -9,11 +9,13 @@ const SEEN_MS = 2_000;
  * How long a line has kept the page waiting: the one measure of whether input was late (#5286). It runs only while a
  * question to the core is out, so nothing that happens in the page before the question counts: a timer the browser held
  * back, or the wait for its turn. It counts only time in which the page is seen to run, by its timers or by the frames it
- * draws, since a browser can hold back the timers alone: neither a busy main thread nor a sleep of the computer counts. Every answer says that the line moves, so a slow one is told from one that stands still by
- * that alone, whatever is on its way. Only a file gives no such sign: the clock stands while one is being sent.
+ * draws, since a browser can hold back the timers alone: neither a busy main thread nor a sleep of the computer counts.
+ * Every answer says that the line moves, so a slow one is told from one that stands still by that alone, whatever is on
+ * its way. Only a file gives no such sign: the clock stands while one is being sent.
  */
 export class LineClock {
   readonly #uploading: () => boolean;
+  readonly #looks: (() => void) | undefined;
   #ms = 0;
   /** What it had counted when the line last moved. */
   #movedAt = 0;
@@ -23,8 +25,10 @@ export class LineClock {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #drawing = false;
 
-  constructor(uploading: () => boolean) {
+  /** `looks`: told at every look, for whoever has to know that a line stands still before it answers. */
+  constructor(uploading: () => boolean, looks?: () => void) {
     this.#uploading = uploading;
+    this.#looks = looks;
   }
 
   /** What it has counted so far. */
@@ -80,6 +84,7 @@ export class LineClock {
     this.#timer = setTimeout(() => {
       this.#look();
       this.#run();
+      this.#looks?.();
     }, LOOK_EVERY_MS);
     if (!this.#drawing) this.#draw();
   }
@@ -91,6 +96,7 @@ export class LineClock {
       requestAnimationFrame(() => {
         this.#look();
         this.#draw();
+        this.#looks?.();
       });
   }
 

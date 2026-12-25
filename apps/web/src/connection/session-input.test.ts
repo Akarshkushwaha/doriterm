@@ -3,7 +3,8 @@ import type { HcConnection } from "@doriface/client";
 import { HeldInput, type InputSink } from "../terminal/held-input.ts";
 import { MachineLines } from "../terminal/machine-lines.ts";
 import { typingOf, typingStates } from "../terminal/typing-state.ts";
-import { KEY_LATE_MS, SessionInput, sessionInput } from "./session-input.ts";
+import { KEY_LATE_MS } from "./input-answers.ts";
+import { SessionInput, sessionInput } from "./session-input.ts";
 import { UnprovenLinks } from "./wake.ts";
 
 // #5286, a line that went silent: what is typed into it is sealed in the session's records and would be sent again when
@@ -685,4 +686,16 @@ test("input behind an upload that never finished may not have arrived; what was 
   first.held.ended();
   second.held.ended();
   expect([first.notices, second.notices]).toEqual([[], ["unconfirmed"]]);
+});
+
+test("a key was told as not sent as the session ended: another try that finds it there does not call it late as well", () => {
+  const { input, terminal } = session();
+  const { held, notices } = terminal();
+  held.send("l");
+  jest.advanceTimersByTime(12_000);
+  input.lineLost();
+  expect(input.endsAt(0)).toBe(0);
+  const told = [...notices];
+  input.endsAt(1);
+  expect([told.length, notices]).toEqual([1, told]);
 });

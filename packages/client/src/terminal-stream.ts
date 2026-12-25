@@ -1,5 +1,6 @@
 import {
   encodeCredit,
+  encodeFrame,
   encodeResize,
   FrameKind,
   INPUT_PIECE_BYTES,
@@ -143,6 +144,16 @@ export class TerminalStream implements ChannelHandler {
    */
   write(data: string | Uint8Array, between?: () => void): boolean {
     return this.#input(FrameKind.Data, data, between);
+  }
+
+  /** One piece of human input with its mark's frame (contract v1.15) in the same write. False when the stream is closed. */
+  writeMarked(mark: Uint8Array, piece: Uint8Array): boolean {
+    if (this.#state !== "open") return false;
+    const input = encodeFrame(this.channel, FrameKind.Data, piece);
+    const both = new Uint8Array(mark.byteLength + input.byteLength);
+    both.set(mark);
+    both.set(input, mark.byteLength);
+    return this.#sent(() => this.#wire.sendBytes(both));
   }
 
   /** Answers the viewer's terminal generated itself; sent as DATA when the path lacks kind 6. */
