@@ -9,7 +9,7 @@ export interface RevokeRef {
 /** Why a revoke did not happen, in words to show. */
 export interface Refusal {
   readonly refused: string;
-  /** This computer is not in the mesh shown, so the machine has to be disconnected on one that is (#5259). */
+  /** This computer's host is in no mesh, so the machine has to be disconnected on one that is (#5259). */
   readonly elsewhere?: true;
   /** The host's raw words, kept behind Details. */
   readonly details?: string;
@@ -38,6 +38,8 @@ const REFUSED: Readonly<Record<string, string>> = {
 };
 
 const NOT_MEMBER = "This computer is not in this mesh.";
+const UNKNOWN_MEMBER =
+  "This computer does not know that machine: it may already be disconnected, or this computer is in another mesh.";
 
 /** The shell's answer, read as an untrusted boundary. */
 export function revokeAnswerOf(value: unknown): RevokeAnswer {
@@ -52,6 +54,7 @@ export function revokeAnswerOf(value: unknown): RevokeAnswer {
   const reason = field("reason");
   if (typeof refused === "string" && REFUSED[refused] !== undefined) return { refused: REFUSED[refused] };
   if (refused === "not-member") return { refused: NOT_MEMBER, elsewhere: true };
+  if (refused === "unknown-member") return { refused: UNKNOWN_MEMBER };
   const details = field("details");
   return {
     refused: typeof reason === "string" ? reason : "The desktop app returned no answer.",

@@ -9,6 +9,7 @@ import { deviceIdOf, DeviceStore } from "../../host/src/state/devices.ts";
 import { loadHostIdentity } from "../../host/src/state/host-keys.ts";
 import { createHostOwner } from "../src/main/host-owner.ts";
 import { LocalHost, LocalHostStartError } from "../src/main/local-host.ts";
+import { isMeshRevokeAnswer } from "../src/shared/mesh-revoke.ts";
 
 const cli = join(import.meta.dir, "..", "..", "host", "src", "cli.ts");
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -281,14 +282,20 @@ describe("Disconnect a machine on a computer outside the mesh shown (#5259)", ()
     });
   });
 
-  test("a running host in another mesh is not this mesh's; its other refusals keep their words", async () => {
+  test("a member host that does not know the member says so, and only a host in no mesh is called outside it", async () => {
     const stateDir = makeStateDir("dh5259-other-");
     let error = `no member "h-box" in this host's view of the mesh (a member by mesh name or hostId)`;
     await listenStubControl(stateDir, () => ({ ok: false, error }));
     const owner = outside(stateDir, async () => {
       throw new Error("a host already runs");
     });
-    expect(await owner.meshRevoke("h-box", undefined)).toEqual({ refused: "not-member" });
+    const unknown = await owner.meshRevoke("h-box", undefined);
+    expect(unknown).toEqual({ refused: "unknown-member" });
+    expect(isMeshRevokeAnswer(unknown)).toBe(true);
+    error = "this host is in no mesh";
+    const noMesh = await owner.meshRevoke("h-box", undefined);
+    expect(noMesh).toEqual({ refused: "not-member" });
+    expect(isMeshRevokeAnswer(noMesh)).toBe(true);
     error = "the mesh changed since the preview";
     expect(await owner.meshRevoke("h-box", ["h-box"])).toEqual({ refused: "failed", reason: error });
   });

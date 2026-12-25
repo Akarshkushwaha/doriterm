@@ -115,3 +115,19 @@ test("on a computer outside this mesh the question says where to disconnect inst
   await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeDisabled();
   await page.screenshot({ path: info.outputPath("disconnect-elsewhere.png") });
 });
+
+test("a member host asked for an already removed machine never calls this computer outside the mesh (#5259)", async ({
+  page,
+}, info) => {
+  await openMesh(page, undefined, { refused: "unknown-member" });
+  const laptop = group(page, "offline").locator("[data-setting-row]").filter({ hasText: "laptop" });
+  await laptop.getByRole("button", { name: "Disconnect laptop…" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText(
+    "This computer does not know that machine: it may already be disconnected, or this computer is in another mesh.",
+  );
+  await expect(dialog).not.toContainText("This computer is not in this mesh");
+  await expect(dialog).not.toContainText("Connect a device, then Computer.");
+  await expect(dialog.getByRole("button", { name: "Disconnect" })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("disconnect-unknown-member.png") });
+});

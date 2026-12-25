@@ -18,8 +18,8 @@ const others = (plan: Plan, name: string, member: string): readonly string[] =>
     .map((ref) => ref.name);
 
 /**
- * What to do about a refusal. A computer outside the mesh cannot sign the revoke, whatever is installed on it, so the
- * way on is the machine this app is connected to, `through`, or adding this computer (#5259).
+ * What to do about a refusal. A computer whose host is in no mesh cannot sign the revoke, whatever is installed on it, so
+ * the way on is the machine this app is connected to, `through`, or adding this computer (#5259).
  */
 export function RefusedNotice({
   name,

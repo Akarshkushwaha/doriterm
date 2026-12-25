@@ -107,15 +107,15 @@ function parseMeshJoin(result: unknown): MeshJoinAnswer {
 const NO_SUCH_MEMBER = /^no member ".*" in this host's view of the mesh/;
 
 /**
- * A refusal because this computer is not in the mesh the page shows, told apart from every other one (#5259). The page
- * names the machine by its hostId, so a host that knows no such member is in another mesh, or already took it out.
+ * The page names the machine by its hostId, so the host's answers tell apart a computer that is in no mesh from one that
+ * is in a mesh but does not know that machine, which may already be disconnected or be in another mesh (#5259).
  */
-const outsideMesh = (answer: MeshRevokeAnswer): MeshRevokeAnswer =>
-  "refused" in answer &&
-  answer.refused === "failed" &&
-  (answer.reason === "this host is in no mesh" || NO_SUCH_MEMBER.test(answer.reason))
-    ? { refused: "not-member" }
-    : answer;
+const classifyRevoke = (answer: MeshRevokeAnswer): MeshRevokeAnswer => {
+  if (!("refused" in answer) || answer.refused !== "failed") return answer;
+  if (answer.reason === "this host is in no mesh") return { refused: "not-member" };
+  if (NO_SUCH_MEMBER.test(answer.reason)) return { refused: "unknown-member" };
+  return answer;
+};
 
 function parseMeshRevoke(result: unknown): MeshRevokeAnswer {
   if (result === null) return { refused: "not-member" };
@@ -249,7 +249,7 @@ export function createHostOwner(target: HostOwnerTarget): HostOwner {
         tooOldMessage: "This computer's doriface-host service is too old to join a mesh; update and restart it.",
       }),
     meshRevoke: async (member, expect) =>
-      outsideMesh(
+      classifyRevoke(
         await runOwnerOp<MeshRevokeAnswer>(target, {
           control: {
             op: "mesh-revoke",

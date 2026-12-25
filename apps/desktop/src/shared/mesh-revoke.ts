@@ -12,7 +12,8 @@ export interface MeshRevokeRef {
  * What the host answered: the plan (`written: false`, who leaves with it) or the revoke it wrote. `invalid` is a member or
  * expect list in the wrong shape, `gesture` a write that did not follow the person's own click or key, and `failed`
  * carries the host's reason (the member is this host, the mesh changed since the preview), with the raw text of a host that
- * did not start in `details`. `not-member` is a computer whose host is not in the mesh the page shows (#5259).
+ * did not start in `details`. `not-member` is a computer whose host is in no mesh (#5259); `unknown-member` is one whose
+ * host is in a mesh but does not know that machine, which may already be disconnected, or be in another mesh.
  */
 export type MeshRevokeAnswer =
   | {
@@ -20,7 +21,7 @@ export type MeshRevokeAnswer =
       readonly subjects: readonly MeshRevokeRef[];
       readonly clients: readonly MeshRevokeRef[];
     }
-  | { readonly refused: "invalid" | "gesture" | "not-member" }
+  | { readonly refused: "invalid" | "gesture" | "not-member" | "unknown-member" }
   | { readonly refused: "failed"; readonly reason: string; readonly details?: string };
 
 const isRef = (value: unknown): value is MeshRevokeRef =>
@@ -34,7 +35,8 @@ const isRefs = (value: unknown): value is readonly MeshRevokeRef[] => Array.isAr
 export function isMeshRevokeAnswer(value: unknown): value is MeshRevokeAnswer {
   if (typeof value !== "object" || value === null) return false;
   const refused: unknown = Reflect.get(value, "refused");
-  if (refused === "invalid" || refused === "gesture" || refused === "not-member") return true;
+  if (refused === "invalid" || refused === "gesture" || refused === "not-member" || refused === "unknown-member")
+    return true;
   if (refused === "failed") return typeof Reflect.get(value, "reason") === "string";
   return (
     typeof Reflect.get(value, "written") === "boolean" &&
