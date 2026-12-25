@@ -430,6 +430,8 @@ export class HeldInput {
     const input = { kind, at, lineBegun, ...(machine === undefined ? {} : { machine }) };
     const written = session.write(write, input, notices);
     if (written && typed) {
+      // One typed on the keyboard went out: the button's must not follow it, nor may the notice say that none was sent.
+      if (this.held && isInterrupt(textOf(data))) this.#endInterrupt(null);
       const nth = session.inputs;
       const before = this.#last?.session === session ? this.#last.waited : 0;
       this.#last = { session, machine, nth, waited: waited === true ? nth : before };

@@ -828,6 +828,30 @@ for (const [what, then, says] of [
     expect(it.interrupt()).toBe(says);
   });
 
+const interrupts = (it: ReturnType<typeof rig>): number => it.took.filter((each) => each.endsWith("\u0003")).length;
+
+test('a press on "Send Ctrl+C" lapsed, and Ctrl+C typed on the keyboard goes out: the notice does not say any more that none was sent', async () => {
+  const it = await pressed();
+  jest.advanceTimersByTime(10 * S);
+  expect(it.interrupt()).toBe("not sent");
+  await it.answer(near);
+  it.held.send("\u0003");
+  expect([interrupts(it), it.interrupt(), it.held.held]).toEqual([1, null, true]);
+  jest.advanceTimersByTime(11 * S);
+  expect([interrupts(it), it.interrupt()]).toEqual([1, null]);
+});
+
+test('a press on "Send Ctrl+C" waits, and Ctrl+C is typed as well: one goes out, and the notice says of none that it waits', async () => {
+  const it = await pressed();
+  it.held.send("\u0003");
+  expect([interrupts(it), it.interrupt()]).toEqual([0, "waiting"]);
+  await it.answer(near);
+  expect([interrupts(it), it.interrupt(), it.held.held]).toEqual([1, null, true]);
+  jest.advanceTimersByTime(11 * S);
+  await it.answer(near);
+  expect([interrupts(it), it.interrupt()]).toEqual([1, null]);
+});
+
 test('a press on "Send Ctrl+C" while the line to another computer is dead: it goes into the new stream, alone', async () => {
   const it = rig("b");
   it.held.send("a");
