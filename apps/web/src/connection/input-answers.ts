@@ -1,3 +1,4 @@
+import { HcRpcError } from "@doriface/protocol";
 import { ageMs, type Moment, momentNow, sleptSince } from "./moment.ts";
 
 /** A typed key reaches the terminal within this of the keystroke, or the person is told that it was not sent (#5286). */
@@ -9,6 +10,9 @@ const ASK_EVERY_MS = 1_000;
  * asked right behind the key, the answer would go first and its echo wait.
  */
 const ASK_AFTER_MS = 8;
+
+/** Whether a question failed because a line is gone. Any other error of a core says nothing about what was typed. */
+export const saysNoLine = (error: unknown): boolean => !(error instanceof HcRpcError) || error.kind === "unavailable";
 
 /** A key or a paste that went out. */
 export interface AskedFor {
@@ -103,9 +107,9 @@ export class InputAnswers {
     const overdue = this.#news === undefined ? undefined : setTimeout(() => this.#overdue(asked), KEY_LATE_MS);
     try {
       await this.#ask();
-    } catch {
+    } catch (error) {
       // A connection that ends answers nothing: its end says what became of the keys.
-      this.#news?.("failed");
+      if (saysNoLine(error)) this.#news?.("failed");
       return;
     } finally {
       clearTimeout(overdue);

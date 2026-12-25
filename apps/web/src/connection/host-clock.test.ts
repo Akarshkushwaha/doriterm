@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
+import { HcRpcError } from "@doriface/protocol";
 import { HostClock } from "./host-clock.ts";
 import { momentNow } from "./moment.ts";
 
@@ -11,6 +12,7 @@ afterEach(() => {
 const CORE = "00d1f2a3b4c5d6e7";
 /** The computer sleeps: the wall clock goes on, the page's running clock and its timers do not. */
 const sleep = (ms: number): void => void setSystemTime(new Date(Date.now() + ms));
+const rpcError = (kind: string): HcRpcError => new HcRpcError({ code: -32_000, message: kind, data: { kind } });
 const settled = (turns = 4): Promise<void> =>
   turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
 
@@ -134,6 +136,25 @@ test("without an answer for 10 s it asks anew, and takes only the answer to the 
   expect([events, clock.time?.of(momentNow())]).toEqual([["answered"], 500]);
   jest.advanceTimersByTime(20_000);
   expect(questions).toHaveLength(2);
+});
+
+test("a host that answers with an error of another kind has no clock: its input goes as before", async () => {
+  const { clock, questions, events } = rig();
+  clock.ask();
+  questions[0]?.reject(rpcError("machine_unknown"));
+  await settled();
+  expect([clock.time, events]).toEqual([null, ["answered"]]);
+});
+
+test("a question that fails with the machine's line: whoever waits is told a second later, to ask again", async () => {
+  const { clock, questions, events } = rig();
+  clock.ask();
+  questions[0]?.reject(rpcError("unavailable"));
+  await settled();
+  jest.advanceTimersByTime(999);
+  expect([clock.time, events]).toEqual([undefined, []]);
+  jest.advanceTimersByTime(1);
+  expect(events).toEqual(["answered"]);
 });
 
 test("a question that fails is no answer, and the next one goes out", async () => {

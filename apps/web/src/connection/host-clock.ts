@@ -1,5 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import { HOST_CLOCK_DOC, type HostClock as ClockValue } from "@doriface/protocol";
+import { saysNoLine } from "./input-answers.ts";
 import { ageMs, type Moment, momentNow, sleptSince } from "./moment.ts";
 
 /** While the person types, the clock is read again after this long. */
@@ -12,6 +13,8 @@ const DRIFT = 1e-4;
 const TOGETHER_MS = 1_000;
 /** Without an answer for this long another question goes out: the first may be on a line that is gone. */
 const ASK_AGAIN_MS = 10_000;
+/** How long after a question that failed with its line the next one goes out. */
+const AGAIN_AFTER_MS = 1_000;
 /** A line silent for longer is given up long before. */
 const ANSWER_WITHIN_MS = 120_000;
 
@@ -54,7 +57,7 @@ export class HostClock {
   /** The question asked last, while it is out. */
   #question: { readonly at: Moment; readonly again: ReturnType<typeof setTimeout> } | undefined;
 
-  /** `ask` reads the clock's document and gives its value. `answered`: {@link time} can be read. */
+  /** `ask` reads the clock's document and gives its value. `answered`: read {@link time} again, and ask if it is unknown. */
   constructor(ask: () => Promise<unknown>, answered: () => void) {
     this.#ask = ask;
     this.#answered = answered;
@@ -95,7 +98,13 @@ export class HostClock {
         this.#take(clockIn(value), question.at);
         return this.#answered();
       },
-      () => void over(),
+      (error) => {
+        if (over()) return;
+        // Whoever waits asks again. Nothing else would make them: the line may have come back within milliseconds.
+        if (saysNoLine(error)) return void setTimeout(this.#answered, AGAIN_AFTER_MS);
+        this.#set(null);
+        return this.#answered();
+      },
     );
   }
 

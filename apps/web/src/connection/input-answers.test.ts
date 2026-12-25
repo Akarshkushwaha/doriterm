@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
+import { HcRpcError } from "@doriface/protocol";
 import { InputAnswers } from "./input-answers.ts";
 import { momentNow } from "./moment.ts";
 
@@ -8,6 +9,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+const rpcError = (kind: string): HcRpcError => new HcRpcError({ code: -32_000, message: kind, data: { kind } });
 const settled = (turns = 6): Promise<void> =>
   turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
 
@@ -51,6 +53,16 @@ test("an answer shows that what was written before its question is there, and no
   jest.advanceTimersByTime(1_000);
   await it.answer();
   expect([it.answers.arrived(5), it.news]).toEqual([true, ["answered", "answered"]]);
+});
+
+test("an error of another kind shows nothing and says nothing: it is not about the line", async () => {
+  const it = rig();
+  it.key(1);
+  jest.advanceTimersByTime(8);
+  it.questions[0]?.reject(rpcError("machine_unknown"));
+  await settled();
+  jest.advanceTimersByTime(20_000);
+  expect([it.answers.arrived(1), it.news]).toEqual([false, []]);
 });
 
 test("a question that comes back unanswered shows nothing, and says so", async () => {
