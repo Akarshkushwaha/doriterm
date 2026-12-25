@@ -1,6 +1,6 @@
 import { remoteCopy } from "./remote-copy.ts";
 import type { HcConnection, StreamClose, TerminalStream } from "@doriface/client";
-import type { OutputPosition, SizeControlNotice } from "@doriface/protocol";
+import { HcRpcError, machineOf, type OutputPosition, type SizeControlNotice } from "@doriface/protocol";
 import { useCommittedRef, useToastManager } from "@doriface/ui";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
@@ -19,10 +19,8 @@ import type { HeldEntry, HeldInput } from "./held-input.ts";
 import type { KittyPngTranscoder } from "./kitty-png.ts";
 import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
 import type { DspSession } from "../dsp/session.ts";
-import { machineOf } from "@doriface/protocol";
 import { machineLines } from "./machine-lines.ts";
 import { openFailure } from "./open-failure.ts";
-import { saysNoLine } from "../connection/input-answers.ts";
 import { screenText } from "./screen-text.ts";
 import { afterLeaving, leaveUnopened, noteLeaving } from "./leaving-attach.ts";
 import { historyLinesLimit, noteViewSize, viewAttach } from "./opening-attach.ts";
@@ -121,8 +119,9 @@ export interface Attachment {
   readonly onEndNow: RefObject<((address: string, end: TerminalEnd) => void) | undefined>;
 }
 
-/** How long after an attach that its machine's line did not take the next one follows. */
+/** How long after an attach that its machine's line did not take the next one follows: longer each time, up to the second. */
 const AWAY_AGAIN_MS = 1_000;
+const AWAY_AGAIN_MAX_MS = 30_000;
 
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
@@ -152,6 +151,8 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   const reattachedFor = useRef(0);
   /** How many attaches this view has sent. */
   const attaches = useRef(0);
+  /** How many in a row its machine's line did not take. */
+  const refusedAway = useRef(0);
   const endHold = useRef<EndHolder | null>(null);
   const [unopened, setUnopened] = useState<string | null>(null);
   const unopenedAt = useReopenWhenMoved(address, unopened, () => {
@@ -238,7 +239,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         error: () => {
           const cause = "error" in answer ? answer.error : refusal?.cause;
           const machine = machineOf(address);
-          const away = machine !== undefined && saysNoLine(cause);
+          const away = machine !== undefined && cause instanceof HcRpcError && cause.kind === "unavailable";
           // It had opened, and keeps its picture: the pane says that its machine is away (reconnect-status.tsx).
           const waits = away && attachedBefore.current;
           if (!waits) {
@@ -256,7 +257,8 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
             setWt(null);
             setUnopened(null);
           };
-          setTimeout(again, AWAY_AGAIN_MS);
+          setTimeout(again, Math.min(AWAY_AGAIN_MS * 2 ** refusedAway.current, AWAY_AGAIN_MAX_MS));
+          refusedAway.current += 1;
         },
       };
       return then[settled(answer, program.current, !attachedBefore.current, refusal !== null)]();
@@ -426,6 +428,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         // history played back: nothing it shows is missing any more (#2279 review).
         if (!keepsHistory) clearHistoryGap(address);
         attachedBefore.current = true;
+        refusedAway.current = 0;
         paintedView.current = ready;
         setPainted(ready);
         // Every attach's first paint is its replay: written as it arrives with the paint held, then drawn once it has

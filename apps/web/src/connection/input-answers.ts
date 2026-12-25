@@ -26,6 +26,11 @@ export interface AskedFor {
   readonly late: () => void;
 }
 
+/** A key whose question has not gone out, and how much later than a key may be its answer may come. */
+interface UnaskedKey extends Pick<AskedFor, "at" | "late"> {
+  readonly allowMs: number;
+}
+
 /**
  * What became of the questions to another machine. `silent`: none was answered for as long as a key may take.
  * `failed`: one came back unanswered, as when the line to the machine breaks.
@@ -43,7 +48,7 @@ export class InputAnswers {
   readonly #everyKey: boolean;
   readonly #news: ((news: AnswerNews) => void) | undefined;
   readonly #uploading: () => boolean;
-  #unasked: { readonly at: Moment; readonly allowMs: number; readonly late: () => void }[] = [];
+  #unasked: UnaskedKey[] = [];
   #asking = false;
   #askSoon: ReturnType<typeof setTimeout> | undefined;
   /** How often the session was carried on or ended: a question from before says nothing about how long its keys took. */
@@ -115,7 +120,7 @@ export class InputAnswers {
   }
 
   /** Asks once. An answer that takes long says of `keys` that they may have come late. */
-  async #put(keys: typeof this.#unasked): Promise<void> {
+  async #put(keys: readonly UnaskedKey[]): Promise<void> {
     const [pasted, last, breaks] = [this.#pasted, this.#last, this.#breaks];
     // Pasted since the keys were written: the question goes behind it, so its answer says when the paste was through.
     const nowMs = this.#allowMs();
