@@ -5,6 +5,7 @@ import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink } from "./held-input.ts";
 import { sessionLink } from "./session-link.test-support.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+import { silentFrames } from "../connection/silent-frames.test-support.ts";
 
 // store.ts builds the app's store from localStorage as it loads; bun has none, so an empty one stands in for that load.
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
@@ -139,6 +140,7 @@ function answeringCore() {
   const listeners: ((error?: Error) => void)[] = [];
   let closed = false;
   const connection = {
+    ...silentFrames,
     hello: { core: { id: "c0re", name: "" } },
     get closed() {
       return closed;
