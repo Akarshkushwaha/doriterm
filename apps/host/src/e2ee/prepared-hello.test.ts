@@ -180,6 +180,14 @@ describe("the comparison with the session's own answer (#1271)", () => {
     expect([it.client, it.failed]).toEqual([["frame", "next"], []]);
   });
 
+  test("with nothing held, later input goes to the core at once", async () => {
+    const it = admitted();
+    await it.clientSends(HELLO);
+    await it.coreSends(A);
+    void it.clientSends("call-1");
+    expect(it.core).toEqual([HELLO, "call-1"]);
+  });
+
   test("another answer ends the session, and the core never gets what was behind the hello", async () => {
     const it = admitted();
     await it.clientSends(`${HELLO}call`);

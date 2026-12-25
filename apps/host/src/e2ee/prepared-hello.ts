@@ -116,7 +116,7 @@ export function comparedHello(
     fail(code, reason);
   };
   const release = async (): Promise<void> => {
-    if (held.byteLength > 0) await deliver?.(held);
+    await deliver?.(held);
     held = NONE;
     released = undefined;
   };
@@ -132,7 +132,7 @@ export function comparedHello(
       if (at === -1) return undefined;
       if (!same(answer.subarray(0, at + 1), line)) return end(CloseCode.StaleHello, "the core changed");
       settle("good");
-      released = release();
+      if (held.byteLength > 0) released = release();
       const rest = answer.subarray(at + 1);
       return rest.byteLength > 0 ? link.send(rest) : undefined;
     },
