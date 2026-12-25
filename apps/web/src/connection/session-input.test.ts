@@ -56,7 +56,7 @@ test("keys typed 1 s and 38 s into a silence of 43 s: neither goes, and there is
   held.send("\r");
   jest.advanceTimersByTime(5_000);
   expect(input.endsAt(1)).toBe(1);
-  expect([notices, input.settled]).toEqual([["expired"], true]);
+  expect(notices).toEqual(["expired"]);
   // The rest of the line, typed on without a pause, goes nowhere either.
   held.send("y");
   expect(held.pending).toEqual([]);
@@ -68,7 +68,7 @@ test("a silence of 5 s: the session is carried on with every key", () => {
   held.send("l");
   held.send("s");
   jest.advanceTimersByTime(5_000);
-  expect([input.endsAt(0), notices, input.settled]).toEqual([null, [], false]);
+  expect([input.endsAt(0), notices]).toEqual([null, []]);
 });
 
 test("a key the host has is not told as not sent, however old it is", () => {

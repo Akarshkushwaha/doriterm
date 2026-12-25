@@ -93,11 +93,6 @@ export class SessionInput {
     this.#uploading = uploading;
   }
 
-  /** Whether the session ended knowing what the host got: everybody concerned has been told. */
-  get settled(): boolean {
-    return this.#end !== null;
-  }
-
   /** How many keys and pastes were written so far. */
   get inputs(): number {
     return this.#inputs;
