@@ -463,6 +463,93 @@ test("the host has a key as the session is carried on: late if the line had kept
   }
 });
 
+for (const [what, stallMs, says] of [
+  ["came at once, the paste behind it takes a minute: nothing", 0, []],
+  ["was on the line as it stood still for 20 s: told", 20_000, ["late"]],
+] as const)
+  test(`a key in front of a large paste ${what}`, async () => {
+    const { terminal, answers } = session();
+    const { held, notices } = terminal();
+    held.send("\r");
+    held.send("x".repeat(16 * PIECE), "paste");
+    jest.advanceTimersByTime(stallMs);
+    for (const answer of answers) {
+      jest.advanceTimersByTime(4_000);
+      answer();
+      // oxlint-disable-next-line no-await-in-loop -- one answer after the other
+      await settle();
+    }
+    expect([answers.length, notices]).toEqual([16, [...says]]);
+  });
+
+for (const heldMs of [12_000, 10 * 3_600_000])
+  test(`a line that is silent for 30 s is told though the timers are held back by ${heldMs / 1000} s: the page draws`, async () => {
+    const setTimer = globalThis.setTimeout;
+    Reflect.set(globalThis, "requestAnimationFrame", (run: () => void) => setTimer(run, 16));
+    const { input, terminal, answers } = session();
+    const { held, notices } = terminal();
+    const timers = timersHeld(heldMs);
+    try {
+      held.send("ls");
+      jest.advanceTimersByTime(20);
+      input.heard();
+      expect(answers).toHaveLength(1);
+      jest.advanceTimersByTime(30_000);
+      answers[0]?.();
+      await settle();
+      expect(notices).toEqual(["late"]);
+    } finally {
+      timers.end();
+      Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    }
+  });
+
+test("anything from the core sends an overdue question: a last key has its answer though the timers stand still", async () => {
+  const timers = timersHeld(10 * 3_600_000);
+  try {
+    const { input, terminal, answers } = session();
+    const { held } = terminal();
+    held.send("\r");
+    jest.advanceTimersByTime(3);
+    // Too early: the answer would get in front of the echo.
+    input.heard();
+    expect(answers).toHaveLength(0);
+    jest.advanceTimersByTime(20);
+    input.heard();
+    input.heard();
+    expect(answers).toHaveLength(1);
+    answers[0]?.();
+    await settle();
+    held.ended();
+    expect(held.held).toBe(false);
+  } finally {
+    timers.end();
+  }
+});
+
+test("a line that is carried on and then silent is told, for a key typed since and for one that was sent again", async () => {
+  for (const received of [1, 0]) {
+    const { input, terminal, answers } = session();
+    const { held, notices } = terminal();
+    held.send("l");
+    jest.advanceTimersByTime(1_000);
+    input.lineLost();
+    jest.advanceTimersByTime(3_000);
+    expect(input.endsAt(received)).toBeNull();
+    input.lineBack();
+    if (received === 1) held.send("s");
+    jest.advanceTimersByTime(12_000);
+    answers[0]?.();
+    // oxlint-disable-next-line no-await-in-loop -- one session after the other
+    await settle();
+    jest.advanceTimersByTime(1_100);
+    answers[1]?.();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await settle();
+    expect([received, notices]).toEqual([received, ["late"]]);
+  }
+});
+
 test("a page that is hidden asks at once, however far back its timers are held: the last keys have their answer", async () => {
   const page = pageThat();
   try {

@@ -109,9 +109,9 @@ export class SessionInput {
   #breakOpen = false;
 
   /**
-   * `sent`: how many records the session has sent. `ask`: a small call the core answers at once; `queued` when it goes out between the pieces of a large input. `uploading`: whether a
-   * large request, a file, may still be on its way. `everyKey`: ask behind every key without waiting for
-   * the last answer.
+   * `sent`: how many records the session has sent. `ask`: a small call the core answers at once; `queued` when it goes out
+   * between the pieces of a large input. `uploading`: whether a large request, a file, may still be on its way. `everyKey`:
+   * ask behind every key without waiting for the last answer.
    */
   constructor(
     sent: () => number,
@@ -235,13 +235,22 @@ export class SessionInput {
     this.#clock.stop();
   }
 
+  /** The session is carried on over a new line. */
+  lineBack(): void {
+    this.#clock.goOn();
+  }
+
+  /** Something came from the core, an echo perhaps: a question the browser's timers have held back goes out behind it. */
+  heard(): void {
+    this.#booked?.();
+  }
+
   /** ResumeOptions.endsAt: the first record from `received` on that holds a key pressed too long ago. */
   readonly endsAt = (received: number): number | null => {
     this.#breakOpen = true;
     // What the host has came before the line was lost. What it lacks is judged here, by when it was typed.
     this.#judge();
     this.#tellLate(({ last }) => last < received);
-    this.#unanswered = [];
     // It has ended, and that was told: another try must not send the rest after all.
     if (this.#end !== null) return Math.max(this.#end, received);
     this.#written = this.#written.filter(({ last }) => last >= received);
@@ -251,6 +260,7 @@ export class SessionInput {
     if (first === undefined) return null;
     this.#end = first.first;
     this.#written = [];
+    this.#unanswered = [];
     // Each terminal is told once, by its own first input that is not sent.
     const told = new Set<Written["notSent"]>();
     for (const { notSent, lineBegun } of behind)

@@ -39,7 +39,9 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
   const uploading = (): boolean => connection.uploading;
   if (session === undefined) {
     // Nothing says afterwards which records arrived, so the doubt is kept short: this path ends on the computer itself.
-    sessionInput.set(connection, new SessionInput(() => 0, ask, uploading, true));
+    const local = new SessionInput(() => 0, ask, uploading, true);
+    sessionInput.set(connection, local);
+    connection.raw.onFrame(() => local.heard());
     return null;
   }
   let breaks = 0;
@@ -71,6 +73,7 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
     },
     carried: () => {
       connection.carriedOn();
+      input.lineBack();
       trackSessionResumed(opened.path);
     },
     failed: hooks.failed,
@@ -79,6 +82,7 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
   });
   const input = new SessionInput(() => session.secure.counters.sent, ask, uploading);
   sessionInput.set(connection, input);
+  connection.raw.onFrame(() => input.heard());
   session.secure.allowResume({ endsAt: input.endsAt });
   const unsubscribe = session.secure.onDetached((reason) => {
     input.lineLost();

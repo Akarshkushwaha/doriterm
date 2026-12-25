@@ -8,8 +8,8 @@ const SEEN_MS = 2_000;
 /**
  * How long a line has kept the page waiting: the one measure of whether input was late (#5286). It runs only while a
  * question to the core is out, so nothing that happens in the page before the question counts: a timer the browser held
- * back, or the wait for its turn. It counts only time in which the page is seen to run, so neither does a busy main thread
- * or a sleep of the computer. Every answer says that the line moves, so a slow one is told from one that stands still by
+ * back, or the wait for its turn. It counts only time in which the page is seen to run, by its timers or by the frames it
+ * draws, since a browser can hold back the timers alone: neither a busy main thread nor a sleep of the computer counts. Every answer says that the line moves, so a slow one is told from one that stands still by
  * that alone, whatever is on its way. Only a file gives no such sign: the clock stands while one is being sent.
  */
 export class LineClock {
@@ -20,7 +20,8 @@ export class LineClock {
   #out = 0;
   #looked: Moment = momentNow();
   #lost = false;
-  #next: ReturnType<typeof setTimeout> | undefined;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #drawing = false;
 
   constructor(uploading: () => boolean) {
     this.#uploading = uploading;
@@ -41,7 +42,6 @@ export class LineClock {
   asked(): void {
     this.#look();
     this.#out += 1;
-    this.#lost = false;
     this.#run();
   }
 
@@ -57,10 +57,17 @@ export class LineClock {
     this.#out -= 1;
   }
 
-  /** The line is gone: what was on it came by now or not at all. Runs again with the next question. */
+  /** The line is gone: what was on it came by now or not at all. */
   stop(): void {
     this.#look();
     this.#lost = true;
+  }
+
+  /** The session goes on over a new line: a question that was out waits for its answer there. */
+  goOn(): void {
+    this.#look();
+    this.#lost = false;
+    this.#run();
   }
 
   get #runs(): boolean {
@@ -68,12 +75,23 @@ export class LineClock {
   }
 
   #run(): void {
-    clearTimeout(this.#next);
+    clearTimeout(this.#timer);
     if (!this.#runs) return;
-    this.#next = setTimeout(() => {
+    this.#timer = setTimeout(() => {
       this.#look();
       this.#run();
     }, LOOK_EVERY_MS);
+    if (!this.#drawing) this.#draw();
+  }
+
+  /** Looks at every frame as well. */
+  #draw(): void {
+    this.#drawing = this.#runs && typeof requestAnimationFrame === "function";
+    if (this.#drawing)
+      requestAnimationFrame(() => {
+        this.#look();
+        this.#draw();
+      });
   }
 
   #look(): void {
