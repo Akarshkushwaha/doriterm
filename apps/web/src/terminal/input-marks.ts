@@ -1,10 +1,5 @@
 import { encodeInputMark, INPUT_PIECE_BYTES, type InputMark } from "@doriface/protocol";
 
-/**
- * For a terminal on another machine: the first core passes a frame on only once it is whole, so the last host sees a
- * large one on a slow line as silence. In pieces this small a paste goes through from about 0.4 KB/s on.
- */
-const FAR_PIECE_BYTES = 4 * 1024;
 /** More inputs than can wait for the host's word at once. */
 const KEPT = 20_000;
 
@@ -52,14 +47,11 @@ const PASTE_START = new TextEncoder().encode("\u001b[200~");
 /** Numbers one stream's input for the host, and says afterwards what a refusal means. It never keeps the text. */
 export class InputMarks {
   readonly #channel: number;
-  readonly #pieceBytes: number;
   #next = 0;
   #sent: Sent[] = [];
 
-  /** `far`: the terminal is on another machine than the one this page is connected to. */
-  constructor(channel: number, far: boolean) {
+  constructor(channel: number) {
     this.#channel = channel;
-    this.#pieceBytes = far ? FAR_PIECE_BYTES : INPUT_PIECE_BYTES;
   }
 
   /** What a host may still refuse, oldest first. */
@@ -71,9 +63,9 @@ export class InputMarks {
     const breaks = typed.paste && (bytes.includes(LF) || bytes.includes(CR));
     const first = this.#next;
     const pieces: MarkedPiece[] = [];
-    for (let from = 0; from < bytes.byteLength; from += this.#pieceBytes) {
+    for (let from = 0; from < bytes.byteLength; from += INPUT_PIECE_BYTES) {
       const mark = encodeInputMark(this.#channel, { ...typed, breaks, n: this.#next });
-      pieces.push({ mark, bytes: bytes.subarray(from, from + this.#pieceBytes) });
+      pieces.push({ mark, bytes: bytes.subarray(from, from + INPUT_PIECE_BYTES) });
       this.#next += 1;
     }
     if (pieces.length === 0) return pieces;
@@ -101,7 +93,7 @@ export class InputMarks {
   refused(from: number): Refused | undefined {
     const cut = this.#sent.find(({ first, last }) => first <= from && from <= last);
     if (cut === undefined) return undefined;
-    const typedBytes = (from - cut.first) * this.#pieceBytes;
+    const typedBytes = (from - cut.first) * INPUT_PIECE_BYTES;
     return {
       started: cut.lineBegun || typedBytes > 0,
       what: cut.paste ? "paste" : "typing",

@@ -36,6 +36,8 @@ export interface MarkedInputEvents {
 
 /** A paste this slow still moves: its bytes give the machine's answer behind it that much more time. */
 const BYTES_PER_MS = 8;
+/** A line taken for dead is asked this often while something waits for it. */
+const DEAD_ASK_MS = 1_000;
 /** A host may keep input this long behind a Ctrl+C before it refuses it, while the core answers past it. */
 const REFUSED_WITHIN_MS = 2_000;
 const encoder = new TextEncoder();
@@ -55,8 +57,14 @@ export class MarkedInput {
   readonly #machine: () => string | undefined;
   readonly #stream: () => Stream | null;
   readonly #streams = new WeakMap<object, Marked>();
-  /** The stream whose line to the machine broke or fell silent: what goes into it is lost. */
+  /**
+   * The stream whose line to the machine broke or fell silent: what goes into it is lost. No single answer may decide
+   * whether that ever ends, so whoever wants to type into it asks again ({@link ready}).
+   */
   #dead: { readonly stream: Stream; readonly why: "lost" | "silent" } | null = null;
+
+  /** When a dead line was asked last (`performance.now()`). */
+  #askedDeadAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     clocks: HostClocks,
@@ -77,7 +85,10 @@ export class MarkedInput {
 
   /** Whether typed input can go now; if not, asks for what is missing. */
   ready(): boolean {
-    if (this.#dead !== null && this.#dead.stream === this.#stream()) return false;
+    if (this.#dead !== null && this.#dead.stream === this.#stream()) {
+      this.#askDead();
+      return false;
+    }
     if (this.#time() !== undefined) return true;
     const own = this.#clock();
     if (own.time === undefined) own.ask();
@@ -93,7 +104,7 @@ export class MarkedInput {
   /** A stream has opened: its output tells of the machine's line. */
   opened(stream: Stream, { go, doubt }: MarkedInputEvents): void {
     const marked: Marked = {
-      marks: new InputMarks(stream.channel, this.machine !== undefined),
+      marks: new InputMarks(stream.channel),
       heardAt: Number.NEGATIVE_INFINITY,
     };
     this.#streams.set(stream, marked);
@@ -106,11 +117,12 @@ export class MarkedInput {
         this.#dead = { stream, why: "lost" };
         // The core reattaches the viewer and repaints. When a program has printed the sentence no repaint comes: then the
         // machine's answer ends the wait, with a new viewer.
-        sessionInput.get(this.#connection())?.askNow(machine);
+        this.#askDead();
         return;
       }
       marked.heardAt = performance.now();
-      if (this.#dead?.stream !== stream || this.#dead.why !== "lost") return;
+      // Behind the sentence comes the repaint, over the new line; output alone does not say that a silent line goes on.
+      if (this.#dead?.stream !== stream || (this.#dead.why !== "lost" && lost !== "earlier")) return;
       this.#dead = null;
       go();
     });
@@ -179,7 +191,14 @@ export class MarkedInput {
     };
   }
 
-  #heard(news: AnswerNews, { doubt, renew }: MarkedInputEvents): void {
+  #askDead(): void {
+    const now = performance.now();
+    if (now - this.#askedDeadAt < DEAD_ASK_MS) return;
+    this.#askedDeadAt = now;
+    sessionInput.get(this.#connection())?.askNow(this.machine);
+  }
+
+  #heard(news: AnswerNews, { go, doubt, renew }: MarkedInputEvents): void {
     const stream = this.#stream();
     if (news === "answered") {
       const dead = this.#dead?.stream;
@@ -194,6 +213,8 @@ export class MarkedInput {
       this.#clock().forget();
     }
     doubt();
+    // What waits tries again, and with that asks again.
+    if (news === "failed" && this.#dead?.stream === stream) setTimeout(go, DEAD_ASK_MS);
   }
 
   /** The answer takes long, but the line is not silent: output comes, or a file or a large paste is on its way. */

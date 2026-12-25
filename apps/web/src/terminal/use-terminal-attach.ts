@@ -19,7 +19,9 @@ import type { HeldEntry, HeldInput } from "./held-input.ts";
 import type { KittyPngTranscoder } from "./kitty-png.ts";
 import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
 import type { DspSession } from "../dsp/session.ts";
+import { machineOf } from "@doriface/protocol";
 import { openFailure } from "./open-failure.ts";
+import { saysNoLine } from "../connection/input-answers.ts";
 import { screenText } from "./screen-text.ts";
 import { afterLeaving, leaveUnopened, noteLeaving } from "./leaving-attach.ts";
 import { historyLinesLimit, noteViewSize, viewAttach } from "./opening-attach.ts";
@@ -117,6 +119,9 @@ export interface Attachment {
   /** The view's onEnd as it is now: an end acts on the tabs as they are by then. */
   readonly onEndNow: RefObject<((address: string, end: TerminalEnd) => void) | undefined>;
 }
+
+/** How long after an attach that its machine's line did not take the next one follows. */
+const AWAY_AGAIN_MS = 1_000;
 
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
@@ -228,8 +233,16 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         reattach: () => setLostStreams((count) => count + 1),
         replaced: () => undefined,
         error: () => {
+          const cause = "error" in answer ? answer.error : refusal?.cause;
+          // Renewed while the line to its machine was still down: the core takes the viewer once it has dialed again.
+          if (attachedBefore.current && machineOf(address) !== undefined && saysNoLine(cause)) {
+            setTimeout(() => {
+              if (!connection.closed && !unmounted.current) setLostStreams((count) => count + 1);
+            }, AWAY_AGAIN_MS);
+            return;
+          }
           unopenedAt(address);
-          setUnopened(openFailure(address, "error" in answer ? answer.error : refusal?.cause));
+          setUnopened(openFailure(address, cause));
         },
       };
       return then[settled(answer, program.current, !attachedBefore.current, refusal !== null)]();

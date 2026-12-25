@@ -176,10 +176,10 @@ test("a host without a clock gets the input as before", async () => {
 
 test("a large paste waits for the clock alone, whatever its size", async () => {
   const it = rig(undefined);
-  it.held.send("x".repeat(10_000), "paste");
+  it.held.send("x".repeat(20_000), "paste");
   expect(it.held.held).toBe(false);
   await it.answer(near);
-  expect(it.took).toHaveLength(1);
+  expect(it.took).toHaveLength(2);
 });
 
 test("a terminal on another machine is marked for that one; for a machine without a host of ours, for this one", async () => {
@@ -340,15 +340,12 @@ test("a host that refused may have been started anew: its time is asked again; a
   expect(refused.took).toHaveLength(2);
 });
 
-for (const [where, machine, pieces] of [
-  ["this machine goes in large pieces", undefined, 2],
-  ["another machine in small ones", "b", 5],
-] as const) {
-  test(`a paste for ${where}`, async () => {
+for (const machine of [undefined, "b"]) {
+  test(`a paste of 16 KB goes in one piece, as without marks, for ${machine === undefined ? "this machine" : "another one"}`, async () => {
     const it = rig(machine);
-    it.held.send("x".repeat(20 * 1024), "paste");
+    it.held.send("x".repeat(16 * 1024), "paste");
     await it.answer(near, far);
-    expect(it.took).toHaveLength(pieces);
+    expect(it.took).toHaveLength(1);
   });
 }
 
@@ -368,7 +365,7 @@ for (const [what, clock, told] of [
 
 test("the refusal comes after the person was told of the doubt and typed on: not held a second time, what they typed goes on", async () => {
   const it = rig("b");
-  it.held.send(`\u001b[200~${"x".repeat(10_000)}\u001b[201~`, "paste");
+  it.held.send(`\u001b[200~${"x".repeat(20_000)}\u001b[201~`, "paste");
   await it.answer(near, far);
   jest.advanceTimersByTime(25 * S);
   expect(it.held.held).toBe(true);
@@ -451,7 +448,7 @@ test("on the page's own computer those words are a program's output like any oth
 
 test("the core answers past a host that refuses a moment later: it is still known what of a paste arrived", async () => {
   const it = rig("b");
-  it.held.send(`\u001b[200~${"x".repeat(10_000)}\u001b[201~`, "paste");
+  it.held.send(`\u001b[200~${"x".repeat(20_000)}\u001b[201~`, "paste");
   await it.answer(near, far);
   jest.advanceTimersByTime(1 * S);
   await it.answer(near, far);
@@ -563,3 +560,103 @@ test("a core that answers every question with an error: hours later the end of t
   it.held.ended();
   expect(it.held.held).toBe(false);
 });
+
+test("a silent line breaks, and the core's sentence and its repaint come in one frame: what is typed on arrives", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(12 * S);
+  expect(it.held.held).toBe(true);
+  it.stream()?.prints(`${LOST_BEFORE_23}\u0018\u001b[!p$ `);
+  await it.fail();
+  it.held.typeOn();
+  it.held.send("b");
+  await it.answer(near, far);
+  await it.answer(near, far);
+  expect(it.took.at(-1)).toEndWith(" b");
+});
+
+test("a dead line whose questions fail one after the other: it is asked again while something waits, and only then", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(12 * S);
+  await it.fail();
+  it.held.typeOn();
+  jest.advanceTimersByTime(60 * S);
+  expect(it.questions).toHaveLength(0);
+  it.held.send("b");
+  expect(it.questions).toHaveLength(1);
+  await it.fail();
+  jest.advanceTimersByTime(1 * S);
+  expect(it.questions).toHaveLength(1);
+  await it.answer(near, far);
+  it.opened();
+  await it.answer(near, far);
+  expect([it.held.held, it.took.at(-1)?.endsWith(" b")]).toEqual([false, true]);
+});
+
+/** mulberry32: the same steps for the same seed. */
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+/** Whatever happened to the line, once it is well again a person who types on gets their key through. */
+async function survives(seed: number): Promise<void> {
+  const next = random(seed);
+  const it = rig("b");
+  const steps: Record<string, () => unknown> = {
+    key: () => it.held.send("k"),
+    paste: () => it.held.send("p".repeat(6_000), "paste"),
+    "sentence alone": () => it.stream()?.prints(next() < 0.5 ? LOST : LOST_BEFORE_23),
+    "sentence and repaint": () => it.stream()?.prints(`${LOST_BEFORE_23}\u0018\u001b[!p$ `),
+    output: () => it.stream()?.prints("$ "),
+    answers: () => it.answer(near, far),
+    fails: () => it.fail(),
+    "a second": () => jest.advanceTimersByTime(1 * S),
+    "eleven seconds": () => jest.advanceTimersByTime(11 * S),
+    away: () => it.line("connecting"),
+    back: () => it.line("connected"),
+    "type on": () => it.held.typeOn(),
+    attached: () => it.stream() === null && it.opened(),
+    refused: () => it.ended({ by: "core", reason: "late_input", from: Math.floor(next() * 3) }),
+  };
+  const names = Object.keys(steps);
+  const done: string[] = [];
+  const walk = async (left: number): Promise<void> => {
+    if (left === 0) return;
+    const name = names[Math.floor(next() * names.length)] ?? "key";
+    done.push(name);
+    await steps[name]?.();
+    return walk(left - 1);
+  };
+  await walk(12);
+  const heal = async (seconds: number): Promise<void> => {
+    if (seconds === 0) return;
+    if (it.stream() === null) it.opened();
+    await it.answer(near, far);
+    jest.advanceTimersByTime(1 * S);
+    return heal(seconds - 1);
+  };
+  it.line("connected");
+  await heal(15);
+  it.held.typeOn();
+  it.held.send("LAST");
+  await heal(5);
+  expect([seed, done, it.held.held, it.took.at(-1)?.endsWith(" LAST")]).toEqual([seed, done, false, true]);
+}
+
+const COURSES = 400;
+async function surviveFrom(seed: number): Promise<void> {
+  if (seed === COURSES) return;
+  await survives(seed);
+  return surviveFrom(seed + 1);
+}
+
+test("no way a line can fail leaves a terminal that takes nothing: 400 random courses", () => surviveFrom(0));

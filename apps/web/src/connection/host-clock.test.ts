@@ -63,7 +63,8 @@ test("the answer that can be wrong by the least counts: a slow one never takes t
   jest.advanceTimersByTime(60_000);
   // This one took a stall of 8 s: by it, a key would look 8 s too old.
   await answered(it, 8_000, 61_900);
-  expect(it.clock.time?.of(momentNow())).toBe(69_900);
+  // Less what the two clocks may have drifted apart in 69 s.
+  expect(69_900 - (it.clock.time?.of(momentNow()) ?? 0)).toBeCloseTo(6.8, 1);
   // After an hour the two clocks may have drifted apart, and a quick answer is better again.
   jest.advanceTimersByTime(3_600_000);
   await answered(it, 150, 4_000_000);
@@ -164,4 +165,53 @@ test("a question that fails is no answer, and the next one goes out", async () =
   await settled();
   clock.ask();
   expect([events, questions.length]).toEqual([[], 2]);
+});
+
+test("a first answer that took long makes keys look old: while the person types the clock is asked again, every 5 s, until one is quick", async () => {
+  const it = rig();
+  await answered(it, 9_000, 1_000);
+  it.clock.refresh();
+  expect(it.questions).toHaveLength(2);
+  jest.advanceTimersByTime(2_000);
+  await it.answer(at(12_000));
+  it.clock.refresh();
+  expect(it.questions).toHaveLength(2);
+  jest.advanceTimersByTime(3_000);
+  it.clock.refresh();
+  expect(it.questions).toHaveLength(3);
+  jest.advanceTimersByTime(100);
+  await it.answer(at(20_000));
+  jest.advanceTimersByTime(1_001);
+  expect(it.clock.time?.of(momentNow())).toBe(21_001);
+  jest.advanceTimersByTime(30_000);
+  it.clock.refresh();
+  expect(it.questions).toHaveLength(3);
+});
+
+test("a clock that no newer answer betters is still asked once a minute, not behind every key", async () => {
+  const it = rig();
+  await answered(it, 10, 1_000);
+  jest.advanceTimersByTime(60_001);
+  it.clock.refresh();
+  jest.advanceTimersByTime(900);
+  await it.answer(at(5));
+  it.clock.refresh();
+  jest.advanceTimersByTime(59_000);
+  it.clock.refresh();
+  expect(it.questions).toHaveLength(2);
+  jest.advanceTimersByTime(1_001);
+  it.clock.refresh();
+  expect(it.questions).toHaveLength(3);
+});
+
+test("a new answer never makes keys look older, not even one that came quicker: what the old one proved still holds", async () => {
+  const it = rig();
+  // Its 900 ms were all on the way there: the time in it is right.
+  await answered(it, 900, 1_900);
+  // The next was quicker, but spent its 800 ms on the way back.
+  await answered(it, 800, 1_900);
+  jest.advanceTimersByTime(1_001);
+  const now = it.clock.time?.of(momentNow()) ?? 0;
+  expect(now).toBeGreaterThan(3_700);
+  expect(now).toBeLessThanOrEqual(3_701);
 });

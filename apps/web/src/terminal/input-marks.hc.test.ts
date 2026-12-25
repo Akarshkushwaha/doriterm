@@ -47,7 +47,7 @@ test("after a refused paste, Ctrl+C and the next line reach the shell as typed",
   await first.until("ready$");
   first.stream.write("bind 'set enable-bracketed-paste on'; echo mode-$((1+1))\r");
   await first.until("mode-2");
-  const marks = new InputMarks(first.stream.channel, true);
+  const marks = new InputMarks(first.stream.channel);
   const typed = {
     core: "00d1f2a3b4c5d6e7",
     at: 0,
@@ -57,7 +57,7 @@ test("after a refused paste, Ctrl+C and the next line reach the shell as typed",
     lineBegun: false,
     nth: 1,
   };
-  const [arrived] = marks.pieces(new TextEncoder().encode(`\u001b[200~begun ${"x ".repeat(4000)}\u001b[201~`), typed);
+  const [arrived] = marks.pieces(new TextEncoder().encode(`\u001b[200~begun ${"x ".repeat(12_000)}\u001b[201~`), typed);
   first.stream.write(arrived?.bytes ?? "");
   const refused = marks.refused(1);
   await first.stream.close();

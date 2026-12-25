@@ -5,6 +5,9 @@ import { ageMs, type Moment, momentNow, sleptSince } from "./moment.ts";
 
 /** While the person types, the clock is read again after this long. */
 const REFRESH_MS = 60_000;
+/** After an answer that took longer than this, it is read again sooner. */
+const SLOW_WAY_MS = 1_000;
+const HASTE_MS = 5_000;
 /** How long an answer is used at most: two clocks drift apart by a few seconds a day. */
 const GOOD_FOR_MS = 6 * 3_600_000;
 /** How far two clocks can drift apart, in ms for each ms. */
@@ -22,6 +25,7 @@ interface Answer {
   readonly core: string;
   /** The host's time minus this page's `performance.now()`, too small by up to the answer's way: a key looks older. */
   readonly ahead: number;
+  /** How far `ahead` can be too small. */
   readonly wayMs: number;
   readonly at: Moment;
 }
@@ -31,9 +35,6 @@ export interface HostTime {
   readonly core: string;
   readonly of: (moment: Moment) => number;
 }
-
-/** How wrong the time by this answer can be by now. */
-const offBy = ({ wayMs, at }: Answer): number => wayMs + ageMs(at) * DRIFT;
 
 function clockIn(value: unknown): Pick<ClockValue, "core" | "now"> | null {
   if (typeof value !== "object" || value === null) return null;
@@ -54,6 +55,7 @@ export class HostClock {
   /** A better answer than `#answer`, taken over at the next pause in the typing. */
   #better: Answer | undefined;
   #usedAt = Number.NEGATIVE_INFINITY;
+  #askedAt = Number.NEGATIVE_INFINITY;
   /** The question asked last, while it is out. */
   #question: { readonly at: Moment; readonly again: ReturnType<typeof setTimeout> } | undefined;
 
@@ -86,6 +88,7 @@ export class HostClock {
     this.stop();
     const question = { at: momentNow(), again: setTimeout(() => this.#askAgain(), ASK_AGAIN_MS) };
     this.#question = question;
+    this.#askedAt = question.at.ticks;
     const over = (): boolean => {
       if (this.#question !== question) return true;
       this.stop();
@@ -110,7 +113,10 @@ export class HostClock {
 
   /** The person goes on typing: reads the clock again now and then. */
   refresh(): void {
-    if (this.#answer && ageMs(this.#answer.at) > REFRESH_MS) this.ask();
+    if (!this.#answer) return;
+    // An answer that took long makes every key look that much older: a better one is wanted soon.
+    const every = (this.#better ?? this.#answer).wayMs > SLOW_WAY_MS ? HASTE_MS : REFRESH_MS;
+    if (performance.now() - this.#askedAt >= every) this.ask();
   }
 
   /** The host may have been started anew: its time is not known until it answers again. */
@@ -140,7 +146,10 @@ export class HostClock {
     const answer = { core: clock.core, ahead: clock.now - at.ticks, wayMs: at.ticks - asked.ticks, at };
     const old = this.#better ?? this.#answer;
     if (!old || !this.time || old.core !== clock.core) return this.#set(answer);
-    if (offBy(answer) < offBy(old)) this.#better = answer;
+    // Neither can be ahead of the host's time, so the later of the two is nearer to it, and no key turns older by this.
+    const drift = ageMs(old.at) * DRIFT;
+    const ahead = Math.max(answer.ahead, old.ahead - drift);
+    this.#better = { ...answer, ahead, wayMs: Math.min(answer.wayMs, old.wayMs + drift) };
   }
 }
 
