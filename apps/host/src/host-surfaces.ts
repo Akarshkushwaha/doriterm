@@ -11,6 +11,7 @@ import type { e2eeDeps } from "./host-e2ee.ts";
 import { HOST_VERSION, type HostOptions } from "./host-types.ts";
 import { hcCli } from "./mcp/hc-cli.ts";
 import { meshToolDeps } from "./mcp/mesh-deps.ts";
+import { coreStateDirOf } from "./mcp/private-paths.ts";
 import { serveMcpLines } from "./mcp/serve.ts";
 import { McpSurface } from "./mcp-surface.ts";
 import { openOnCore, spawnHcLink } from "./mesh/hc-machines.ts";
@@ -83,6 +84,7 @@ export function ownerSurfaces({
             ...(options.stateDir === undefined ? [] : [resolve(options.stateDir)]),
             join(homedir(), ".local", "state", "doriface-host"),
           ],
+          coreStateDir: coreStateDirOf(process.platform, options.env ?? process.env, homedir()),
           home: homedir(),
           cwd: process.cwd(),
         },
