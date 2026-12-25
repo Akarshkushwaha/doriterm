@@ -1,42 +1,51 @@
 const encoder = new TextEncoder();
-const CAN = 0x18;
+const OPENS = "[".codePointAt(0) ?? 0;
 
-/**
- * What the core this page is connected to writes into a viewer the moment its line to the terminal's machine breaks
- * (herdr-core 0.1.23), whole and byte for byte. A program can print the same: see {@link LineLostReader}.
- */
-const sentenceOf = (machine: string): Uint8Array =>
-  encoder.encode(`\u0018\r\u001b[0m\u001b[2K[line to ${machine} lost; reconnecting...]`);
+/** What stands around the words, by the version of the core, seen in the output of each. */
+const FORMS = [
+  // herdr-core 0.1.23
+  ["\u0018\r\u001b[0m\u001b[2K", ""],
+  // 0.1.21 and 0.1.22. Older ones write it without the cancel in front, as any program writes a line: not read.
+  ["\u0018\r\n", "\r\n"],
+].map(([before = "", after = ""]) => ({ before: encoder.encode(before), after: encoder.encode(after) }));
+const LONGEST_FORM = Math.max(...FORMS.map(({ before, after }) => before.byteLength + after.byteLength));
 
-function indexIn(bytes: Uint8Array, sentence: Uint8Array): number {
-  for (let at = bytes.lastIndexOf(CAN); at !== -1; at = at === 0 ? -1 : bytes.lastIndexOf(CAN, at - 1))
-    if (sentence.every((byte, i) => bytes[at + i] === byte)) return at;
+const standsAt = (bytes: Uint8Array, at: number, part: Uint8Array): boolean =>
+  part.every((byte, i) => bytes[at + i] === byte);
+
+/** Where the last whole sentence ends in `bytes`, or -1. */
+function endOfSentence(bytes: Uint8Array, words: Uint8Array): number {
+  for (let at = bytes.lastIndexOf(OPENS); at !== -1; at = at === 0 ? -1 : bytes.lastIndexOf(OPENS, at - 1)) {
+    // Coloured output is full of brackets: most are ruled out by the byte behind them.
+    if (bytes[at + 1] !== words[1] || !standsAt(bytes, at, words)) continue;
+    const end = at + words.byteLength;
+    const form = FORMS.find(
+      ({ before, after }) => standsAt(bytes, at - before.byteLength, before) && standsAt(bytes, end, after),
+    );
+    if (form !== undefined) return end + form.after.byteLength;
+  }
   return -1;
 }
 
 /**
- * Finds that sentence in a terminal's output. The core sends it in a frame of its own, but the host may bundle that with
- * others, so it can stand anywhere in what arrives, or come in two parts. Nothing else marks it as the core's: whoever
- * reads it must do no harm when a program has printed it.
+ * Finds what the core this page is connected to writes into a viewer the moment its line to the terminal's machine
+ * breaks. The core sends it in a frame of its own, but the host may bundle that with others, so it can stand anywhere in
+ * what arrives, or come in two parts. Nothing marks it as the core's: a program can print the same, so whoever reads this
+ * must do no harm then.
  */
 export class LineLostReader {
-  /** The end of what was read so far, when the sentence can have begun in it. */
+  /** The end of what was read so far, as long as a sentence can be that has begun in it. */
   #tail = new Uint8Array(0);
 
   /** `"last"`: the output ends with it. `"earlier"`: the terminal has gone on since, as with the repaint over a new line. */
   read(output: Uint8Array, machine: string): "last" | "earlier" | null {
-    if (this.#tail.byteLength === 0 && !output.includes(CAN)) return null;
-    const sentence = sentenceOf(machine);
+    const words = encoder.encode(`[line to ${machine} lost; reconnecting...]`);
     const bytes = new Uint8Array(this.#tail.byteLength + output.byteLength);
     bytes.set(this.#tail);
     bytes.set(output, this.#tail.byteLength);
-    const at = indexIn(bytes, sentence);
-    const rest = bytes.subarray(
-      at === -1 ? Math.max(0, bytes.byteLength - sentence.byteLength + 1) : at + sentence.byteLength,
-    );
-    const begun = rest.lastIndexOf(CAN);
-    this.#tail = begun === -1 ? new Uint8Array(0) : rest.slice(begun);
-    if (at === -1) return null;
-    return at + sentence.byteLength === bytes.byteLength ? "last" : "earlier";
+    const end = endOfSentence(bytes, words);
+    this.#tail = bytes.slice(Math.max(end, 0, bytes.byteLength - (words.byteLength + LONGEST_FORM - 1)));
+    if (end === -1) return null;
+    return end === bytes.byteLength ? "last" : "earlier";
   }
 }
