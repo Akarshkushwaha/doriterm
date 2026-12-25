@@ -3,6 +3,7 @@ import type { MeshStatus } from "@doriface/protocol";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { auditCallerOf } from "./audit/audit-caller.ts";
+import { copyAuditLogOnce } from "./audit/audit-copy.ts";
 import { AuditLog } from "./audit/audit-log.ts";
 import { mcpAudit } from "./audit/mcp-audit.ts";
 import { DeviceSurface } from "./device-surface.ts";
@@ -63,6 +64,7 @@ export function ownerSurfaces({
         });
   // An outside agent's sessions and tool calls count toward the day: how many, never what they ran.
   const usage = e2ee?.events?.usage ?? NO_USAGE;
+  if (options.stateDir !== undefined && process.platform === "win32") copyAuditLogOnce(options.stateDir, options.log);
   // One audit log per host: every remote session's calls (the gateway's hc sessions and MCP tool calls) go to it.
   const audit = options.stateDir === undefined ? undefined : new AuditLog(options.stateDir, { log: options.log });
   return {

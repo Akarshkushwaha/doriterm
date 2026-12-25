@@ -85,6 +85,9 @@ jobs:
           "$RUNNER_TEMP/hc/herdr-core.exe" --version
       - name: File commands keep out of the state folders of the host and of herdr-core
         run: bun test apps/host/src/mcp/private-paths.test.ts apps/host/src/mcp/core-state.hc.test.ts
+      - name: The host keeps a copy of its log of remote calls at the first start, for its owner only
+        if: ${{ !cancelled() }}
+        run: bun test apps/host/src/audit/audit-copy.test.ts
       # host.sock reads its caller's user from Winsock and the caller's token on Windows (#4079); the own user must pass.
       - name: host.sock takes requests from the host's own user on Windows
         run: bun test apps/host/src/peer-credentials.test.ts
