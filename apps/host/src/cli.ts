@@ -258,6 +258,10 @@ async function serve(args: readonly string[]): Promise<void> {
   }
 }
 
+// A log line nobody reads is dropped: with no listener, a failed write (EPIPE once the reader is gone) ends the host and
+// every client's connection with it (#5023).
+process.stderr.on("error", () => undefined);
+
 main(Bun.argv.slice(2)).catch((error: unknown) => {
   if (error instanceof StartupError) {
     const hint =

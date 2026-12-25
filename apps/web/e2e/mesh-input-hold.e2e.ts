@@ -177,7 +177,7 @@ test("keys typed while the machine's line is down are held, said so, and reach i
   expect(await page.evaluate(() => Reflect.get(window, "__dorifaceAttachLog"))).toEqual([address]);
 });
 
-test("keys held past the limit are dropped and said to be not sent, and later keys go through", async () => {
+test("keys held past the limit are dropped and said to be not sent, and keys typed after Type on go through", async () => {
   const out = await bytesReader("late", 1);
   await ask("STOP");
   await expect(notice()).toBeVisible({ timeout: 15_000 });
@@ -185,20 +185,24 @@ test("keys held past the limit are dropped and said to be not sent, and later ke
   await page.keyboard.press("x");
   // The limit passes in page time, at once: the drop is the limit's own, not a race with how long b stays away.
   await page.clock.runFor(HOLD_MS);
-  // The note sits in the status bar with the reason as its detail, outside the terminal (#2257, #2033).
-  const unsent = page.locator("[data-unsent-input]");
-  await expect(unsent).toContainText("Typed input was not sent", { timeout: 15_000 });
-  await expect(unsent).toHaveAttribute(
-    "title",
-    `Typed input was not sent because ${machine} did not reconnect within 10 s. Type it again.`,
-  );
+  const held = page.locator("[data-held-input]");
+  await expect(held).toContainText("Not sent: your last typing", { timeout: 15_000 });
+  // The line that says it reconnects no longer promises that typing is sent (#5286).
+  await expect(notice()).toHaveCount(0);
+  const reconnecting = page.getByRole("status").filter({ hasText: `Reconnecting to ${machine}.` });
+  await expect(reconnecting).toBeVisible();
+  // y could be the rest of the line x began: it is not sent either, however long after, and the notice stays.
+  await page.keyboard.press("y");
+  await page.clock.runFor(HOLD_MS);
   await page.clock.resume();
   await ask("START");
-  await expect(notice()).toHaveCount(0, { timeout: 15_000 });
-
-  // The stale x never arrives: the first byte the reader gets is the y typed after the machine came back.
+  await expect(reconnecting).toHaveCount(0, { timeout: 15_000 });
   await page.keyboard.press("y");
+  await held.getByRole("button", { name: "Type on", exact: true }).click();
+
+  // Neither x nor y ever arrives: the first byte the reader gets is the z typed after Type on.
+  await page.keyboard.press("z");
   // The reader ends on its first byte, so its marker is the delivery itself; that byte is then read once.
   await expect(terminal).toContainText("late-done-42", { timeout: 15_000 });
-  expect(hex(out)).toBe("79");
+  expect(hex(out)).toBe("7a");
 });
