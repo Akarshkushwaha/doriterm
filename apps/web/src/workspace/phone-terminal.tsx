@@ -28,6 +28,7 @@ import { PhoneSessionExtrasContext } from "./phone-session-extras.ts";
 import { PhoneTabsChip, useTabsPlace } from "./phone-tab-switcher.tsx";
 import { PhoneKeys } from "./phone-keys.tsx";
 import { KEYS_BAR_HEIGHT, keysBottom, keysPlacement } from "./phone-keys-placement.ts";
+import { recordFinished } from "./ended-notice.ts";
 import { afterEnd } from "./session-actions.ts";
 import { afterGrace } from "./use-dead-panes.ts";
 import { useQuietKeyboard } from "./use-quiet-keyboard.ts";
@@ -341,11 +342,11 @@ function PhoneOutput({ session, focused, connection, current, keyboard, onEnded 
               // An End of this session leaves the screen only once it has removed the terminal (see afterEnd), and
               // a program that ended in its first seconds before it started stays for the just-born grace, so its
               // failure shows (afterGrace).
-              onEnd={(address, end, started) =>
-                closesTab(end)
-                  ? afterGrace(session.created_ms, started, () => afterEnd(address, () => onEnded(address)))
-                  : undefined
-              }
+              onEnd={(address, end, started, facts) => {
+                if (!closesTab(end)) return undefined;
+                if (end === "finished") recordFinished(connection, address, facts);
+                return afterGrace(session.created_ms, started, () => afterEnd(address, () => onEnded(address)));
+              }}
               // The header already has Back; this one closes the ended session.
               closeLabel="Close"
               below={below}
