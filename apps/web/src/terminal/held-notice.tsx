@@ -51,9 +51,9 @@ function Notice({
   hold,
 }: HeldNoticeProps & { readonly hold: Hold }) {
   const notice = useRef<HTMLDivElement | null>(null);
-  usePlace(notice, wt, pacer);
   useEffect(() => answersHeld(wt.element, onTypeOn), [wt, onTypeOn]);
   const lineBegun = typingStates.of(address)?.lineBegun === true;
+  usePlace(notice, wt, pacer, `${titleOf(hold)} ${hold.longer} ${lineBegun}`);
   const link = useConnection();
   const machineDown = useMachineLine(connection, address, true) !== null;
   const connected = link.phase === "open" && link.resuming !== true && !machineDown;
@@ -143,8 +143,11 @@ function Seen({ beat }: { readonly beat: boolean }) {
   );
 }
 
-/** Keeps the notice at the cursor's line, never over it, or at the pane's end while that line is scrolled out of sight. */
-function usePlace(notice: RefObject<HTMLDivElement | null>, wt: WTerm, pacer: OutputPacer): void {
+/**
+ * Keeps the notice at the cursor's line, never over it, or at the pane's end while that line is scrolled out of sight.
+ * `words`: what its height depends on. It is placed together with new ones: a frame later it would stand past the pane's end.
+ */
+function usePlace(notice: RefObject<HTMLDivElement | null>, wt: WTerm, pacer: OutputPacer, words: string): void {
   useLayoutEffect(() => {
     const box = notice.current;
     const { element } = wt;
@@ -176,5 +179,5 @@ function usePlace(notice: RefObject<HTMLDivElement | null>, wt: WTerm, pacer: Ou
       resized.disconnect();
       element.removeEventListener("scroll", book);
     };
-  }, [notice, wt, pacer]);
+  }, [notice, wt, pacer, words]);
 }

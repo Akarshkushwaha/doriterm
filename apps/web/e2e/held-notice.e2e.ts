@@ -226,3 +226,41 @@ for (const surface of ["desktop", "phone"] as const)
       await expect(notice(page)).toHaveCount(0);
     });
   });
+
+test.describe("phone", () => {
+  test.use({ ...PHONE });
+  test("the notice stays whole in its pane in every frame, also as its words grow", async ({ page }) => {
+    const socket = await routeHcSocket(page);
+    const terminal = await openPhoneTerminal(page);
+    await page.keyboard.type("seq -f 'line-%g' 1 200");
+    await page.keyboard.press("Enter");
+    await expect(terminal).toContainText("line-200", { timeout: 20_000 });
+    // Keys the core has not answered for are in doubt at once, and 10 s later the notice says so in one line more.
+    socket.hold("server.status");
+    await page.keyboard.type("git push ");
+    await expect(terminal).toContainText("git push");
+    await socket.drop(true);
+    await expect(notice(page)).toContainText("Typed input may not have arrived");
+    await expect(notice(page)).not.toContainText("more than 10 seconds");
+    await page.evaluate(() => {
+      const outside: number[] = [];
+      Reflect.set(window, "outside", outside);
+      const look = (): void => {
+        const pane = document.querySelector("[data-terminal-pane]")?.getBoundingClientRect();
+        const box = document.querySelector("[data-held-input]")?.getBoundingClientRect();
+        if (pane !== undefined && box !== undefined && (box.bottom > pane.bottom + 1 || box.top < pane.top - 1))
+          outside.push(Math.round(box.bottom - pane.bottom));
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await expect(notice(page)).toContainText("more than 10 seconds", { timeout: 20_000 });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        ),
+    );
+    expect(await page.evaluate(() => Reflect.get(window, "outside")), "pixels past the pane's end").toEqual([]);
+  });
+});
