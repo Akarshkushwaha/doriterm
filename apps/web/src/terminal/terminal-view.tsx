@@ -35,6 +35,8 @@ import { useBehaviors, type PendingPaste } from "./use-behaviors.ts";
 import { useFocusAfterSelect } from "./use-focus-after-select.ts";
 import { useProgramWheel } from "./program-wheel.ts";
 import { useTouchWheel } from "./touch-wheel.ts";
+import { HeldNotice } from "./held-notice.tsx";
+import { useHold } from "./typing-state.ts";
 import { useWheelScroll } from "./use-wheel-scroll.ts";
 import { useSelectionCells } from "./use-selection-cells.ts";
 import { useShiftDragSelect } from "./use-shift-drag-select.ts";
@@ -90,6 +92,7 @@ export function TerminalView(props: TerminalViewProps) {
   const { connection, address, pid, live, focused, label, className, transformInput, onPort, onEnd } = props;
   const { onEnded, jumpClearance, claimed = true, softKeyboard = false, typesComposition = false } = props;
   const { browsing = false, below } = props;
+  const inputHeld = useHold(address) !== null;
   const [wt, setWt] = useState<WTerm | null>(null);
   const pane = useRef<HTMLDivElement | null>(null);
   const answer = useHeldGrid(wt, pane, below);
@@ -225,8 +228,10 @@ export function TerminalView(props: TerminalViewProps) {
   useTerminalActions(wt, input, focused, shown, openFind);
   useFocusAfterSelect(wt, options.trimCopy);
   useTouchWheel(wt);
-  useWheelScroll(wt, options.scrollMultiplier, browsing);
-  useProgramWheel(wt, options.scrollMultiplier, browsing);
+  // While input is held the wheel is the reader's, whatever the program asks for: it would not get the report (#5286).
+  const scrollsPage = browsing || inputHeld;
+  useWheelScroll(wt, options.scrollMultiplier, scrollsPage);
+  useProgramWheel(wt, options.scrollMultiplier, scrollsPage);
   useShiftDragSelect(wt);
   useSelectionCells(wt);
   useBrowseMode(wt, browsing);
@@ -283,8 +288,9 @@ export function TerminalView(props: TerminalViewProps) {
           data-slot="terminal-viewport"
           data-terminal={address}
           data-ready={wt !== null}
+          data-input-held={inputHeld ? "" : undefined}
           data-predictor-ready={prediction !== null}
-          className={cn("min-h-0 flex-1 bg-term-bg", options.hollowCursor && "cursor-hollow", className)}
+          className={cn("min-h-0 flex-1 bg-term-bg", (options.hollowCursor || inputHeld) && "cursor-hollow", className)}
           onReady={(ready) => {
             // The renderer no longer focuses itself as it starts (patches/@wterm%2Fdom@0.6.1.patch); the view decides.
             focusWhenFree(ready);
@@ -350,6 +356,13 @@ export function TerminalView(props: TerminalViewProps) {
                 }}
               />
             )}
+            <HeldNotice
+              address={address}
+              wt={wt}
+              pacer={pacer}
+              onTypeOn={input.typeOn}
+              onInterrupt={input.interruptAndTypeOn}
+            />
             {surfaceDrawn ? null : (
               <JumpToBottom
                 wt={wt}

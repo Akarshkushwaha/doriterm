@@ -1,7 +1,7 @@
 import { afterEach, expect, jest, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
 import { UnprovenLinks } from "../connection/wake.ts";
-import { type Dropped, FRESH_START_MS, HeldInput, HOLD_BYTES, HOLD_MS, type InputSink } from "./held-input.ts";
+import { type Dropped, HeldInput, HOLD_BYTES, HOLD_MS, type InputSink } from "./held-input.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 
@@ -45,7 +45,7 @@ test("keys typed while no stream is open are dropped past HOLD_MS and said to be
   expect(dropped).toEqual([["expired", undefined]]);
   expect(held.pending).toEqual([]);
   reattach();
-  jest.advanceTimersByTime(FRESH_START_MS);
+  held.typeOn();
   held.send("z");
   expect(took).toEqual(["z"]);
 });
@@ -60,6 +60,9 @@ test("when the last input may not have arrived, what waited after it is dropped 
   expect(dropped).toEqual([["unconfirmed", undefined]]);
   jest.advanceTimersByTime(HOLD_MS);
   reattach();
+  held.send("y");
+  expect(took).toEqual(["rm -r "]);
+  held.typeOn();
   held.send("z");
   expect(took).toEqual(["rm -r ", "z"]);
   expect(dropped).toHaveLength(1);

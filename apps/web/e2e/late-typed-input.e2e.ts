@@ -45,13 +45,12 @@ const run = async (page: Page, command: string): Promise<void> => {
   await page.keyboard.type(command);
   await page.keyboard.press("Enter");
 };
-const notice = (page: Page): Locator => page.locator("[data-unsent-input]");
+const notice = (page: Page): Locator => page.locator("[data-held-input]");
 const connected = (page: Page): Locator => page.locator("[data-connected]");
-/** Once the notice is dismissed a command runs: the terminal is in use again, so what had not run by then never will. */
+/** Once the person says "Type on" a command runs: the terminal is in use again, so what had not run by then never will. */
 async function works(page: Page): Promise<void> {
   const file = join(folder, "works");
-  await notice(page).getByRole("button", { name: "Dismiss" }).click();
-  await page.locator("[data-terminal]").first().getByRole("textbox").focus();
+  await notice(page).getByRole("button", { name: "Type on", exact: true }).click();
   // Clears what may stand at the prompt. Ctrl+C would end this fixture's shell.
   await page.keyboard.press("Control+u");
   await run(page, `touch ${file}`);
@@ -69,7 +68,7 @@ for (const how of ["close", "silence"] as const)
     // The time away is what is tested.
     await page.waitForTimeout(TOO_LONG_MS);
     wire.back();
-    await expect(notice(page)).toContainText("Typed input was not sent", { timeout: 20_000 });
+    await expect(notice(page)).toContainText("Not sent: your last typing", { timeout: 20_000 });
     await expect(connected(page)).toBeVisible({ timeout: 20_000 });
     await works(page);
     expect(existsSync(file)).toBe(false);
@@ -172,7 +171,7 @@ test("a command typed too long ago in one terminal does not cut off the paste un
   await page.waitForTimeout(TOO_LONG_MS);
   wire.back();
   await arrivedWhole(pasted);
-  await expect(notice(page)).toContainText("Typed input was not sent");
+  await expect(notice(page)).toContainText("Not sent: your last typing");
   await works(page);
   expect(existsSync(late)).toBe(false);
   // The other terminal lost nothing, and nothing is said there.
@@ -188,5 +187,7 @@ test("a line that stalls and goes on by itself delivers late, and the person is 
   await page.waitForTimeout(TOO_LONG_MS);
   wire.goOn();
   await expect.poll(() => existsSync(file), { timeout: 15_000 }).toBe(true);
-  await expect(notice(page)).toContainText("Typed input may have arrived late", { timeout: 15_000 });
+  await expect(page.locator("[data-unsent-input]")).toContainText("Typed input may have arrived late", {
+    timeout: 15_000,
+  });
 });

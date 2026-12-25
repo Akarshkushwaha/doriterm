@@ -28,13 +28,15 @@ interface Written {
   readonly kind: InputKind;
   /** The keystroke, or when it was pasted. */
   readonly at: Moment;
-  readonly notSent: () => void;
+  /** Whether a line was half-typed in that terminal before it. */
+  readonly lineBegun: boolean;
+  readonly notSent: InputNotices["notSent"];
 }
 
 /** Whom to tell about input typed into one terminal. */
 export interface InputNotices {
-  /** The host never got it, and will not. */
-  readonly notSent: () => void;
+  /** The host never got it, and will not. `lineBegun`: it got the start of the line that this went on with. */
+  readonly notSent: (lineBegun: boolean) => void;
   /** It reached the terminal, but too late: the line stalled and went on by itself, so nothing could hold it back. */
   readonly late: () => void;
 }
@@ -96,12 +98,16 @@ export class SessionInput {
   }
 
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
-  write(write: () => boolean, { kind, at }: Pick<Written, "kind" | "at">, { notSent, late }: InputNotices): boolean {
+  write(
+    write: () => boolean,
+    { kind, at, lineBegun }: Pick<Written, "kind" | "at" | "lineBegun">,
+    { notSent, late }: InputNotices,
+  ): boolean {
     // Nobody is told about these, and a session is not ended for them.
     if (kind === "pointer" || kind === "answer") return write();
     const first = this.#sent();
     const written = write();
-    if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, notSent });
+    if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     if (kind === "paste") this.#pastes += 1;
@@ -155,7 +161,13 @@ export class SessionInput {
     if (first === undefined) return null;
     this.#end = first.first;
     this.#written = [];
-    for (const notSent of new Set(behind.map((each) => each.notSent))) notSent();
+    // Each terminal is told once, by its own first input that is not sent.
+    const told = new Set<Written["notSent"]>();
+    for (const { notSent, lineBegun } of behind)
+      if (!told.has(notSent)) {
+        told.add(notSent);
+        notSent(lineBegun);
+      }
     return first.first;
   };
 }

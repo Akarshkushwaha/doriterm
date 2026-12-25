@@ -81,9 +81,9 @@ for (const how of ["close", "silence"] as const)
     wire.back();
     await expect(page.locator("[data-connected]")).toBeVisible({ timeout: 30_000 });
     await expect(terminal).toContainText("ended-42", { timeout: 20_000 });
-    const notice = page.locator("[data-unsent-input]");
-    await expect.soft(notice).toContainText("Typed input was not sent", { timeout: 20_000 });
-    if ((await notice.count()) > 0) await notice.getByRole("button", { name: "Dismiss" }).click();
+    const notice = page.locator("[data-held-input]");
+    await expect.soft(notice).toContainText("Not sent: your last typing", { timeout: 20_000 });
+    if ((await notice.count()) > 0) await notice.getByRole("button", { name: "Type on", exact: true }).click();
     await terminal.getByRole("textbox").focus();
     await run("echo after");
     await expect(terminal).toContainText("shell> echo after");

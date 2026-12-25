@@ -13,6 +13,8 @@ import { sendFiles } from "./file-send.ts";
 import { desktopHolder } from "../desktop/local-files.ts";
 import { scrollTerminal } from "./terminal-scroll-store.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+import { useKeepPlace } from "./keep-place.ts";
+import { typingOf, typingStates, useHold } from "./typing-state.ts";
 import { MAY_BE_LATE, MAY_BE_LOST, notSentNote, unsentInput } from "./unsent-notice.ts";
 
 export interface TerminalInputPath {
@@ -43,6 +45,9 @@ export interface TerminalInputPath {
   readonly pasteFiles: (files: readonly File[]) => void;
   /** The connection ended and the last input may not have arrived (HeldInput.unconfirmed). */
   readonly unconfirmed: () => void;
+  /** The person's answer to the notice of held input (HeldInput.typeOn). */
+  readonly typeOn: () => void;
+  readonly interruptAndTypeOn: () => void;
   /** Hands what waits to the stream that has just opened, typed keys only while they are fresh. */
   readonly drainTo: (stream: Pick<TerminalStream, "write" | "writeAutomatic">) => void;
   /** Input sent now would be written at once (the predictor's P6). */
@@ -121,17 +126,18 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
           // Closing the old viewer on the wire can go unanswered. Retire it locally before draining.
           renewViewer: () => stream.current?.retireForReconnect(),
           machine: () => machineOf(latest.current.address),
-          dropped: (why, machine) =>
-            unsentInput.note(
-              latest.current.address,
-              why === "unconfirmed" ? MAY_BE_LOST : notSentNote(notSent(why, machine)),
-            ),
+          dropped: (why, machine) => {
+            const { address: at } = latest.current;
+            if (why === "unconfirmed") return unsentInput.note(at, MAY_BE_LOST);
+            // A held terminal says it itself (held-notice.tsx); a paste alone holds nothing.
+            if (typingStates.of(at)?.hold == null) unsentInput.note(at, notSentNote(notSent(why, machine)));
+          },
           cameLate: () => {
             // What was not sent matters more: the person has to type that again.
             const { address: at } = latest.current;
             if (unsentInput.of(at) === null) unsentInput.note(at, MAY_BE_LATE);
           },
-          dismissed: () => unsentInput.of(latest.current.address) === null,
+          typing: typingOf(() => latest.current.address),
         },
       ),
   );
@@ -153,9 +159,13 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   const send = order.send;
   const linkReady = useCallback((): boolean => held.ready(), [held]);
   const isPasting = usePasting(wt);
+  const keepPlace = useKeepPlace(wt, useHold(address) !== null);
   const typedInto = (data: string): void => {
     const input = transformInput?.(data) ?? data;
-    if (input !== "") send(input, isPasting() ? "paste" : isMouseReport(input) ? "pointer" : "key");
+    if (input === "") return;
+    send(input, isPasting() ? "paste" : isMouseReport(input) ? "pointer" : "key");
+    // The renderer went to the end before it handed this over.
+    if (held.held) keepPlace();
   };
   // Typed input from outside the renderer scrolls to the bottom, as wterm already does for keys typed into it. A
   // syllable still composing in the renderer's field goes first, as typed: the key must not overtake it (#652).
@@ -164,8 +174,8 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     if (instance === null || instance === undefined) return;
     const preedit = instance.takeComposition();
     if (preedit !== "") send(preedit);
-    scrollTerminal(instance, { to: "bottom" });
-  }, [handle, send]);
+    if (!held.held) scrollTerminal(instance, { to: "bottom" });
+  }, [handle, held, send]);
   const typed = useCallback(
     (data: TerminalInput): void => {
       typedFirst();
@@ -183,10 +193,10 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   const typedLate = useCallback(
     (data: TerminalInput): void => {
       const instance = handle.current?.instance;
-      if (instance !== null && instance !== undefined) scrollTerminal(instance, { to: "bottom" });
+      if (instance !== null && instance !== undefined && !held.held) scrollTerminal(instance, { to: "bottom" });
       send(data);
     },
-    [handle, send],
+    [handle, held, send],
   );
   const typedLater = useCallback(
     (data: Promise<TerminalInput | null>): void => {
@@ -231,8 +241,18 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     (opened: Pick<TerminalStream, "write" | "writeAutomatic">): void => held.drainTo(streamSink(opened)),
     [held],
   );
+  const typeOn = useCallback((): void => {
+    held.typeOn();
+    unsentInput.dismiss(latest.current.address);
+  }, [held, latest]);
+  const interruptAndTypeOn = useCallback((): void => {
+    held.interruptAndTypeOn();
+    unsentInput.dismiss(latest.current.address);
+  }, [held, latest]);
   return {
     pending,
+    typeOn,
+    interruptAndTypeOn,
     answered,
     typedInto,
     typed,

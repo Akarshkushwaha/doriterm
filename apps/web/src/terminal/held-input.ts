@@ -11,6 +11,7 @@ import {
 import type { UnprovenLinks } from "../connection/wake.ts";
 import type { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+import { type Hold, ownTyping, type TypingStore } from "./typing-state.ts";
 
 /** Where input goes: the open stream, which answers false once it is no longer open. */
 export interface InputSink {
@@ -40,11 +41,6 @@ export interface HeldEntry {
  * keystroke (#5286); a paste's and an answer's starts once its stream, link or machine's line is known to be down.
  */
 export const HOLD_MS = KEY_LATE_MS;
-/**
- * How long the person must have typed nothing before a key is taken for new input after one was not sent: the rest of a
- * line must not run without its beginning. As long as after a closed terminal (use-type-ahead.ts).
- */
-export const FRESH_START_MS = 2_000;
 /** The most input, in bytes, that waits; more is dropped rather than sent late (#1489, #2003). */
 export const HOLD_BYTES = 4096;
 
@@ -63,20 +59,31 @@ export interface MachineHold {
    * machine it waited for, if any.
    */
   readonly dropped: (why: Dropped, machine: string | undefined) => void;
+  /** Where the terminal's typing stands, kept beyond its view; absent, this input keeps its own. */
+  readonly typing?: TypingStore;
   /** Typed input went out, but the line stalled and may have delivered it too late; nothing was dropped. */
   readonly cameLate?: () => void;
-  /** Whether the person has dismissed the notice of what was not sent; absent, only a pause starts input again. */
-  readonly dismissed?: () => boolean;
 }
 
 const encoder = new TextEncoder();
 const sizeOf = ({ data }: HeldEntry): number => (typeof data === "string" ? encoder.encode(data).length : data.length);
 
 const textOf = (data: TerminalInput): string => (typeof data === "string" ? data : new TextDecoder().decode(data));
-/** Enter alone, in the legacy encoding and the kitty one: it would run what already stands at the prompt. */
-const ENTER: ReadonlySet<string> = new Set(["\r", "\n", "\r\n", "\u001b[13u", "\u001b[13;1u", "\u001b[13;1:1u"]);
-/** Ctrl+C in both encodings: it clears a half-typed line. */
-const INTERRUPT: ReadonlySet<string> = new Set(["\u0003", "\u001b[99;5u", "\u001b[99;5:1u"]);
+/** What leaves nothing half-typed at a prompt: Enter and Ctrl+C, in the legacy encoding and the kitty one. */
+const LINE_ENDS = ["\r", "\n", "\u0003", "\u001b[13u", "\u001b[13;1u", "\u001b[13;1:1u"];
+/** Ctrl+C behind its escape, as the kitty protocol (Caps Lock and Num Lock too, not its release) and xterm write it. */
+const INTERRUPT = /^(?:\[99(?::[\d:]*)?;(?:5|69|133|197)(?::[12])?(?:;[\d:]*)?u|\[27;5;99~)$/;
+const isInterrupt = (text: string): boolean =>
+  text === "\u0003" || (text.startsWith("\u001b") && INTERRUPT.test(text.slice(1)));
+/**
+ * Whether a line is half-typed once `text` went out behind one that was (`begun`) or was not. Other keys that leave none
+ * (Ctrl+U, Ctrl+D, Escape, an arrow into the shell's history) still count as begun: one line of the notice too many.
+ */
+function lineBegunAfter(text: string, begun: boolean): boolean {
+  if (isInterrupt(text)) return false;
+  const end = Math.max(...LINE_ENDS.map((each) => (text.includes(each) ? text.lastIndexOf(each) + each.length : -1)));
+  return end === -1 ? begun || text !== "" : end < text.length;
+}
 
 /**
  * One terminal's typed input, written in the order typed (#1370), Ctrl+C included, whatever it waited for (#2303). A
@@ -97,8 +104,11 @@ const INTERRUPT: ReadonlySet<string> = new Set(["\u0003", "\u001b[99;5u", "\u001
  *
  * A typed key is bound more tightly (#5286): it is written within HOLD_MS of the keystroke or not at all, whatever it
  * waits for, a link being proved or a session being carried on included. Its age is read again right before the write,
- * since no timer fires while the computer sleeps. Once a key is not sent, nothing typed behind it is, so a program never
- * gets a line with its beginning missing: see {@link FRESH_START_MS}.
+ * since no timer fires while the computer sleeps.
+ *
+ * Once a key was not sent, or may not have arrived, the terminal is held: nothing the person types, pastes or clicks is
+ * sent or kept until they say so ({@link typeOn}), so the rest of a line never runs without its beginning. The hold is the
+ * terminal's: neither time nor a new stream or session ends it.
  */
 export class HeldInput {
   /** Typed and not written yet, oldest first: no stream was open, the link was being proved, or the machine was away. */
@@ -113,8 +123,8 @@ export class HeldInput {
   #heldBytes = 0;
   /** Fires when the oldest typed key waiting is HOLD_MS old. */
   #aging: ReturnType<typeof setTimeout> | undefined;
-  /** Set from a key not sent until input starts again: when the person last typed. */
-  #stoppedAt: Moment | null = null;
+  readonly #typing: TypingStore;
+  #breaking: ReturnType<typeof setTimeout> | undefined;
   #expiry: ReturnType<typeof setTimeout> | undefined;
   /** The added machine the due drop waits for; undefined when it waits for this terminal's own stream (#2266 review 3). */
   #expiryFor: string | undefined;
@@ -124,10 +134,63 @@ export class HeldInput {
     this.#connection = connection;
     this.#sink = sink;
     this.#hold = hold;
+    this.#typing = hold?.typing ?? ownTyping();
   }
 
-  /** Input sent now would be written at once: a stream is open and proven, the machine is here, nothing waits. */
+  /** Whether the person's input is held until they say {@link typeOn}. */
+  get held(): boolean {
+    return this.#typing.get().hold !== null;
+  }
+
+  /** Whether the start of a line went out and its end did not. Never the text. */
+  get lineBegun(): boolean {
+    return this.#typing.get().lineBegun;
+  }
+
+  /** The person has seen that something was not sent, and types on: what they type from here on is new. */
+  typeOn(): void {
+    this.#typing.set({ hold: null });
+  }
+
+  /** The same with Ctrl+C in front of what they type, for a line whose start went out. */
+  interruptAndTypeOn(): void {
+    this.typeOn();
+    this.send("\u0003");
+  }
+
+  /** Holds the person's input. The first reason stands: it is the one they have to look into. */
+  #stop(why: Hold["why"], lineBegun = this.lineBegun): void {
+    const since = why === "unknown" ? momentNow() : null;
+    const hold = this.#typing.get().hold ?? { why, longer: why === "not sent", since, beat: false };
+    this.#typing.set({ hold, lineBegun });
+    this.#timeBreak();
+  }
+
+  /** Finds out whether the break behind a key in doubt is longer than HOLD_MS. */
+  #timeBreak(): void {
+    clearTimeout(this.#breaking);
+    const { hold } = this.#typing.get();
+    if (hold === null || hold.since === null) return;
+    const left = HOLD_MS - ageMs(hold.since);
+    if (left > 0) this.#breaking = setTimeout(() => this.#timeBreak(), left);
+    else this.#typing.set({ hold: { ...hold, longer: true, since: null } });
+  }
+
+  /** The connection is back: the break is as long as it was. */
+  #breakEnded(): void {
+    this.#timeBreak();
+    clearTimeout(this.#breaking);
+    const { hold } = this.#typing.get();
+    if (hold !== null && hold.since !== null) this.#typing.set({ hold: { ...hold, since: null } });
+  }
+
+  /** What the person types now would be written at once. */
   ready(): boolean {
+    return !this.held && this.#open();
+  }
+
+  /** Input could be written now: a stream is open and proven, the machine is here, nothing waits. */
+  #open(): boolean {
     return (
       this.pending.length === 0 &&
       this.#sink() !== null &&
@@ -138,9 +201,14 @@ export class HeldInput {
 
   /** `at`: the keystroke, when it was not just now. */
   send(data: TerminalInput, kind: InputKind = "key", at: Moment = momentNow()): void {
-    if ((kind === "key" || kind === "paste") && this.#stopped(data)) return;
+    const { hold } = this.#typing.get();
+    if (hold !== null && kind !== "answer") {
+      if (kind !== "pointer") this.#typing.set({ hold: { ...hold, beat: !hold.beat } });
+      // A program that runs can be stopped at once: Ctrl+C goes out while connected. It does not open the input.
+      if (kind !== "key" || !this.#open() || !isInterrupt(textOf(data))) return;
+    }
     const entry = { data, person: kind !== "answer", kind, at };
-    if (this.ready()) {
+    if (this.#open()) {
       this.pending.push(entry);
       return this.flush();
     }
@@ -153,7 +221,7 @@ export class HeldInput {
    * and what waited after it is not written either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
-    this.#stoppedAt ??= momentNow();
+    this.#stop("unknown");
     this.#drop("unconfirmed", undefined);
   }
 
@@ -166,25 +234,11 @@ export class HeldInput {
     if (fresh.length < this.pending.length) this.pending.splice(0, Infinity, ...fresh);
     const late = this.pending.findIndex(({ kind, at }) => kind === "key" && ageMs(at) >= HOLD_MS);
     if (late === -1) return;
-    this.#stoppedAt ??= momentNow();
+    this.#stop("not sent");
     this.pending.splice(late);
     if (this.pending.length === 0) this.#release();
     else this.#heldBytes = this.pending.reduce((bytes, entry) => bytes + sizeOf(entry), 0);
     this.#hold?.dropped("expired", this.#awayMachine());
-  }
-
-  /** After a key was not sent, whether this one is not sent either; the notice of the first stands for them all. */
-  #stopped(data: TerminalInput): boolean {
-    const last = this.#stoppedAt;
-    if (last === null) return false;
-    const text = textOf(data);
-    const dismissed = this.#hold?.dismissed?.() === true;
-    const starts =
-      !ENTER.has(text) && (dismissed || (this.ready() && (INTERRUPT.has(text) || ageMs(last) >= FRESH_START_MS)));
-    this.#stoppedAt = starts ? null : momentNow();
-    // The notice stands for as long as something is not sent.
-    if (!starts && dismissed) this.#hold?.dropped("expired", this.#awayMachine());
-    return !starts;
   }
 
   /** Writes what waits until the stream refuses one; the refused input stays first in line for the next stream. */
@@ -194,6 +248,7 @@ export class HeldInput {
     // A release can fire from inside sink.write - the link proving, or a machine's line coming back - before the loop
     // has shifted the byte that write just took. Draining again from there would take the same byte twice (#1490).
     if (this.#flushing) return;
+    this.#breakEnded();
     this.#flushing = true;
     try {
       for (this.#dropLate(); ; this.#dropLate()) {
@@ -211,6 +266,7 @@ export class HeldInput {
 
   /** Hands what waits to a stream that has just opened, in order; what it refuses is not kept (use-terminal-attach.ts). */
   drainTo(sink: InputSink): void {
+    this.#breakEnded();
     this.#dropLate();
     for (const entry of this.pending.splice(0)) this.#write(sink, entry);
   }
@@ -219,13 +275,17 @@ export class HeldInput {
   #write(sink: InputSink, { data, person, kind, at }: HeldEntry): boolean {
     const write = (): boolean => sink.write(data, person);
     const session = sessionInput.get(this.#connection());
-    return session === undefined ? write() : session.write(write, { kind, at }, this.#notices);
+    const { lineBegun } = this;
+    const written = session === undefined ? write() : session.write(write, { kind, at, lineBegun }, this.#notices);
+    if (written && (kind === "key" || kind === "paste"))
+      this.#typing.set({ lineBegun: lineBegunAfter(textOf(data), lineBegun) });
+    return written;
   }
 
   /** What became of input already written; when the host never got it, nothing typed behind it is sent either. */
   readonly #notices: InputNotices = {
-    notSent: () => {
-      this.#stoppedAt ??= momentNow();
+    notSent: (lineBegun) => {
+      this.#stop("not sent", lineBegun);
       this.#release();
       this.pending.length = 0;
       this.#hold?.dropped("expired", undefined);
@@ -235,6 +295,7 @@ export class HeldInput {
 
   /** Writes what waited once this view's link is proved or its machine is back; returns the cleanup for the view. */
   watch(): () => void {
+    this.#timeBreak();
     const proved = this.#links.subscribe((connection, proven) => {
       if (connection !== this.#connection()) return;
       if (proven) this.flush();
@@ -248,6 +309,7 @@ export class HeldInput {
       lines?.();
       this.#release();
       clearTimeout(this.#aging);
+      clearTimeout(this.#breaking);
     };
   }
 
@@ -317,7 +379,7 @@ export class HeldInput {
 
   #drop(why: Dropped, machine: string | undefined): void {
     this.#release();
-    if (this.pending.some(({ kind }) => kind === "key")) this.#stoppedAt ??= momentNow();
+    if (this.pending.some(({ kind }) => kind === "key")) this.#stop(why === "overflow" ? "too much" : "not sent");
     const lost = this.pending.splice(0).length;
     // A reattach may have taken what waited already; then nothing was lost here.
     if (lost > 0 || why !== "expired") this.#hold?.dropped(why, machine);

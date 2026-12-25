@@ -1,7 +1,7 @@
 import { afterEach, expect, jest, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
 import { UnprovenLinks } from "../connection/wake.ts";
-import { type Dropped, FRESH_START_MS, HeldInput, HOLD_BYTES, HOLD_MS, type InputSink } from "./held-input.ts";
+import { type Dropped, HeldInput, HOLD_BYTES, HOLD_MS, type InputSink } from "./held-input.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 
@@ -59,12 +59,12 @@ test("keys held past HOLD_MS are dropped and said to be not sent; keys after the
   expect(held.pending).toEqual([]);
 
   line("connected");
-  jest.advanceTimersByTime(FRESH_START_MS);
+  held.typeOn();
   held.send("z");
   expect(took).toEqual(["z"]);
 });
 
-test("more than HOLD_BYTES held is dropped at once, and what is typed anew once the line is back goes through", () => {
+test("more than HOLD_BYTES held is dropped at once, and what is typed after Type on goes through", () => {
   jest.useFakeTimers();
   const { held, took, dropped, line } = machineInput("rack");
   line("connecting");
@@ -78,7 +78,7 @@ test("more than HOLD_BYTES held is dropped at once, and what is typed anew once 
   held.send("c");
   line("connected");
   expect(took).toEqual([]);
-  jest.advanceTimersByTime(FRESH_START_MS);
+  held.typeOn();
   held.send("d");
   expect(took).toEqual(["d"]);
 });

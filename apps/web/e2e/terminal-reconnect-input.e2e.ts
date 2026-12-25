@@ -52,6 +52,11 @@ test("keys typed as the connection was lost are not sent twice, and the person i
   await expect(page.locator("[data-unsent-input]")).toContainText("Typed input may not have arrived");
   socket.restore();
   await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toHaveCount(0, { timeout: 20_000 });
+  // Nobody can say whether "ab" arrived, so nothing more goes until the person has looked (#5286).
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-held-input]")).toContainText("Typed input may not have arrived");
+  await expect(terminal).not.toContainText("got-");
+  await page.getByRole("button", { name: "Type on", exact: true }).click();
   await page.keyboard.press("Enter");
   // These two did reach the shell: written again, they would read "abab".
   await expect(terminal).toContainText("got-ab-end", { timeout: 15_000 });
