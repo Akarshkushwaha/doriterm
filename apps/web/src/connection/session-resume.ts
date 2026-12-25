@@ -41,11 +41,6 @@ export interface ResumeHooks {
   readonly carried?: (() => void) | undefined;
   /** A dial or resume failed and another follows: why, so the page can say the host is not back yet. */
   readonly failed?: ((error: Error) => void) | undefined;
-  /**
-   * A refusal is final, but the session ended at a key that must not be sent any more, and what lies before it is not
-   * known to be there: the next try hears what the host has, and sends the rest up to that key again.
-   */
-  readonly askEndAgain?: (() => boolean) | undefined;
   readonly log?: ((line: string) => void) | undefined;
   readonly now?: (() => number) | undefined;
   /** Whether the page is in the background now; the document's own visibility unless a test passes another. */
@@ -65,9 +60,6 @@ export class ResumeAbandonedError extends SecureLinkError {
     super(CloseCode.IdleTimeout, `could not resume the session: ${message(last)}`, { cause: last });
   }
 }
-
-/** How often the host is asked what it has of a session that ended (`ResumeHooks.askEndAgain`). */
-const END_ASKED_AT_MOST = 3;
 
 /**
  * A refusal a later dial cannot change: the host no longer knows this device, or it does not hold this session or
@@ -194,7 +186,6 @@ export class SessionResumer {
     const now = this.#hooks.now ?? Date.now;
     this.#since = now();
     let last: unknown = reason;
-    let endAsked = 0;
     this.#offlineStreak = 0;
     this.#unwatch = watchReconnectVisibility(
       {
@@ -235,11 +226,7 @@ export class SessionResumer {
           // A dial the wake replaced is no failure: the next one goes at once.
           if (error === WOKE) continue;
           last = error;
-          if (isFinal(error)) {
-            if (this.#hooks.askEndAgain?.() !== true || endAsked >= END_ASKED_AT_MOST) break;
-            endAsked += 1;
-            continue;
-          }
+          if (isFinal(error)) break;
           // Only a page someone is looking at spends the budget; a hidden one pauses until it wakes.
           if (!this.#isHidden() && now() - this.#since >= this.#budgetMs) break;
           this.#hooks.log?.(`resume attempt ${attempt + 1} failed: ${message(error)}`);

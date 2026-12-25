@@ -184,17 +184,14 @@ export class HeldInput {
 
   /**
    * Input that waited here is gone without having been written: the view it waited in was left, or its program
-   * restarted, which can turn out after the view was left. The new program has no half-typed line. Answers whether the
-   * core should be asked what became of the program.
+   * restarted, which can turn out after the view was left. The new program has no half-typed line.
    */
-  lost(entries: readonly HeldEntry[], why: "left" | "restarted"): boolean {
-    if (why === "restarted" && this.unsure) this.unconfirmed();
+  lost(entries: readonly HeldEntry[], why: "left" | "restarted"): void {
     this.#lose(entries, why);
     const { hold } = this.#typing.get();
     // By a late answer the person may have typed on already: what is at the prompt then is theirs.
-    if (why === "left" || (entries.length === 0 && hold?.why !== "left")) return entries.length > 0 || this.unsure;
+    if (why === "left" || (entries.length === 0 && hold?.why !== "left")) return;
     this.#typing.set({ lineBegun: false, hold: hold?.why === "left" ? { ...hold, why } : hold });
-    return false;
   }
 
   /**
@@ -261,14 +258,9 @@ export class HeldInput {
    * the core or the host says so, since output, credit and heartbeats come for what was sent before it too (#5183).
    */
   ended(): void {
-    if (this.#last?.session.onHost(this.#last.nth) === false) this.unconfirmed();
-    // On the host only it is there if the terminal still has the same program (`lost`, `drainTo`).
-    if (!this.unsure) this.#last = null;
-  }
-
-  /** The person's last input has no answer of the core. */
-  get unsure(): boolean {
-    return this.#last !== null && !this.#last.session.arrived(this.#last.nth);
+    const last = this.#last;
+    this.#last = null;
+    if (last !== null && !last.session.arrived(last.nth)) this.unconfirmed();
   }
 
   /**
@@ -288,7 +280,6 @@ export class HeldInput {
    * either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
-    this.#last = null;
     this.#stop("unknown");
     this.#drop("unconfirmed", undefined);
   }
@@ -337,8 +328,6 @@ export class HeldInput {
 
   /** Hands what waits to a stream that has just opened, in order; what it refuses waits for the next. */
   drainTo(sink: InputSink): void {
-    // The same program: what the host had of the session before has reached it.
-    if (this.#last?.session !== sessionInput.get(this.#connection())) this.#last = null;
     this.#drain(sink);
   }
 

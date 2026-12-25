@@ -23,8 +23,6 @@ export const ageMs = ({ wall, ticks }: Moment): number => Math.max(Date.now() - 
 
 /** One input written into a session: the records it went out in, when its key was pressed, and whom to tell. */
 interface Written {
-  /** Its number among the inputs of its session. */
-  readonly nth: number;
   readonly first: number;
   readonly last: number;
   readonly kind: InputKind;
@@ -69,13 +67,8 @@ export class SessionInput {
   /** How often the session was carried on or ended: a question from before says nothing about its keys (`#question`). */
   #resumes = 0;
   #written: Written[] = [];
-  /** Where the session ended, once it did, and how many inputs lie before that. */
+  /** Where the session ended, once it did. */
   #end: number | null = null;
-  #beforeEnd = 0;
-  /** How many inputs the host has said to have. The core may not have them, or have dropped them for a lost program. */
-  #hostHas = 0;
-  /** The host has said how much it has since `askEndAgain` was last answered. */
-  #endHeard = false;
   /** Pastes written, and how many of them an answer has shown to be there: what is typed behind one takes as long as it. */
   #pastes = 0;
   #pastesThere = 0;
@@ -115,21 +108,6 @@ export class SessionInput {
     return nth <= this.#answeredTo;
   }
 
-  /** Whether at least the host has it. */
-  onHost(nth: number): boolean {
-    return nth <= Math.max(this.#answeredTo, this.#hostHas);
-  }
-
-  /**
-   * Whether to ask the host once more what it has: the session has ended, and input before its end is not known to be
-   * there. Not again after a try the host refused without a word about it, since it holds the session no longer.
-   */
-  askEndAgain(): boolean {
-    const heard = this.#endHeard;
-    this.#endHeard = false;
-    return heard && !this.onHost(this.#beforeEnd);
-  }
-
   /** Whether a program may have ended during the last break without the page having heard of it (`breakOver`). */
   get freshFromBreak(): boolean {
     return this.#breakOpen;
@@ -151,8 +129,7 @@ export class SessionInput {
     if (kind === "pointer" || kind === "answer") return write();
     const first = this.#sent();
     const written = write();
-    if (this.#sent() > first)
-      this.#written.push({ nth: this.#inputs + 1, first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
+    if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
@@ -200,14 +177,13 @@ export class SessionInput {
     this.#resumes += 1;
     this.#breakOpen = true;
     // It has ended, and that was told: another try must not send the rest after all.
-    if (this.#end !== null) return this.#endAt(this.#end, received);
+    if (this.#end !== null) return Math.max(this.#end, received);
     this.#written = this.#written.filter(({ last }) => last >= received);
     const late = this.#written.findIndex(({ kind, at }) => kind === "key" && ageMs(at) >= KEY_LATE_MS);
     const behind = late === -1 ? [] : this.#written.slice(late);
     const [first] = behind;
     if (first === undefined) return null;
     this.#end = first.first;
-    this.#beforeEnd = first.nth - 1;
     this.#written = [];
     // Each terminal is told once, by its own first input that is not sent.
     const told = new Set<Written["notSent"]>();
@@ -216,15 +192,8 @@ export class SessionInput {
         told.add(notSent);
         notSent(lineBegun);
       }
-    return this.#endAt(first.first, received);
+    return first.first;
   };
-
-  /** Notes what the host has: with every record up to the end, all input before it is there. */
-  #endAt(end: number, received: number): number {
-    this.#endHeard = true;
-    if (received >= end) this.#hostHas = this.#beforeEnd;
-    return Math.max(end, received);
-  }
 }
 
 /** The input written into each connection the store has opened. */

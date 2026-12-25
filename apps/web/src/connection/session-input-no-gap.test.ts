@@ -27,8 +27,8 @@ async function settle(ms = 0): Promise<void> {
 interface Next {
   readonly arrives: number;
   readonly stays: boolean;
-  /** The host holds the session no longer once it has ended. */
-  readonly forgets?: boolean;
+  /** Of the records that arrive before a session's end, how many the host still hands to the core; the rest it drops. */
+  readonly reach?: number;
 }
 
 type Record_ =
@@ -59,7 +59,11 @@ function shared(id: string) {
   let connection = {} as HcConnection;
   let sinks: (InputSink | null)[] = [null, null];
   let records: Record_[] = [];
+  /** What the host has, and what of it the core has. */
   let received = 0;
+  let taken = 0;
+  /** What the core has said, in order, and the page has not read: answers, and programs that ended. */
+  let said: { readonly read: () => void; readonly fail?: () => void }[] = [];
   let line: "up" | "away" | "ended" = "ended";
   let detach: ((reason: Error) => void) | undefined;
   let endsAt: ((from: number) => number | null) | undefined;
@@ -77,26 +81,31 @@ function shared(id: string) {
     input.watch();
     return input;
   });
-  const deliver = (count: number, end = records.length): void => {
-    for (let left = count; left > 0 && received < end; left -= 1) {
-      const record = records[received];
-      received += 1;
-      if (record?.kind === "question") record.answer();
+  /** The host takes `count` more records into its queue. */
+  const arrive = (count: number): void => void (received = Math.min(records.length, received + count));
+  /** The core takes `count` of the host's queue. */
+  const reach = (count: number): void => {
+    for (let left = count; left > 0 && taken < received; left -= 1) {
+      const record = records[taken];
+      taken += 1;
+      if (record?.kind === "question") said.push({ read: record.answer, fail: record.fail });
       else if (record !== undefined && runs[record.to] === record.program) got[record.to]?.push(record.name);
     }
   };
-  /** The core says which programs have ended, before anything it answers next. */
-  const hear = (): void => {
-    for (const nth of [0, 1])
-      if (knows[nth] !== runs[nth]) {
-        sinks[nth] = null;
-        for (const record of records)
-          if (record.kind === "input" && record.to === nth && record.program === knows[nth])
-            if (record.breaks === breaks && !waited.has(record.name)) unknowable.add(record.name);
-        held[nth]?.programLost();
-        held[nth]?.lost(held[nth].pending.splice(0), "restarted");
-        attach(nth);
-      }
+  /** The page hears that a terminal's program is lost, and attaches to the one that runs there now. */
+  const lose = (nth: number): void => {
+    if (knows[nth] === runs[nth]) return;
+    sinks[nth] = null;
+    for (const record of records)
+      if (record.kind === "input" && record.to === nth && record.program === knows[nth])
+        if (record.breaks === breaks && !waited.has(record.name)) unknowable.add(record.name);
+    held[nth]?.programLost();
+    held[nth]?.lost(held[nth].pending.splice(0), "restarted");
+    attach(nth);
+  };
+  /** The page reads what the core has said, in the order in which it was said. */
+  const listen = (): void => {
+    for (let word = said.shift(); word !== undefined; word = said.shift()) word.read();
   };
   const attach = (nth: number): void => {
     knows[nth] = runs[nth] ?? 0;
@@ -115,7 +124,8 @@ function shared(id: string) {
   const over = (): void => {
     line = "ended";
     closed = true;
-    for (const record of records.slice(received)) if (record.kind === "question") record.fail();
+    for (const each of said.splice(0)) each.fail?.();
+    for (const record of records.slice(taken)) if (record.kind === "question") record.fail();
     sinks = [null, null];
     for (const each of held) each.ended();
   };
@@ -123,6 +133,8 @@ function shared(id: string) {
     const mine: Record_[] = [];
     records = mine;
     received = 0;
+    taken = 0;
+    said = [];
     line = "up";
     detached = false;
     closed = false;
@@ -151,16 +163,18 @@ function shared(id: string) {
       onDetached: (listener: typeof detach) => ((detach = listener), () => undefined),
       abandon: over,
       resume: async () => {
-        if (next.forgets === true && ended) throw Object.assign(new Error("the host does not hold it"), { code: 4413 });
+        // The close behind the end was a normal one: the host has ended the session for good.
+        if (ended) throw Object.assign(new Error("no such session"), { code: 4413 });
         const end = endsAt?.(received) ?? null;
         if (end !== null) {
           ended = true;
-          deliver(next.arrives, end);
+          arrive(Math.min(end - received, next.arrives));
+          reach(next.reach ?? Number.POSITIVE_INFINITY);
           throw Object.assign(new Error("a record must not be sent any more"), { code: 4413 });
         }
         line = "up";
         detached = false;
-        hear();
+        listen();
       },
     } as unknown as SecureSession;
     wireResume(
@@ -181,10 +195,12 @@ function shared(id: string) {
   return {
     got,
     held,
-    deliver: (count: number) => {
+    /** `count` records reach the host, and `core` of its queue the core; the page reads what the core says to that. */
+    deliver: (count: number, core = Number.POSITIVE_INFINITY) => {
       if (line !== "up") return;
-      hear();
-      deliver(count);
+      arrive(count);
+      reach(core);
+      listen();
     },
     give: (nth: number, name: number, kind: "key" | "paste") => {
       if (line !== "up" || links.has(connection)) waited.add(name);
@@ -211,58 +227,45 @@ function shared(id: string) {
       if (closed) open();
     },
     /** A terminal's program is lost and another one starts. The page hears of it with what the core says next. */
-    restarts: (nth: number) => void (runs[nth] = (runs[nth] ?? 0) + 1),
+    restarts: (nth: number) => {
+      runs[nth] = (runs[nth] ?? 0) + 1;
+      said.push({ read: () => lose(nth) });
+    },
     unknowable,
     dials: () => dials,
     holdOf: (nth: number) => typingStates.of(`${id}-${nth}`)?.hold ?? null,
   };
 }
 
-test("a paste in one terminal, cut off as a key too old in the other ends the session, is told in its own", async () => {
-  const both = shared("cut");
-  both.held[0]?.send("1", "paste");
-  both.held[1]?.send("2");
-  both.breaks(HOLD_MS + 1_000, { arrives: 0, stays: false });
-  await settle(20);
-  expect([both.got, both.holdOf(0)?.why, both.holdOf(1)?.why]).toEqual([[[], []], "unknown", "not sent"]);
-  expect(both.dials()).toBe(4);
-
-  // It arrives: the host says so when it is asked once more, and nothing is said about it.
-  for (const [name, arrives] of [
-    ["at once", Number.POSITIVE_INFINITY],
-    ["one record a try", 1],
+test("an old key in one terminal ends the session: input of the other in front of it is in doubt, whatever became of it", async () => {
+  for (const [what, arrives, reach, got] of [
+    ["the line broke again", 0, 0, []],
+    ["the host dropped it as the session ended", 9, 0, []],
+    ["it arrived, and nobody can know", 9, 9, [1]],
   ] as const) {
-    const whole = shared(name);
-    whole.held[0]?.send("1", "paste");
-    whole.held[0]?.send("2", "paste");
-    whole.held[1]?.send("3");
-    whole.breaks(HOLD_MS + 1_000, { arrives, stays: false });
+    const one = shared(what);
+    one.held[0]?.send("1", "paste");
+    one.held[1]?.send("2");
+    one.breaks(HOLD_MS + 1_000, { arrives, reach, stays: false });
     // oxlint-disable-next-line no-await-in-loop -- one after the other
     await settle(20);
-    expect([name, whole.got, whole.holdOf(0), whole.holdOf(1)?.why]).toEqual([name, [[1, 2], []], null, "not sent"]);
-    // One dial for each time the host is asked.
-    expect(whole.dials()).toBe(arrives === 1 ? 3 : 2);
+    expect([what, one.got, one.holdOf(0)?.why, one.holdOf(1)?.why]).toEqual([
+      what,
+      [[...got], []],
+      "unknown",
+      "not sent",
+    ]);
+    expect(one.dials()).toBe(1);
   }
 });
 
-test("a host that does not hold the session any more is not asked again", async () => {
-  const both = shared("forgets");
+test("the host had it in its queue as an old key in the other terminal ended the session: in doubt", async () => {
+  const both = shared("queue");
   both.held[0]?.send("1", "paste");
+  both.deliver(1, 0);
   both.held[1]?.send("2");
-  both.breaks(HOLD_MS + 1_000, { arrives: 0, stays: false, forgets: true });
+  both.breaks(HOLD_MS + 1_000, { arrives: 9, reach: 0, stays: false });
   await settle(20);
-  expect([both.dials(), both.holdOf(0)?.why]).toEqual([2, "unknown"]);
-});
-
-test("the host has it, but the program it was for is another one by then: it is in doubt", async () => {
-  const both = shared("other");
-  both.held[0]?.send("1", "paste");
-  both.held[1]?.send("2");
-  both.restarts(0);
-  both.breaks(HOLD_MS + 1_000, { arrives: Number.POSITIVE_INFINITY, stays: false });
-  await settle(20);
-  expect(both.holdOf(0)).toBeNull();
-  both.opens();
   expect([both.got, both.holdOf(0)?.why]).toEqual([[[], []], "unknown"]);
 });
 
@@ -317,7 +320,7 @@ test("two terminals, keys, pastes and breaks in any order: nothing is missing wi
     /* oxlint-disable no-await-in-loop -- the steps follow each other */
     for (let step = 0; step < 24; step += 1) {
       const nth = below(2);
-      const action = below(13);
+      const action = below(15);
       if (action <= 4) {
         name += 1;
         if (both.holdOf(nth) === null) given[nth]?.push(name);
@@ -325,13 +328,15 @@ test("two terminals, keys, pastes and breaks in any order: nothing is missing wi
         steps.push(`${nth}:${name}`);
       } else if (action <= 7) {
         const count = 1 + below(6);
-        both.deliver(count);
-        steps.push(`arrive ${count}`);
-      } else if (action === 8) {
-        const ms = [500, 3_000, HOLD_MS + 1][below(3)] ?? 0;
+        const core = below(2) === 0 ? below(2) : Number.POSITIVE_INFINITY;
+        both.deliver(count, core);
+        steps.push(`arrive ${count}, ${core} to the core`);
+      } else if (action === 8 || action >= 13) {
+        const ms = [500, 3_000, HOLD_MS + 1, HOLD_MS + 1][below(4)] ?? 0;
         const arrives = below(3) === 0 ? below(2) : Number.POSITIVE_INFINITY;
-        both.breaks(ms, { arrives, stays: true });
-        steps.push(`away ${ms}, then ${arrives}`);
+        const reach = below(2) === 0 ? 0 : Number.POSITIVE_INFINITY;
+        both.breaks(ms, { arrives, reach, stays: true });
+        steps.push(`away ${ms}, then ${arrives}, ${reach} to the core`);
       } else if (action === 12) {
         both.restarts(nth);
         steps.push(`${nth} restarts`);

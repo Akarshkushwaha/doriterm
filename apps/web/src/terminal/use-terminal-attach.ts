@@ -193,14 +193,14 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   useEffect(() => {
     unsent.current = () => {
       const queued = pending.current.splice(0);
-      const ask = lost(queued, "left");
+      lost(queued, "left");
       const latest = attachedTo.current;
-      if (!ask || latest.closed) return;
+      if (queued.length === 0 || latest.closed) return;
       // A question the dropped line cannot answer still reports, without a reason.
       void askCore(latest).then((answer) => {
         const why = unsentReason(answer, program.current);
         if (why === "restarted") lost([], why);
-        return queued.length === 0 ? undefined : reportUnsent(why);
+        return reportUnsent(why);
       });
     };
   });
