@@ -1,7 +1,8 @@
 import { Button, Notice } from "@doriface/ui";
 import { useEffect, useState } from "react";
 import { bridgeMethod } from "../desktop/bridge.ts";
-import { desktopMeshJoin, type MeshJoinAnswer, meshJoinProblem } from "../desktop/mesh-join.ts";
+import { ADDS_THIS_COMPUTER, desktopMeshJoin, type MeshJoinAnswer, meshJoinProblem } from "../desktop/mesh-join.ts";
+import { JoinAlready, JoinRefusal } from "../mesh/join-result.tsx";
 import type { MachineEntry } from "../roster/machine-entries.ts";
 import { trackMeshJoin } from "../telemetry/track.ts";
 
@@ -41,26 +42,27 @@ export function AddThisComputerView({
   readonly ready: boolean;
   readonly onAdd: () => void;
 }) {
-  const problem = step.kind === "done" ? meshJoinProblem(step.answer) : null;
-  if (step.kind === "done" && problem === null)
+  const problem = step.kind === "done" ? meshJoinProblem(step.answer, "Add this computer") : null;
+  if (step.kind === "done" && problem === null) {
+    if ("joined" in step.answer && step.answer.already === true) return <JoinAlready leave={step.answer.leave} />;
     return (
       <Notice title="This computer was added">
         Its terminals show here and on every device in the mesh. Doriterm keeps running in the background so they stay
         reachable after this window closes.
       </Notice>
     );
+  }
   return (
     <section aria-labelledby="add-this-computer" className="flex flex-col gap-3 border-b border-border pb-4">
       <h3 id="add-this-computer" className="font-semibold text-foreground">
         Use this computer too
       </h3>
       <p className="max-w-measure text-prose text-muted-foreground">
-        This computer is not in the list yet. Doriterm adds it beside your other machines, and installs herdr-core,
-        which runs your terminals, if it is missing.
+        This computer is not in the list yet. {ADDS_THIS_COMPUTER}
       </p>
       {problem === null ? null : (
         <Notice tone="error" title="This computer was not added">
-          {problem}
+          <JoinRefusal text={problem} />
         </Notice>
       )}
       <div>

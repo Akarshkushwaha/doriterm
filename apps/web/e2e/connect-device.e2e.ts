@@ -139,18 +139,25 @@ test("a connected browser opens the device sheet from the Join screen", async ({
 
 // #5262: an app paired with another computer offers its own computer too. The shell's answers are stood in; the real
 // join runs in the desktop app.
-const stubComputer = (page: Page, core: string | null) =>
-  page.addInitScript((own) => {
-    const joins: string[] = [];
-    Reflect.set(window, "__joins", joins);
-    Reflect.set(window, "doriface", {
-      localCore: async () => own,
-      meshJoin: async (link: string) => {
-        joins.push(link);
-        return { joined: { meshId: "m1", hostId: "h1" } };
-      },
-    });
-  }, core);
+const stubComputer = (
+  page: Page,
+  core: string | null,
+  answer: Readonly<Record<string, unknown>> = { joined: { meshId: "m1", hostId: "h1" } },
+) =>
+  page.addInitScript(
+    ({ own, reply }) => {
+      const joins: string[] = [];
+      Reflect.set(window, "__joins", joins);
+      Reflect.set(window, "doriface", {
+        localCore: async () => own,
+        meshJoin: async (link: string) => {
+          joins.push(link);
+          return reply;
+        },
+      });
+    },
+    { own: core, reply: answer },
+  );
 
 async function openComputerTab(page: Page) {
   await page.goto("/");
@@ -179,4 +186,48 @@ test("a computer that is in the list already is not offered again (#5262)", asyn
   await stubComputer(page, machineCore(MACHINE_NAME));
   const dialog = await openComputerTab(page);
   await expect(dialog.getByRole("button", { name: "Add this computer" })).toHaveCount(0);
+});
+
+test("a computer the host says is already a member says nothing changed and shows its leave command (#5262)", async ({
+  page,
+}, info) => {
+  const leave = "doriface-host mesh leave --state-dir '/state/dir'";
+  await stubComputer(page, null, { joined: { meshId: "m1", hostId: "h1" }, already: true, leave });
+  const dialog = await openComputerTab(page);
+  await dialog.getByRole("button", { name: "Add this computer" }).click();
+  await expect(dialog.getByText("This computer is in this mesh already; nothing changed.")).toBeVisible();
+  await expect(
+    dialog.getByText("If it was disconnected from the mesh, leave it here first, then add it again."),
+  ).toBeVisible();
+  await expect(dialog.locator("[data-copy-state] code")).toHaveText(leave);
+  await expect(dialog.getByRole("button", { name: "Copy the command that leaves the mesh" })).toBeVisible();
+  await expect(dialog.getByText("This computer was added")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("add-this-computer-already.png") });
+});
+
+test("the host's refusal shows its leave command on its own line with a copy button (#5262)", async ({
+  page,
+}, info) => {
+  const leave = "doriface-host mesh leave --state-dir '/state/dir'";
+  await stubComputer(page, null, {
+    refused: "failed",
+    reason:
+      `this computer has a mesh of its own already. To join another one, run this here, then join again: ${leave}\n` +
+      "Phones and browsers of its own mesh have to be paired again, and what its vault keeps, such as a voice key, is not carried over",
+  });
+  const dialog = await openComputerTab(page);
+  await dialog.getByRole("button", { name: "Add this computer" }).click();
+  await expect(dialog.getByText("this computer has a mesh of its own already.", { exact: false })).toBeVisible();
+  await expect(dialog.locator("[data-copy-state] code")).toHaveText(leave);
+  await expect(dialog.getByRole("button", { name: "Copy the command that leaves the mesh" })).toBeVisible();
+  await expect(dialog).toContainText("Phones and browsers of its own mesh have to be paired again");
+  await page.screenshot({ path: info.outputPath("add-this-computer-refused.png") });
+});
+
+test("a refused click tells the person to click the button this card has (#5262)", async ({ page }) => {
+  await stubComputer(page, null, { refused: "gesture" });
+  const dialog = await openComputerTab(page);
+  await dialog.getByRole("button", { name: "Add this computer" }).click();
+  await expect(dialog.getByText("Click Add this computer again.")).toBeVisible();
+  await expect(dialog).not.toContainText("Click Join this computer again.");
 });

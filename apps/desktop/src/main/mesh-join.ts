@@ -44,7 +44,15 @@ export async function requestMeshJoin(
     typeof body === "object" && body !== null ? Reflect.get(body, key) : undefined;
   const meshId = field("meshId");
   const hostId = field("hostId");
-  if (response.ok && typeof meshId === "string" && typeof hostId === "string") return { joined: { meshId, hostId } };
+  if (response.ok && typeof meshId === "string" && typeof hostId === "string") {
+    const already = field("already");
+    const leave = field("leave");
+    return {
+      joined: { meshId, hostId },
+      ...(already === true ? { already: true } : {}),
+      ...(typeof leave === "string" ? { leave } : {}),
+    };
+  }
   const reason = field("error");
   return {
     refused: "failed",

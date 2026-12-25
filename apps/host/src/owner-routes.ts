@@ -53,6 +53,8 @@ export interface MeshJoinAnswer {
   readonly meshId: string;
   readonly hostId: string;
   readonly withdrewOffer: boolean;
+  readonly already?: true;
+  readonly leave?: string;
 }
 
 /** Far above a real invite link (about 250 characters). */

@@ -18,6 +18,7 @@ import { FakeRelay } from "../testing/fake-relay.ts";
 import { createHcSession, HELLO, type HcSession } from "../testing/hc-session.ts";
 import { RelayClientBridge } from "../testing/relay-client-bridge.ts";
 import { openWsClient } from "../testing/ws-client.ts";
+import { meshLeaveCommand } from "./join-dial.ts";
 import { spawnHcLink } from "./hc-machines.ts";
 
 setDefaultTimeout(60_000);
@@ -305,6 +306,7 @@ describe("J-1: a link join run by the joiner's running host", () => {
       hostId: identity.hostId,
       withdrewOffer: false,
       already: true,
+      leave: meshLeaveCommand(b.dir),
     });
     expect(records(b.dir)).toEqual(before);
   });

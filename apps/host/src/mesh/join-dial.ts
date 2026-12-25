@@ -128,7 +128,7 @@ export function meshLeaveCommand(stateDir: string): string {
  * (#3258), so "leave first" is news to the person (#5263). The host never leaves it by itself: a phone may be paired
  * there, and its vault is that mesh's alone. The refusal says what is in it and what to run.
  */
-function inMeshAlready(meshId: string, index: AuthorizeIndex | undefined, stateDir: string): string {
+export function inMeshAlready(meshId: string, index: AuthorizeIndex | undefined, stateDir: string): string {
   if (index === undefined || index.machineCount > 1)
     return `this host is in mesh ${meshId} already: run mesh leave first`;
   const clients = index.clients().map((client) => client.name);

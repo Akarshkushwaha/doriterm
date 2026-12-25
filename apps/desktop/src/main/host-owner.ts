@@ -104,7 +104,15 @@ function parseMeshJoin(result: unknown): MeshJoinAnswer {
   if (typeof result === "object" && result !== null) {
     const meshId: unknown = Reflect.get(result, "meshId");
     const hostId: unknown = Reflect.get(result, "hostId");
-    if (typeof meshId === "string" && typeof hostId === "string") return { joined: { meshId, hostId } };
+    if (typeof meshId === "string" && typeof hostId === "string") {
+      const already: unknown = Reflect.get(result, "already");
+      const leave: unknown = Reflect.get(result, "leave");
+      return {
+        joined: { meshId, hostId },
+        ...(already === true ? { already: true } : {}),
+        ...(typeof leave === "string" ? { leave } : {}),
+      };
+    }
   }
   return meshFailed("This computer's host sent a join answer this app does not understand.");
 }

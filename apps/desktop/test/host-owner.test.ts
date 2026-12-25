@@ -9,6 +9,7 @@ import { deviceIdOf, DeviceStore } from "../../host/src/state/devices.ts";
 import { loadHostIdentity } from "../../host/src/state/host-keys.ts";
 import { createHostOwner } from "../src/main/host-owner.ts";
 import { LocalHost, LocalHostStartError } from "../src/main/local-host.ts";
+import { isMeshJoinAnswer } from "../src/shared/mesh-join.ts";
 import { isMeshRevokeAnswer } from "../src/shared/mesh-revoke.ts";
 
 const cli = join(import.meta.dir, "..", "..", "host", "src", "cli.ts");
@@ -318,6 +319,34 @@ describe("adding this computer to a mesh (#5262)", () => {
     const listing = await joining(missing("hc"));
     expect(await listing.owner.pairedDevices()).toMatchObject({ state: "unavailable" });
     expect([...chosen.calls, ...listing.calls]).toEqual(["start", "start"]);
+  });
+
+  test("an already-member answer keeps its leave command through the owner, which an older host omits", async () => {
+    const stateDir = makeStateDir("dh5262-already-");
+    const leave = "doriface-host mesh leave --state-dir '/x'";
+    let result: Record<string, unknown> = {
+      meshId: "m1",
+      hostId: "h1",
+      withdrewOffer: false,
+      already: true,
+      leave,
+    };
+    await listenStubControl(stateDir, () => ({ ok: true, result }));
+    const owner = createHostOwner({
+      runningEndpoint: () => undefined,
+      stateDir: () => stateDir,
+      startWithoutOffer: async () => {
+        throw new Error("should not start a second host");
+      },
+    });
+    const answer = await owner.meshJoin(JOIN_LINK, undefined);
+    expect(answer).toEqual({ joined: { meshId: "m1", hostId: "h1" }, already: true, leave });
+    expect(isMeshJoinAnswer(answer)).toBe(true);
+    result = { meshId: "m1", hostId: "h1", withdrewOffer: false, already: true };
+    expect(await owner.meshJoin(JOIN_LINK, undefined)).toEqual({
+      joined: { meshId: "m1", hostId: "h1" },
+      already: true,
+    });
   });
 });
 

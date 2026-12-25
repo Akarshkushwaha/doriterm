@@ -33,7 +33,20 @@ describe("Join this computer from the page (#3416)", () => {
   test("each refusal reads as words to show, and a join as none", () => {
     expect(meshJoinProblem({ joined: { meshId: "m" } })).toBeNull();
     expect(meshJoinProblem({ refused: "gesture" })).toBe("Click Join this computer again.");
+    expect(meshJoinProblem({ refused: "gesture" }, "Add this computer")).toBe("Click Add this computer again.");
     expect(meshJoinProblem({ refused: "invalid" })).toContain("Computer tab");
     expect(meshJoinProblem({ refused: "failed", reason: "this invite was used" })).toBe("this invite was used");
+  });
+
+  test("an already-member answer keeps its already flag and leave command, which an older host omits", async () => {
+    const leave = "doriface-host mesh leave --state-dir '/x'";
+    const current = shell({ joined: { meshId: "mesh-1", hostId: "self" }, already: true, leave });
+    expect(await desktopMeshJoin(current.scope)?.("l")).toEqual({
+      joined: { meshId: "mesh-1" },
+      already: true,
+      leave,
+    });
+    const older = shell({ joined: { meshId: "mesh-1", hostId: "self" }, already: true });
+    expect(await desktopMeshJoin(older.scope)?.("l")).toEqual({ joined: { meshId: "mesh-1" }, already: true });
   });
 });
