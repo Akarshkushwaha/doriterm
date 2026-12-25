@@ -104,11 +104,11 @@ function shared(id: string) {
     attach(nth);
   };
   /** Who listens to the frames of the connection. */
-  let heard = (): void => undefined;
+  let heard: (() => void) | undefined;
   /** The page reads what the core has said, in the order in which it was said. */
   const listen = (): void => {
     for (let word = said.shift(); word !== undefined; word = said.shift()) {
-      heard();
+      heard?.();
       word.read();
     }
   };
