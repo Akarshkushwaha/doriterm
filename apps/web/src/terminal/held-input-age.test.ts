@@ -100,7 +100,7 @@ test("a computer that slept fires no timer meanwhile: the key's age is read agai
 test("once a key is not sent, nothing typed behind it is, its Enter included", () => {
   const terminal = typing();
   terminal.away();
-  line(terminal, "rm -r ");
+  line(terminal, "printf %s ");
   jest.advanceTimersByTime(HOLD_MS - 1_000);
   line(terminal, "old");
   jest.advanceTimersByTime(1_000);

@@ -15,7 +15,7 @@ import { scrollTerminal } from "./terminal-scroll-store.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { useKeepPlace } from "./keep-place.ts";
 import { typingOf, typingStates, useHold } from "./typing-state.ts";
-import { MAY_BE_LATE, MAY_BE_LOST, notSentNote, unsentInput } from "./unsent-notice.ts";
+import { MAY_BE_LATE, notSentNote, unsentInput } from "./unsent-notice.ts";
 
 export interface TerminalInputPath {
   /**
@@ -23,6 +23,8 @@ export interface TerminalInputPath {
    * in order, or while a wake proved the link, sent to the same stream once it answers (#1370).
    */
   readonly pending: RefObject<HeldEntry[]>;
+  /** What waited is gone unwritten (HeldInput.lost). */
+  readonly lost: (entries: readonly HeldEntry[]) => void;
   /**
    * The terminal's own answers to a program (query replies, focus reports), as the renderer marks them: sent in order
    * with what is typed, as is, and never taken for the person typing (#2794).
@@ -128,9 +130,9 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
           machine: () => machineOf(latest.current.address),
           dropped: (why, machine) => {
             const { address: at } = latest.current;
-            if (why === "unconfirmed") return unsentInput.note(at, MAY_BE_LOST);
-            // A held terminal says it itself (held-notice.tsx); a paste alone holds nothing.
-            if (typingStates.of(at)?.hold == null) unsentInput.note(at, notSentNote(notSent(why, machine)));
+            // A held terminal says it itself (held-notice.tsx).
+            if (why === "unconfirmed" || typingStates.of(at)?.hold != null) return;
+            unsentInput.note(at, notSentNote(notSent(why, machine)));
           },
           cameLate: () => {
             // What was not sent matters more: the person has to type that again.
@@ -247,10 +249,12 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
   }, [held, latest]);
   const interruptAndTypeOn = useCallback((): void => {
     held.interruptAndTypeOn();
-    unsentInput.dismiss(latest.current.address);
+    if (!held.held) unsentInput.dismiss(latest.current.address);
   }, [held, latest]);
+  const lost = useCallback((entries: readonly HeldEntry[]): void => held.lost(entries), [held]);
   return {
     pending,
+    lost,
     typeOn,
     interruptAndTypeOn,
     answered,

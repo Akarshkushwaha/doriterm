@@ -22,7 +22,12 @@ async function back(page: Page, socket: HcSocket): Promise<void> {
 }
 
 /** A shell with `begun` at its prompt, the line gone, and "x" typed into the break and not sent. */
-async function heldWith(page: Page, begun: string, command = ""): Promise<{ terminal: Locator; socket: HcSocket }> {
+async function heldWith(
+  page: Page,
+  begun: string,
+  command = "",
+  shows = "ready",
+): Promise<{ terminal: Locator; socket: HcSocket }> {
   const socket = await routeHcSocket(page);
   await page.goto("/");
   const terminal = await openNewTerminal(page);
@@ -30,7 +35,7 @@ async function heldWith(page: Page, begun: string, command = ""): Promise<{ term
   if (command !== "") {
     await page.keyboard.type(command);
     await page.keyboard.press("Enter");
-    await expect(terminal).toContainText("ready", { timeout: 20_000 });
+    await expect(terminal).toContainText(shows, { timeout: 20_000 });
   }
   if (begun !== "") await keyArrived(socket, () => page.keyboard.type(begun));
   await socket.drop(true);
@@ -49,8 +54,11 @@ test("says it while the line is away and after, and sends nothing until Type on,
   );
   await expect(notice(page)).toContainText("The start of your line did arrive. Check it before you type on.");
   await expect(notice(page)).toContainText("While connected, Ctrl+C is still sent.");
+  // Sent with the next line in one instant, a shell can miss it: it is offered once the connection is back.
+  await expect(interrupts(page)).toHaveCount(0);
   await back(page, socket);
   await expect(notice(page)).toBeVisible();
+  await expect(interrupts(page)).toBeVisible();
   // Escape comes last: with Tab behind it, it is the way out of the terminal.
   for (const key of ["Enter", "Space", "Tab", "Shift+Tab", "y", "Enter", "Space", "Escape"])
     // oxlint-disable-next-line no-await-in-loop -- keys are pressed one after another
@@ -100,14 +108,26 @@ test("Ctrl+C stops the program while input stays held; after it nothing is half-
 });
 
 test("the start of a line goes away with Send Ctrl+C, then type on", async ({ page }) => {
-  const { terminal, socket } = await heldWith(page, "rm -r ");
+  const { terminal, socket } = await heldWith(page, "printf %s ");
   await back(page, socket);
   await interrupts(page).click();
   await expect(notice(page)).toHaveCount(0);
   await page.keyboard.type("echo new-$((40+2))");
   await page.keyboard.press("Enter");
   await expect(terminal).toContainText("new-42", { timeout: 15_000 });
-  await expect(terminal).not.toContainText("rm -r echo");
+  await expect(terminal).not.toContainText("printf %s echo");
+});
+
+test("in bash the next line does not become part of the half line", async ({ page }) => {
+  const { terminal, socket } = await heldWith(page, "printf %s ", "PS1='b> ' bash --norc --noprofile -i", "b>");
+  // While the line is away there is no such button: sent in one instant with the next line, bash can miss a Ctrl+C.
+  await expect(interrupts(page)).toHaveCount(0);
+  await back(page, socket);
+  await interrupts(page).click();
+  await page.keyboard.type("echo new-$((40+2))");
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("new-42", { timeout: 15_000 });
+  await expect(terminal).not.toContainText("echonew");
 });
 
 test("copy with Ctrl+C on a selection stays copy and sends nothing", async ({ page, context }) => {

@@ -152,18 +152,39 @@ export class HeldInput {
     this.#typing.set({ hold: null });
   }
 
-  /** The same with Ctrl+C in front of what they type, for a line whose start went out. */
+  /**
+   * The same with Ctrl+C in front of what they type, for a line whose start went out. Only while connected: written in
+   * one instant with the next line, a shell can miss it and run both lines as one.
+   */
   interruptAndTypeOn(): void {
+    if (!this.#open()) return;
     this.typeOn();
     this.send("\u0003");
   }
 
   /** Holds the person's input. The first reason stands: it is the one they have to look into. */
-  #stop(why: Hold["why"], lineBegun = this.lineBegun): void {
+  #stop(why: Hold["why"], lineBegun = this.lineBegun, what: Hold["what"] = "typing"): void {
     const since = why === "unknown" ? momentNow() : null;
-    const hold = this.#typing.get().hold ?? { why, longer: why === "not sent", since, beat: false };
+    const hold = this.#typing.get().hold ?? { why, what, longer: why === "not sent", since, beat: false };
     this.#typing.set({ hold, lineBegun });
     this.#timeBreak();
+  }
+
+  /**
+   * Input that waited here is gone without having been written: the view it waited in was left, or its program
+   * restarted.
+   */
+  lost(entries: readonly HeldEntry[]): void {
+    this.#lose(entries, "left");
+  }
+
+  /**
+   * Every input that waited and is not written passes here. Anything the person typed or pasted holds what they type
+   * next, a paste as well as a key: either can be the beginning of a line. A click or a program's answer is neither.
+   */
+  #lose(entries: readonly HeldEntry[], why: Hold["why"]): void {
+    const first = entries.find(({ kind }) => kind === "key" || kind === "paste");
+    if (first !== undefined) this.#stop(why, this.lineBegun, first.kind === "paste" ? "paste" : "typing");
   }
 
   /** Finds out whether the break behind a key in doubt is longer than HOLD_MS. */
@@ -234,8 +255,7 @@ export class HeldInput {
     if (fresh.length < this.pending.length) this.pending.splice(0, Infinity, ...fresh);
     const late = this.pending.findIndex(({ kind, at }) => kind === "key" && ageMs(at) >= HOLD_MS);
     if (late === -1) return;
-    this.#stop("not sent");
-    this.pending.splice(late);
+    this.#lose(this.pending.splice(late), "not sent");
     if (this.pending.length === 0) this.#release();
     else this.#heldBytes = this.pending.reduce((bytes, entry) => bytes + sizeOf(entry), 0);
     this.#hold?.dropped("expired", this.#awayMachine());
@@ -245,11 +265,15 @@ export class HeldInput {
   flush(): void {
     const sink = this.#sink();
     if (sink === null || this.#awayMachine() !== undefined) return;
+    this.#drain(sink);
+  }
+
+  #drain(sink: InputSink): void {
     // A release can fire from inside sink.write - the link proving, or a machine's line coming back - before the loop
     // has shifted the byte that write just took. Draining again from there would take the same byte twice (#1490).
     if (this.#flushing) return;
-    this.#breakEnded();
     this.#flushing = true;
+    this.#breakEnded();
     try {
       for (this.#dropLate(); ; this.#dropLate()) {
         const [next] = this.pending;
@@ -264,11 +288,9 @@ export class HeldInput {
     this.#rewait();
   }
 
-  /** Hands what waits to a stream that has just opened, in order; what it refuses is not kept (use-terminal-attach.ts). */
+  /** Hands what waits to a stream that has just opened, in order; what it refuses waits for the next. */
   drainTo(sink: InputSink): void {
-    this.#breakEnded();
-    this.#dropLate();
-    for (const entry of this.pending.splice(0)) this.#write(sink, entry);
+    this.#drain(sink);
   }
 
   /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
@@ -324,8 +346,8 @@ export class HeldInput {
   #wait(machine: string | undefined, entry: HeldEntry): void {
     if (this.pending.length === 0) this.#release();
     this.#heldBytes += sizeOf(entry);
-    if (this.#heldBytes > HOLD_BYTES) return this.#drop("overflow", machine);
     this.pending.push(entry);
+    if (this.#heldBytes > HOLD_BYTES) return this.#drop("overflow", machine);
     if (machine !== undefined || this.#sink() === null) this.#expireIn(machine);
     this.#age();
   }
@@ -379,10 +401,10 @@ export class HeldInput {
 
   #drop(why: Dropped, machine: string | undefined): void {
     this.#release();
-    if (this.pending.some(({ kind }) => kind === "key")) this.#stop(why === "overflow" ? "too much" : "not sent");
-    const lost = this.pending.splice(0).length;
+    const lost = this.pending.splice(0);
+    this.#lose(lost, why === "overflow" ? "too much" : "not sent");
     // A reattach may have taken what waited already; then nothing was lost here.
-    if (lost > 0 || why !== "expired") this.#hold?.dropped(why, machine);
+    if (lost.length > 0 || why !== "expired") this.#hold?.dropped(why, machine);
   }
 
   #release(): void {

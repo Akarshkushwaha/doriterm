@@ -1,24 +1,34 @@
 import { Button, cn } from "@doriface/ui";
+import type { HcConnection } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { useConnection } from "../connection/store.ts";
 import { answersHeld } from "./held-keys.ts";
 import { noticeTop } from "./held-notice-place.ts";
 import type { OutputPacer } from "./output-pacer.ts";
 import { type Hold, typingStates, useHold } from "./typing-state.ts";
+import { useMachineLine } from "./use-machine-line.ts";
 
 interface HeldNoticeProps {
   readonly address: string;
+  readonly connection: HcConnection;
   readonly wt: WTerm;
   readonly pacer: OutputPacer;
   readonly onTypeOn: () => void;
   readonly onInterrupt: () => void;
 }
 
-const TITLE: Record<Hold["why"], string> = {
-  "not sent": "Not sent: your last typing (the connection was away for more than 10 seconds)",
-  "too much": "Not sent: your last typing (too much was typed while the connection was away)",
-  unknown: "Typed input may not have arrived",
+const REASON: Record<Hold["why"], string> = {
+  "not sent": " (the connection was away for more than 10 seconds)",
+  "too much": " (too much was typed while the connection was away)",
+  left: "",
+  unknown: "",
 };
+
+function titleOf({ why, what }: Hold): string {
+  if (why === "unknown") return "Typed input may not have arrived";
+  return `Not sent: ${what === "paste" ? "your last paste" : "your last typing"}${REASON[why]}`;
+}
 
 /**
  * Says that this terminal's input is held, at the cursor's line, until the person answers (#5286). It never takes the
@@ -30,11 +40,22 @@ export function HeldNotice(props: HeldNoticeProps) {
   return hold === null ? null : <Notice {...props} hold={hold} />;
 }
 
-function Notice({ address, wt, pacer, onTypeOn, onInterrupt, hold }: HeldNoticeProps & { readonly hold: Hold }) {
+function Notice({
+  address,
+  connection,
+  wt,
+  pacer,
+  onTypeOn,
+  onInterrupt,
+  hold,
+}: HeldNoticeProps & { readonly hold: Hold }) {
   const notice = useRef<HTMLDivElement | null>(null);
   usePlace(notice, wt, pacer);
   useEffect(() => answersHeld(wt.element, onTypeOn), [wt, onTypeOn]);
   const lineBegun = typingStates.of(address)?.lineBegun === true;
+  const link = useConnection();
+  const machineDown = useMachineLine(connection, address, true) !== null;
+  const connected = link.phase === "open" && link.resuming !== true && !machineDown;
   return (
     <div
       ref={notice}
@@ -46,7 +67,7 @@ function Notice({ address, wt, pacer, onTypeOn, onInterrupt, hold }: HeldNoticeP
         "text-sm text-popover-foreground shadow-overlay",
       )}
     >
-      <p className="font-medium">{TITLE[hold.why]}</p>
+      <p className="font-medium">{titleOf(hold)}</p>
       <div className="flex flex-col gap-0.5 text-muted-foreground">
         {hold.why === "unknown" ? (
           <p>
@@ -71,7 +92,7 @@ function Notice({ address, wt, pacer, onTypeOn, onInterrupt, hold }: HeldNoticeP
             F8
           </kbd>
         </Button>
-        {lineBegun ? (
+        {lineBegun && connected ? (
           <Button variant="ghost" tabIndex={-1} onClick={onInterrupt} className="pointer-coarse:min-h-11">
             Send Ctrl+C, then type on
           </Button>

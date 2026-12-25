@@ -59,6 +59,8 @@ interface AttachSources {
   readonly unconfirmed: () => void;
   /** Hands what waits to the stream that has just opened (HeldInput.drainTo). */
   readonly drainTo: (stream: TerminalStream) => void;
+  /** What waited is gone unwritten (HeldInput.lost). */
+  readonly lost: (entries: readonly HeldEntry[]) => void;
   readonly pacer: OutputPacer;
   readonly output: KittyPngTranscoder;
   /** Reads the live output for a program's surfaces while the native-surfaces setting is on. */
@@ -117,7 +119,7 @@ export interface Attachment {
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
   const { connection, address, pid, live, shown, wt, setWt, stream, pending, pacer, output } = sources;
-  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp, unconfirmed, drainTo } =
+  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp, unconfirmed, drainTo, lost } =
     sources;
   const toasts = useToastManager();
   // Read when a reattach is answered: the core's version as it is then, not when the effect last ran.
@@ -178,9 +180,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   // sent; say so once the core says which, unless the reattach below already did.
   useEffect(() => {
     unsent.current = () => {
-      const queued = pending.current.splice(0).length;
+      const queued = pending.current.splice(0);
+      lost(queued);
       const latest = attachedTo.current;
-      if (queued === 0 || latest.closed) return;
+      if (queued.length === 0 || latest.closed) return;
       // A question the dropped line cannot answer still reports, without a reason.
       void askCore(latest).then((answer) => reportUnsent(unsentReason(answer, program.current)));
     };
@@ -300,6 +303,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         if (unmounted.current) return attached.close();
         setOpening(false);
         // The program restarted while the line was down: what was typed for it must not reach the new one.
+        const queued = [...pending.current];
         const restart = restartOnReattach(
           attachedBefore.current,
           attached.terminal.pid,
@@ -307,6 +311,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           pending.current,
         );
         if (restart.close) {
+          lost(queued);
           void attached.close();
           if (restart.unsent !== null) reportUnsent(restart.unsent);
           return undefined;

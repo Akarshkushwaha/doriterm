@@ -49,7 +49,7 @@ test("keys typed as the connection was lost are not sent twice, and the person i
   await expect(terminal).toContainText("tick-9-of");
   await page.keyboard.type("ab");
   await socket.drop(true);
-  await expect(page.locator("[data-unsent-input]")).toContainText("Typed input may not have arrived");
+  await expect(page.locator("[data-held-input]")).toContainText("Typed input may not have arrived");
   socket.restore();
   await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toHaveCount(0, { timeout: 20_000 });
   // Nobody can say whether "ab" arrived, so nothing more goes until the person has looked (#5286).
@@ -80,17 +80,18 @@ test.describe("two terminals side by side", () => {
     await first.getByRole("textbox").focus();
     await page.keyboard.type("ab");
     await socket.drop(true);
-    const note = page.locator("[data-unsent-input]");
+    // Each terminal has its own notice, in its pane.
+    const note = first.locator("[data-held-input]");
+    const othersNote = second.locator("[data-held-input]");
     await expect(note).toContainText("Typed input may not have arrived");
-    // The note is about the terminal in focus: with the other one in focus there is none.
     await second.click();
     await second.getByRole("textbox").focus();
-    await expect(note).toHaveCount(0);
+    await expect(othersNote).toHaveCount(0);
     await page.keyboard.type("echo kept-$((40+2))");
     await page.keyboard.press("Enter");
     socket.restore();
     await expect(second).toContainText("kept-42", { timeout: 15_000 });
-    await expect(note).toHaveCount(0);
+    await expect(othersNote).toHaveCount(0);
     await first.click();
     await expect(note).toContainText("Typed input may not have arrived");
   });

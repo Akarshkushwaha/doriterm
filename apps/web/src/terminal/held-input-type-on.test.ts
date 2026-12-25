@@ -67,7 +67,7 @@ function stopped(before = "") {
 }
 
 test("the rest of a line typed after three seconds of thinking does not run", () => {
-  const { took, type } = stopped("rm -r ");
+  const { took, type } = stopped("printf %s ");
   jest.advanceTimersByTime(3_000);
   type("old\r");
   expect(took).toEqual([]);
@@ -138,7 +138,7 @@ test("a reconnect does not answer for the person", () => {
 });
 
 test("a new stream does not answer for the person: the rest of the line waits for Type on, however late it comes", () => {
-  const it = stopped("rm -r ");
+  const it = stopped("printf %s ");
   it.lost();
   const fresh: string[] = [];
   const stream = {
@@ -163,7 +163,7 @@ test("a key that may not have arrived holds what follows in the same way", () =>
   it.held.unconfirmed();
   it.took.length = 0;
   jest.advanceTimersByTime(5_000);
-  it.type("rm -r *\r");
+  it.type("printf %s x\r");
   expect([it.took, it.dropped]).toEqual([[], ["unconfirmed"]]);
   it.held.typeOn();
   it.type("ls");
@@ -189,7 +189,7 @@ test("the other terminals of the page are not held", () => {
 
 test("a terminal left and opened again is still held, and knows that a line was begun", () => {
   const it = terminal("t-left");
-  it.type("rm -r ");
+  it.type("printf %s ");
   it.away();
   it.type("x");
   jest.advanceTimersByTime(HOLD_MS);
@@ -212,7 +212,7 @@ const INTERRUPTS = [
 ];
 for (const key of INTERRUPTS)
   test(`Ctrl+C (${JSON.stringify(key)}) is sent while input is held, and does not open it`, () => {
-    const { took, type, held } = stopped("rm -r ");
+    const { took, type, held } = stopped("printf %s ");
     expect(held.lineBegun).toBe(true);
     held.send(key);
     type("old\r");
@@ -240,7 +240,7 @@ test("a command and the Ctrl+C that cancels it, typed while nothing is held yet,
 });
 
 test("Send Ctrl+C, then type on: Ctrl+C goes first, then what is typed", () => {
-  const { took, type, held } = stopped("rm -r ");
+  const { took, type, held } = stopped("printf %s ");
   held.interruptAndTypeOn();
   type("ls\r");
   expect(took.join("")).toBe("\u0003ls\r");
@@ -307,4 +307,30 @@ test("a command and its Ctrl+C typed into a break of more than 10 s: neither goe
   jest.advanceTimersByTime(12_000);
   it.back();
   expect([it.took, it.dropped]).toEqual([[], ["expired"]]);
+});
+
+test("Send Ctrl+C, then type on does nothing while the connection is away: the line behind it would go out with it", () => {
+  const it = terminal();
+  it.type("printf %s ");
+  it.away();
+  it.type("x");
+  jest.advanceTimersByTime(HOLD_MS);
+  it.took.length = 0;
+  it.held.interruptAndTypeOn();
+  it.type("ls\r");
+  it.back();
+  expect([it.took, it.held.held]).toEqual([[], true]);
+});
+
+test("what was not sent first is named: a paste as a paste, a key as typing", () => {
+  const pasted = terminal("t-pasted");
+  pasted.lost();
+  pasted.held.send("cd build && ", "paste");
+  jest.advanceTimersByTime(HOLD_MS + 1);
+  pasted.type("ls\r");
+  const typed = terminal("t-typed");
+  typed.away();
+  typed.type("x");
+  jest.advanceTimersByTime(HOLD_MS);
+  expect([holdOf("t-pasted")?.what, holdOf("t-typed")?.what, pasted.took]).toEqual(["paste", "typing", []]);
 });

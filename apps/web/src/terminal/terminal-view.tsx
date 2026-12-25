@@ -195,7 +195,7 @@ export function TerminalView(props: TerminalViewProps) {
     predict,
     inputStarts,
   });
-  const { pending, answered, typedInto, typed, pasted, pasteFiles, unconfirmed, drainTo, linkReady } = input;
+  const { pending, answered, typedInto, typed, pasted, pasteFiles, unconfirmed, drainTo, linkReady, lost } = input;
   useRendererAnswers(wt, handle, answered);
   useTerminalPort(handle, typed, onPort, pasteFiles, softKeyboard);
   // A touch surface's field asks for no soft keyboard on its own: a press in the terminal leaves it down, and only the
@@ -247,6 +247,7 @@ export function TerminalView(props: TerminalViewProps) {
     pending,
     unconfirmed,
     drainTo,
+    lost,
     pacer,
     output,
     dsp: bridge,
@@ -288,7 +289,7 @@ export function TerminalView(props: TerminalViewProps) {
           data-slot="terminal-viewport"
           data-terminal={address}
           data-ready={wt !== null}
-          data-input-held={inputHeld ? "" : undefined}
+          data-input-held={inputHeld ? true : undefined}
           data-predictor-ready={prediction !== null}
           className={cn("min-h-0 flex-1 bg-term-bg", (options.hollowCursor || inputHeld) && "cursor-hollow", className)}
           onReady={(ready) => {
@@ -358,6 +359,7 @@ export function TerminalView(props: TerminalViewProps) {
             )}
             <HeldNotice
               address={address}
+              connection={connection}
               wt={wt}
               pacer={pacer}
               onTypeOn={input.typeOn}
