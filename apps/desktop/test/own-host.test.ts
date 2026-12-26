@@ -20,6 +20,7 @@ function computer(start: () => Promise<typeof endpoint> = async () => endpoint, 
   dirs.push(dir);
   const seen = { starts: 0, logs: [] as string[] };
   const host = {
+    command: { file: "never-started", args: [] },
     stateDir: () => dir,
     startWithoutOffer: () => {
       seen.starts += 1;
@@ -104,6 +105,7 @@ describe("startOwnHost: the host of an app that is paired with its own computer 
     const { hostId } = loadHostIdentity(long.dir);
     let starts = 0;
     const host = {
+      command: { file: "never-started", args: [] },
       stateDir: () => long.dir,
       startWithoutOffer: () => {
         starts += 1;

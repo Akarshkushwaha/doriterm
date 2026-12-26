@@ -101,3 +101,11 @@ jobs:
           second=$("$host" fingerprint --state-dir "$state")
           echo "$first"
           test -n "$first" && test "$first" = "$second"
+      # The app on Windows reaches a host that already runs through this program (#5370): its answers, and that only a
+      # socket nobody listens on reads as no host.
+      - name: The compiled host asks a running host for the app
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          export DORIFACE_TEST_HOST_EXE="$(cygpath -m "$PWD/apps/desktop/dist/host/${{ matrix.target }}/doriface-host.exe")"
+          bun test apps/host/src/commands/control-request.test.ts

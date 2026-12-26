@@ -12,7 +12,7 @@ import { requestRunningHost } from "./running-host.ts";
  */
 export async function startOwnHost(
   hostIds: readonly string[],
-  host: Pick<LocalHost, "stateDir" | "startWithoutOffer">,
+  host: Pick<LocalHost, "command" | "stateDir" | "startWithoutOffer">,
   runByService: (stateDir: string) => boolean,
   log: (line: string) => void,
 ): Promise<OwnHostEndpoint | undefined> {
@@ -27,7 +27,7 @@ export async function startOwnHost(
   const problem = controlSocketPathProblem(dir);
   if (problem !== undefined) throw statePathTooLongError(problem);
   if (runByService(dir)) return undefined;
-  if ((await requestRunningHost(dir, { op: "pair-state" })).kind !== "no-host") return undefined;
+  if ((await requestRunningHost(dir, { op: "pair-state" }, host.command)).kind !== "no-host") return undefined;
   try {
     return { ...(await host.startWithoutOffer()), hostId };
   } catch (error) {
