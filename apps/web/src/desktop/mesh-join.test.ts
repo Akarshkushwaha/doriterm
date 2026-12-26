@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { desktopMeshJoin, meshJoinProblem } from "./mesh-join.ts";
+import { base64urlEncode, buildPairingDeepLink, hostIdOf } from "@doriface/crypto";
+import { desktopMeshJoin, invitedBy, meshJoinProblem } from "./mesh-join.ts";
 
 const shell = (answer: unknown) => {
   const asked: unknown[][] = [];
@@ -60,4 +61,23 @@ describe("Join this computer from the page (#3416)", () => {
     const wrong = shell({ refused: "failed", reason, leave: 7 });
     expect(await desktopMeshJoin(wrong.scope)?.("l")).toEqual({ refused: "failed", reason });
   });
+});
+
+test("an invite is a host's own only with its id and the key its session was opened with", () => {
+  const signPub = new Uint8Array(32).fill(3);
+  const noiseStaticPub = new Uint8Array(32).fill(4);
+  const hostId = hostIdOf(signPub);
+  const link = buildPairingDeepLink({
+    hostId,
+    signPub,
+    noiseStaticPub,
+    linkSecret: new Uint8Array(32).fill(7),
+    relayUrl: "wss://relay.invalid",
+    mesh: true,
+  });
+  const hostKey = base64urlEncode(noiseStaticPub);
+  expect(invitedBy(link, { hostId, hostKey })).toBe(true);
+  expect(invitedBy(link, { hostId, hostKey: base64urlEncode(signPub) })).toBe(false);
+  expect(invitedBy(link, { hostId: "another", hostKey })).toBe(false);
+  expect(invitedBy("no invite", { hostId, hostKey })).toBe(false);
 });
