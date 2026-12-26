@@ -2,9 +2,8 @@
 // link it gives is the hosted app's join page, never the desktop app's own scheme, which a phone cannot open.
 import type { Page } from "@playwright/test";
 import { switchConnectTab } from "./connect-tabs.ts";
-import { machineCore } from "./core-doc.ts";
 import { expect, test } from "./fixtures.ts";
-import { MACHINE_NAME } from "./machine.ts";
+import { type FakeRelayHost, startFakeRelayHost } from "./relay-route.ts";
 
 test("Connect a device opens on a phone or browser invite: a QR and an https link that opens Join this mesh", async ({
   page,
@@ -147,13 +146,13 @@ const stubComputer = (
 ) =>
   page.addInitScript(
     ({ own, reply, system }) => {
-      const joins: string[] = [];
+      const joins: unknown[][] = [];
       Reflect.set(window, "__joins", joins);
       Reflect.set(window, "doriface", {
         ...(system === undefined ? {} : { platform: system }),
         localCore: async () => own,
-        meshJoin: async (link: string) => {
-          joins.push(link);
+        meshJoin: async (...asked: unknown[]) => {
+          joins.push(asked);
           return reply;
         },
       });
@@ -161,10 +160,25 @@ const stubComputer = (
     { own: core, reply: answer, system: platform },
   );
 
+// The card needs a session encrypted to the other computer, as the app's is: a real host on the fake relay.
+let other: FakeRelayHost | undefined;
+test.beforeAll(async () => {
+  other = await startFakeRelayHost({ terminal: true });
+});
+test.afterAll(async () => {
+  await other?.stop();
+});
+
 async function openComputerTab(page: Page) {
-  await page.goto("/");
-  const footer = page.getByRole("complementary", { name: "Workspace" }).locator('[data-slot="sidebar-footer"]');
-  await footer.getByRole("button", { name: "Connect a device" }).click({ timeout: 60_000 });
+  if (other === undefined) throw new Error("the other computer did not start");
+  await other.route(page);
+  await page.goto(await other.pairingLink());
+  await page.getByRole("button", { name: "They match" }).click({ timeout: 30_000 });
+  await page
+    .getByRole("link", { name: "Open terminals" })
+    .or(page.getByRole("button", { name: "Open terminals" }))
+    .click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Connect a device" }).first().click({ timeout: 60_000 });
   const dialog = page.getByRole("dialog", { name: "Connect a device" });
   await switchConnectTab(dialog, "Computer");
   await expect(dialog.getByLabel("Join command")).toBeVisible({ timeout: 20_000 });
@@ -176,16 +190,57 @@ test("a computer that is not in the list is added with one click, with the invit
 }, info) => {
   await stubComputer(page, null);
   const dialog = await openComputerTab(page);
+  // The key in groups of four, to be compared by eye with the one the other computer shows.
+  const key = dialog.getByRole("figure").filter({ hasText: "Invited by" });
+  await expect(key.locator("p > span")).toHaveText(Array.from({ length: 10 }, () => /^[0-9A-F]{4}$/));
   await page.screenshot({ path: info.outputPath("add-this-computer.png") });
   await dialog.getByRole("button", { name: "Add this computer" }).click();
   await expect(dialog.getByText("This computer was added")).toBeVisible();
-  const joins = await page.evaluate(() => Reflect.get(window, "__joins"));
+  const joins = (await page.evaluate(() => Reflect.get(window, "__joins"))) as [string, unknown, unknown][];
   expect(joins).toHaveLength(1);
-  expect(String(joins)).toMatch(/^doriface:\/\/pair#.*m=1/);
+  const [link = "", name, from] = joins[0] ?? [];
+  expect(link).toMatch(/^doriface:\/\/pair#.*m=1/);
+  // The shell is told which computer the invite has to come from: the one this page's session is encrypted to.
+  const invite = new URLSearchParams(link.split("#")[1]);
+  expect([name, from]).toEqual([undefined, { hostId: invite.get("h"), hostKey: invite.get("k") }]);
+});
+
+test("an invite that is not the connected computer's own is refused in words, and nothing joins", async ({
+  page,
+}, info) => {
+  const stranger = await startFakeRelayHost();
+  try {
+    await stubComputer(page, null);
+    // The dialog is given another computer's invite.
+    await page.addInitScript(
+      (foreign) => {
+        const read = JSON.parse;
+        const swap = (value: unknown): void => {
+          if (typeof value !== "object" || value === null) return;
+          if (typeof Reflect.get(value, "link") === "string") Reflect.set(value, "link", foreign);
+          for (const inner of Object.values(value)) swap(inner);
+        };
+        JSON.parse = ((...args: Parameters<typeof read>): unknown => {
+          const value: unknown = read(...args);
+          if (args[0].includes("doriface://pair#")) swap(value);
+          return value;
+        }) as typeof JSON.parse;
+      },
+      (await stranger.meshOffer()).link,
+    );
+    const dialog = await openComputerTab(page);
+    await expect(dialog.getByText("This invite is not from the computer you are connected to.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Add this computer" })).toBeDisabled();
+    expect(await page.evaluate(() => Reflect.get(window, "__joins"))).toEqual([]);
+    await page.screenshot({ path: info.outputPath("add-this-computer-foreign.png") });
+  } finally {
+    await stranger.stop();
+  }
 });
 
 test("a computer that is in the list already is not offered again (#5262)", async ({ page }) => {
-  await stubComputer(page, machineCore(MACHINE_NAME));
+  if (other === undefined) throw new Error("the other computer did not start");
+  await stubComputer(page, await other.coreId());
   const dialog = await openComputerTab(page);
   await expect(dialog.getByRole("button", { name: "Add this computer" })).toHaveCount(0);
 });
