@@ -190,6 +190,9 @@ test("a computer that is not in the list is added with one click, with the invit
 }, info) => {
   await stubComputer(page, null);
   const dialog = await openComputerTab(page);
+  // The key in groups of four, to be compared by eye with the one the other computer shows.
+  const key = dialog.getByRole("figure").filter({ hasText: "Invited by" });
+  await expect(key.locator("p > span")).toHaveText(Array.from({ length: 10 }, () => /^[0-9A-F]{4}$/));
   await page.screenshot({ path: info.outputPath("add-this-computer.png") });
   await dialog.getByRole("button", { name: "Add this computer" }).click();
   await expect(dialog.getByText("This computer was added")).toBeVisible();

@@ -134,7 +134,7 @@ export function AddThisComputer({
       step={shown}
       ready={link !== null && !foreign}
       name={settings.hostName}
-      fingerprint={fingerprintOf(base64urlDecode(from.hostKey))}
+      fingerprint={fingerprintOf(base64urlDecode(from.hostKey)).replaceAll(" ", "")}
       onAdd={add}
     />
   );
