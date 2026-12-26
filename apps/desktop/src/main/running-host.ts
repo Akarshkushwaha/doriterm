@@ -8,7 +8,7 @@ const MAX_ANSWER_BYTES = 1024 * 1024;
 
 export type RunningHostReply =
   | { readonly kind: "ok"; readonly result: unknown }
-  | { readonly kind: "error"; readonly message: string }
+  | { readonly kind: "error"; readonly message: string; readonly leave?: string }
   | { readonly kind: "no-host" }
   | { readonly kind: "unavailable"; readonly reason: string };
 
@@ -78,9 +78,11 @@ function parseControlReply(line: string): RunningHostReply {
   if (ok === true) return { kind: "ok", result: Reflect.get(reply, "result") };
   if (ok === false) {
     const error: unknown = Reflect.get(reply, "error");
+    const leave: unknown = Reflect.get(reply, "leave");
     return {
       kind: "error",
       message: typeof error === "string" && error !== "" ? error : "This computer's host refused the request.",
+      ...(typeof leave === "string" ? { leave } : {}),
     };
   }
   return { kind: "unavailable", reason: "This computer's host sent an answer this app does not understand." };
