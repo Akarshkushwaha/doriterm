@@ -1,30 +1,38 @@
 import type { HcConnection, TerminalStream } from "@doriface/client";
-import {
-  ageMs,
-  type InputKind,
-  type InputNotices,
-  KEY_LATE_MS,
-  type Moment,
-  momentNow,
-  sessionInput,
-} from "../connection/session-input.ts";
+import { type InputKind, type InputNotices, type SessionInput, sessionInput } from "../connection/session-input.ts";
+import { KEY_LATE_MS } from "../connection/input-answers.ts";
+import { ageMs, type Moment, momentNow } from "../connection/moment.ts";
 import type { UnprovenLinks } from "../connection/wake.ts";
+import type { Refused } from "./input-marks.ts";
+import { isInterrupt, lineBegunAfter, textOf } from "./line-begun.ts";
 import type { MachineLines } from "./machine-lines.ts";
+import type { MarkedInput, TypedInput } from "./marked-input.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { type Hold, ownTyping, type TypingStore } from "./typing-state.ts";
 
 /** Where input goes: the open stream, which answers false once it is no longer open. */
 export interface InputSink {
-  /** `person`: the person typed it, not the terminal answering a program's query (#2794). */
-  write(data: TerminalInput, person: boolean): boolean;
+  /**
+   * `person`: the person typed it, not the terminal answering a program's query (#2794). `typed`: it is a key or a paste,
+   * which the host may have to judge by its age. `between`: runs after each piece of a large input but its last.
+   */
+  write(data: TerminalInput, person: boolean, between?: () => void, typed?: TypedInput): boolean;
 }
 
 /**
  * A stream as the sink of a terminal's input: the person's input goes as typed input, and the terminal's own answers as
  * automatic input (AUTOMATIC_INPUT where the core takes it, else DATA), which the core never counts as the person typing.
  */
-export function streamSink(stream: Pick<TerminalStream, "write" | "writeAutomatic">): InputSink {
-  return { write: (data, person) => (person ? stream.write(data) : stream.writeAutomatic(data)) };
+export function streamSink(
+  stream: Pick<TerminalStream, "write" | "writeAutomatic">,
+  marked?: (data: TerminalInput, typed: TypedInput, between?: () => void) => boolean,
+): InputSink {
+  return {
+    write: (data, person, between, typed) => {
+      if (!person) return stream.writeAutomatic(data);
+      return typed === undefined || marked === undefined ? stream.write(data, between) : marked(data, typed, between);
+    },
+  };
 }
 
 /** One input waiting to be written, with whether the person typed it: the mark lives and goes with the input. */
@@ -34,6 +42,8 @@ export interface HeldEntry {
   readonly kind: InputKind;
   /** The keystroke, or when it was pasted or answered. */
   readonly at: Moment;
+  /** It could not be written when it was given. */
+  readonly waited?: true;
 }
 
 /**
@@ -61,29 +71,16 @@ export interface MachineHold {
   readonly dropped: (why: Dropped, machine: string | undefined) => void;
   /** Where the terminal's typing stands, kept beyond its view; absent, this input keeps its own. */
   readonly typing?: TypingStore;
+  /** The marks typed input goes out with; absent, it goes without, and any host types it however late. */
+  readonly marks?: Pick<MarkedInput, "ready" | "judged">;
   /** Typed input went out, but the line stalled and may have delivered it too late; nothing was dropped. */
   readonly cameLate?: () => void;
 }
 
 const encoder = new TextEncoder();
+/** Ends a paste for a program in paste mode. */
+const PASTE_END = "\u001b[201~";
 const sizeOf = ({ data }: HeldEntry): number => (typeof data === "string" ? encoder.encode(data).length : data.length);
-
-const textOf = (data: TerminalInput): string => (typeof data === "string" ? data : new TextDecoder().decode(data));
-/** What leaves nothing half-typed at a prompt: Enter and Ctrl+C, in the legacy encoding and the kitty one. */
-const LINE_ENDS = ["\r", "\n", "\u0003", "\u001b[13u", "\u001b[13;1u", "\u001b[13;1:1u"];
-/** Ctrl+C behind its escape, as the kitty protocol (Caps Lock and Num Lock too, not its release) and xterm write it. */
-const INTERRUPT = /^(?:\[99(?::[\d:]*)?;(?:5|69|133|197)(?::[12])?(?:;[\d:]*)?u|\[27;5;99~)$/;
-const isInterrupt = (text: string): boolean =>
-  text === "\u0003" || (text.startsWith("\u001b") && INTERRUPT.test(text.slice(1)));
-/**
- * Whether a line is half-typed once `text` went out behind one that was (`begun`) or was not. Other keys that leave none
- * (Ctrl+U, Ctrl+D, Escape, an arrow into the shell's history) still count as begun: one line of the notice too many.
- */
-function lineBegunAfter(text: string, begun: boolean): boolean {
-  if (isInterrupt(text)) return false;
-  const end = Math.max(...LINE_ENDS.map((each) => (text.includes(each) ? text.lastIndexOf(each) + each.length : -1)));
-  return end === -1 ? begun || text !== "" : end < text.length;
-}
 
 /**
  * One terminal's typed input, written in the order typed (#1370), Ctrl+C included, whatever it waited for (#2303). A
@@ -124,6 +121,17 @@ export class HeldInput {
   /** Fires when the oldest typed key waiting is HOLD_MS old. */
   #aging: ReturnType<typeof setTimeout> | undefined;
   readonly #typing: TypingStore;
+  /** The person's last input: its session, its number there, and the number of the last one that had waited here. */
+  #last: {
+    readonly session: SessionInput;
+    readonly machine: string | undefined;
+    readonly nth: number;
+    readonly waited: number;
+  } | null = null;
+  /** When Ctrl+C was asked for that has not gone out. It is for the program that ran then, never for a new one. */
+  #interruptAt: Moment | undefined;
+  /** Fires when that has waited for HOLD_MS. */
+  #lapsing: ReturnType<typeof setTimeout> | undefined;
   #breaking: ReturnType<typeof setTimeout> | undefined;
   #expiry: ReturnType<typeof setTimeout> | undefined;
   /** The added machine the due drop waits for; undefined when it waits for this terminal's own stream (#2266 review 3). */
@@ -149,6 +157,7 @@ export class HeldInput {
 
   /** The person has seen that something was not sent, and types on: what they type from here on is new. */
   typeOn(): void {
+    this.#endInterrupt(null);
     this.#typing.set({ hold: null });
   }
 
@@ -157,15 +166,60 @@ export class HeldInput {
    * one instant with the next line, a shell can miss it and run both lines as one.
    */
   interruptAndTypeOn(): void {
-    if (!this.#open()) return;
-    this.typeOn();
-    this.send("\u0003");
+    this.#interruptAt = momentNow();
+    this.#interrupt();
+    if (this.#interruptAt === undefined) return;
+    this.#noteInterrupt("waiting");
+    clearTimeout(this.#lapsing);
+    this.#lapsing = setTimeout(() => this.#endInterrupt("not sent"), HOLD_MS);
   }
 
-  /** Holds the person's input. The first reason stands: it is the one they have to look into. */
+  /** The Ctrl+C that was asked for waits no more; `as` stands in the notice. */
+  #endInterrupt(as: Hold["interrupt"]): void {
+    clearTimeout(this.#lapsing);
+    this.#interruptAt = undefined;
+    this.#noteInterrupt(as);
+  }
+
+  /** The view goes while one waits: it is not sent later, and the person reads that when they come back. */
+  #leaveInterrupt(): void {
+    if (this.#interruptAt !== undefined) this.#endInterrupt("not sent");
+  }
+
+  #noteInterrupt(interrupt: Hold["interrupt"]): void {
+    const { hold } = this.#typing.get();
+    if (hold !== null && hold.interrupt !== interrupt) this.#typing.set({ hold: { ...hold, interrupt } });
+  }
+
+  /** Sends the Ctrl+C that was asked for, alone and once the host's clock is known; until then the input stays held. */
+  #interrupt(): void {
+    const at = this.#interruptAt;
+    if (at === undefined) return;
+    // The timer can be late: none fires while the computer sleeps.
+    if (ageMs(at) >= HOLD_MS) return this.#endInterrupt("not sent");
+    if (!this.#open() || !this.#markable("key")) return;
+    this.typeOn();
+    this.send("\u0003", "key", at);
+  }
+
+  /**
+   * Holds the person's input. The first reason stands: it is the one they have to look into. Only a doubt takes its place,
+   * since what was written lies before what waited behind it.
+   */
   #stop(why: Hold["why"], lineBegun = this.lineBegun, what: Hold["what"] = "typing"): void {
     const since = why === "unknown" ? momentNow() : null;
-    const hold = this.#typing.get().hold ?? { why, what, longer: why === "not sent", since, beat: false };
+    const { hold: held } = this.#typing.get();
+    const hold =
+      held === null || (why === "unknown" && held.why !== "unknown")
+        ? {
+            why,
+            what,
+            longer: why === "not sent" || held?.longer === true,
+            since,
+            beat: held?.beat ?? false,
+            interrupt: held?.interrupt ?? null,
+          }
+        : held;
     this.#typing.set({ hold, lineBegun });
     this.#timeBreak();
   }
@@ -175,9 +229,13 @@ export class HeldInput {
    * restarted, which can turn out after the view was left. The new program has no half-typed line.
    */
   lost(entries: readonly HeldEntry[], why: "left" | "restarted"): void {
+    if (why === "restarted") this.#endInterrupt(null);
+    else this.#leaveInterrupt();
     this.#lose(entries, why);
-    if (why === "left") return;
+    if (why === "restarted") this.#typing.set({ pasteOpen: false });
     const { hold } = this.#typing.get();
+    // By a late answer the person may have typed on already: what is at the prompt then is theirs.
+    if (why === "left" || (entries.length === 0 && hold?.why !== "left")) return;
     this.#typing.set({ lineBegun: false, hold: hold?.why === "left" ? { ...hold, why } : hold });
   }
 
@@ -210,7 +268,12 @@ export class HeldInput {
 
   /** What the person types now would be written at once. */
   ready(): boolean {
-    return !this.held && this.#open();
+    return !this.held && this.#open() && this.#markable("key");
+  }
+
+  /** A host that judges typed input by its age needs its time first, and one that fell silent takes none. */
+  #markable(kind: InputKind): boolean {
+    return (kind !== "key" && kind !== "paste") || this.#hold?.marks?.ready() !== false;
   }
 
   /** Input could be written now: a stream is open and proven, the machine is here, nothing waits. */
@@ -232,7 +295,7 @@ export class HeldInput {
       if (kind !== "key" || !this.#open() || !isInterrupt(textOf(data))) return;
     }
     const entry = { data, person: kind !== "answer", kind, at };
-    if (this.#open()) {
+    if (this.#open() && this.#markable(kind)) {
       this.pending.push(entry);
       return this.flush();
     }
@@ -241,12 +304,69 @@ export class HeldInput {
   }
 
   /**
-   * The connection ended and the person's last input may not have arrived (HcConnection.arrived). It is not written again,
-   * and what waited after it is not written either: the program could get a command with a hole in it.
+   * The connection ended, or the line to the terminal's machine did. The person's last input is there if a question asked
+   * behind it was answered; no other sign of the core or the host says so, since output, credit and heartbeats come for
+   * what was sent before it too (#5183).
+   */
+  ended(): void {
+    const { unanswered } = this;
+    this.#last = null;
+    if (unanswered) this.unconfirmed();
+  }
+
+  /** Whether the core that has the person's last input to take has not said yet that it has it. */
+  get unanswered(): boolean {
+    const last = this.#last;
+    return last !== null && !last.session.arrived(last.nth, last.machine);
+  }
+
+  /**
+   * The program is lost while its terminal may get another one. It can have ended before what waited here was written, or
+   * before what the page had written went out once more behind a break. The core drops both, so unanswered they may not
+   * have arrived. Anything else may as well have ended the program.
+   */
+  programLost(): void {
+    this.#endInterrupt(null);
+    const last = this.#last;
+    if (last !== null && !last.session.arrived(last.session.freshFromBreak ? last.nth : last.waited, last.machine))
+      this.unconfirmed();
+    this.#last = null;
+  }
+
+  /**
+   * The person's last input may not have arrived. It is not written again, and what waited after it is not written
+   * either: the program could get a command with a hole in it.
    */
   unconfirmed(): void {
+    // That is said of all that was written so far.
+    this.#told(0);
     this.#stop("unknown");
     this.#drop("unconfirmed", undefined);
+  }
+
+  /**
+   * The host did not type what was written from some input on, and ended the stream (contract v1.15). Null: it does not
+   * say from where on. The page attaches again by itself; nothing goes into the new stream before the person says so, unless
+   * they have done that already: told that it might not have arrived, they typed on.
+   */
+  refused(refused: Refused | null, why: "not sent" | "behind signal"): void {
+    const told = this.#last === null;
+    this.#last = null;
+    // What was refused never ran, so it is not called late. What was typed before it did run.
+    this.#told(refused?.nth ?? 0);
+    if (refused?.pasteOpen === true) this.#typing.set({ pasteOpen: true });
+    if (told && !this.held) return;
+    if (refused === null) this.#stop(why);
+    else this.#stop(why, refused.started, refused.what);
+    this.#release();
+    this.pending.length = 0;
+    this.#hold?.dropped("expired", undefined);
+  }
+
+  /** What input waited for may be there: the host's clock was read. */
+  retry(): void {
+    this.#interrupt();
+    if (this.pending.length > 0 && !this.#links.has(this.#connection())) this.flush();
   }
 
   /**
@@ -277,10 +397,12 @@ export class HeldInput {
     if (this.#flushing) return;
     this.#flushing = true;
     this.#breakEnded();
+    // The program shows what it got of a paste that was cut, and takes what follows for typing, only once the paste ends.
+    if (this.#typing.get().pasteOpen && sink.write(PASTE_END, false)) this.#typing.set({ pasteOpen: false });
     try {
       for (this.#dropLate(); ; this.#dropLate()) {
         const [next] = this.pending;
-        if (next === undefined || !this.#write(sink, next)) break;
+        if (next === undefined || !this.#markable(next.kind) || !this.#write(sink, next)) break;
         this.pending.shift();
       }
     } finally {
@@ -294,29 +416,69 @@ export class HeldInput {
   /** Hands what waits to a stream that has just opened, in order; what it refuses waits for the next. */
   drainTo(sink: InputSink): void {
     this.#drain(sink);
+    this.#interrupt();
   }
 
   /** Writes one input, noted in its session by when its key was pressed: a resume must not send that late either. */
-  #write(sink: InputSink, { data, person, kind, at }: HeldEntry): boolean {
-    const write = (): boolean => sink.write(data, person);
-    const session = sessionInput.get(this.#connection());
+  #write(sink: InputSink, entry: HeldEntry): boolean {
+    const { data, person, kind, at, waited } = entry;
     const { lineBegun } = this;
-    const written = session === undefined ? write() : session.write(write, { kind, at, lineBegun }, this.#notices);
-    if (written && (kind === "key" || kind === "paste"))
+    const typed = kind === "key" || kind === "paste";
+    const mark = typed ? { paste: kind === "paste", at, lineBegun } : undefined;
+    const write = (between: () => void): boolean => sink.write(data, person, between, mark);
+    const session = sessionInput.get(this.#connection());
+    if (session === undefined) return false;
+    const machine = this.#hold?.machine();
+    const input = { kind, at, lineBegun, ...(machine === undefined ? {} : { machine }) };
+    const written = session.write(write, input, { notSent: this.#notSent, late: this.#late.tell });
+    if (written && typed) {
+      // One typed on the keyboard went out: the button's must not follow it, nor may the notice say that none was sent.
+      if (this.held && isInterrupt(textOf(data))) this.#endInterrupt(null);
+      const nth = session.inputs;
+      const before = this.#last?.session === session ? this.#last.waited : 0;
+      this.#last = { session, machine, nth, waited: waited === true ? nth : before };
       this.#typing.set({ lineBegun: lineBegunAfter(textOf(data), lineBegun) });
+    }
     return written;
   }
 
   /** What became of input already written; when the host never got it, nothing typed behind it is sent either. */
-  readonly #notices: InputNotices = {
-    notSent: (lineBegun) => {
-      this.#stop("not sent", lineBegun);
-      this.#release();
-      this.pending.length = 0;
-      this.#hold?.dropped("expired", undefined);
-    },
-    late: () => this.#hold?.cameLate?.(),
+  readonly #notSent: InputNotices["notSent"] = (lineBegun) => {
+    this.#stop("not sent", lineBegun);
+    // That is told now. Another terminal's input may still be on its way ahead of where the session ended.
+    this.#last = null;
+    this.#release();
+    this.pending.length = 0;
+    this.#hold?.dropped("expired", undefined);
   };
+  #late = this.#lateWord();
+
+  /** Something was said of the input from `nth` on: that it came late is not said of that as well. */
+  #told(nth: number): void {
+    this.#late.before = Math.min(this.#late.before, nth);
+    this.#late = this.#lateWord();
+  }
+
+  /**
+   * The word for input that came late, about what is written until something else is said of it. A host that judges input
+   * takes a key for as old as its own clock says, which stands still while its computer is suspended: a key it took can
+   * have come late, too.
+   */
+  #lateWord(): { before: number; readonly tell: InputNotices["late"] } {
+    const word = {
+      before: Number.POSITIVE_INFINITY,
+      tell: (nth: number): void => {
+        const tell = (): void => {
+          if (nth < word.before) this.#hold?.cameLate?.();
+        };
+        const session = this.#hold?.marks?.judged === true ? sessionInput.get(this.#connection()) : undefined;
+        if (session === undefined) return tell();
+        // The host may have refused it, and the core's answer have come first: behind one more answer the refusal is here.
+        void session.askNow(this.#hold?.machine()).then(tell);
+      },
+    };
+    return word;
+  }
 
   /** Writes what waited once this view's link is proved or its machine is back; returns the cleanup for the view. */
   watch(): () => void {
@@ -335,6 +497,7 @@ export class HeldInput {
       this.#release();
       clearTimeout(this.#aging);
       clearTimeout(this.#breaking);
+      this.#leaveInterrupt();
     };
   }
 
@@ -349,10 +512,16 @@ export class HeldInput {
   #wait(machine: string | undefined, entry: HeldEntry): void {
     if (this.pending.length === 0) this.#release();
     this.#heldBytes += sizeOf(entry);
-    this.pending.push(entry);
-    if (this.#heldBytes > HOLD_BYTES) return this.#drop("overflow", machine);
-    if (machine !== undefined || this.#sink() === null) this.#expireIn(machine);
+    this.pending.push({ ...entry, waited: true });
+    if (this.#tooMuch()) return this.#drop("overflow", machine);
+    if (machine !== undefined || this.#sink() === null || !this.#markable(entry.kind)) this.#expireIn(machine);
     this.#age();
+  }
+
+  /** Behind an open stream input waits for the host's clock alone: one answer, however large the paste. */
+  #tooMuch(): boolean {
+    const away = this.#sink() === null || this.#awayMachine() !== undefined || this.#links.has(this.#connection());
+    return away && this.#heldBytes > HOLD_BYTES;
   }
 
   /** Books the drop of the oldest typed key waiting, if one waits. */
@@ -398,7 +567,7 @@ export class HeldInput {
   /** What waits, after its cause changed: counted again, and timed, in this terminal's words, only while no stream is open. */
   #rewait(): void {
     this.#heldBytes = this.pending.reduce((bytes, entry) => bytes + sizeOf(entry), 0);
-    if (this.#heldBytes > HOLD_BYTES) return this.#drop("overflow", undefined);
+    if (this.#tooMuch()) return this.#drop("overflow", undefined);
     if (this.#sink() === null) this.#expireIn(undefined);
   }
 

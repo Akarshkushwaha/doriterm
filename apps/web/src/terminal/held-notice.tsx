@@ -1,8 +1,9 @@
 import { Button, cn } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useConnection } from "../connection/store.ts";
+import { unprovenLinks } from "../connection/wake.ts";
 import { answersHeld } from "./held-keys.ts";
 import { noticeTop } from "./held-notice-place.ts";
 import type { OutputPacer } from "./output-pacer.ts";
@@ -23,11 +24,20 @@ const REASON: Record<Hold["why"], string> = {
   "too much": " (too much was typed while the connection was away)",
   left: "",
   restarted: " (the program restarted)",
+  "behind signal": "",
   unknown: "",
 };
 
+/** What the notice says of Ctrl+C. */
+const INTERRUPT = {
+  none: "While connected, Ctrl+C is still sent.",
+  waiting: "Ctrl+C is waiting to be sent.",
+  "not sent": "Ctrl+C was not sent. You can try again.",
+} as const;
+
 function titleOf({ why, what }: Hold): string {
   if (why === "unknown") return "Typed input may not have arrived";
+  if (why === "behind signal") return "Not sent: what you typed right after Ctrl+C or Ctrl+Z";
   return `Not sent: ${what === "paste" ? "your last paste" : "your last typing"}${REASON[why]}`;
 }
 
@@ -51,12 +61,14 @@ function Notice({
   hold,
 }: HeldNoticeProps & { readonly hold: Hold }) {
   const notice = useRef<HTMLDivElement | null>(null);
-  usePlace(notice, wt, pacer);
   useEffect(() => answersHeld(wt.element, onTypeOn), [wt, onTypeOn]);
   const lineBegun = typingStates.of(address)?.lineBegun === true;
+  usePlace(notice, wt, pacer, `${titleOf(hold)} ${hold.longer} ${lineBegun}`);
   const link = useConnection();
   const machineDown = useMachineLine(connection, address, true) !== null;
-  const connected = link.phase === "open" && link.resuming !== true && !machineDown;
+  // After a break nothing is written before the core has answered (resume-wiring.ts), Ctrl+C neither.
+  const unproven = useSyncExternalStore(unprovenLinks.watch, () => unprovenLinks.has(connection));
+  const connected = link.phase === "open" && link.resuming !== true && !machineDown && !unproven;
   const stillSent = useId();
   /** The press under way began on the live button. One that began while it was grey sends nothing. */
   const pressed = useRef(false);
@@ -83,7 +95,7 @@ function Notice({
         ) : null}
         <p>
           Nothing you type now is sent or kept. <Seen beat={hold.beat} />{" "}
-          <span id={stillSent}>While connected, Ctrl+C is still sent.</span>
+          <Interrupt id={stillSent} is={lineBegun ? (hold.interrupt ?? "none") : "none"} />
         </p>
       </div>
       <div
@@ -125,6 +137,23 @@ function Notice({
   );
 }
 
+/** Every sentence takes the room of the longest, so none moves the button under a finger. */
+function Interrupt({ id, is }: { readonly id: string; readonly is: keyof typeof INTERRUPT }) {
+  return (
+    <span id={id} data-interrupt={is} className="inline-grid">
+      {(["none", "waiting", "not sent"] as const).map((each) => (
+        <span
+          key={each}
+          aria-hidden={each !== is}
+          className={cn("col-start-1 row-start-1", each !== is && "invisible")}
+        >
+          {INTERRUPT[each]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** Moves with every key that is not sent, the same for every key, so nobody believes that it went. */
 function Seen({ beat }: { readonly beat: boolean }) {
   return (
@@ -143,8 +172,11 @@ function Seen({ beat }: { readonly beat: boolean }) {
   );
 }
 
-/** Keeps the notice at the cursor's line, never over it, or at the pane's end while that line is scrolled out of sight. */
-function usePlace(notice: RefObject<HTMLDivElement | null>, wt: WTerm, pacer: OutputPacer): void {
+/**
+ * Keeps the notice at the cursor's line, never over it, or at the pane's end while that line is scrolled out of sight.
+ * `words`: what its height depends on. It is placed together with new ones: a frame later it would stand past the pane's end.
+ */
+function usePlace(notice: RefObject<HTMLDivElement | null>, wt: WTerm, pacer: OutputPacer, words: string): void {
   useLayoutEffect(() => {
     const box = notice.current;
     const { element } = wt;
@@ -176,5 +208,5 @@ function usePlace(notice: RefObject<HTMLDivElement | null>, wt: WTerm, pacer: Ou
       resized.disconnect();
       element.removeEventListener("scroll", book);
     };
-  }, [notice, wt, pacer]);
+  }, [notice, wt, pacer, words]);
 }

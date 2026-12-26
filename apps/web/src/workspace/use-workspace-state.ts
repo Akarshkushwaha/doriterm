@@ -107,6 +107,7 @@ export function useWorkspaceState(connection: HcConnection) {
     told,
     unsaved,
     machineReads > 0,
+    attachedName,
   );
   // A session that ends is dropped from the layout once; a refused drop keeps the pane, showing the ended session.
   const inDocument = useStableCallback((address: string): boolean => {
@@ -177,7 +178,7 @@ export function useWorkspaceRoute({ connection, roster, fed, ids, layout, narrow
           view,
           tab: layout.active?.key ?? null,
           pane: layout.focused?.id ?? null,
-          space: layout.active?.spaceKey ?? null,
+          space: layout.selectedSpace ?? layout.active?.spaceKey ?? null,
         },
   );
   // As a view's end does: an End of the session drops its pane only once it has removed the terminal (see afterEnd).
