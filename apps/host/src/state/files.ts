@@ -19,6 +19,9 @@ import { createPrivateFile, openPrivateStateDir, readPrivateFile, replacePrivate
 // The desktop app finds a profile's core by the host's own rule (docs/architecture.md, section 3).
 export { hostProfile, profileSession };
 
+/** A state dir that holds this file belongs to a mesh member (mesh-file.ts holds its format). */
+export const MESH_FILE = "mesh.json";
+
 /** Windows keeps private state with ACLs, not mode bits (#406); every other platform keeps the POSIX rules. */
 const WINDOWS = process.platform === "win32";
 
