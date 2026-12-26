@@ -4,10 +4,7 @@ import { SocketWriter } from "../socket-writer.ts";
 const LINE_END = 10;
 
 /** Nobody listens: there is no socket file, or only the one a host left that did not stop by itself. */
-const nobodyListens = (error: unknown): boolean => {
-  const code: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
-  return code === "ENOENT" || code === "ECONNREFUSED";
-};
+const NOBODY_LISTENS: readonly unknown[] = ["ENOENT", "ECONNREFUSED"];
 
 /**
  * `doriface-host control-request <state dir>` (#5370): takes one control request line from stdin, never from the command
@@ -43,7 +40,8 @@ export async function controlRequestCommand(args: readonly string[]): Promise<nu
       },
     });
   } catch (error) {
-    if (!nobodyListens(error)) throw error;
+    const code: unknown = Reflect.get(Object(error), "code");
+    if (!NOBODY_LISTENS.includes(code)) throw new Error(`host.sock could not be opened (${String(code)})`);
     process.stdout.write(`${NO_HOST_LINE}\n`);
     close();
   }

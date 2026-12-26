@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CONTROL_REQUEST, controlSocketPath, NO_HOST_LINE } from "../control-socket-path.ts";
@@ -28,12 +28,16 @@ const listen = (handle: ControlHandler, allowed = true): void => {
 const start = () => Bun.spawn([...command, CONTROL_REQUEST, dir], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
 
 /** Asks as the app does: stdin stays open until the answer is there. */
-async function ask(line: string): Promise<{ readonly out: string; readonly code: number }> {
+async function ask(line: string): Promise<{ readonly out: string; readonly err: string; readonly code: number }> {
   const child = start();
   child.stdin.write(`${line}\n`);
   await child.stdin.flush();
-  const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  return { out: out.trimEnd(), code };
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { out: out.trimEnd(), err, code };
 }
 
 test("hands one request to the running host and prints its reply, a long one whole", async () => {
@@ -50,7 +54,7 @@ test("a refused caller is told so, never that no host runs", async () => {
 });
 
 test("says that no host runs when nobody listens, also beside the socket file a killed host left", async () => {
-  expect(await ask('{"op":"pair-state"}')).toEqual({ out: NO_HOST_LINE, code: 0 });
+  expect(await ask('{"op":"pair-state"}')).toEqual({ out: NO_HOST_LINE, err: "", code: 0 });
   const left = Bun.spawn(
     [
       process.execPath,
@@ -62,14 +66,18 @@ test("says that no host runs when nobody listens, also beside the socket file a 
   await left.stdout.getReader().read();
   left.kill("SIGKILL");
   await left.exited;
-  expect(await ask('{"op":"pair-state"}')).toEqual({ out: NO_HOST_LINE, code: 0 });
+  expect(await ask('{"op":"pair-state"}')).toEqual({ out: NO_HOST_LINE, err: "", code: 0 });
 });
 
-test("a socket that cannot be asked for another reason is a failure, not a host that does not run", async () => {
-  rmSync(dir, { recursive: true, force: true });
-  writeFileSync(dir, "a file where the state folder should be");
-  const { out, code } = await ask('{"op":"pair-state"}');
-  expect(out).toBe("");
+test("a running host whose socket this user may not open is a failure, not a host that does not run", async () => {
+  listen(() => Promise.resolve(null));
+  const socket = controlSocketPath(dir);
+  if (process.platform === "win32") {
+    const denied = Bun.spawnSync(["icacls", socket, "/deny", `${process.env["USERNAME"] ?? ""}:F`]);
+    expect(denied.exitCode).toBe(0);
+  } else chmodSync(socket, 0);
+  const { out, err, code } = await ask('{"op":"pair-state"}');
+  expect({ out, err }).toEqual({ out: "", err: expect.stringContaining("host.sock could not be opened (EACCES)") });
   expect(code).not.toBe(0);
 });
 
