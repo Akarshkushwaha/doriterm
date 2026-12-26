@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { buildPairingDeepLink, buildPairingUrl, hostIdOf } from "@doriface/crypto";
+import { base64urlEncode, buildPairingDeepLink, buildPairingUrl, hostIdOf } from "@doriface/crypto";
 import { machineInvite, meshJoinHandler, requestMeshJoin } from "../src/main/mesh-join.ts";
 import { isMeshJoinAnswer, type MeshJoinAnswer } from "../src/shared/mesh-join.ts";
 
@@ -55,6 +55,30 @@ describe("Join this computer (#3416)", () => {
     ]);
     const invalid: MeshJoinAnswer = { refused: "invalid" };
     expect(answers).toEqual([invalid, invalid, invalid, invalid]);
+    expect(joins).toEqual([]);
+  });
+
+  const from = { hostId: target.hostId, hostKey: base64urlEncode(target.noiseStaticPub) };
+
+  test("an invite of the computer the page is connected to joins", async () => {
+    const { handler, joins } = rig();
+    expect(await handler(app, MACHINE, undefined, from)).toMatchObject({ joined: { meshId: "mesh-1" } });
+    expect(joins).toHaveLength(1);
+  });
+
+  test("another computer's invite is refused before the host is asked, also with only its id or its key changed", async () => {
+    const { handler, joins } = rig();
+    const otherSign = new Uint8Array(32).fill(9);
+    const otherNoise = new Uint8Array(32).fill(5);
+    const others = [
+      { ...target, signPub: otherSign, hostId: hostIdOf(otherSign), noiseStaticPub: otherNoise },
+      { ...target, noiseStaticPub: otherNoise },
+      { ...target, signPub: otherSign, hostId: hostIdOf(otherSign) },
+    ].map((other) => handler(app, buildPairingDeepLink({ ...other, mesh: true }), undefined, from));
+    const unnamed = [null, {}, "h", { hostId: target.hostId }, { ...from, hostKey: "" }].map((named) =>
+      handler(app, MACHINE, undefined, named),
+    );
+    for (const answer of await Promise.all([...others, ...unnamed])) expect(answer).toEqual({ refused: "other-host" });
     expect(joins).toEqual([]);
   });
 
