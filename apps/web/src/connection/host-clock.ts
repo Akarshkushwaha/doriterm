@@ -20,6 +20,8 @@ const ASK_AGAIN_MS = 10_000;
 const AGAIN_AFTER_MS = 1_000;
 /** The host's clock may move in steps of a second (contract v1.15). */
 const STEP_MS = 1_000;
+/** From this age on the page has always warned about a key it slept with, whatever the host. */
+const WARNED_FROM_MS = 45_000;
 /** A line silent for longer is given up long before. */
 const ANSWER_WITHIN_MS = 120_000;
 
@@ -138,10 +140,12 @@ export class HostClock {
 
   /**
    * Whether this clock and the page both stood still for a while since a moment, as on one laptop that sleeps with the
-   * host in a virtual machine: then neither knows how old input is that was on its way. Asks, and answers with that.
+   * host in a virtual machine: then neither knows how old input is that was on its way. Asks, and answers with that. A host
+   * without a clock (before contract v1.15) cannot say: only old input counts there.
    */
   async stoodStill(since: Moment): Promise<boolean> {
-    if (this.#answer === null || this.#heard === undefined) return false;
+    if (this.#answer === null) return ageMs(since) >= WARNED_FROM_MS;
+    if (this.#heard === undefined) return false;
     const next = Promise.withResolvers<void>();
     this.#waiting.push(next.resolve);
     this.ask();

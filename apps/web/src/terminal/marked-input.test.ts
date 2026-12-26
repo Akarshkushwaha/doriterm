@@ -1132,7 +1132,16 @@ for (const [what, { slept, setBy, hostWentOn, clock }, told] of [
   ],
   ["the page is held up for 25 s, the host is not", { slept: 0, setBy: 0, hostWentOn: 25 * S, clock: true }, false],
   ["a nap of 5 s together", { slept: 5 * S, setBy: 0, hostWentOn: 0, clock: true }, false],
-  ["a host without a clock", { slept: LAID_DOWN, setBy: 0, hostWentOn: 0, clock: false }, false],
+  [
+    "a host without a clock sleeps with the page for 30 s",
+    { slept: 30 * S, setBy: 0, hostWentOn: 0, clock: false },
+    false,
+  ],
+  [
+    "a host without a clock sleeps with the page for long",
+    { slept: LAID_DOWN, setBy: 0, hostWentOn: 0, clock: false },
+    true,
+  ],
 ] as const)
   for (const machine of [undefined, "b"])
     test(`a key is on its way to ${machine === undefined ? "this computer" : "another one"} as ${what}: ${told ? "it may have come late" : "not a word"}`, async () => {
