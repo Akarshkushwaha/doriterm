@@ -273,7 +273,7 @@ function directFailureReason(error: unknown): DirectReason {
 }
 
 /**
- * A relay socket to the host: the session's first (the nearest of up to 3), and each one a resume carries it on over
+ * A relay socket to the host: the session's first (the first to open of up to 3), and each one a resume carries it on over
  * (`bestOf` 1: one socket, since the relay charges every socket of an unproven dial to the page's source, #2928 review).
  * Every dial first takes its sockets from the page's upgrade budget, so fresh connects and resumes together stay under
  * the relay's per-source limit (#2933 review).
