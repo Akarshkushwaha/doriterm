@@ -60,6 +60,7 @@ test("without bracketed paste, Return waits for paste protection's Paste and fol
   await expect(terminal).toContainText("GOT:one|two^", { timeout: 15_000 });
   // After the dialog's Paste the focus goes back to the card's field, as after a Send with no dialog (#2773).
   await expect(field(page)).toBeFocused();
+  await expect(page.locator("[data-terminal] textarea")).toHaveAttribute("inputmode", "none");
 });
 
 test("a cancelled paste sends neither the draft nor its Return", async ({ page }) => {
@@ -71,10 +72,12 @@ test("a cancelled paste sends neither the draft nor its Return", async ({ page }
   const dialog = page.getByRole("dialog", { name: "Paste 2 lines?" });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
-  // The card stays open with its draft spent; the next line sent from it is the first input the program sees.
-  await field(page).click();
-  await expect(field(page)).toHaveValue("");
-  await page.keyboard.type("seven");
+  // Cancel sends nothing and leaves the original draft available to edit or send again.
+  await expect(field(page)).toHaveValue("one\ntwo");
+  await expect(terminal).not.toContainText("GOT:");
+  // "seven" in the draft's place is the first input the program sees: nothing of the cancelled paste, or its Return.
+  await field(page).fill("seven");
   await key(page, "Send").click();
   await expect(terminal).toContainText("GOT:seven^", { timeout: 15_000 });
+  await expect(field(page)).toHaveValue("");
 });

@@ -399,8 +399,10 @@ export function TerminalView(props: TerminalViewProps) {
             setPaste(null);
             // The confirmed paste is the line now being typed: the terminal takes the keyboard back, as its keys do. A
             // draft the phone card sent (`after`) keeps the focus where its Send left it: the card's field (#2773).
-            askingForKeyboard(handle, softKeyboard);
-            if (paste?.after === undefined) handle.current?.focus();
+            if (paste?.after === undefined) {
+              askingForKeyboard(handle, softKeyboard);
+              handle.current?.focus();
+            }
           }}
         />
         <TerminalMenus
