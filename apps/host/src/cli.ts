@@ -4,9 +4,11 @@ import { PrivateStateRefused } from "./state/private-state-refused.ts";
 import { parseArgs } from "node:util";
 import { DEFAULT_RELAY_URL } from "@doriface/crypto";
 import { assertValidToken, generateToken } from "./auth.ts";
+import { CONTROL_REQUEST } from "./control-socket-path.ts";
 import { HostRefused } from "./control.ts";
 import { auditCommand } from "./commands/audit.ts";
 import { CONNECT_USAGE, connectCommand } from "./commands/connect.ts";
+import { controlRequestCommand } from "./commands/control-request.ts";
 import { DEVICES_USAGE, devicesCommand } from "./commands/devices.ts";
 import { FINGERPRINT_USAGE, fingerprintCommand } from "./commands/fingerprint.ts";
 import { MCP_USAGE, mcpCommand } from "./commands/mcp.ts";
@@ -74,6 +76,7 @@ async function main(args: readonly string[]): Promise<void> {
     telemetry: (given) => telemetryCommand(given, out),
     "verify-release": (given) => verifyReleaseCommand(given, out),
     [RESUME_EXEC]: resumeExecCommand,
+    [CONTROL_REQUEST]: controlRequestCommand,
   };
   const run = command === undefined ? undefined : coded[command];
   if (run !== undefined) {
