@@ -119,11 +119,12 @@ const frame = (channel: number, kind: number, payload: string): Buffer => {
 const none = (): boolean => false;
 const inState = (session: string): string => join("/s", "herdr-core", session, `${session}.sock`);
 
-test("a profile's app asks the profile's own core, unless a session or a socket is named (#5366)", () => {
+test("the app asks the core its host serves: a named socket, the profile's, a named session, the default (#5366)", () => {
   const profile = { XDG_STATE_HOME: "/s", DORITERM_PROFILE: "work" };
   expect(hcSocketPath(profile, none)).toBe(inState("doriterm-work"));
   expect(hcSocketPath({ ...profile, DORITERM_PROFILE: "" }, none)).toBe(inState("default"));
-  expect(hcSocketPath({ ...profile, HC_SESSION: "named" }, none)).toBe(inState("named"));
+  expect(hcSocketPath({ ...profile, HC_SESSION: "named" }, none)).toBe(inState("doriterm-work"));
+  expect(hcSocketPath({ XDG_STATE_HOME: "/s", HC_SESSION: "named" }, none)).toBe(inState("named"));
   expect(hcSocketPath({ ...profile, HC_SOCKET: "/tmp/custom.sock" }, none)).toBe("/tmp/custom.sock");
 });
 

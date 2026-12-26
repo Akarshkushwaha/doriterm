@@ -180,8 +180,9 @@ export class RemoteForwardClient {
 }
 
 /**
- * The socket of the core this app's host serves: the profile's own (#5366), unless a socket or a session is named. hc puts
- * it under the runtime dir where the system has one, as Linux does, and in the state dir otherwise.
+ * The socket of the core this app's host serves, in the order the host and hc go by (#5366): a named socket, the profile's
+ * session, a named session, the default one. hc puts it under the runtime dir where the system has one, as Linux does,
+ * and in the state dir otherwise.
  */
 export const hcSocketPath = (
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -191,18 +192,14 @@ export const hcSocketPath = (
   if (explicit !== undefined && explicit !== "") return explicit;
   const home = env["HOME"] || homedir();
   const xdg = env["XDG_STATE_HOME"] || join(home, ".local", "state");
-  const session = env["HC_SESSION"] || profileCore(env);
+  const profile = hostProfile(env);
+  const session = profile === undefined ? env["HC_SESSION"] || "default" : profileSession(profile);
   const inState = join(xdg, "herdr-core", session, `${session}.sock`);
   const uid = process.getuid?.();
-  const inRuntime = [env["XDG_RUNTIME_DIR"], uid === undefined ? undefined : `/run/user/${uid}`].flatMap((dir) =>
-    dir === undefined || dir === "" ? [] : [join(dir, "herdr-core", `${session}.sock`)],
-  );
-  return inRuntime.find((path) => exists(path)) ?? inState;
-};
-
-const profileCore = (env: Readonly<Record<string, string | undefined>>): string => {
-  const profile = hostProfile(env);
-  return profile === undefined ? "default" : profileSession(profile);
+  const runtime = env["XDG_RUNTIME_DIR"] || (uid === undefined ? undefined : `/run/user/${uid}`);
+  if (runtime === undefined) return inState;
+  const inRuntime = join(runtime, "herdr-core", `${session}.sock`);
+  return exists(inRuntime) ? inRuntime : inState;
 };
 
 const frame = (channel: number, kind: number, payload: Uint8Array): Uint8Array => {
