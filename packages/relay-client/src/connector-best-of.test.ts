@@ -288,7 +288,7 @@ describe("a dial that remembers the last winner on this network", () => {
     expect(first).toContain(second[0] ?? "none");
   });
 
-  test("a remembered port that fails races all of them in the same attempt", async () => {
+  test("a remembered port that fails is joined by the others in the same attempt, and not opened again", async () => {
     const relay = started(fakeRelay({}));
     const memory = createDialMemory();
     await dialWith(relay, memory);
@@ -296,8 +296,8 @@ describe("a dial that remembers the last winner on this network", () => {
     expect(memory.takeFallbacks()).toBe(0);
     const fallback = await dialWith(relay, memory, winner);
     expect(memory.takeFallbacks()).toBe(1);
-    expect(fallback.slice(0, 1)).toEqual([winner]);
-    expect(fallback.slice(1).toSorted()).toEqual(["", "2053", "8443"]);
+    expect(fallback[0]).toBe(winner);
+    expect(fallback.toSorted()).toEqual(["", "2053", "8443"]);
   });
 
   test("a network change, or a winner a day old, races again", async () => {

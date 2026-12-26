@@ -1,6 +1,6 @@
 import type { Socket, UnixSocketListener } from "bun";
 import { chmodSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { controlSocketPath } from "./control-socket-path.ts";
 import { type ControlRequest, parseRequest } from "./control-requests.ts";
 import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
 import { hostPeerCheck, type PeerCheck } from "./peer-credentials.ts";
@@ -10,7 +10,7 @@ import { SocketWriter, type WritableSocket } from "./socket-writer.ts";
  * A Unix socket in the state dir (0700) through which `doriface-host pair` and `devices revoke` reach the running
  * host: one JSON request line, one JSON reply line. Without a running host the commands fall back to the files.
  */
-export const controlSocketPath = (stateDir: string): string => join(stateDir, "host.sock");
+export { controlSocketPath } from "./control-socket-path.ts";
 
 export type { ControlRequest } from "./control-requests.ts";
 
