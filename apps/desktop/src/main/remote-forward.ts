@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createConnection, type Socket } from "node:net";
+import { hostProfile, profileSession } from "@doriface/host/state-dir";
 import type { LoopbackSupport } from "../shared/bridge.ts";
 
 const HEADER = 9;
@@ -22,11 +23,11 @@ type Forward = {
 
 /** A held `net.forward` call on hc's framed Unix socket. */
 export class RemoteForwardClient {
-  readonly #socketPath: string;
+  readonly #socketPath: () => string;
   readonly #forwards = new Map<number, Forward>();
 
-  constructor(socketPath: string) {
-    if (socketPath === "") throw new Error("hc socket path is empty");
+  /** `socketPath` is asked at each call: a malformed profile refuses there, not while the app starts. */
+  constructor(socketPath: () => string) {
     this.#socketPath = socketPath;
   }
 
@@ -35,7 +36,7 @@ export class RemoteForwardClient {
    * hello in time. Asked anew each time, as the core can be updated while the app runs.
    */
   async support(timeoutMs = HELLO_TIMEOUT_MS): Promise<LoopbackSupport | null> {
-    const socket = await connect(this.#socketPath).catch(() => null);
+    const socket = await this.#connect().catch(() => null);
     if (socket === null) return null;
     const line = await new Promise<string | null>((resolve) => {
       let buffered: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
@@ -58,7 +59,7 @@ export class RemoteForwardClient {
   }
 
   async forward(machine: string, port: number): Promise<Forward> {
-    const socket = await connect(this.#socketPath);
+    const socket = await this.#connect();
     let buffered: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
     let settled = false;
     let resolveReply: ((value: Raw) => void) | undefined;
@@ -161,6 +162,10 @@ export class RemoteForwardClient {
     return forward;
   }
 
+  async #connect(): Promise<Socket> {
+    return connect(this.#socketPath());
+  }
+
   closePort(localPort: number): boolean {
     const forward = this.#forwards.get(localPort);
     if (forward === undefined) return false;
@@ -174,15 +179,30 @@ export class RemoteForwardClient {
   }
 }
 
-/** Resolve hc's default socket without depending on the skill package at runtime. */
-export const hcSocketPath = (env: Readonly<Record<string, string | undefined>> = process.env): string => {
+/**
+ * The socket of the core this app's host serves: the profile's own (#5366), unless a socket or a session is named. hc puts
+ * it under the runtime dir where the system has one, as Linux does, and in the state dir otherwise.
+ */
+export const hcSocketPath = (
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  exists: (path: string) => boolean = existsSync,
+): string => {
   const explicit = env["HC_SOCKET"];
   if (explicit !== undefined && explicit !== "") return explicit;
   const home = env["HOME"] || homedir();
   const xdg = env["XDG_STATE_HOME"] || join(home, ".local", "state");
-  const session = env["HC_SESSION"] || "default";
-  const candidate = join(xdg, "herdr-core", session, `${session}.sock`);
-  return existsSync(candidate) ? candidate : candidate;
+  const session = env["HC_SESSION"] || profileCore(env);
+  const inState = join(xdg, "herdr-core", session, `${session}.sock`);
+  const uid = process.getuid?.();
+  const inRuntime = [env["XDG_RUNTIME_DIR"], uid === undefined ? undefined : `/run/user/${uid}`].flatMap((dir) =>
+    dir === undefined || dir === "" ? [] : [join(dir, "herdr-core", `${session}.sock`)],
+  );
+  return inRuntime.find((path) => exists(path)) ?? inState;
+};
+
+const profileCore = (env: Readonly<Record<string, string | undefined>>): string => {
+  const profile = hostProfile(env);
+  return profile === undefined ? "default" : profileSession(profile);
 };
 
 const frame = (channel: number, kind: number, payload: Uint8Array): Uint8Array => {
