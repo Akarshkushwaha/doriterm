@@ -110,9 +110,9 @@ export async function connectRelayClient(options: ClientConnectOptions): Promise
   const memory = options.dialMemory ?? (defaultMemory ??= pageDialMemory());
   const remembered = memory.winner(options.relayUrl);
   if (remembered === undefined || remembered >= count) return race(options, count, memory, new Map());
-  // The last winner alone first (one socket instead of `count`). A refusal or a connect error races all of them at once;
-  // a socket still not open after the probe budget is joined by the others, so a reconnect never waits longer than
-  // today's race plus that budget.
+  // The last winner alone first (one socket instead of `count`). The others join it at once when it fails, and after the
+  // probe budget when it is still not open, so a reconnect never waits longer than a full race plus that budget. It is not
+  // opened a second time: a dial never costs the relay's limit more than clientSocketCount says.
   const first = entrant(options, remembered);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const hedge = await Promise.race([
@@ -127,7 +127,7 @@ export async function connectRelayClient(options: ClientConnectOptions): Promise
   clearTimeout(timer);
   if (hedge.kind === "open") return hedge.link;
   memory.fellBack();
-  return race(options, count, memory, hedge.kind === "slow" ? new Map([[remembered, first]]) : new Map());
+  return race(options, count, memory, new Map([[remembered, first]]));
 }
 
 let defaultMemory: DialMemory | undefined;
