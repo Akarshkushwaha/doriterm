@@ -1,8 +1,19 @@
-import { Button, Notice } from "@doriface/ui";
+import { base64urlDecode } from "@doriface/crypto";
+import { Button, Fingerprint, Notice } from "@doriface/ui";
 import { useEffect, useState } from "react";
+import type { ConnectionSettings } from "../connection/settings.ts";
+import { useConnectionSettings } from "../connection/store.ts";
 import { bridgeMethod } from "../desktop/bridge.ts";
-import { ADDS_THIS_COMPUTER, desktopMeshJoin, type MeshJoinAnswer, meshJoinProblem } from "../desktop/mesh-join.ts";
+import {
+  ADDS_THIS_COMPUTER,
+  desktopMeshJoin,
+  invitedBy,
+  type InvitingHost,
+  type MeshJoinAnswer,
+  meshJoinProblem,
+} from "../desktop/mesh-join.ts";
 import { JoinAlready, JoinRefusal } from "../mesh/join-result.tsx";
+import { fingerprintOf } from "../pair/fragment.ts";
 import type { MachineEntry } from "../roster/machine-entries.ts";
 import { trackMeshJoin } from "../telemetry/track.ts";
 
@@ -32,14 +43,23 @@ function useMissingHere(machines: readonly MachineEntry[]): boolean {
   return core !== undefined && !machines.some((machine) => machine.core === core);
 }
 
+/** The computer this page's session is encrypted to, by the key that session was opened with; null without one. */
+export const connectedHost = ({ mode, hostId, hostKey }: ConnectionSettings): InvitingHost | null =>
+  mode === "relay" && hostId !== "" && hostKey !== "" ? { hostId, hostKey } : null;
+
 export function AddThisComputerView({
   step,
   ready,
+  name,
+  fingerprint,
   onAdd,
 }: {
   readonly step: Step;
-  /** The invite the join uses is there. */
+  /** The invite the join uses is there, and it is the connected computer's own. */
   readonly ready: boolean;
+  /** The computer that invites, as it named itself, and the fingerprint of the key it proved. */
+  readonly name: string;
+  readonly fingerprint: string;
   readonly onAdd: () => void;
 }) {
   const refusal = step.kind === "done" && "refused" in step.answer ? step.answer : null;
@@ -61,6 +81,10 @@ export function AddThisComputerView({
       <p className="max-w-measure text-prose text-muted-foreground">
         This computer is not in the list yet. {ADDS_THIS_COMPUTER}
       </p>
+      <Fingerprint
+        label={`Invited by ${name === "" ? "the computer you are connected to" : name}. Its key:`}
+        value={fingerprint}
+      />
       {problem === null || refusal === null ? null : (
         <Notice tone="error" title="This computer was not added">
           <JoinRefusal text={problem} leave={refusal.leave} />
@@ -89,16 +113,29 @@ export function AddThisComputer({
   const [join] = useState(() => desktopMeshJoin());
   const [step, setStep] = useState<Step>({ kind: "ready" });
   const missing = useMissingHere(machines);
-  if (join === null || (!missing && step.kind === "ready")) return null;
+  const settings = useConnectionSettings();
+  const from = connectedHost(settings);
+  if (join === null || from === null || (!missing && step.kind === "ready")) return null;
+  // Only the connected computer's own invite joins.
+  const foreign = link !== null && !invitedBy(link, from);
   const add = (): void => {
-    if (link === null) return;
+    if (link === null || foreign) return;
     setStep({ kind: "joining" });
-    void join(link).then((answer) => {
+    void join(link, from).then((answer) => {
       if ("joined" in answer) trackMeshJoin("success");
       else trackMeshJoin(answer.refused === "failed" ? "other" : "refused");
       setStep({ kind: "done", answer });
       return undefined;
     });
   };
-  return <AddThisComputerView step={step} ready={link !== null} onAdd={add} />;
+  const shown: Step = foreign && step.kind === "ready" ? { kind: "done", answer: { refused: "other-host" } } : step;
+  return (
+    <AddThisComputerView
+      step={shown}
+      ready={link !== null && !foreign}
+      name={settings.hostName}
+      fingerprint={fingerprintOf(base64urlDecode(from.hostKey))}
+      onAdd={add}
+    />
+  );
 }
