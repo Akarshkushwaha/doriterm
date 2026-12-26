@@ -69,7 +69,7 @@ test("says that no host runs when nobody listens, also beside the socket file a 
   expect(await ask('{"op":"pair-state"}')).toEqual({ out: NO_HOST_LINE, err: "", code: 0 });
 });
 
-// Windows lets a user open their own socket whatever its rights say.
+// In one trial on Windows, denying the socket's owner, an administrator, did not keep that user out (#5370).
 const POSIX = process.platform !== "win32";
 test.skipIf(!POSIX)(
   "a running host whose socket this user may not open is a failure, not a host that does not run",

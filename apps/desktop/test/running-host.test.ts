@@ -113,6 +113,7 @@ describe("asking a running host on Windows, through the bundled host's program (
     expect(await ask(dir, command, 1_500)).toEqual({
       kind: "unavailable",
       reason: "This computer's host did not answer in time.",
+      hostUnknown: true,
     });
     if (!existsSync(ended)) await written.promise;
     watching.close();

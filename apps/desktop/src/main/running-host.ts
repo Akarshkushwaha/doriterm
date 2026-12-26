@@ -21,7 +21,8 @@ export type RunningHostReply =
   | { readonly kind: "ok"; readonly result: unknown }
   | { readonly kind: "error"; readonly message: string; readonly leave?: string }
   | { readonly kind: "no-host" }
-  | { readonly kind: "unavailable"; readonly reason: string };
+  /** `hostUnknown`: the program that asks gave no answer (Windows), so a host may run or not. */
+  | { readonly kind: "unavailable"; readonly reason: string; readonly hostUnknown?: true };
 
 /**
  * Sends one control request line to a `doriface-host` already listening on `<stateDir>/host.sock` (peer-uid guarded,
@@ -100,8 +101,15 @@ function askThroughProgram(
       resolve(reply);
     };
     const failed = (why: string): void =>
-      done({ kind: "unavailable", reason: `This computer's host could not be asked: ${why.trim()}` });
-    const timer = setTimeout(() => done({ kind: "unavailable", reason: NO_ANSWER_IN_TIME }), timeoutMs);
+      done({
+        kind: "unavailable",
+        reason: `This computer's host could not be asked: ${why.trim()}`,
+        hostUnknown: true,
+      });
+    const timer = setTimeout(
+      () => done({ kind: "unavailable", reason: NO_ANSWER_IN_TIME, hostUnknown: true }),
+      timeoutMs,
+    );
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       text += chunk;
       if (text.length > MAX_ANSWER_BYTES) return done({ kind: "unavailable", reason: ANSWER_TOO_LARGE });
