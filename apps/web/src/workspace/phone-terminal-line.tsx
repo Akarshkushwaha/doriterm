@@ -184,7 +184,8 @@ function MachineOrGap(props: {
 /**
  * The phone terminal header's second line: what the link is doing when that needs saying, else `fallback` (where the
  * terminal lives). The workspace's own link first (offline, its host past the grace, redialing), then the terminal's
- * machine line, then the note after a reconnect that may have lost output.
+ * machine line, then its own notes (typed input that was not sent, output that may be missing), and last a terminal that
+ * ended from outside: that one waits until it is dismissed, and must not cover what is said about the terminal in view.
  */
 export function PhoneTerminalLine(props: {
   readonly address: string;
@@ -199,8 +200,10 @@ export function PhoneTerminalLine(props: {
   const now = useNow(60_000, ended.length > 0);
   const settings = useHostNeedsPerson() ? () => navigate({ to: "/settings" }) : null;
   if (notice !== null) return <LineView line={linkLine(notice, hostDown, settings)} />;
-  if (ended.length > 0)
-    return (
+  const rest =
+    ended.length === 0 ? (
+      props.fallback
+    ) : (
       <LineView
         line={{
           kind: "ended",
@@ -210,6 +213,6 @@ export function PhoneTerminalLine(props: {
         }}
       />
     );
-  if (props.connection === undefined) return <GapOr address={props.address} fallback={props.fallback} />;
-  return <MachineOrGap connection={props.connection} address={props.address} fallback={props.fallback} />;
+  if (props.connection === undefined) return <GapOr address={props.address} fallback={rest} />;
+  return <MachineOrGap connection={props.connection} address={props.address} fallback={rest} />;
 }
