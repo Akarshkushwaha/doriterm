@@ -410,6 +410,7 @@ export function keepTransient(
  * The tab shown once this screen closes `closed`, the tab in view, as herdr-app's `remove_tab` picks it: the tab that
  * slides into its place in its space, else that space's last. A space left with no tab goes (`remove_space`): the space
  * that slides into its place, else the last one, is shown on the tab it showed last (`remembered`), else its first.
+ * `closed` is the closing tab's `tabInstance`, so another tab with the same id stays one it can pick (#5388).
  * Returned as `view.active` holds it (selectionOf); null when no other tab is open.
  */
 export function afterClosing(
@@ -417,12 +418,11 @@ export function afterClosing(
   closed: string,
   remembered: Readonly<Record<string, string>> = {},
 ): string | null {
-  const at = tabs.findIndex((tab) => tab.key === closed);
-  const space = tabs[at]?.spaceKey;
-  const others = tabs.filter((tab) => tab.key !== closed);
+  const space = tabs.find((tab) => tabInstance(tab) === closed)?.spaceKey;
+  const others = tabs.filter((tab) => tabInstance(tab) !== closed);
   const same = tabs.filter((tab) => tab.spaceKey === space);
-  const slot = same.findIndex((tab) => tab.key === closed);
-  const kept = same.filter((tab) => tab.key !== closed);
+  const slot = same.findIndex((tab) => tabInstance(tab) === closed);
+  const kept = same.filter((tab) => tabInstance(tab) !== closed);
   const inSpace = kept[slot] ?? kept.at(-1);
   if (inSpace !== undefined) return selectionOf(inSpace);
   const order = [...new Set(tabs.map((tab) => tab.spaceKey))];

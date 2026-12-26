@@ -7,6 +7,7 @@ import {
   findTerminal,
   type LayoutTab,
   TAB_NOT_TOLD_APART,
+  tabInstance,
 } from "./layout-model.ts";
 import { expectToGo } from "./session-actions.ts";
 import { type DropTarget, type Leaving, useDropPane } from "./use-drop-pane.ts";
@@ -20,6 +21,7 @@ export interface TabClose {
 }
 
 const noUndo = (): void => undefined;
+const tellsNobody = (): void => undefined;
 
 /**
  * Closing panes and tabs from this screen. A tab in view that closes leaves the tab herdr-app would show in view
@@ -37,7 +39,7 @@ export function useTabClose(
   /** Moves focus off a pane as its drop goes out, and returns how to undo that when the write fails. */
   leavePane: (leaving: Leaving) => () => void,
   /** Says an outcome the person would otherwise have to look for (#5388). */
-  told: (message: string) => void = () => undefined,
+  told: (message: string) => void = tellsNobody,
 ): TabClose {
   // Returns how to undo the switch: the closed tab comes back into view only while the tab it handed the view to is
   // still the one in view, so a tab the person chose since is kept.
@@ -45,11 +47,7 @@ export function useTabClose(
     (tab: LayoutTab): (() => void) => {
       // The tab in view by the object, not by key: two tabs sharing an id share a key (#5388).
       if (active === null || active !== tab) return noUndo;
-      const next = afterClosing(
-        tabs.filter((each) => each !== tab),
-        tab.key,
-        remembered,
-      );
+      const next = afterClosing(tabs, tabInstance(tab), remembered);
       setView((prev) => ({ ...prev, active: next }));
       return () => setView((prev) => (prev.active === next ? { ...prev, active: tab.key } : prev));
     },
@@ -117,13 +115,14 @@ export function useTabClose(
 
   const closeTabSet = useCallback(
     (picked: readonly LayoutTab[]): void => {
-      const first = picked.find((tab) => !tab.transient);
+      // A tab of this screen's own is in no document, and must not keep the others from closing.
+      const saved = picked.filter((tab) => !tab.transient);
+      const [first] = saved;
       if (first === undefined) return;
       const layout = layoutOf(first.machine);
       if (layout === undefined) return;
       const undos: (() => void)[] = [];
-      for (const tab of picked) {
-        if (tab.transient) continue;
+      for (const tab of saved) {
         for (const { address } of tab.panes) if (address !== null) expectToGo(address);
         const undo = leave(tab);
         if (undo !== noUndo) undos.push(undo);
@@ -143,10 +142,10 @@ export function useTabClose(
           }
           const next = removeTabs(
             doc,
-            picked.map((tab) => ({ id: tab.id, spot: tab.spot })),
+            saved.map((tab) => ({ id: tab.id, spot: tab.spot })),
           );
           if (trial !== true) {
-            const remain = picked.some((tab) => tabsOf(doc).some((each) => each.id === tab.id));
+            const remain = saved.some((tab) => tabsOf(doc).some((each) => each.id === tab.id));
             gone = !remain;
             refused = next === null && remain;
           }

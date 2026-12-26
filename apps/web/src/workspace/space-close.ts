@@ -177,10 +177,11 @@ export async function closeSpace(
   const failed = outcomes.find((outcome) => outcome.status === "rejected" && !isGone(outcome.reason));
   if (failed?.status !== "rejected") {
     let changed = false;
-    const written = await place.layout.edit((doc) => {
-      if (doc === null) return null;
-      const next = removedSpace(doc, place.space, place.spot);
-      if (next === null && spaceEntries(doc).some((each) => each.space.id === place.space)) changed = true;
+    const written = await place.layout.edit((doc, trial) => {
+      const next = doc === null ? null : removedSpace(doc, place.space, place.spot);
+      // Each real run says it anew: a retry can find the space gone that an earlier run could not tell apart.
+      if (trial !== true)
+        changed = doc !== null && next === null && spaceEntries(doc).some((each) => each.space.id === place.space);
       return next;
     });
     if (!written && changed) throw new Error(SPACE_NOT_TOLD_APART);
