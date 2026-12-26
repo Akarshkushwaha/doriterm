@@ -100,6 +100,12 @@
       "description": "Window writes one client makes at once never refuse each other"
     },
     {
+      "id": "mesh-ask-in-turn",
+      "spec": "specs/tla/mesh-ask-in-turn.tla.ts",
+      "watch": ["apps/host/src/mesh/round.ts", "apps/host/src/mesh/gossip.ts"],
+      "description": "Machines that return together ask each other in turn, two questions at a time"
+    },
+    {
       "id": "mesh-round",
       "spec": "specs/tla/mesh-round.tla.ts",
       "watch": [
@@ -423,6 +429,12 @@
       "spec": "specs/tla/skill-surface-cancel.tla.ts",
       "watch": ["skills/doriterm/scripts/vendor/surface/mcp.ts", "skills/doriterm/scripts/vendor/surface/stdio.ts"],
       "description": "A cancelled MCP call gets no reply, every other call gets one, and closing stdin drops none"
+    },
+    {
+      "id": "relay-outage-dials",
+      "spec": "specs/tla/relay-outage-dials.tla.ts",
+      "watch": ["apps/web/src/connection/relay-dial-budget.ts", "apps/web/src/connection/connect.ts"],
+      "description": "While no dial reaches the relay, the machine in view keeps dialing, one other asks per turn, and nobody waits beside an open connection"
     },
     {
       "id": "relay-credit-window",

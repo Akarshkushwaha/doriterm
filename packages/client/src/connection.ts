@@ -47,7 +47,11 @@ export interface HcConnectionOptions {
 
 export interface CallOptions {
   readonly timeoutMs?: number;
+  /** As in Deadline: how much longer to wait, once, when the timeout comes due in a sleep. */
+  readonly wakeGraceMs?: number;
   readonly signal?: AbortSignal;
+  /** It goes out behind a large input, so its time is no round trip (`rtt`). */
+  readonly queued?: boolean;
 }
 
 export interface AttachOptions extends CallOptions {
@@ -225,7 +229,7 @@ export class HcConnection {
         if (!isResultOf(method, result)) throw new HcProtocolError(`${method} replied with a non-object result`);
         return adopt(result);
       },
-      () => this.#answered(method, sentAt),
+      () => options.queued === true || this.#answered(method, sentAt),
     );
     try {
       const request = encodeRequest(id, method, params);
@@ -240,7 +244,7 @@ export class HcConnection {
       options.timeoutMs ?? this.#callTimeoutMs ?? (WAITING_METHODS.has(method) ? undefined : DEFAULT_CALL_TIMEOUT_MS);
     return raceDeadline(
       promise,
-      { timeoutMs, signal },
+      { timeoutMs, signal, wakeGraceMs: options.wakeGraceMs },
       () => new HcTimeoutError(method, timeoutMs ?? 0),
       () => this.#cancel(id),
     );

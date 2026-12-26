@@ -3,7 +3,7 @@ import type { HcConnection } from "@doriface/client";
 import { Button, IconButton, cn } from "@doriface/ui";
 import { Bot, Monitor, Smartphone, X } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useWidthTier } from "../layout/width-tier.ts";
 import { formatAge } from "../workspace/model.ts";
 import { useNow } from "../workspace/use-now.ts";
@@ -28,6 +28,15 @@ const TITLES: Readonly<Record<JoinRequest["join"]["kind"], (name: string) => str
   agent: (name) => `The agent "${shownName(name)}" wants to connect`,
 };
 const ICONS = { client: Smartphone, machine: Monitor, agent: Bot } as const;
+
+/** The live region draws again only when its words change, not on every render of the card that holds it. */
+const LiveAnnounced = memo(function LiveAnnounced({ text }: { readonly text: string }) {
+  return (
+    <p aria-live="polite" aria-atomic="true" className="sr-only" data-join-request-live>
+      {text}
+    </p>
+  );
+});
 
 /**
  * The card never takes focus from a terminal, but a person may tab or click into it; when it leaves (answered, Not now)
@@ -174,11 +183,7 @@ export function JoinRequestCard({ connection }: { readonly connection: HcConnect
   const first = waiting[0];
   // Mounted, empty, before any card, so a screen reader announces a card arriving without moving focus to it.
   const announced = first === undefined ? "" : TITLES[first.join.kind](first.join.name);
-  const live = (
-    <p aria-live="polite" aria-atomic="true" className="sr-only" data-join-request-live>
-      {announced}
-    </p>
-  );
+  const live = <LiveAnnounced text={announced} />;
   if (!onWorkspace) return null;
   if (first === undefined) return live;
   return (
