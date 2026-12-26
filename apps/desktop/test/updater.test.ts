@@ -104,7 +104,7 @@ function watch(
   return { ...fake, timer, statuses, ready, refused, logged, reports, updates, verified, entered };
 }
 
-/** A watch whose transfers never end on their own, as a slow one does not: the test decides what they report. */
+/** A watch with a download that never ends by itself: the test decides what it reports. */
 function slowWatch() {
   const w = watch();
   w.updater.downloadUpdate = () => new Promise(() => undefined);
