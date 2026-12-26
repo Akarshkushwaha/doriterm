@@ -69,17 +69,18 @@ test("says that no host runs when nobody listens, also beside the socket file a 
   expect(await ask('{"op":"pair-state"}')).toEqual({ out: NO_HOST_LINE, err: "", code: 0 });
 });
 
-test("a running host whose socket this user may not open is a failure, not a host that does not run", async () => {
-  listen(() => Promise.resolve(null));
-  const socket = controlSocketPath(dir);
-  if (process.platform === "win32") {
-    const denied = Bun.spawnSync(["icacls", socket, "/deny", `${process.env["USERNAME"] ?? ""}:F`]);
-    expect(denied.exitCode).toBe(0);
-  } else chmodSync(socket, 0);
-  const { out, err, code } = await ask('{"op":"pair-state"}');
-  expect({ out, err }).toEqual({ out: "", err: expect.stringContaining("host.sock could not be opened (EACCES)") });
-  expect(code).not.toBe(0);
-});
+// Windows lets a user open their own socket whatever its rights say.
+const POSIX = process.platform !== "win32";
+test.skipIf(!POSIX)(
+  "a running host whose socket this user may not open is a failure, not a host that does not run",
+  async () => {
+    listen(() => Promise.resolve(null));
+    chmodSync(controlSocketPath(dir), 0);
+    const { out, err, code } = await ask('{"op":"pair-state"}');
+    expect({ out, err }).toEqual({ out: "", err: expect.stringContaining("host.sock could not be opened (EACCES)") });
+    expect(code).not.toBe(0);
+  },
+);
 
 test("ends when the app that asked is gone, and the host hears it", async () => {
   const heard = Promise.withResolvers<void>();
