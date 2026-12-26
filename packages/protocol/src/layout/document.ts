@@ -307,7 +307,10 @@ export function moveTabToSpace(
   return { ...doc, spaces: next };
 }
 
-/** The document without a tab; a space left with no tab goes too, as herdr-app's `remove_tab` does. */
+/**
+ * The document without a tab; a space left with no tab goes too, as herdr-app's `remove_tab` does. Only the first tab
+ * with that id goes: another stored with the same id, or with none, stays (#5388).
+ */
 export function removeTab(doc: JsonObject, tabId: string): JsonObject | null {
   const spaces = rawSpaces(doc);
   const at = spaces.findIndex((space) => isJsonObject(space) && tabsIn(space).some((tab) => text(tab["id"]) === tabId));
@@ -315,17 +318,19 @@ export function removeTab(doc: JsonObject, tabId: string): JsonObject | null {
   if (!isJsonObject(space)) return null;
   const stored = storedTabs(space);
   if (stored === null) return null;
-  const tabs = stored.filter((entry) => !(isJsonObject(entry) && text(entry["id"]) === tabId));
+  const closing = tabsIn(space).find((tab) => text(tab["id"]) === tabId);
+  const tabs = stored.filter((entry) => entry !== closing);
   const next = tabs.length === 0 ? spaces.filter((_, index) => index !== at) : spaces.with(at, { ...space, tabs });
   return { ...doc, spaces: next };
 }
 
 /**
  * The document without space `spaceId` and every tab in it, as herdr-app's `remove_space` takes a whole space away; null
- * when the space is gone already, so nothing is written. Every other space is the object that was read.
+ * when the space is gone already, so nothing is written. Every other space is the object that was read, also one stored
+ * with the same id, or with none: only the first space with that id goes (#5388).
  */
 export function removeSpace(doc: JsonObject, spaceId: string): JsonObject | null {
   const spaces = rawSpaces(doc);
-  const kept = spaces.filter((space) => !(isJsonObject(space) && text(space["id"]) === spaceId));
-  return kept.length === spaces.length ? null : { ...doc, spaces: kept };
+  const at = spaces.findIndex((space) => isJsonObject(space) && text(space["id"]) === spaceId);
+  return at === -1 ? null : { ...doc, spaces: spaces.toSpliced(at, 1) };
 }
