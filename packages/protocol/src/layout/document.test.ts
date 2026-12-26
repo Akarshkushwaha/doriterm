@@ -14,6 +14,8 @@ import {
   renameSpace,
   renameTab,
   tabsOf,
+  tabEntries,
+  spaceEntries,
 } from "./document.ts";
 import { panesOf, splitPane, terminalBlock, removePane } from "./tree.ts";
 
@@ -280,6 +282,36 @@ describe("spaces and their tabs' order (#404)", () => {
     const spaces = closed?.["spaces"];
     expect(Array.isArray(spaces) ? spaces[0] : null).toBe(Array.isArray(two["spaces"]) ? two["spaces"][1] : null);
     expect(removeSpace(two, "gone")).toBeNull();
+  });
+});
+
+/** Each space's stored `tabs`, as written. */
+const tabsOfSpaces = (doc: JsonObject | null): JsonValue[] =>
+  Array.isArray(doc?.["spaces"])
+    ? doc["spaces"].map((space) => (isJsonObject(space) ? (space["tabs"] ?? null) : null))
+    : [];
+
+describe("closing one entry of several with the same id, or with none (#5388)", () => {
+  test("a closed tab takes no other tab with it", () => {
+    const one = { name: "one", root: terminalBlock("p1", "t1") };
+    const other = { name: "other", root: terminalBlock("p2", "t2") };
+    const doc: JsonObject = { spaces: [{ id: "s", name: "s", tabs: [one, other] }] };
+    expect(tabsOfSpaces(removeTab(doc, "", tabEntries(doc)[0]?.spot))).toEqual([[other]]);
+    const twin = { id: "a", name: "twin", root: terminalBlock("p3", "t3") };
+    const twice: JsonObject = { spaces: [{ id: "s", name: "s", tabs: [{ id: "a", name: "first" }, twin] }] };
+    expect(tabsOfSpaces(removeTab(twice, "a", tabEntries(twice)[0]?.spot))).toEqual([[twin]]);
+  });
+
+  test("a closed space takes no other space with it", () => {
+    const first = { name: "first", tabs: [] };
+    const second = { name: "second", tabs: [] };
+    const doc: JsonObject = { spaces: [first, second] };
+    const closed = removeSpace(doc, "", spaceEntries(doc)[0]?.spot);
+    expect(closed?.["spaces"]).toEqual([second]);
+    expect(Array.isArray(closed?.["spaces"]) ? closed["spaces"][0] : null).toBe(second);
+    const twin = { id: "s", name: "twin", tabs: [] };
+    const twice: JsonObject = { spaces: [{ id: "s", name: "first", tabs: [] }, twin] };
+    expect(removeSpace(twice, "s", spaceEntries(twice)[0]?.spot)?.["spaces"]).toEqual([twin]);
   });
 });
 
