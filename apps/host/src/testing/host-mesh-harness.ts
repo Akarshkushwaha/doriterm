@@ -49,7 +49,8 @@ export function hostMesh(sync?: (session: SecureLink) => void, Sessions = LiveSe
       slots,
       sessions,
       policy: OPEN_POLICY,
-      hc: { hc: "hc" },
+      // No core of this computer: a test that founds its mesh here names the core itself (`mesh.found`), or fails.
+      hc: { hc: "hc-that-is-never-run" },
       relay: { url: undefined },
       log,
       sync,

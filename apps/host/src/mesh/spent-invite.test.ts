@@ -20,6 +20,7 @@ afterEach(() => {
 /** A running host with one invite that asks, and machines that come on its link. */
 async function invited() {
   const fixture = hostMesh();
+  fixture.mesh.found(fixture.m.identity, { name: "alpha", hcId: "core" });
   const host = fixture.create();
   const { linkSecret } = await host.pair();
   const pairing = new PairingStore(fixture.dir);
@@ -151,5 +152,5 @@ test("a machine that breaks off before its card leaves the link good, one that b
   expect(await ended).toBe("not joined");
   expect(stillGood()).toBe(false);
   await expect(secureOf(side("next"))).rejects.toThrow("refused at its handshake");
-  expect(fixture.mesh.read()).toBeUndefined();
+  expect(fixture.mesh.authorizeIndex()?.memberCount).toBe(1);
 });
