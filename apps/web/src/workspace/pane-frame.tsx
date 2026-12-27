@@ -107,6 +107,23 @@ export interface PaneFrameProps extends PaneFrameActions {
   readonly children: ReactNode;
 }
 
+/** Who has the pane: the agent driving it, which the person can end, or, without one, the person. */
+function PaneHolder({ driver }: { readonly driver: PaneDriver | null }) {
+  return (
+    <span role="status" data-slot="pane-driver" className="flex min-w-0 items-center gap-1.5">
+      <Badge tone={driver === null ? "blocked" : "working"}>{driver === null ? "You" : "Agent"}</Badge>
+      <span className="min-w-0 truncate">
+        {driver === null ? "You have this page" : `${driver.name} is driving this pane`}
+      </span>
+      {driver === null ? null : (
+        <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={driver.onTakeBack}>
+          Take back
+        </Button>
+      )}
+    </span>
+  );
+}
+
 /**
  * The card every pane of a tab is drawn in, whatever it shows: a terminal, a file, a page, the Devices hub. A tab's only
  * pane has no title bar (its tab names it and closes it); inside a split each pane gets the same slim header, its icon and
@@ -135,19 +152,7 @@ export function PaneFrame(props: PaneFrameProps) {
       <h2 title={title} className={cn("min-w-0 truncate", told && "w-0 max-w-fit grow")}>
         {title}
       </h2>
-      {told ? (
-        <span role="status" data-slot="pane-driver" className="flex min-w-0 items-center gap-1.5">
-          <Badge tone={yours ? "blocked" : "working"}>{yours ? "You" : "Agent"}</Badge>
-          <span className="min-w-0 truncate">
-            {driver === null ? "You have this page" : `${driver.name} is driving this pane`}
-          </span>
-          {driver === null ? null : (
-            <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={driver.onTakeBack}>
-              Take back
-            </Button>
-          )}
-        </span>
-      ) : null}
+      {told ? <PaneHolder driver={driver} /> : null}
       <PaneButtons zoomed={zoomed} onSplit={onSplit} onZoom={onZoom} onClose={onClose} machine={props.machine} />
     </header>
   );

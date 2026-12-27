@@ -46,12 +46,12 @@ export default function PageHandover({
   const handover = readHandover(given);
   const key = handover?.id ?? null;
 
-  const load = useEffectEvent(async (): Promise<void> => {
+  const load = async (): Promise<void> => {
     if (handover === null) return;
     await handOver(browser, { pane: id, ...handover });
     await editHold((ui, at) => withCut(ui, at, handover.id, APP_INSTANCE));
     setPhase((await browser.handedPage?.(id)) ?? "failed");
-  });
+  };
   const start = (): void =>
     void load().catch((error: unknown) =>
       console.error(`browser pane ${id}: the page was not handed over: ${String(error)}`),

@@ -199,6 +199,7 @@ export function BrowserPane({
     !isEnded(id, given["id"]) &&
     browser?.handOver !== undefined;
   const handed: JsonObject | null = turn !== null ? { ...turn } : asked ? given : null;
+  const away = handed !== null;
   // Drawn on after Give back: the strip leaves by itself and then draws nothing.
   const [strip, setStrip] = useState(handed);
   if (handed !== null && handed["id"] !== strip?.["id"]) setStrip(handed);
@@ -218,10 +219,10 @@ export function BrowserPane({
   const onNavigated = useCallback(
     (...address: Parameters<typeof saveAddress>): void => {
       // The page the person ended on is told again whenever its view moves; the layout has it without its query.
-      if (handed === null && address[0] !== unsaved.current?.[0]) saveAddress(...address);
+      if (!away && address[0] !== unsaved.current?.[0]) saveAddress(...address);
       else if (address[0] !== "") unsaved.current = address;
     },
-    [saveAddress, handed],
+    [saveAddress, away],
   );
   const saveNow = useEffectEvent(() => {
     if (unsaved.current !== null) saveAddress(withoutQuery(unsaved.current[0]), unsaved.current[1]);
@@ -244,7 +245,7 @@ export function BrowserPane({
   const loads = browser !== null && body.kind === "page" && !waits;
   const { box, placed, still } = useViewOverBox(id, loadUrl ?? current, shown && loads);
   // The desktop app refuses this too, once it knows of the turn again after a restart.
-  useAgentGrant(browser, id, handed === null ? grant : null, placed, onGranted);
+  useAgentGrant(browser, id, away ? null : grant, placed, onGranted);
   useEffect(() => {
     if (loads) void browser.command(id, { kind: "zoom", factor: zoom ?? 1 });
   }, [browser, id, loads, zoom]);

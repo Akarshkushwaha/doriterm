@@ -75,7 +75,8 @@ export function HandoverFrame({
     readonly onLeft?: (() => void) | undefined;
   }) {
   const frame = useRef<HTMLDivElement>(null);
-  const landed = useRef<Promise<unknown>>(Promise.resolve());
+  /** The arrival's motions, over. */
+  const landed = useRef<Promise<unknown>>(null);
   const [giving, setGiving] = useState(false);
   const [given, setGiven] = useState(false);
   const [gone, setGone] = useState(false);
@@ -95,7 +96,7 @@ export function HandoverFrame({
   useEffect(() => {
     if (!asks) return undefined;
     let live = true;
-    void landed.current.then(() => (live && frame.current !== null ? ask(frame.current) : undefined));
+    void landed.current?.then(() => (live && frame.current !== null ? ask(frame.current) : undefined));
     return () => {
       live = false;
     };

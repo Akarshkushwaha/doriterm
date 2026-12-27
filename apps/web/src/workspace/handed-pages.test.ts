@@ -1,3 +1,4 @@
+import type { JsonObject } from "@doriface/protocol";
 import { expect, test } from "bun:test";
 import { readUiDoc } from "@doriface/protocol/panels";
 import { agentStatus, needsYouCount, type Session } from "./attention.ts";
@@ -16,9 +17,9 @@ const session = (address: string, fields: Partial<Session> = {}): Session => ({
   status: { state: "working" },
   ...fields,
 });
-const layout = (machine: string | null, hold: Record<string, string | object>) => ({
+const layout = (machine: string | null, hold: JsonObject) => ({
   machine,
-  ui: readUiDoc(JSON.parse(JSON.stringify({ holds: { "local/tb/p": hold } }))),
+  ui: readUiDoc({ holds: { "local/tb/p": hold } }),
 });
 const handover = { id: "h1", by: "t7", reason: "Sign in", at: 1 };
 
