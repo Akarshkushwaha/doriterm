@@ -34,7 +34,7 @@ export const shownThread = (title: string | undefined): string | undefined =>
  * Reads, on the terminal's machine, `date` and then one line per file: age, path, content. Only a
  * process in the terminal's foreground group counts, so an agent started as a tool is not read.
  */
-export const EVIDENCE_SCRIPT = `date +%s
+export const EVIDENCE_SCRIPT = `date +%s || exit 1
 tell() { [ -f "$2" ] && printf '%s\\t%s\\t%s\\n' "$1" "$2" "$(tr -d '\\n\\t' <"$2" 2>/dev/null)"; }
 if [ "$DT_AGENT" = codex ]; then
   for f in "$HOME/.codex/thread-writer-locks/$DT_SHOWN"*.lock; do tell 0:00 "$f"; done
@@ -75,7 +75,12 @@ const CLOCK_SLACK_MS = 2000;
 
 const isOlderThanItsProcess = (entry: Entry, nowMs: number): boolean => {
   const started = count(entry.holds, "startedAt") ?? count(entry.holds, "processStartedAtMs");
-  return started === undefined || started + CLOCK_SLACK_MS < nowMs - entry.ageSeconds * 1000;
+  // A clock or an age that is no number compares false with everything: that must not read as fresh.
+  const isOfThisProcess =
+    started !== undefined &&
+    nowMs > 0 &&
+    started + CLOCK_SLACK_MS >= nowMs - entry.ageSeconds * 1000;
+  return !isOfThisProcess;
 };
 
 const NO_RECORD: Readonly<Record<NamedAgent, string>> = {

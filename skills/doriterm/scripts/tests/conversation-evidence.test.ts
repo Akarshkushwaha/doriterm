@@ -109,6 +109,16 @@ describe("what is no evidence", () => {
     expect(judged("claude", line(JSON.stringify({ ...record, ...more })))).toHaveProperty("reason");
   });
 
+  test.each([
+    ["clock", "", "01:00"],
+    ["age", "1800000000", "?"],
+  ])("a record whose %s cannot be read is not taken as fresh", (_what, clock, age) => {
+    const holds = { sessionId: FIRST, kind: "interactive", startedAt: 1_799_999_990_000 };
+    const printed = `${clock}\n${age}\t/h/.claude/sessions/41.json\t${JSON.stringify(holds)}\n`;
+
+    expect(judged("claude", printed)).toHaveProperty("reason");
+  });
+
   test("a record read half written", () => {
     expect(judged("claude", line(JSON.stringify(record).slice(0, 40)))).toHaveProperty("reason");
   });
