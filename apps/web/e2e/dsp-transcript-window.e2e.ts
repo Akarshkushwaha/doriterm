@@ -140,6 +140,60 @@ test("the button goes back to the end, marks output that came meanwhile, and lea
   await expect(jump).toHaveCount(0);
 });
 
+/** The label of the tool calls' fold in turn `n`. */
+const foldOf = (surface: Locator, n: number): Locator =>
+  surface
+    .locator("details", { hasText: `tool ${n}.` })
+    .first()
+    .locator("summary")
+    .first();
+
+test("a fold opened at the end grows downward, and is still open after scrolling away and back", async ({ page }) => {
+  const { surface, jump } = await start(page);
+  const label = foldOf(surface, 200);
+  const before = await top(label);
+  await label.click();
+  await expect(surface.getByText("tool 200.")).toBeVisible();
+  expect(Math.abs((await top(label)) - before)).toBeLessThan(2);
+
+  await wheelTo(page, surface, "question 190.", -400);
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect(surface.getByText("answer 200. part 4")).toBeInViewport();
+  await expect(surface.getByText("tool 200."), "the fold keeps what the user chose").toBeVisible();
+});
+
+test("a dock that grows and a window that shrinks leave the end on the screen", async ({ page }) => {
+  const { surface, jump } = await start(page);
+  await page.keyboard.press("Shift+K");
+  await page.keyboard.press("Shift+K");
+  await expect(surface.getByText("stream end")).toBeAttached();
+  const last = surface.getByText("answer 201. part 5");
+  await page.keyboard.press("Shift+K");
+  await expect(surface.getByText("dock three")).toBeVisible();
+  await expect(last).toBeInViewport();
+  await expect(jump).toHaveCount(0);
+
+  await page.setViewportSize({ width: 900, height: 500 });
+  await expect(last).toBeInViewport();
+  await expect(jump).toHaveCount(0);
+});
+
+test("a fold above the screen that takes the keyboard is shown, and the end does not pull the view back", async ({
+  page,
+}) => {
+  const { surface, jump } = await start(page);
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const label = foldOf(surface, 199);
+  await expect(label).not.toBeInViewport();
+  await label.focus();
+  await expect(jump).toBeVisible();
+  await expect(label).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(surface.getByText("tool 199.")).toBeInViewport();
+  await expect(jump).toBeVisible();
+});
+
 test.describe("on a phone", () => {
   test.use(PHONE);
 
