@@ -115,6 +115,31 @@ test("a fresh browser pairs with the desktop app through the hosted relay and ty
   );
 });
 
+/** Waits for the paired browser's workspace; one that stays away is reported with what the page showed (#3603). */
+async function workspaceOpens(browser: Page): Promise<void> {
+  const workspace = browser
+    .getByRole("button", { name: "New tab" })
+    .or(browser.getByRole("button", { name: "New terminal" }))
+    .first();
+  try {
+    await expect(workspace).toBeVisible({ timeout: 120_000 });
+  } catch (cause) {
+    const { origin, pathname } = new URL(browser.url());
+    const shown = await Promise.all(
+      (["heading", "status", "alert", "dialog", "alertdialog"] as const).map(async (role) => [
+        role,
+        await browser.getByRole(role).allInnerTexts(),
+      ]),
+    );
+    throw new Error(
+      `The workspace did not open at ${origin}${pathname}: ${JSON.stringify(Object.fromEntries(shown))}`,
+      {
+        cause,
+      },
+    );
+  }
+}
+
 async function completePairing(browser: Page, dialog: Locator, fingerprint: string): Promise<void> {
   // A fresh browser on the hosted web app is a first visit: with telemetry on there (#3652) it asks the first-run
   // telemetry choice over the pair page, and a user answers it, as this browser does. The dialog loads in a chunk of its
@@ -151,6 +176,7 @@ async function completePairing(browser: Page, dialog: Locator, fingerprint: stri
   await expect(dialog.getByText(/^Paired with .+/)).toBeVisible({ timeout: 60_000 });
 
   await browser.getByRole("link", { name: "Open terminals" }).click();
+  await workspaceOpens(browser);
   await pressNewTab(browser, { timeout: 120_000 });
   const terminal = browser.locator('[data-focused="true"] [data-terminal]');
   await expect(terminal).toContainText("$", { timeout: 120_000 });
