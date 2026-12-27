@@ -1,6 +1,6 @@
 // The browser pages the person has, as the holds of a window's `doriterm.ui` say (browser-handover.ts writes them), and
 // what an agent is refused meanwhile.
-import { viewOf } from "./doc.ts";
+import { readDoc, viewOf } from "./doc.ts";
 import { DoritermError } from "./errors.ts";
 import { count, isRaw, rawOf, sameJson, text, type Raw } from "./json.ts";
 import { BROWSER_MOD } from "./pane-kinds.ts";
@@ -47,8 +47,18 @@ export const refuseWithPerson = (address: string, hold: Raw | undefined): void =
 
 type Handed = { readonly key: string; readonly handover: Handover };
 
-/** The pages of `on`'s window that the person has. */
-export const handedPages = async (rpc: Rpc, on: string): Promise<readonly Handed[]> =>
+/**
+ * The pages of `on`'s window that the person has. The hold of a pane that is gone does not count: whether the person gave
+ * that page back only the app knows, and it answers whoever asks for a pane.
+ */
+export const handedPages = async (rpc: Rpc, on: string): Promise<readonly Handed[]> => {
+  const held = await handedHolds(rpc, on);
+  if (held.length === 0) return [];
+  const panes = browserBlocks(rawOf((await readDoc(rpc, on)).value));
+  return held.filter(({ key }) => panes.has(key));
+};
+
+const handedHolds = async (rpc: Rpc, on: string): Promise<readonly Handed[]> =>
   Object.entries(rawOf((await readUiDoc(rpc, on)).value["holds"])).flatMap(([key, hold]) => {
     const handover = handoverOf(isRaw(hold) ? hold : undefined);
     return handover === undefined || handover.returned ? [] : [{ key, handover }];
@@ -89,7 +99,7 @@ export const checkHandedPanes = async (
     ([key, block]) => !sameJson(after.get(key) ?? null, block),
   );
   if (changed.length === 0) return;
-  for (const { key, handover } of await handedPages(rpc, on)) {
+  for (const { key, handover } of await handedHolds(rpc, on)) {
     if (changed.some(([each]) => each === key)) throw withPerson(paneOfHold(on, key), handover);
   }
 };

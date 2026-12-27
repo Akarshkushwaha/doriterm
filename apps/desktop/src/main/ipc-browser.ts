@@ -3,7 +3,7 @@ import {
   BrowserChannel,
   browsableUrl,
   isBrowserBounds,
-  isHandedTurn,
+  isPageGiven,
   parseBrowserCommand,
   parseKeyChords,
 } from "../shared/browser.ts";
@@ -64,12 +64,14 @@ export function registerBrowserIpc(
     assertAppFrame(event, origin);
     return turns.list;
   });
-  ipcMain.handle(BrowserChannel.handOver, (event, turn: unknown) => {
+  ipcMain.handle(BrowserChannel.handOver, async (event, page: unknown) => {
     assertAppFrame(event, origin);
-    if (!isHandedTurn(turn)) throw new Error("a hand-over names its pane, itself, who asks and why");
-    turns.begin(turn);
-    agents.close();
-    void views.renew(turn.pane);
+    if (!isPageGiven(page)) throw new Error("a hand-over names its pane, itself, who asks and why");
+    if (turns.begin(page, views.address(page.pane), Date.now())) {
+      agents.close();
+      // Not the load itself: only until `handed` tells of this one, not of one that failed before.
+      await views.renew(page.pane);
+    }
     return turns.list;
   });
   ipcMain.handle(BrowserChannel.handedPage, (event, id: unknown) => {
@@ -82,6 +84,10 @@ export function registerBrowserIpc(
     views.givenBack(paneId(id));
     agents.reopen();
     return turns.list;
+  });
+  ipcMain.handle(BrowserChannel.wasGivenBack, (event, handover: unknown) => {
+    assertAppFrame(event, origin);
+    return typeof handover === "string" && turns.isOver(handover);
   });
   ipcMain.handle(BrowserChannel.snapshot, (event, id: unknown) => {
     assertAppFrame(event, origin);

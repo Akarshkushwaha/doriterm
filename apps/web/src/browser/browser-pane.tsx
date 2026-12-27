@@ -194,7 +194,6 @@ export function BrowserPane({
   // older than the hand-over cannot take one: the agent then hears that nobody was asked.
   const asked =
     given !== null &&
-    given["returned"] === undefined &&
     (given["app"] === undefined || given["app"] === APP_INSTANCE) &&
     !isEnded(id, given["id"]) &&
     browser?.handOver !== undefined;
@@ -210,7 +209,9 @@ export function BrowserPane({
     if (browser === null) return undefined;
     return pageOpened(id, (change) => edit.current?.(change) ?? Promise.resolve());
   }, [browser, edit, id]);
-  const refused = grant !== null && grant.answeredBy === null && keptClosed(kept) ? grant.key : null;
+  // Told again where another program wrote over it.
+  const untold = grant !== null && grant.answeredBy === null && grant.waits !== true;
+  const refused = untold && keptClosed(kept) ? grant.key : null;
   useEffect(() => {
     if (refused !== null) void edit.current?.((ui, address) => withWaits(ui, address, refused));
   }, [edit, refused]);
@@ -349,6 +350,7 @@ export function BrowserPane({
             browser={browser}
             id={id}
             given={handed ?? strip}
+            asks={away}
             turn={yours}
             address={current}
             editHold={editHold}

@@ -1,13 +1,22 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, jest, test } from "bun:test";
+import { readUiDoc } from "@doriface/protocol/panels";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { HandedTurn } from "./browser-bridge.ts";
 import HandedRowPlace from "./handed-row-place.tsx";
-import { handedTurns, pageOpened, stripInView } from "./handed-turns.ts";
+import { handedTurns, isEnded, isGone, NOTHING_HANDED, pageOpened, stripInView, tellReturned } from "./handed-turns.ts";
+import type { EditHold } from "./page-handover.tsx";
 
-const first: HandedTurn = { pane: "tb/p1", id: "h1", by: "t7", reason: "Sign in" };
-const second: HandedTurn = { pane: "tb/p2", id: "h2", by: "t8", reason: "Press Pay" };
+const first: HandedTurn = {
+  pane: "tb/p1",
+  id: "h1",
+  by: "t7",
+  reason: "Sign in",
+  since: 1,
+  site: "https://github.com",
+};
+const second: HandedTurn = { pane: "tb/p2", id: "h2", by: "t8", reason: "Press Pay", since: 2, site: null };
 /** The desktop app, as the page sees it: it alone keeps the turns. */
 let turns: readonly HandedTurn[] = [];
 let host: HTMLElement;
@@ -35,7 +44,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  handedTurns.set({ turns: [], giving: null, panes: new Map(), inView: new Set() });
+  handedTurns.set({ ...NOTHING_HANDED, read: new Set([""]) });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -73,8 +82,36 @@ test("it stays away while the page's own strip is in view, and names the request
   expect(row()).toContain("Agent “t7” asks: “Sign in”");
 });
 
-test("a return that cannot be written leaves the page with the person", async () => {
-  pageOpened(first.pane, () => Promise.reject(new Error("the link is down")));
+test("a pane whose machine's layout was not read yet is not said to be closed, and its agent is still to be told", async () => {
+  handedTurns.set(NOTHING_HANDED);
+  await start(first);
+  expect(row()).toContain("Agent “t7” asks: “Sign in”");
+  await press();
+  expect(turns).toEqual([]);
+  expect(isEnded(first.pane, first.id)).toBe(false);
+});
+
+test.each([
+  ["was refused", (edit: Parameters<EditHold>[0]) => (edit(readUiDoc(null), ""), Promise.reject(new Error("refused")))],
+  ["reached nothing", async () => false],
+])("an agent counts as told only once the write landed, not when it %s", async (how, editHold: EditHold) => {
+  const id = `h-${how}`;
+  await expect(tellReturned(editHold, "tb/p9", id)).rejects.toThrow();
+  expect(isEnded("tb/p9", id)).toBe(false);
+  await tellReturned(async (edit) => void edit(readUiDoc(null), ""), "tb/p9", id);
+  expect(isEnded("tb/p9", id)).toBe(true);
+});
+
+test("a missing pane is gone only from the machine whose layout was read", () => {
+  const read = { ...NOTHING_HANDED, read: new Set(["m1"]) };
+  expect(["m1/tb/p1", "m2/tb/p1", "tb/p1"].map((pane) => isGone(read, pane))).toEqual([true, false, false]);
+});
+
+test.each([
+  ["is refused", () => Promise.reject(new Error("the write was refused"))],
+  ["finds no document, as the machine is away", async () => false],
+])("a return that %s leaves the page with the person", async (_name, editHold) => {
+  pageOpened(first.pane, editHold);
   await start(first);
   await press();
   expect(turns).toEqual([first]);

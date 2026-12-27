@@ -1,5 +1,5 @@
 import type { HcConnection } from "@doriface/client";
-import { isJsonObject, type JsonObject } from "@doriface/protocol";
+import type { JsonObject } from "@doriface/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Axis, type Node, nodeAt, pathTo, resizeAt } from "@doriface/protocol/layout";
 import { dropPreview } from "../layout/drop-zone.ts";
@@ -9,8 +9,10 @@ import type { Divider, Rect } from "../layout/rects.ts";
 import { usePortrait, useWidthTier } from "../layout/width-tier.ts";
 import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import type { LayoutPane, LayoutTab } from "./layout-model.ts";
-import { grantOf, paneAddress, type UiDoc } from "@doriface/protocol/panels";
+import { grantOf, handoverIn, paneAddress } from "@doriface/protocol/panels";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
+import { handedTurns, keptClosed } from "../browser/handed-turns.ts";
+import { useValue } from "../storage/value-store.ts";
 import type { PaneGrant } from "../browser/use-agent-grant.ts";
 import type { Session } from "./model.ts";
 import type { PaneSends } from "./pane-sends.ts";
@@ -81,36 +83,35 @@ function grantIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): PaneGrant | 
   if (pane.mod !== BROWSER_MOD || tab.transient) return null;
   const ui = layout.layoutOf(tab.machine)?.ui;
   const grant = ui === undefined ? null : grantOf(ui, paneAddress("local", tab.id, pane.id));
-  return grant === null ? null : { driver: grant.terminal, key: grant.key, answeredBy: grant.endpoint?.app ?? null };
+  if (grant === null) return null;
+  const { terminal, endpoint, ...asked } = grant;
+  return { ...asked, driver: terminal, answeredBy: endpoint?.app ?? null };
 }
 
 /** An agent's hand-over of a browser pane to the person, as it stands in the pane's hold (#5510). */
 function givenIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): JsonObject | null {
   if (pane.mod !== BROWSER_MOD || tab.transient) return null;
-  const holds = layout.layoutOf(tab.machine)?.ui?.raw["holds"];
-  const hold = isJsonObject(holds) ? holds[paneAddress("local", tab.id, pane.id)] : undefined;
-  return isJsonObject(hold) && isJsonObject(hold["handover"]) ? hold["handover"] : null;
+  const ui = layout.layoutOf(tab.machine)?.ui;
+  return ui === undefined || ui === null ? null : handoverIn(ui, paneAddress("local", tab.id, pane.id));
 }
 
-/** The agent that asked for this pane was told that it stays closed while the person has a page (#5510). */
-function waitsForPerson(ui: UiDoc | null | undefined, address: string): boolean {
-  const holds = ui?.raw["holds"];
-  const hold = isJsonObject(holds) ? holds[address] : undefined;
-  return isJsonObject(hold) && hold["waits"] === "person" && hold["endpoint"] === undefined;
-}
-
-/** The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none. */
-function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): string | null {
-  if (tab.transient) return null;
+/**
+ * The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none, and
+ * for a browser pane that this app or another one keeps closed while the person has a page (#5510).
+ */
+function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane, closed: boolean): string | null {
+  if (tab.transient || (closed && pane.mod === BROWSER_MOD)) return null;
   const ui = layout.layoutOf(tab.machine)?.ui;
   const address = paneAddress("local", tab.id, pane.id);
   const holder = ui?.holds[address];
-  return holder?.kind === "agent" && !waitsForPerson(ui, address) ? holder.terminal : null;
+  if (ui === undefined || ui === null || holder?.kind !== "agent") return null;
+  return grantOf(ui, address)?.waits === true ? null : holder.terminal;
 }
 
 export function SplitPanes(props: SplitPanesProps) {
   const { connection, terminals, layout, titles, sends, dock } = props;
   const actions = usePaneActions(props);
+  const closed = keptClosed(useValue(handedTurns));
   // A medium screen in portrait stacks side-by-side panes; a two-pane split along a device's hinge puts its line there.
   const tier = useWidthTier();
   const portrait = usePortrait();
@@ -241,7 +242,7 @@ export function SplitPanes(props: SplitPanesProps) {
                     onGrab={movable ? grab(tab.key, pane.id) : undefined}
                     grant={grantIn(layout, tab, pane)}
                     given={givenIn(layout, tab, pane)}
-                    driver={driverIn(layout, tab, pane)}
+                    driver={driverIn(layout, tab, pane, closed)}
                   />
                 );
               })}

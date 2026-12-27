@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { grantOf } from "./browser-grant.ts";
-import { readHandover, withCut, withReturn } from "./browser-handover.ts";
+import { handoverIn, readHandover, withCut, withReturn } from "./browser-handover.ts";
 import { readUiDoc } from "./ui-doc.ts";
 
 const PANE = "local/tb1/p1";
@@ -32,6 +32,17 @@ describe("a page an agent gave to the person", () => {
     const taken = readUiDoc({ holds: { [PANE]: { kind: "agent", terminal: "t4", key: "a".repeat(64) } } });
     expect(withCut(taken, PANE, "h1", "a1")).toBeNull();
     expect(withReturn(readUiDoc(written), PANE, "h2", 5)).toBeNull();
+  });
+
+  test("a hold that asks to drive the page hands nothing over, whatever else it carries", () => {
+    const both = readUiDoc({ holds: { [PANE]: { kind: "agent", terminal: "t9", key: "a".repeat(64), handover } } });
+    expect(handoverIn(both, PANE)).toBeNull();
+    expect(withCut(both, PANE, "h1", "a1")).toBeNull();
+    expect(withReturn(both, PANE, "h1", 5)).toBeNull();
+    expect(handoverIn(readUiDoc(written), PANE)).toEqual(handover);
+    expect(
+      handoverIn(readUiDoc({ holds: { [PANE]: { kind: "human", handover: { id: "h1", by: "t9" } } } }), PANE),
+    ).toBeNull();
   });
 
   test.each(["Doriterm", "doriterm", "System", "T9", "t9 ", " t9", "\u04429", "t9 (Doriterm)", ""])(

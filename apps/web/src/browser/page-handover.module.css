@@ -143,10 +143,12 @@
     0 0 calc(var(--spacing) * 2) color-mix(in oklab, var(--status-blocked) 34%, transparent),
     inset 0 0 calc(var(--spacing) * 10) color-mix(in oklab, var(--status-blocked) 34%, transparent);
 }
-/* Under the row at the top of the window every screen is that much shorter. */
+/* Under the row at the top of the window every screen is that much shorter, and the window's buttons lie on the row. */
 .under-row :global(.h-dvh) {
+  --titlebar-inset-start: initial;
   height: calc(100dvh - var(--handed-row));
 }
 .under-row :global(.min-h-dvh) {
+  --titlebar-inset-start: initial;
   min-height: calc(100dvh - var(--handed-row));
 }
