@@ -53,7 +53,7 @@ describe("handing a page to the person", () => {
     const { core, as } = setup();
     const given = await as("t9").handOver(PANE, REASON);
 
-    expect(given).toMatchObject({ pane: PANE, shown: true });
+    expect(given).toMatchObject({ pane: PANE });
     expect(rawOf(core.ui()["holds"])[PANE]).toMatchObject({
       kind: "human",
       handover: { id: given.handover, by: "t9", reason: REASON },
@@ -142,13 +142,12 @@ describe("handing a page to the person", () => {
     expect(again.handover).toBe(first.handover);
   });
 
-  test("without an app that shows it, the agent is told to say it itself", async () => {
-    const { as } = setup(false);
+  test("without an app that shows it nobody was asked, so nothing is left that nobody could end", async () => {
+    const { core, as } = setup(false);
 
-    const given = await as("t9").handOver(PANE, REASON, { answerMs: 20 });
+    expect(await codeOf(as("t9").handOver(PANE, REASON, { answerMs: 20 }))).toBe("not_shown");
 
-    expect(given.shown).toBe(false);
-    expect(given.next).toContain("tell the person yourself");
+    expect(core.ui()["holds"]).toEqual({});
   });
 
   test.each([

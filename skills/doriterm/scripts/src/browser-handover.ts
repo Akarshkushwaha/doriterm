@@ -85,8 +85,6 @@ export type HandedOver = {
   readonly pane: string;
   /** Names this hand-over; keep it, and wait on it again after a restart. */
   readonly handover: string;
-  /** Whether a desktop app closed every connection to the page and shows the reason to the person. */
-  readonly shown: boolean;
   readonly next: string;
 };
 
@@ -136,7 +134,10 @@ export const handoverApi = (deps: PaneDeps, disconnect: (parts: PaneParts) => vo
     return id;
   };
   return {
-    /** Gives the page to the person with a one-line reason; from then on no agent reads it or acts on it. */
+    /**
+     * Gives the page to the person with a one-line reason; from then on no agent reads it or acts on it. Resolves once
+     * a desktop app closed every connection and shows the reason; when none does, the page is not handed over.
+     */
     handOver: async (
       pane: string,
       reason: string,
@@ -155,14 +156,25 @@ export const handoverApi = (deps: PaneDeps, disconnect: (parts: PaneParts) => vo
           return now?.id !== id || now.cut || now.returned ? true : undefined;
         },
       });
+      // Without a window that has Give back nobody could end it. An app that answers at the last moment wins.
+      const undone =
+        shown !== true &&
+        (await editHold(deps.rpc, parts, (hold) => {
+          const now = handoverOf(hold);
+          return now?.id === id && !now.cut && !now.returned ? undefined : null;
+        }));
+      if (undone) {
+        throw new DoritermError(
+          "not_shown",
+          `no Doriterm desktop app showed the hand-over of ${addressOf(parts)}; the person was not asked`,
+          "show the pane's tab in an up-to-date desktop app and hand over again, or tell the person yourself and stay off the page until they say they are done: nothing keeps agents from it",
+          "unreachable",
+        );
+      }
       return {
         pane: addressOf(parts),
         handover: id,
-        shown: shown === true,
-        next:
-          shown === true
-            ? "dt.browser.waitForReturn(pane, { handover }) says when the person gives it back"
-            : "no desktop app showed the reason: tell the person yourself what to do and in which pane, then wait for the return",
+        next: "dt.browser.waitForReturn(pane, { handover }) says when the person gives it back",
       };
     },
     /** Waits until the person gives the page back; a wait that was cut off can be made again. */

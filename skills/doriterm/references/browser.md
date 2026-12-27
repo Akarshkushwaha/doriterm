@@ -58,12 +58,12 @@ await dt.browser.release("local/tb3/p7"); // gives it back; the chip goes away
 For a sign-in, or a last press that pays or publishes: the person does it, not the agent.
 
 ```js
-const given = await dt.browser.handOver("local/tb3/p7", "Sign in to the registry"); // { handover, shown, next }
+const given = await dt.browser.handOver("local/tb3/p7", "Sign in to the registry"); // { handover, next }
 const back = await dt.browser.waitForReturn("local/tb3/p7", { handover: given.handover }); // { outcome, next }
 if (back.outcome === "returned") await dt.browser.connect("local/tb3/p7", { omowright });
 ```
 
-- **The reason** is one line of up to 200 characters, shown to the person beside **Give back**. `shown: false`: no desktop app confirmed it; tell the person yourself.
+- **The reason** is one line of up to 200 characters, shown to the person as your words beside **Give back**. `not_shown` (`unreachable`): no desktop app showed it in 10 s (closed, the tab not shown, or older than this call), so the page was NOT handed over: tell the person yourself and stay off the page until they say they are done.
 - **While the person has the page** no agent acts on it or reads it. Open connections are closed before the person is asked, and `connect`, `zoom`, `dt.panes.close`, `dt.panels.hold` and `dt.panels.release` are refused (`wrong_state`, code `with_person`). An agent cannot take the page back; only the person ends it.
 - **`outcome`**: `returned`; `closed` (they closed the pane); `ended` (given back and used since, or another hand-over followed); `with_person` (`timeoutSeconds`, default 180, ran out: wait again, nothing is missed, also after a restart).
 - **What the return tells**: only that the page is back, not its address or what was typed. After `connect` the agent sees the page as the person left it, so ask for a hand-over that ends on a page without secrets.
