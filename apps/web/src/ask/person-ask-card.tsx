@@ -111,7 +111,7 @@ function OpenAsk({ card, onHide, clock }: OpenAskProps) {
       <Choices {...card} answer={answer} />
       <p className="m-0 text-xs text-muted-foreground">
         {press === undefined
-          ? "One press answers the agent. It changes nothing in Doriterm."
+          ? "This tells the agent what you chose. It does not approve anything in Doriterm."
           : press.phase === "sending"
             ? "Sending your answer…"
             : "Your answer did not get through, and it is not sent again by itself. Press again once you are connected."}
