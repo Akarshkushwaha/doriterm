@@ -222,7 +222,8 @@ export class Transaction implements MeshTx {
     if (admissions.length === 0) return;
     const view = this.view();
     const unclear = admissions.filter(({ hash, card }) => view.governing.get(card.signPub) !== hash);
-    const letIn = unclear.length === 0 ? undefined : this.#letIn(new Map(unclear.map((each) => [each.hash, each.card.signPub])));
+    const letIn =
+      unclear.length === 0 ? undefined : this.#letIn(new Map(unclear.map((each) => [each.hash, each.card.signPub])));
     const entries: JoinEntry[] = [];
     for (const { hash, body, card } of admissions) {
       if (card.signPub === this.#self) continue;

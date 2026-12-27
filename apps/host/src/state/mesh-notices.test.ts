@@ -185,10 +185,7 @@ describe("a successful join is recorded in the host's own record", () => {
     expect(mesh.store.merge([admitX, leaveX]).added).toHaveLength(2);
     expect(mesh.store.authorizeIndex()?.isMemberHost(x.identity.hostId)).toBe(false);
     const { notices } = storedMeshStatus(mesh.store, f.identity, IDLE_MESH_HOOKS) ?? {};
-    expect(notices?.map(({ id, admittedBy }) => [id, admittedBy])).toContainEqual([
-      hashOf(admitX),
-      b.identity.hostId,
-    ]);
+    expect(notices?.map(({ id, admittedBy }) => [id, admittedBy])).toContainEqual([hashOf(admitX), b.identity.hostId]);
   });
 
   test("an admission signed with its signer's removal in view is told as no join, also when both arrive at once", () => {
