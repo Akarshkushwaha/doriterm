@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DeviceStore } from "../../host/src/state/devices.ts";
+import { LocalHost, LocalHostStartError } from "../src/main/local-host.ts";
 import { OwnPairing } from "../src/main/own-pairing.ts";
 import { requestRunningHost } from "../src/main/running-host.ts";
 
@@ -43,25 +44,10 @@ afterAll(async () => {
 
 const names = (): readonly string[] => new DeviceStore(stateDir).list().map((each) => each.name);
 
-/** Pairs an app with the host, as a system of `platform` reaches it: who was paired before its answer, and that answer. */
-async function pairs(name: string, platform: NodeJS.Platform) {
-  const ask = (dir: string, request: Readonly<Record<string, unknown>>) =>
-    requestRunningHost(dir, request, COMMAND, undefined, platform);
-  const own = new OwnPairing(ask);
-  const reply = await ask(stateDir, { op: "pair-offer" });
-  const offer = reply.kind === "ok" ? Object(reply.result).offer : undefined;
-  own.offerFetched();
+/** Pairs an app with `link`: who was paired before it answered for itself with `admit`, and what that answer gave. */
+async function pairs(name: string, link: string, admit: (digits: string) => Promise<boolean>) {
   // The app's page pairs as any device does; the host's own connect command stands in for it here.
-  const args = [
-    "connect",
-    offer?.link ?? "",
-    "--relay",
-    bridge.url,
-    "--state-dir",
-    join(scratch, name),
-    "--name",
-    name,
-  ];
+  const args = ["connect", link, "--relay", bridge.url, "--state-dir", join(scratch, name), "--name", name];
   const device = Bun.spawn([process.execPath, CLI, ...args], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
   let said = "";
   let before: readonly string[] | undefined;
@@ -72,19 +58,36 @@ async function pairs(name: string, platform: NodeJS.Platform) {
     const digits = /Compare this code there: (\d{3} \d{3})/.exec(said)?.[1];
     if (digits !== undefined && admitted === undefined) {
       before = names();
-      admitted = await own.admit(stateDir, digits);
+      admitted = await admit(digits);
     }
   }
   return { before, admitted };
 }
 
 test("the app is let in once it sends the digits of its own pairing through the host's local socket", async () => {
-  expect(await pairs("This app", process.platform)).toEqual({ before: [], admitted: true });
+  // The app finds that a host runs here already, as it starts its own.
+  const app = new LocalHost({
+    command: COMMAND,
+    hc: () => hc.hc,
+    cwd: tmpdir(),
+    env: { ...hc.env, DORIFACE_HOST_STATE_DIR: stateDir },
+    log: () => undefined,
+    stateDir: () => stateDir,
+  });
+  const started = await app.start().catch((error: unknown) => error);
+  const link = started instanceof LocalHostStartError ? (started.failure.offer?.link ?? "") : "";
+  expect(await pairs("This app", link, (digits) => app.admitThisApp(digits))).toEqual({ before: [], admitted: true });
   expect(names()).toEqual(["This app"]);
 }, 30_000);
 
 test("the app is let in the same way where it asks through the bundled host's program, as on Windows", async () => {
   const before = names();
-  expect(await pairs("Windows app", "win32")).toEqual({ before, admitted: true });
+  const ask = (dir: string, request: Readonly<Record<string, unknown>>) =>
+    requestRunningHost(dir, request, COMMAND, undefined, "win32");
+  const own = new OwnPairing(ask);
+  const reply = await ask(stateDir, { op: "pair-offer" });
+  own.offerFetched();
+  const link = reply.kind === "ok" ? Object(reply.result).offer.link : "";
+  expect(await pairs("Windows app", link, (digits) => own.admit(stateDir, digits))).toEqual({ before, admitted: true });
   expect(names()).toEqual([...before, "Windows app"]);
 }, 30_000);
