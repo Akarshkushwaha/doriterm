@@ -6,6 +6,7 @@ import {
   PAIRING_TTL_MS,
   type PairingSecret,
   secureLink,
+  SecureLinkError,
 } from "@doriface/crypto";
 import { CloseCode, connectRelayClient } from "@doriface/relay-client";
 import type { OpenConnection } from "../connection/connect.ts";
@@ -14,6 +15,8 @@ import { resolveRelayTraffic } from "../connection/relay-traffic.ts";
 import type { ConnectionSettings } from "../connection/settings.ts";
 import { slotOf } from "./code.ts";
 import { isIos, runsInstalled } from "../device/install.ts";
+import { OwnKeyError } from "../storage/key-authority.ts";
+import { KeyUnreadableError } from "../storage/stored-key.ts";
 import { usedInSafariHint } from "./invite-text.ts";
 import type { OfferSecret, PairingOffer } from "./fragment.ts";
 import { trackPairingAttempted, trackPairingFailed } from "../telemetry/track.ts";
@@ -47,6 +50,15 @@ const REFUSED: Readonly<Record<PairingRefusal, string>> = {
   used: "This invite was used already or has ended. Open a new one on the computer.",
 };
 const LOST_WAITING = "The connection was lost while waiting, and the invite is spent. Open a new one on the computer.";
+
+const OWN_KEY = "This browser could not use its own key, so pairing stopped. The invite still works: use it again.";
+
+/** Why this browser's own key stopped the handshake, which closes with the same code as a wrong link or code (#5529). */
+function ownKeyReason(error: unknown): string | undefined {
+  const own = error instanceof SecureLinkError ? error.cause : error;
+  if (!(own instanceof OwnKeyError)) return undefined;
+  return own instanceof KeyUnreadableError ? own.message : OWN_KEY;
+}
 
 const UNREACHABLE = "The relay cannot be reached. Check the network and try again.";
 
@@ -117,8 +129,8 @@ export async function pairWithHost(
     const reason = pairingFailureReason(secret.mode, code);
     throw new PairingFailedError(reason ?? UNREACHABLE, { cause: error });
   });
-  const staticKey = await deviceKeyFor(link, deps);
   try {
+    const staticKey = await deviceKeyFor(link, deps);
     const secure = await secureLink(link, {
       role: "initiator",
       hostId: offer.hostId,
@@ -150,10 +162,11 @@ export async function pairWithHost(
       });
     return { connection, session: { secure, redial } };
   } catch (error) {
-    const code = error instanceof Error ? closeCodeOf(error) : undefined;
+    const own = ownKeyReason(error);
+    const code = own === undefined && error instanceof Error ? closeCodeOf(error) : undefined;
     trackPairingFailed(secret.mode, code, Date.now() - startedAt);
     const refused = error instanceof PairingRefusedError ? REFUSED[error.reason] : undefined;
-    const reason = refused ?? (waiting ? LOST_WAITING : pairingFailureReason(secret.mode, code));
+    const reason = own ?? refused ?? (waiting ? LOST_WAITING : pairingFailureReason(secret.mode, code));
     throw reason === undefined ? error : new PairingFailedError(reason, { cause: error });
   }
 }
