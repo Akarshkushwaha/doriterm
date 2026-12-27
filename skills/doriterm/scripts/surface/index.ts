@@ -12,6 +12,7 @@ import { panesOps } from "./panes-ops.ts";
 import { sessionsOps } from "./sessions-ops.ts";
 import { agentsOps } from "./agents-ops.ts";
 import { childrenOps } from "./children-ops.ts";
+import { resultsOps } from "./results-ops.ts";
 import { devicesOps } from "./devices-ops.ts";
 import { viewerOps } from "./viewer-ops.ts";
 import { gitOps } from "./git-ops.ts";
@@ -41,7 +42,7 @@ const servedSurface = (dt: Doriterm) =>
       workspace: { ...workspaceOps(dt), ...paneOps(dt) },
       panes: panesOps(dt),
       sessions: sessionsOps(dt),
-      agents: { ...agentsOps(dt), ...childrenOps(dt) },
+      agents: { ...agentsOps(dt), ...childrenOps(dt), ...resultsOps(dt) },
       devices: devicesOps(dt),
       viewer: viewerOps(dt),
       git: gitOps(dt),

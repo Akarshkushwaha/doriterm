@@ -290,6 +290,12 @@
       "description": "Callers that restore one stopped terminal at once start its program once"
     },
     {
+      "id": "skill-task-report",
+      "spec": "specs/tla/skill-task-report.tla.ts",
+      "watch": ["skills/doriterm/scripts/src/task-report.ts", "skills/doriterm/scripts/src/task-report-doc.ts"],
+      "description": "A handed-out task's report is accepted once, only from the worker that got the task, also across restarts, and no death is told over it"
+    },
+    {
       "id": "skill-show-once",
       "spec": "specs/tla/skill-show-once.tla.ts",
       "watch": ["skills/doriterm/scripts/src/workspace.ts"],
