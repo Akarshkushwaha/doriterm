@@ -7,14 +7,14 @@ import {
   readClientFlight,
 } from "./host-flight.ts";
 import { SessionKind } from "./kinds.ts";
-import { type ByteLink, CloseCode, closeCodeOf, SecureLinkError } from "./link.ts";
+import { type ByteLink, CloseCode, closeCodeOf, LAST_WORD_MS, SecureLinkError } from "./link.ts";
 import type { Handshake } from "./noise/handshake.ts";
 import { PayloadError, type Stream } from "./payloads.ts";
-import { type RecordBatchingOptions, resolveBatchingOptions } from "./record-batch.ts";
+import { MAX_DIALER_BATCH_BYTES, type RecordBatchingOptions, resolveBatchingOptions } from "./record-batch.ts";
 import { MAX_HELD_BYTES, type SecureLink, SecuredLink, type SecureSession } from "./secured-link.ts";
 import type { SessionInfo } from "./session-info.ts";
 import type { StaticKey } from "./static-key.ts";
-import { REKEY_INTERVAL, Transport } from "./transport.ts";
+import { DIALER_PLAINTEXT, MAX_PLAINTEXT, REKEY_INTERVAL, Transport } from "./transport.ts";
 
 export const HANDSHAKE_TIMEOUT_MS = 10_000;
 const EMPTY = new Uint8Array(0);
@@ -29,7 +29,8 @@ interface CommonOptions {
   readonly rekeyInterval?: number | undefined;
   /**
    * Negotiated Noise-record batching across binary WebSocket messages (`"batch":1` in handshake payloads).
-   * Off unless enabled; when enabled on both peers, multiple Noise records pack into single messages up to 512 KiB.
+   * Off unless enabled; when enabled on both peers, multiple Noise records pack into single messages: up to
+   * 256 KiB from the initiator, 512 KiB from the responder.
    */
   readonly recordBatching?: boolean | RecordBatchingOptions | undefined;
 }
@@ -90,7 +91,7 @@ export interface ResponderOptions extends CommonOptions {
 
 export type SecureLinkOptions = InitiatorOptions | ResponderOptions;
 
-const failure = (code: number, message: string, cause?: unknown): SecureLinkError =>
+const failure = (code: number | undefined, message: string, cause?: unknown): SecureLinkError =>
   new SecureLinkError(code, message, cause === undefined ? undefined : { cause });
 
 /**
@@ -98,7 +99,7 @@ const failure = (code: number, message: string, cause?: unknown): SecureLinkErro
  * even though the static DH is async. The initiator's first transport record (empty) confirms the keys, so the
  * responder resolves, and releases IK early bytes, only once the peer provably holds them: a replayed message 1
  * never gets that far. Any failure closes `link` with its code (4400 crypto, 4401 refused, 4408 timeout) and rejects
- * with a {@link SecureLinkError}.
+ * with a {@link SecureLinkError}. When the link itself ends, the error has the code of that close, or none.
  */
 export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<SecureSession> {
   const settled = Promise.withResolvers<SecureSession>();
@@ -107,6 +108,8 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
   const inbox: Uint8Array[] = [];
   let inboxBytes = 0;
   let session: SecuredLink | undefined;
+  /** The responder's session, until its peer has confirmed the keys. */
+  let pending: SecuredLink | undefined;
   let done = false;
   let draining = false;
   let step: ((bytes: Uint8Array) => Promise<void>) | undefined;
@@ -116,8 +119,21 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
     done = true;
     clearTimeout(timer);
     inbox.length = 0;
-    if (error.code !== undefined) link.close(error.code, error.message);
+    if (error.code === undefined) link.close();
+    else link.close(error.code, error.message);
     settled.reject(error);
+  };
+  /** A link that no longer takes a message is ending: its close says why, and until then nothing is known of the keys. */
+  const transmit = (bytes: Uint8Array): boolean => {
+    try {
+      link.send(bytes);
+      return true;
+    } catch (error) {
+      if (done) return false;
+      clearTimeout(timer);
+      timer = setTimeout(() => fail(failure(undefined, "the link ended during the handshake", error)), LAST_WORD_MS);
+      return false;
+    }
   };
   const guarded = (fn: (bytes: Uint8Array) => Promise<void>) => async (bytes: Uint8Array) => {
     try {
@@ -136,7 +152,7 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
     const { send, receive, handshakeHash, sessionSecret, remoteStatic } = handshake.finish(rekeyInterval);
     return new SecuredLink(
       link,
-      new Transport(send, receive),
+      new Transport(send, receive, options.role === "initiator" ? DIALER_PLAINTEXT : MAX_PLAINTEXT),
       {
         kind,
         remoteStatic,
@@ -147,6 +163,9 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
       {
         windowMs: batching.windowMs,
         maxBatchBytes: batching.maxBatchBytes,
+        ...(options.role === "initiator"
+          ? { maxSendBatchBytes: Math.min(MAX_DIALER_BATCH_BYTES, batching.maxBatchBytes) }
+          : {}),
         clock: batching.clock,
       },
     );
@@ -170,7 +189,7 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
     return drain();
   };
 
-  const timer = setTimeout(
+  let timer = setTimeout(
     () => fail(failure(CloseCode.IdleTimeout, "handshake timed out")),
     options.timeoutMs ?? HANDSHAKE_TIMEOUT_MS,
   );
@@ -187,7 +206,9 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
   link.onClose((error) => {
     // The session judges the close itself: a link it has since left is a former one, and a dropped one may detach it.
     if (session !== undefined) session.linkClosed(error, link);
-    else fail(failure(closeCodeOf(error) ?? CloseCode.CryptoFailure, "link closed during the handshake", error));
+    // The session failed on its first record and closed the link itself.
+    else if (pending?.closed === true) fail(failure(CloseCode.CryptoFailure, "key confirmation failed", error));
+    else fail(failure(closeCodeOf(error), "link closed during the handshake", error));
   });
 
   if (options.role === "initiator") runInitiator(options);
@@ -211,13 +232,12 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
         resolve(secured);
         secured.sendImmediate(EMPTY);
       });
-      link.send(flight.first);
+      transmit(flight.first);
     });
     void start(EMPTY);
   }
 
   function runResponder(opts: ResponderOptions): void {
-    let pending: SecuredLink | undefined;
     const confirm = guarded(async (record) => {
       const secured = pending;
       if (secured === undefined) return;
@@ -255,7 +275,8 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
       });
       if (hello.kind === "session") pending.hold(hello.early);
       step = confirm;
-      link.send(reply);
+      // Nobody would hear an early answer on a link that is ending.
+      if (!transmit(reply)) return;
       if (hello.kind === "session" && hello.early.byteLength > 0) opts.answerEarly?.(hello.early, pending);
     });
   }

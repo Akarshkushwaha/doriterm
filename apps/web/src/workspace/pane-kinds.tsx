@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import { BrowserPane } from "../browser/browser-pane.tsx";
 import { shownAddress } from "../browser/browser-bridge.ts";
+import { typedProps } from "../browser/browser-route.ts";
 import type { PaneGrant } from "../browser/use-agent-grant.ts";
 import type { BrowserEndpoint } from "@doriface/protocol/panels";
 import { CHANGES_MOD } from "../changes/changes-kind.ts";
@@ -30,7 +31,7 @@ import { fileName, viewerKindOfMod } from "../viewer/viewer-kind.ts";
 import { ViewerNamesFile } from "../viewer/viewer-context.ts";
 import { ViewerPane } from "../viewer/viewer-pane.tsx";
 import { panelOn } from "./panel-on.ts";
-import type { Panels } from "./use-panels.ts";
+import type { Panels } from "../panels/use-panels.ts";
 import type { PaneSends } from "./pane-sends.ts";
 
 /** What a kind's body asks of its layout, by tab key and pane id: the same object on every render, on a phone too. */
@@ -186,11 +187,13 @@ const browser: PaneKind = {
   body: (ctx) => (
     <BrowserPane
       id={`${ctx.tab}/${ctx.pane}`}
+      core={ctx.connection.hello.core.id}
       url={text(ctx.props, "url") ?? ""}
-      via={text(ctx.props, "via")}
+      via={text(ctx.props, "via") || null}
+      home={text(ctx.props, "core") || null}
       zoom={readBrowserZoom(ctx.props?.["zoom"])}
       shown={ctx.shown}
-      onNavigated={(url) => setProps(ctx)({ url })}
+      onNavigated={(url, home) => setProps(ctx)(typedProps(ctx.props, url, home))}
       onZoom={(factor) => setProps(ctx)({ zoom: factor })}
       {...(ctx.focus === undefined ? {} : { onFocus: ctx.focus })}
       grant={ctx.grant}

@@ -63,9 +63,16 @@ export function useBehaviors(
     });
     if (copyOnSelect) {
       // A shift-drag's selection is the view's own (use-shift-drag-select.ts), not wterm's.
-      on("mouseup", (event) => {
-        if (event.button !== 0) return;
+      const copySelected = (): void =>
         copySelectionText(element, wt.getSelectionText() ?? heldSelection(element)?.text ?? "", trimCopy);
+      // A double or triple click is held from its press (use-multi-click-select.ts), and the browser may send no click
+      // for it. One it left to wterm still has the browser's own word at the release: wterm selects the terminal's on the
+      // click that follows, in a listener added before this one.
+      on("mouseup", (event) => {
+        if (event.button === 0 && (event.detail < 2 || heldSelection(element) !== null)) copySelected();
+      });
+      on("click", (event) => {
+        if (event.button === 0 && event.detail >= 2 && heldSelection(element) === null) copySelected();
       });
     }
     if (trimCopy) {

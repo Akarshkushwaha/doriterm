@@ -1,26 +1,18 @@
 import type { BrowserEndpoint } from "@doriface/protocol/panels";
-import { Button, EmptyState } from "@doriface/ui";
+import { Button, EmptyState, useCommittedRef } from "@doriface/ui";
 import { Globe, Unplug } from "lucide-react";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type RefObject,
-} from "react";
-import { openTerminalLink, remoteForwardBridge } from "../desktop/bridge.ts";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import { type ForwardSupport, openTerminalLink, remoteForwardBridge } from "../desktop/bridge.ts";
 import { BrowserBar } from "./browser-bar.tsx";
 import { addressToUrl, desktopBrowser, shownAddress, type PageState } from "./browser-bridge.ts";
-import { browserRoute, forwardedUrl, paneBody, type PaneBody } from "./browser-route.ts";
+import { browserRoute, forwardedUrl, localhostOf, paneBody, type PaneBody } from "./browser-route.ts";
 import { useAgentGrant, type PaneGrant } from "./use-agent-grant.ts";
 import { isPaneResizing, onPaneResizing, usePaneResizing } from "../layout/pane-resizing.ts";
 import { placementOf, ViewPlacer } from "./view-placement.ts";
 import { usePageKeys } from "./use-page-keys.ts";
 import { useBrowserKeys } from "./use-browser-keys.ts";
 import { PageFindBar } from "./page-find-bar.tsx";
+import { useMachinesContext } from "../roster/use-machines.ts";
 import { trackBrowserLoad } from "../telemetry/track.ts";
 
 /** The page as it looked when a drag began, at the box width it was captured at. */
@@ -57,12 +49,10 @@ function useViewOverBox(
   const [placed, setPlaced] = useState(false);
   const [still, setStill] = useState<Still | null>(null);
   const resizing = usePaneResizing();
-  // The view is created once at its first address; later ones go through `navigate`. A blank pane's first address is
-  // the one typed into it.
-  const first = useRef(url);
-  useLayoutEffect(() => {
-    if (first.current === "") first.current = url;
-  }, [url]);
+  // The desktop app makes the view at the address of its first show and ignores later ones, which go through `navigate`.
+  // So a show names the address on screen now: the pane may have begun at one it never loads (blank, or another
+  // machine's localhost, which this computer would answer with its own).
+  const address = useCommittedRef(url);
   const browser = useMemo(() => desktopBrowser(), []);
   useEffect(() => {
     const element = box.current;
@@ -78,7 +68,7 @@ function useViewOverBox(
       },
       (placement) => {
         if (placement.kind === "hide") void browser.hide(id);
-        else void browser.show(id, first.current, placement.box).then(() => live && setPlaced(true));
+        else void browser.show(id, address.current, placement.box).then(() => live && setPlaced(true));
       },
     );
     const place = (): void => placer.schedule();
@@ -133,8 +123,10 @@ function useViewOverBox(
  */
 export function BrowserPane({
   id,
+  core,
   url,
-  via,
+  via: added,
+  home = null,
   zoom = null,
   shown,
   onNavigated,
@@ -144,12 +136,17 @@ export function BrowserPane({
   onGranted = () => {},
 }: {
   readonly id: string;
+  /** The permanent id of the core this page is connected to: the one that names `via`. */
+  readonly core: string;
   readonly url: string;
   readonly via: string | null;
+  /** The permanent id of the core whose own localhost the page is, from a link in one of its terminals. */
+  readonly home?: string | null;
   /** The page zoom the pane's props carry (#3272), or null for 100%. */
   readonly zoom?: number | null;
   readonly shown: boolean;
-  readonly onNavigated: (url: string) => void;
+  /** Keeps the page's address; with `home`, also whose localhost it is now: a core's id, or null for nobody's. */
+  readonly onNavigated: (url: string, home?: string | null) => void;
   readonly onFocus?: () => void;
   /** The page zoom a zoom key asks for (#3449), kept in the pane's props as `zoom`. */
   readonly onZoom?: (factor: number) => void;
@@ -162,10 +159,14 @@ export function BrowserPane({
   const [typed, setTyped] = useState(() => shownAddress(url));
   const [forwarded, setForwarded] = useState<{ readonly remote: string; readonly local: string } | null>(null);
   const current = page?.url ?? url;
+  const { owner, typedHere } = useOwner(home);
+  const via = added ?? (owner?.kind === "other" ? owner.name : null);
   const route = browserRoute(current, via);
   const loadUrl = forwarded?.remote === current ? forwarded.local : null;
   const body = loadUrl === null ? paneBody(current, via, browser !== null) : { kind: "page" as const };
-  const loads = browser !== null && body.kind === "page";
+  // Until it is known whose computer this is, a localhost page is neither loaded nor said to be out of reach.
+  const waits = owner === null && browserRoute(current, "").kind === "remote-loopback";
+  const loads = browser !== null && body.kind === "page" && !waits;
   const { box, placed, still } = useViewOverBox(id, loadUrl ?? current, shown && loads);
   useAgentGrant(browser, id, grant, placed, onGranted);
   useEffect(() => {
@@ -190,13 +191,27 @@ export function BrowserPane({
   const keys = useBrowserKeys(browser, id, loads, zoom, onZoom);
   usePageKeys(loads ? browser : null, id, onFocus, keys.run);
   useEffect(() => () => void browser?.close(id), [browser, id]);
-  const go = (event: FormEvent): void => {
+  /** Counts what was submitted: an address that waited gives way to one submitted after it. */
+  const submits = useRef(0);
+  const go = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     const next = addressToUrl(typed);
     if (next === null) return;
-    if (loads && browserRoute(next, via).kind === "direct") void browser.command(id, { kind: "navigate", url: next });
+    const turn = (submits.current += 1);
+    // From a localhost another port is still its owner's; from any other page it is the computer's it is typed on. That
+    // is known before the address is saved: another computer showing this pane would open its own meanwhile.
+    const owned = home !== null || added !== null;
+    const mine = localhostOf(next) !== null && !(owned && localhostOf(current) !== null);
+    if (mine) {
+      const here = await typedHere();
+      if (turn !== submits.current) return;
+      if (here !== null || owned) onNavigated(next, here);
+    }
+    const direct = mine || browserRoute(next, via).kind === "direct";
+    if (loads && direct) void browser.command(id, { kind: "navigate", url: next });
     else onNavigated(next);
   };
+  const forwards = useForwards(body.kind === "needs-forward", core);
   const openForward = async (): Promise<void> => {
     if (body.kind !== "needs-forward") return;
     const bridge = remoteForwardBridge();
@@ -237,7 +252,7 @@ export function BrowserPane({
         focusAddress={url === ""}
         addressRef={keys.address}
         onAddress={setTyped}
-        onSubmit={go}
+        onSubmit={(event) => void go(event)}
         onCommand={(kind) => void browser?.command(id, { kind })}
       />
       {keys.find === null ? null : (
@@ -249,8 +264,16 @@ export function BrowserPane({
           onClose={keys.closeFind}
         />
       )}
-      {body.kind !== "page" ? (
-        <BrowserPlaceholder body={body} current={current} desktop={browser !== null} onForward={openForward} />
+      {waits ? (
+        <div className="min-h-0 flex-1" />
+      ) : body.kind !== "page" ? (
+        <BrowserPlaceholder
+          body={body}
+          current={current}
+          desktop={browser !== null}
+          forwards={forwards}
+          onForward={() => void openForward()}
+        />
       ) : (
         <div ref={box} data-slot="browser-view" className="relative min-h-0 flex-1 overflow-hidden bg-card">
           {still === null ? null : (
@@ -270,30 +293,111 @@ export function BrowserPane({
   );
 }
 
+/** How long a typed address waits for this computer's core to name itself; past it the address names no computer. */
+const OWN_CORE_MS = 1_000;
+
+type Owner = { readonly kind: "here" } | { readonly kind: "other"; readonly name: string };
+const HERE: Owner = { kind: "here" };
+
+/**
+ * `owner`: whether the core `home` runs on this computer, and else its machine's name; null until this computer has
+ * said. `typedHere`: this computer's core, for an address typed on it to name; null where none can be told (a browser
+ * tab, no core running), so that address names no computer, as those saved before did (#5143).
+ */
+function useOwner(home: string | null): {
+  readonly owner: Owner | null;
+  readonly typedHere: () => Promise<string | null>;
+} {
+  const { entries } = useMachinesContext();
+  const [asked, setAsked] = useState<{ readonly home: string; readonly here: boolean } | null>(null);
+  useEffect(() => {
+    if (home === null) return undefined;
+    let live = true;
+    // undefined: a browser tab, or a shell that does not say which core is its own.
+    const ask = async (): Promise<string | null | undefined> => remoteForwardBridge()?.computer();
+    void ask()
+      .catch(() => null)
+      .then((core) => live && setAsked({ home, here: core === undefined || core === home }));
+    return () => {
+      live = false;
+    };
+  }, [home]);
+  const typedHere = async (): Promise<string | null> => {
+    const asking = remoteForwardBridge()?.computer() ?? Promise.resolve(null);
+    const late = Promise.withResolvers<null>();
+    const timer = setTimeout(() => late.resolve(null), OWN_CORE_MS);
+    const core = (await Promise.race([asking.catch(() => null), late.promise])) ?? null;
+    clearTimeout(timer);
+    // Answered already for the pane this address is about to be saved in, so its page is not taken down to ask again.
+    if (core !== null) setAsked({ home: core, here: true });
+    return core;
+  };
+  if (home === null) return { owner: HERE, typedHere };
+  if (asked?.home !== home) return { owner: null, typedHere };
+  const other = entries.find((machine) => machine.core === home)?.name ?? "another computer";
+  return { owner: asked.here ? HERE : { kind: "other", name: other }, typedHere };
+}
+
+/** What the pane says instead of offering `Open through mesh`. */
+const NO_FORWARD: Readonly<Record<Exclude<ForwardSupport, "yes">, string>> = {
+  "not-yet": "Doriterm can't open another machine's localhost yet.",
+  "no-answer": "Doriterm couldn't reach herdr-core on this computer, which would open this page.",
+  "other-core": "Doriterm opens another machine's localhost only while it is connected to this computer.",
+};
+
+/** Whether `Open through mesh` can work here, asked for each pane that needs it, as the core can be updated meanwhile. */
+function useForwards(needed: boolean, core: string): ForwardSupport | null {
+  const [forwards, setForwards] = useState<ForwardSupport | null>(null);
+  useEffect(() => {
+    if (!needed) return undefined;
+    let live = true;
+    // A browser tab has no desktop app that could open a port.
+    const ask = async (): Promise<ForwardSupport> => remoteForwardBridge()?.support(core) ?? "not-yet";
+    void ask()
+      .catch((): ForwardSupport => "no-answer")
+      .then((support) => live && setForwards(support));
+    return () => {
+      live = false;
+    };
+  }, [core, needed]);
+  return forwards;
+}
+
 function BrowserPlaceholder({
   body,
   current,
   desktop,
+  forwards,
   onForward,
 }: {
   readonly body: Exclude<PaneBody, { kind: "page" }>;
   readonly current: string;
   readonly desktop: boolean;
-  readonly onForward?: () => void;
+  /** Whether another machine's port can be opened here; null until that is known. */
+  readonly forwards: ForwardSupport | null;
+  readonly onForward: () => void;
 }) {
   if (body.kind === "needs-forward")
     return (
       <EmptyState
         icon={<Unplug aria-hidden />}
-        title="Remote localhost needs a forward"
-        description={`Doriterm will open ${body.machine}'s localhost:${body.port} here through its encrypted mesh forward when one is available.`}
+        title={`localhost:${body.port} on ${body.machine}`}
+        // Nothing until it is known: neither a promise that is taken back nor a no that turns into a yes.
+        {...(forwards === null
+          ? {}
+          : {
+              description:
+                forwards === "yes"
+                  ? `Doriterm opens ${body.machine}'s localhost here through your encrypted mesh.`
+                  : NO_FORWARD[forwards],
+            })}
         actions={
           <>
-            {onForward === undefined ? null : (
-              <Button variant="primary" onClick={() => void onForward()}>
+            {forwards === "yes" ? (
+              <Button variant="primary" onClick={onForward}>
                 Open through mesh
               </Button>
-            )}
+            ) : null}
             <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(current)}>
               Copy address
             </Button>
