@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { codeOf, type fakeCore } from "./support/fake-window.ts";
-import { giveBack, never, PANE, REASON, setup } from "./support/handed-window.ts";
+import { browserPaneApi } from "../src/browser-pane.ts";
+import { rawOf, type Raw } from "../src/json.ts";
+import { codeOf, fakeCore } from "./support/fake-window.ts";
+import { giveBack, never, PANE, REASON, row, setup } from "./support/handed-window.ts";
 
 describe("waiting for the page", () => {
   test("a return that came while nobody waited is read from the document", async () => {
@@ -41,6 +43,52 @@ describe("waiting for the page", () => {
       outcome: "cancelled",
     });
     expect(core.ui()["holds"]).toEqual({});
+  });
+
+  /** A window whose only pane is another agent's; `tells` is the app's answer to each request for it. */
+  const beside = (tells: (hold: Raw) => Raw | null) => {
+    const OTHER = "local/tb2/p9";
+    const core = fakeCore((holds) => {
+      const hold = rawOf(holds[OTHER]);
+      const told = typeof hold["key"] === "string" ? tells(hold) : null;
+      return told === null ? null : { [OTHER]: told };
+    });
+    core.setLayout({ spaces: [{ id: "sp", tabs: [{ id: "tb2", root: row("r2", "p9") }] }] });
+    const agent = browserPaneApi({ rpc: core.rpc, caller: "t4", events: core.events });
+    return {
+      core,
+      wait: (seconds: number) => agent.waitForReturn(OTHER, { timeoutSeconds: seconds }),
+    };
+  };
+
+  test("the app's word written over by another program is not heard as a return", async () => {
+    let told = 0;
+    const { core, wait } = beside((hold) => {
+      if (hold["waits"] !== undefined) return null;
+      told += 1;
+      // The first word is gone again before the agent reads it: another program wrote the request as it was.
+      return told === 1 ? { ...hold, at: 0 } : null;
+    });
+
+    expect(await codeOf(wait(0.05))).toBe("not_shown");
+    expect(core.ui()["holds"]).toEqual({});
+  });
+
+  test("nor is it once the agent read it", async () => {
+    const { core, wait } = beside((hold) =>
+      hold["waits"] === undefined && hold["again"] === undefined
+        ? { ...hold, waits: "person" }
+        : null,
+    );
+
+    const waiting = wait(0.2);
+    await core.written((holds) => rawOf(holds["local/tb2/p9"])["waits"] === "person");
+    // The agent reads the word in the turn it is written; then another program writes the request as it was.
+    await new Promise((resolve) => setImmediate(resolve));
+    const { waits: _waits, ...asked } = rawOf(rawOf(core.ui()["holds"])["local/tb2/p9"]);
+    core.setHolds({ "local/tb2/p9": { ...asked, again: true } });
+
+    expect(await waiting).toMatchObject({ outcome: "with_person" });
   });
 
   test("an older hand-over is not mistaken for the current one", async () => {

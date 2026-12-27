@@ -23,9 +23,6 @@ import {
 // framing. Nothing here goes through the relay; the app's endpoint is reachable only on the computer running it.
 const ANSWER_MS = 30_000;
 
-/** How long an app that shows the pane takes to say whether it opens it. */
-const SAYS_MS = 10_000;
-
 const portIn = (hold: Raw | undefined): number | undefined =>
   count(rawOf(hold?.["endpoint"]), "port");
 
@@ -39,6 +36,14 @@ const withThePerson = (parts: PaneParts): DoritermError =>
     `${addressOf(parts)} stays closed: the person has a page an agent gave them`,
     "nothing was done; dt.browser.waitForReturn(pane) says when they gave it back, then make the call again",
     "wrong_state",
+  );
+
+const notShown = (parts: PaneParts, ms: number): DoritermError =>
+  new DoritermError(
+    "not_shown",
+    `no Doriterm desktop app answered for ${addressOf(parts)} in ${Math.round(ms)} ms`,
+    "show the pane's tab in the Doriterm desktop app (a browser tab cannot be driven), then connect again; the app also waits while the person has a page of another machine's window",
+    "unreachable",
   );
 
 /** The port of the app that answered this grant, read again on each change of the pane's documents. */
@@ -66,12 +71,7 @@ const answerOf = async (
     },
   });
   if (port !== undefined) return port;
-  throw new DoritermError(
-    "not_shown",
-    `no Doriterm desktop app answered for ${addressOf(parts)} in ${grant.ms} ms`,
-    "show the pane's tab in the Doriterm desktop app (a browser tab cannot be driven), then connect again; the app also waits while the person has a page of another machine's window",
-    "unreachable",
-  );
+  throw notShown(parts, grant.ms);
 };
 
 const openPane = async (port: number, secret: string, onData: (bytes: Uint8Array) => void) => {
@@ -195,24 +195,21 @@ export const browserPaneApi = (deps: PaneDeps) => {
       editHold(deps.rpc, parts, (hold) => (hold?.["key"] === key ? undefined : null));
     return { secret, key, drop };
   };
-  /** Asks as `connect` does, only to hear the app's answer. With no app that answers, nothing keeps the pane closed. */
+  /** Asks as `connect` does, only to hear the app's answer: silence is none, and never means that the pane is open. */
   const opens: Opens = async (parts, ms) => {
     await checkBrowserPane(deps.rpc, parts);
-    const started = performance.now();
     const { drop } = await request(parts);
+    let told = false;
     try {
-      const says = await watchPane(deps, parts, {
-        ms: Math.min(Math.max(ms, 0), SAYS_MS),
+      const port = await watchPane(deps, parts, {
+        ms: Math.max(ms, 0),
         at: async () => {
           const hold = await holdOf(deps.rpc, parts);
-          return keptClosed(hold) ? "closed" : portIn(hold);
+          told ||= keptClosed(hold);
+          return portIn(hold);
         },
       });
-      if (says !== "closed") return true;
-      const port = await watchPane(deps, parts, {
-        ms: Math.max(ms - (performance.now() - started), 0),
-        at: async () => portIn(await holdOf(deps.rpc, parts)),
-      });
+      if (port === undefined && !told) throw notShown(parts, ms);
       return port !== undefined;
     } finally {
       await drop();
