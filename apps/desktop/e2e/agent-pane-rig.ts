@@ -173,8 +173,17 @@ export async function openAgentPanes(serve: RequestListener) {
   const holds = (): Record<string, unknown> =>
     Object(Reflect.get(Object(call("doc.get", { name: "doriterm.ui" })["value"]), "holds"));
   const hold = (pane = HOLD): Record<string, unknown> => Object(holds()[pane]);
-  const setHold = (pane: string, value: object): void =>
-    setDoc("doriterm.ui", { holds: { ...holds(), [pane]: value } });
+  const setHold = (pane: string, value: object): void => {
+    // Written at the version it was read at: the app writes into these holds too, and its words must not be lost.
+    for (let tries = 0; tries < 20; tries += 1) {
+      const doc = call("doc.get", { name: "doriterm.ui" });
+      const before = Object(Reflect.get(Object(doc["value"]), "holds"));
+      const written = { holds: { ...before, [pane]: value } };
+      const done = call("doc.set", { name: "doriterm.ui", version: Number(doc["version"] ?? 0), value: written });
+      if (typeof done["version"] === "number") return;
+    }
+    throw new Error(`the hold on ${pane} could not be written`);
+  };
   const portOf = (pane: string): unknown => Reflect.get(Object(hold(pane)["endpoint"]), "port");
   const block = (id: string, path: string) => ({
     id,
