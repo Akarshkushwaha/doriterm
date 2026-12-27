@@ -9,7 +9,7 @@ import type { Divider, Rect } from "../layout/rects.ts";
 import { usePortrait, useWidthTier } from "../layout/width-tier.ts";
 import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import type { LayoutPane, LayoutTab } from "./layout-model.ts";
-import { grantOf, paneAddress, type UiDoc } from "@doriface/protocol/panels";
+import { grantOf, paneAddress } from "@doriface/protocol/panels";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import type { PaneGrant } from "../browser/use-agent-grant.ts";
 import type { Session } from "./model.ts";
@@ -81,7 +81,9 @@ function grantIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): PaneGrant | 
   if (pane.mod !== BROWSER_MOD || tab.transient) return null;
   const ui = layout.layoutOf(tab.machine)?.ui;
   const grant = ui === undefined ? null : grantOf(ui, paneAddress("local", tab.id, pane.id));
-  return grant === null ? null : { driver: grant.terminal, key: grant.key, answeredBy: grant.endpoint?.app ?? null };
+  if (grant === null) return null;
+  const { terminal, endpoint, ...asked } = grant;
+  return { ...asked, driver: terminal, answeredBy: endpoint?.app ?? null };
 }
 
 /** An agent's hand-over of a browser pane to the person, as it stands in the pane's hold (#5510). */
@@ -92,20 +94,17 @@ function givenIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): JsonObject |
   return isJsonObject(hold) && isJsonObject(hold["handover"]) ? hold["handover"] : null;
 }
 
-/** The agent that asked for this pane was told that it stays closed while the person has a page (#5510). */
-function waitsForPerson(ui: UiDoc | null | undefined, address: string): boolean {
-  const holds = ui?.raw["holds"];
-  const hold = isJsonObject(holds) ? holds[address] : undefined;
-  return isJsonObject(hold) && hold["waits"] === "person" && hold["endpoint"] === undefined;
-}
-
-/** The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none. */
+/**
+ * The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none, and
+ * for one that waits while the person has a page (#5510).
+ */
 function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): string | null {
   if (tab.transient) return null;
   const ui = layout.layoutOf(tab.machine)?.ui;
   const address = paneAddress("local", tab.id, pane.id);
   const holder = ui?.holds[address];
-  return holder?.kind === "agent" && !waitsForPerson(ui, address) ? holder.terminal : null;
+  if (ui === undefined || ui === null || holder?.kind !== "agent") return null;
+  return grantOf(ui, address)?.waits === true ? null : holder.terminal;
 }
 
 export function SplitPanes(props: SplitPanesProps) {

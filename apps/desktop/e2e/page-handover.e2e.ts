@@ -183,6 +183,9 @@ test("the person gets a page that started anew, and no pane is open to an agent 
   ask(BESIDE, "t9", "beside again");
   await expect.poll(() => [hold()["waits"], hold(BESIDE)["waits"]]).toEqual(["person", "person"]);
   expect([portOf(HOLD), portOf(BESIDE)]).toEqual([undefined, undefined]);
+  // Told again when another program writes over it.
+  ask(BESIDE, "t9", "beside again");
+  await expect.poll(() => hold(BESIDE)["waits"]).toBe("person");
   await expect(stripOf(page).getByRole("button", GIVE)).toBeVisible();
   giveToPerson();
 

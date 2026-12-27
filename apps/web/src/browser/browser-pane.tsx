@@ -210,7 +210,9 @@ export function BrowserPane({
     if (browser === null) return undefined;
     return pageOpened(id, (change) => edit.current?.(change) ?? Promise.resolve());
   }, [browser, edit, id]);
-  const refused = grant !== null && grant.answeredBy === null && keptClosed(kept) ? grant.key : null;
+  // Told again where another program wrote over it.
+  const untold = grant !== null && grant.answeredBy === null && grant.waits !== true;
+  const refused = untold && keptClosed(kept) ? grant.key : null;
   useEffect(() => {
     if (refused !== null) void edit.current?.((ui, address) => withWaits(ui, address, refused));
   }, [edit, refused]);

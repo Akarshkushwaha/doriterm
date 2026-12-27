@@ -13,6 +13,8 @@ export type BrowserGrant = {
   readonly terminal: string;
   readonly key: string;
   readonly endpoint?: BrowserEndpoint;
+  /** The app told the agent that no pane opens now, as the person has a page (#5510). */
+  readonly waits?: true;
 };
 
 const KEY = /^[0-9a-f]{64}$/;
@@ -33,7 +35,9 @@ export function grantOf(doc: UiDoc, address: string): BrowserGrant | null {
   const key = isJsonObject(raw) ? raw["key"] : undefined;
   if (actor?.kind !== "agent" || !isJsonObject(raw) || typeof key !== "string" || !KEY.test(key)) return null;
   const endpoint = readEndpoint(raw["endpoint"]);
-  return endpoint === undefined ? { terminal: actor.terminal, key } : { terminal: actor.terminal, key, endpoint };
+  const grant = { terminal: actor.terminal, key };
+  if (endpoint !== undefined) return { ...grant, endpoint };
+  return raw["waits"] === "person" ? { ...grant, waits: true } : grant;
 }
 
 /**
@@ -53,10 +57,7 @@ export function withEndpoint(doc: UiDoc, address: string, key: string, endpoint:
  */
 export function withWaits(doc: UiDoc, address: string, key: string): JsonObject | null {
   const grant = grantOf(doc, address);
-  if (grant?.key !== key || grant.endpoint !== undefined) return null;
-  const holds = doc.raw["holds"];
-  const hold = isJsonObject(holds) ? holds[address] : undefined;
-  if (isJsonObject(hold) && hold["waits"] === "person") return null;
+  if (grant?.key !== key || grant.endpoint !== undefined || grant.waits === true) return null;
   return answered(doc, address, { waits: "person" });
 }
 
