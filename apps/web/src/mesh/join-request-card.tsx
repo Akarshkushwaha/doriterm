@@ -253,7 +253,7 @@ export function JoinRequestCard({
                 key={unasked.id}
                 notice={unasked}
                 admittedBy={memberName(read.status, unasked.admittedBy)}
-                member={read.status.members.some(({ hostId }) => hostId === unasked.hostId)}
+                member={read.status.members.find(({ hostId }) => hostId === unasked.hostId)}
                 size={compact ? "lg" : "md"}
                 onDismiss={() => dismiss(unasked)}
                 onRemoved={refresh}

@@ -287,7 +287,7 @@ export function MeshBanners({ status, disagreement, nameOf, now, onRemoved, devi
           key={notice.id}
           notice={notice}
           admittedBy={nameOf(notice.admittedBy)}
-          member={status.members.some(({ hostId }) => hostId === notice.hostId)}
+          member={status.members.find(({ hostId }) => hostId === notice.hostId)}
           onDismiss={() => dismiss(notice)}
           onRemoved={onRemoved}
         />

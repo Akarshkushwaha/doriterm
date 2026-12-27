@@ -14,35 +14,29 @@ export const joinedTitle = ({ name, unasked }: MeshNotice): string =>
 export interface JoinedNoticeProps {
   readonly notice: MeshNotice;
   readonly admittedBy: string;
-  /** The machine is in the mesh now: one that left can neither reach anything nor be removed. */
-  readonly member: boolean;
+  /** The member as the mesh names it now; undefined for one that left, which can neither reach anything nor be removed. */
+  readonly member: { readonly name: string | null } | undefined;
   readonly size?: "md" | "lg" | undefined;
   readonly onDismiss: () => void;
   /** After the host removed the machine: the mesh is read again, so the notice leaves with it. */
   readonly onRemoved: () => void;
 }
 
-/** Who joined and who let it in; one that came in without a question can be removed right here. */
+/** Who joined and who let it in, and the way to remove it right here, by the name the mesh knows it by now. */
 export function JoinedNotice({ notice, admittedBy, member, size = "md", onDismiss, onRemoved }: JoinedNoticeProps) {
   const revoke = useMeshRevoke();
   const [asking, setAsking] = useState(false);
   const unasked = notice.unasked === true;
-  const command = meshRevokeCommand(notice.name);
+  const name = member?.name ?? notice.name;
+  const command = meshRevokeCommand(name);
   return (
     <div data-mesh-banner="notice" data-mesh-notice={notice.hostId} data-mesh-notice-id={notice.id}>
       <Notice
         tone={unasked ? "error" : "info"}
         title={unasked ? <span className="text-status-blocked-text">{joinedTitle(notice)}</span> : joinedTitle(notice)}
-        actions={
-          unasked ? undefined : (
-            <Button size="sm" onClick={onDismiss}>
-              Dismiss
-            </Button>
-          )
-        }
       >
         <p>
-          {unasked && member
+          {unasked && member !== undefined
             ? "It used an invite that lets a machine in without a question, and it can reach every machine in this mesh. If you don't know it, disconnect it. "
             : null}
           {`Admitted by ${admittedBy} on ${dayOf(notice.seenAt)}. Its key is `}
@@ -51,27 +45,23 @@ export function JoinedNotice({ notice, admittedBy, member, size = "md", onDismis
           </span>
           .
         </p>
-        {unasked ? (
-          <>
-            {member && revoke === null && command !== undefined ? (
-              <Command command={command} label="Copy the command that disconnects it" />
-            ) : null}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button size={size} onClick={onDismiss}>
-                Dismiss
-              </Button>
-              {!member || revoke === null ? null : (
-                <Button size={size} variant="destructive" onClick={() => setAsking(true)}>
-                  Disconnect this machine
-                </Button>
-              )}
-            </div>
-          </>
+        {unasked && member !== undefined && revoke === null && command !== undefined ? (
+          <Command command={command} label="Copy the command that disconnects it" />
         ) : null}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size={size} onClick={onDismiss}>
+            Dismiss
+          </Button>
+          {member === undefined || revoke === null ? null : (
+            <Button size={size} variant="destructive" onClick={() => setAsking(true)}>
+              Disconnect this machine
+            </Button>
+          )}
+        </div>
       </Notice>
       {revoke === null ? null : (
         <DisconnectMachineDialog
-          name={asking ? notice.name : null}
+          name={asking ? name : null}
           member={notice.hostId}
           revoke={revoke}
           onClose={() => setAsking(false)}

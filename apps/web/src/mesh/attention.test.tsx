@@ -37,6 +37,25 @@ describe("the web app's new-member notice", () => {
     expect(html).toContain(notice.fingerprint);
   });
 
+  test("every notice of a member offers to disconnect it, by the name it has now, where this app can", () => {
+    const joined = { ...notice, hostId: status.members[1]?.hostId ?? "" };
+    const at = (hostId: string) => draw({ ...status, notices: [{ ...joined, hostId }] }, NOW.getTime());
+    expect(at(joined.hostId)).not.toContain("Disconnect this machine");
+    Reflect.set(globalThis, "doriface", { meshRevoke: () => Promise.resolve(null) });
+    try {
+      expect(at(joined.hostId)).toContain("Disconnect this machine");
+      // One that left can be disconnected by nobody.
+      expect(at("a".repeat(26))).not.toContain("Disconnect this machine");
+    } finally {
+      Reflect.deleteProperty(globalThis, "doriface");
+    }
+    const unasked = { ...joined, name: "old-name", unasked: true } as const;
+    const plain = (html: string) => html.replaceAll(/<[^>]*>/g, "");
+    expect(plain(draw({ ...status, notices: [unasked] }, NOW.getTime()))).toContain(
+      `doriface-host mesh revoke ${status.members[1]?.name}`,
+    );
+  });
+
   test("quotes a freely chosen name through shownName so it cannot end its quotation", () => {
     const chosen = 'x" may only read';
     const html = draw({ ...status, notices: [{ ...notice, name: chosen }] }, NOW.getTime());
