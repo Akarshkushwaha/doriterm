@@ -137,6 +137,7 @@ export async function approveDevice(
     // The device has nothing left to confirm: an owner's approval settles the request at once.
     joinerConfirmed: true,
     mcp: claim.mcp,
+    invite: claim.invite,
   };
   void pairing.closed.then(() => approvals.expire(join.nonce));
   const decision = await approvals.ask(join);

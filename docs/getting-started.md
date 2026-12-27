@@ -51,7 +51,9 @@ the way you would at the computer, for example `claude` or `codex`. Agents runni
 ## When something does not work
 
 - **Pair a device** says the host did not answer: choose **Try again**. The app restarts its host when it stops.
-- The phone says the offer expired: an offer lasts 10 minutes. Choose **Try again** in the app's dialog (or **New code**
+- The phone shows six digits and waits: something is connected to this computer already, so the app asks who is coming. Type
+  the digits in the app's dialog.
+- The phone says the offer expired: the app's offer lasts 2 minutes. Choose **Try again** in the app's dialog (or **New code**
   while the old one is still showing) and scan the new QR code.
 - Another computer, rather than a phone: open the `doriface://pair#…` link from **Pairing link** on that computer, where
   the desktop app takes it.

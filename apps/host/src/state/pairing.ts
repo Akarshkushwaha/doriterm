@@ -4,6 +4,7 @@ import {
   CloseCode,
   createPairingOffer,
   type HostPairingSecret,
+  inviteIdOf,
   PAIRING_CODE_ATTEMPTS,
   type PairingOffer,
   PairingGuard,
@@ -113,6 +114,8 @@ export interface PairingClaim {
   /** What the offer lets an MCP device do; undefined pairs an ordinary device. */
   readonly mcp?: readonly Scope[] | undefined;
   readonly unasked?: UnaskedWay | undefined;
+  /** Names the invite this claim is on. */
+  readonly invite: string;
   readonly expiresAt: number;
   /**
    * The handshake completed: burns the whole offer (code and link secret) and returns whether this was its first
@@ -338,6 +341,7 @@ export class PairingStore {
       agent: pending.agent,
       mcp: pending.mcp,
       unasked: pending.unasked,
+      invite: inviteIdOf(pending.linkSecret),
       expiresAt: pending.expiresAt,
       complete: (at = Date.now()) =>
         this.#locked(() => {

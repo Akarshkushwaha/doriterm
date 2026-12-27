@@ -136,7 +136,7 @@ export class LocalHost {
       return error;
     const offer = await runningHostOffer(dir, this.command);
     if (offer === undefined) return error;
-    this.#ownPairing.offerFetched();
+    this.#ownPairing.offerFetched(offer.link);
     this.#options.log("doriface-host: a host already runs on this computer; offering to pair this app with it");
     return new LocalHostStartError({ ...error.failure, offer });
   }

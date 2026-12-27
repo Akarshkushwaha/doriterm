@@ -125,9 +125,17 @@ export function openControl(
           return link === undefined ? pendingToWire(offer) : intoInviteFile(e2ee, offer, link);
         }
         case "mesh-pending":
+          if (request.invite !== undefined) {
+            const own = e2ee.hostMesh.pending.list().find(({ invite }) => invite === request.invite);
+            return own === undefined ? null : shownJoin(own);
+          }
           return shownJoin(await e2ee.hostMesh.pending.next(closed));
         case "mesh-approve": {
-          const { name } = e2ee.hostMesh.pending.list().find(({ nonce }) => nonce === request.nonce) ?? {};
+          const { name, invite } = e2ee.hostMesh.pending.list().find(({ nonce }) => nonce === request.nonce) ?? {};
+          if (request.invite !== undefined && request.invite !== invite) {
+            e2ee.log(`control: refused an answer about another invite than "${name ?? ""}" came on, over host.sock`);
+            return { decided: false };
+          }
           const decided = e2ee.hostMesh.pending.decide(request.nonce, request.approve, request.code);
           if (decided) e2ee.log(`control: ${request.approve ? "approved" : "refused"} "${name ?? ""}" over host.sock`);
           return { decided };

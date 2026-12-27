@@ -2,12 +2,17 @@
 
 - A new device that connects with `doriface-host pair` now needs its owner's approval. The command stays open and asks for
   the six digits the device shows. Update the app on the device first: an older one is told to update and can use the
-  same link afterwards. Pairing a phone or browser from the app's QR code or link works as before.
+  same link afterwards. The app's QR code and link last two minutes and connect the first
+  device without a question; from the second one on, type the six digits it shows in the same dialog.
 - If your `doriface-host` runs by itself, update the app and the host together. If the app says "This computer's host did
   not start" right after such an update, update the app.
 - A machine or browser that joins your mesh is let in the same way: type the six digits it shows, in the terminal of
   `mesh pair` or in the app, then confirm on the joining side once this one says approved. The inviting side no longer shows
   digits to compare.
+- The one-line command and **Add this computer** let the first computer in without a question, for two minutes. Once a device
+  or another computer is connected, the new one shows six digits, in the terminal that runs the line or in its app: type
+  them where you opened the invite.
+- A device or computer that came in without a question is marked in the apps, with a button that disconnects it.
 - For an assistant, the question also names what it asks for, and that `act` runs commands as you: with it, an assistant can
   do whatever you can do on this computer.
 - `doriface-host pair --auto` and `doriface-host mesh pair --auto`, which connect without asking, no longer print

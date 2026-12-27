@@ -67,12 +67,15 @@ export type ControlRequest =
       /** For `auto`: the host writes this link to a file it makes, and answers with the path alone. */
       readonly link?: LinkForm | undefined;
     }
-  | { readonly op: "mesh-pending" }
+  /** With `invite`, the request that came on that invite, or null; otherwise the first one, waited for. */
+  | { readonly op: "mesh-pending"; readonly invite?: string | undefined }
   | {
       readonly op: "mesh-approve";
       readonly nonce: string;
       readonly approve: boolean;
       readonly code?: string | undefined;
+      /** The invite the answer is about; a request that came on another one is left waiting. */
+      readonly invite?: string | undefined;
     }
   | {
       readonly op: "mesh-join";
@@ -135,12 +138,13 @@ export function parseRequest(line: string): ControlRequest {
     case "mcp-changed":
     case "mcp-status":
     case "mesh-changed":
-    case "mesh-pending":
     case "mesh-status":
     case "relay-usage":
     case "skill-changed":
     case "telemetry-changed":
       return { op };
+    case "mesh-pending":
+      return { op, invite: optionalString(get("invite")) };
     case "pair-open":
       return { op, agent: get("agent") === true };
     case "device-revoke":
@@ -187,6 +191,7 @@ export function parseRequest(line: string): ControlRequest {
         nonce: field(get("nonce"), isString),
         approve: field(get("approve"), isBoolean),
         code: optionalString(get("code")),
+        invite: optionalString(get("invite")),
       };
     case "mesh-join":
       return {

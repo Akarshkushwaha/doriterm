@@ -551,7 +551,8 @@ the pairing psk.
 - **No terminal to ask on.** The offer carries `commit` before the joiner sends its card, so a `mesh join` with no TTY
   (the installer, a script) that meets an offer that asks closes the session **before sending a card**, which leaves
   the offer unspent, and exits "this invite asks for a code: run `doriface-host mesh join <link>` in a terminal, or use
-  the one-line command on the Computer tab of Connect a device". `--yes` never answers the code question.
+  the one-line command on the Computer tab of Connect a device". `--yes` never answers the code question in a
+  terminal; without one, a link given with it shows the digits and waits, and the inviting side alone decides.
 - **Through the running host.** `mesh join` hands the join to the running host over the control socket
   (`commands/mesh-join.ts`). Today every control call is one request and one reply, and the reply ends the connection
   (`apps/host/src/control.ts`: the handler's answer is written and the socket ended; `requestControl` resolves on

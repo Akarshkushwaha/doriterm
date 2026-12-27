@@ -23,6 +23,8 @@ export interface PendingJoin {
   readonly joinerConfirmed: boolean;
   /** Set for a request that is paired for MCP only: what its sessions may do. */
   readonly mcp?: readonly Scope[] | undefined;
+  /** The invite it came on, for the app that answers for itself: only for the invite it fetched. */
+  readonly invite?: string | undefined;
 }
 
 export type JoinDecision = "approved" | "denied" | "expired";
@@ -34,9 +36,9 @@ type AdmittedJoin = Pick<PendingJoin, "name" | "hostId" | "expiresAt">;
 export type Asking = { readonly join: ShownJoin } | { readonly outdated: string };
 
 /** A request as this host shows it anywhere: its digits stay here, because the owner types what the joining side shows. */
-export type ShownJoin = Omit<PendingJoin, "code">;
+export type ShownJoin = Omit<PendingJoin, "code" | "invite">;
 export function shownJoin(join: PendingJoin): ShownJoin {
-  const { code: _kept, ...shown } = join;
+  const { code: _code, invite: _invite, ...shown } = join;
   return shown;
 }
 
