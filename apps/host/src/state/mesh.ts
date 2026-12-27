@@ -310,6 +310,22 @@ export class MeshStore {
     return { notices, problem: problem ?? "damaged", lost };
   }
 
+  /**
+   * How many members beside this host its mesh has; undefined when that is not certain: mesh.json cannot be read, the record
+   * of joins is damaged or tells of one that mesh.json does not. A stale index throws.
+   */
+  otherMembers(): number | undefined {
+    if (this.unreadable() !== undefined) return undefined;
+    const file = this.read();
+    if (file === undefined) {
+      const { notices, problem } = this.joinLog.snapshot(new Date());
+      return notices.length > 0 || problem !== undefined ? undefined : 0;
+    }
+    const { notices, problem } = this.joinsAt(new Date(), file, new Set(file.records.map(hashOf)));
+    const members = (this.authorizeIndex()?.memberCount ?? 1) - 1;
+    return problem !== undefined || (members === 0 && notices.length > 0) ? undefined : members;
+  }
+
   /** `joinsAt` now, for a command; nothing for a host in no mesh. */
   lostJoins(): Omit<JoinsNow, "notices"> {
     const file = this.read();

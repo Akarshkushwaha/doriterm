@@ -20,6 +20,7 @@ import { PairOffers } from "./pair-surface.ts";
 import type { HostPush } from "./push/host-push.ts";
 import type { PushLink } from "./push/push-stream.ts";
 import type { SkillFile } from "./skill/bundle-macro.ts";
+import { passFor } from "./state/first-device.ts";
 import { DEFAULT_SCOPES, type Scope, SCOPES } from "./state/scopes.ts";
 import type { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 import { NO_USAGE } from "./telemetry/usage-counts.ts";
@@ -129,6 +130,7 @@ export function ownerSurfaces({
             pairing: e2ee.pairing,
             devices: e2ee.devices,
             open: (agent, ttlMs, unasked) => e2ee.hostMesh.pairDevice({ agent, ttlMs, unasked }),
+            pass: () => passFor("app", e2ee.devices, e2ee.mesh),
             agentWaiting: () => e2ee.hostMesh.pending.list().some((waiting) => waiting.kind === "agent"),
             deviceWaiting: () => e2ee.hostMesh.pending.list().some((waiting) => waiting.kind === "device"),
             relayUrl: options.relay?.url ?? DEFAULT_RELAY_URL,
@@ -138,13 +140,11 @@ export function ownerSurfaces({
       e2ee === undefined
         ? undefined
         : {
-            join: async (link: string, name: string | undefined) => {
-              const joined = await e2ee.hostMesh.join({
-                target: link,
-                fingerprint: undefined,
-                name,
-                relay: undefined,
-                yes: true,
+            join: async (link: string, name: string | undefined, show?: (digits: string) => void) => {
+              const request = { target: link, fingerprint: undefined, name, relay: undefined, yes: true };
+              const joined = await e2ee.hostMesh.join({ ...request, ask: show !== undefined }, async (digits) => {
+                show?.(digits);
+                return true;
               });
               meshJoined();
               return joined;

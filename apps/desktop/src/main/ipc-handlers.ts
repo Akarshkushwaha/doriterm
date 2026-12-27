@@ -38,7 +38,7 @@ import { pasteInvite, type PasteInviteDeps, pasteText } from "./paste-invite.ts"
 export interface IpcSender {
   readonly senderFrame: { readonly url: string } | null;
   /** The page that sent it: a forward capability is bound to it, so another window cannot use one (#449). */
-  readonly sender?: { readonly id: number } | undefined;
+  readonly sender?: { readonly id: number; send?(channel: string, value: unknown): void } | undefined;
 }
 
 /** A page that may own a dictation session: its events are sent to it until it goes (#726). */

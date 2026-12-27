@@ -25,6 +25,7 @@ import { ByteReader } from "../testing/byte-reader.ts";
 import { FakeRelay } from "../testing/fake-relay.ts";
 import { createHcSession, HELLO, type HcSession, rpcFrame } from "../testing/hc-session.ts";
 import { appOffer } from "../testing/app-offer.ts";
+import { ownerLetsIn } from "../testing/owner.ts";
 
 let stateDir: string;
 let identity: ReturnType<typeof loadHostIdentity>;
@@ -188,9 +189,15 @@ describe("pairing through the relay", () => {
     const { code } = await pairOffer();
     await expectSignedRegistration(pairingSlotOf(code));
     const tablet = generateX25519();
-    const paired = await dial(relay.open(23, pairingSlotOf(code)), tablet, { mode: "code", code, name: "tablet" });
+    const paired = await dial(relay.open(23, pairingSlotOf(code)), tablet, {
+      mode: "code",
+      code,
+      name: "tablet",
+      wait: true,
+    });
     expect(paired.kind).toBe(SessionKind.PairCode);
     expect(await relay.pairSlots.next()).toBe("clear");
+    await ownerLetsIn(stateDir, paired.handshakeHash);
     expect(devices.has(tablet.publicKey)).toBe(true);
     paired.close();
   });
@@ -199,9 +206,10 @@ describe("pairing through the relay", () => {
     const { code: offered, linkSecret } = await pairOffer();
     await expectSignedRegistration(pairingSlotOf(offered));
     const laptop = generateX25519();
-    const paired = await dial(relay.open(24), laptop, { mode: "link", linkSecret, name: "laptop" });
+    const paired = await dial(relay.open(24), laptop, { mode: "link", linkSecret, name: "laptop", wait: true });
     expect(paired.kind).toBe(SessionKind.PairLink);
     expect(await relay.pairSlots.next()).toBe("clear");
+    await ownerLetsIn(stateDir, paired.handshakeHash);
     expect(devices.has(laptop.publicKey)).toBe(true);
     paired.close();
   });

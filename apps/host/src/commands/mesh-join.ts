@@ -29,8 +29,8 @@ export const MESH_JOIN_USAGE = `usage: doriface-host mesh pair [--auto] [--no-qr
   mesh pair opens a single-use offer (10 minutes) for another machine to join this host's mesh. The running host
   serves the join and asks here before it admits the machine (--auto admits without asking, for
   scripts: the host puts the link in a file only you can read, and this prints the file's path).
-  mesh join compares a short code with the inviting machine. --yes trusts a one-line machine invite; it never
-  answers a code question. --fingerprint adds a pin from another channel on every kind of invite.
+  mesh join shows six digits that are typed on the inviting machine. --yes trusts a one-line machine invite; it never
+  answers a question in a terminal, and without one it shows the digits and waits. --fingerprint adds a pin from another channel on every kind of invite.
 
   --state-dir <dir>  the host's state (default $DORIFACE_HOST_STATE_DIR, else $XDG_STATE_HOME/doriface-host)
   --web-origin <url> print <url>/pair#… instead of doriface://pair#… (both are mesh join arguments)
@@ -167,8 +167,16 @@ async function join(args: readonly string[], out: (text: string) => void, log: (
   if (wait !== undefined) await waitForHost(stateDir, Date.now() + wait * 1000, out);
   const yes = values.yes;
   const canAsk = process.stdin.isTTY === true;
+  // With nobody to answer here, the invite's own key is what this machine goes by: it shows the digits and waits.
+  const shows = !canAsk && yes && target.kind === "link";
   const inviter = target.kind === "link" ? target.link.hostId : "the inviting machine";
   const confirm = async (code: string): Promise<boolean> => {
+    if (shows) {
+      out(
+        `This machine shows ${code}. Type these digits on the machine that made the invite, which lets this one in.\n`,
+      );
+      return true;
+    }
     out(
       `This machine shows ${code}. Have these digits typed on ${inviter}, told by a call or in person, not in the chat that carried the link.\n` +
         "Say yes here only once it says approved: if it asks for no digits or refuses them, the link leads somewhere else.\n" +
@@ -182,7 +190,7 @@ async function join(args: readonly string[], out: (text: string) => void, log: (
     name: values.name,
     relay: values.relay,
     yes,
-    ask: canAsk,
+    ask: canAsk || shows,
   };
   if (await controlIsLive(stateDir)) {
     const joined = await requestControl(stateDir, { op: "mesh-join", ...request }, confirm);
@@ -202,7 +210,7 @@ async function join(args: readonly string[], out: (text: string) => void, log: (
     name: values.name ?? core.name,
     hcId: core.id,
     yes,
-    ask: canAsk,
+    ask: canAsk || shows,
     confirm,
     relayUrl: values.relay,
     defaultRelayUrl: DEFAULT_RELAY_URL,

@@ -1,7 +1,17 @@
 import { base64urlDecode, base64urlEncode, fingerprintOf } from "@doriface/crypto";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { NOTICE_MS } from "./join-log.ts";
-import { ensureStateDir, fileStamp, isRecord, readJson, stringField, writePrivateJson } from "./files.ts";
+import type { UnaskedPass } from "./first-device.ts";
+import {
+  ensureStateDir,
+  fileStamp,
+  HOST_KEYS_FILE,
+  isRecord,
+  readJson,
+  stringField,
+  writePrivateJson,
+} from "./files.ts";
 import { withStateLock } from "./lock.ts";
 import { type Scope, scopesOf } from "./scopes.ts";
 
@@ -26,8 +36,10 @@ export interface Pairing {
   readonly name: string;
   readonly fingerprint: string;
   readonly pairedAt: string;
-  /** Nobody was asked (`pair --auto`): it stands for as long as the device is paired. */
+  /** Nobody was asked, as it was the first device of this host: it stands for as long as the device is paired. */
   readonly unasked?: true | undefined;
+  /** Its device was disconnected here, so a pairing without this whose device is gone tells of a damaged list. */
+  readonly ended?: true | undefined;
 }
 
 const fullFingerprintOf = (device: PairedDevice): string =>
@@ -108,30 +120,79 @@ export class DeviceStore {
     return this.list().some((device) => device.clientStaticPub === key);
   }
 
+  /**
+   * How many devices are paired; undefined when that is not certain: the list is not there though this host has run, or it
+   * tells of a pairing whose device it does not hold. A list that cannot be read throws.
+   */
+  count(): number | undefined {
+    const value = readJson(this.#path);
+    if (value === undefined) return existsSync(join(this.#dir, HOST_KEYS_FILE)) ? undefined : 0;
+    const paired = this.list().length;
+    if (paired > 0) return paired;
+    const told: unknown = Reflect.get(Object(value), "recent") ?? [];
+    return Array.isArray(told) && told.every((entry) => isPairing(entry) && entry.ended === true) ? 0 : undefined;
+  }
+
   /** Records a newly paired device, replacing an earlier entry for the same key, and the pairing in the same write. */
-  add(
+  add(clientStaticPub: Uint8Array, name: string, now = new Date(), mcp?: readonly Scope[]): PairedDevice {
+    return this.#locked(() => this.#store(clientStaticPub, name, now, mcp));
+  }
+
+  /**
+   * As {@link add}, for a device nobody was asked about: `decide` is asked in the same hold of the state lock that stores
+   * it, so of two at once one is the first. Undefined, and nothing stored, without a pass or while another process writes.
+   */
+  addUnasked(
     clientStaticPub: Uint8Array,
     name: string,
-    now = new Date(),
+    decide: () => UnaskedPass | undefined,
     mcp?: readonly Scope[],
-    unasked?: true,
-  ): PairedDevice {
-    const paired = { clientStaticPub: base64urlEncode(clientStaticPub), name, pairedAt: now.toISOString() };
-    const device = mcp === undefined ? paired : { ...paired, mcp };
-    return this.#locked(() => {
-      const others = this.list().filter((entry) => entry.clientStaticPub !== device.clientStaticPub);
-      const kind = mcp === undefined ? "device" : "agent";
-      const fingerprint = fingerprintOf(clientStaticPub);
-      this.#save([...others, device], {
-        id: crypto.randomUUID(),
-        kind,
-        name,
-        fingerprint,
-        pairedAt: device.pairedAt,
-        ...(unasked === true ? { unasked } : {}),
-      });
-      return device;
+  ): PairedDevice | undefined {
+    let failed: { readonly error: unknown } | undefined;
+    const stored = this.whileFree(() => {
+      const pass = decide();
+      if (pass === undefined) return undefined;
+      try {
+        return this.#store(clientStaticPub, name, new Date(), mcp, pass);
+      } catch (error) {
+        failed = { error };
+        return undefined;
+      }
     });
+    if (failed !== undefined) throw failed.error;
+    return stored;
+  }
+
+  /** Runs `fn` holding the state lock; undefined when another process holds it now, whose write nobody has read yet. */
+  whileFree<T>(fn: () => T): T | undefined {
+    try {
+      return withStateLock(this.#dir, fn, 0);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The caller holds the state lock. */
+  #store(
+    clientStaticPub: Uint8Array,
+    name: string,
+    now: Date,
+    mcp: readonly Scope[] | undefined,
+    pass?: UnaskedPass,
+  ): PairedDevice {
+    const known = { clientStaticPub: base64urlEncode(clientStaticPub), name, pairedAt: now.toISOString() };
+    const device = mcp === undefined ? known : { ...known, mcp };
+    const others = this.list().filter((entry) => entry.clientStaticPub !== device.clientStaticPub);
+    const paired: Pairing = {
+      id: crypto.randomUUID(),
+      kind: mcp === undefined ? "device" : "agent",
+      name,
+      fingerprint: fingerprintOf(clientStaticPub),
+      pairedAt: device.pairedAt,
+      ...(pass === undefined ? {} : { unasked: true }),
+    };
+    this.#save([...others, device], { paired });
+    return device;
   }
 
   /**
@@ -148,7 +209,11 @@ export class DeviceStore {
       if (removed.length > 1) {
         throw new Error(`${handle} matches ${removed.length} devices; revoke one by its full fingerprint`);
       }
-      if (removed.length > 0) this.#save(devices.filter((device) => !removed.includes(device)));
+      if (removed.length > 0)
+        this.#save(
+          devices.filter((device) => !removed.includes(device)),
+          { ended: removed },
+        );
       return removed;
     });
   }
@@ -157,7 +222,11 @@ export class DeviceStore {
   removeKeysHeld(keys: ReadonlySet<string>): readonly PairedDevice[] {
     const devices = this.list();
     const removed = devices.filter((device) => keys.has(device.clientStaticPub));
-    if (removed.length > 0) this.#save(devices.filter((device) => !keys.has(device.clientStaticPub)));
+    if (removed.length > 0)
+      this.#save(
+        devices.filter((device) => !keys.has(device.clientStaticPub)),
+        { ended: removed },
+      );
     return removed;
   }
 
@@ -166,8 +235,15 @@ export class DeviceStore {
   }
 
   /** MCP devices have a list of their own: a host from before it reads no such device, and so serves it nothing. */
-  #save(all: readonly PairedDevice[], paired?: Pairing): void {
-    const recent = [...this.recent(new Date(), all), ...(paired === undefined ? [] : [paired])];
+  #save(
+    all: readonly PairedDevice[],
+    { paired, ended = [] }: { readonly paired?: Pairing; readonly ended?: readonly PairedDevice[] },
+  ): void {
+    const gone = new Set(ended.map((device) => fingerprintOf(base64urlDecode(device.clientStaticPub))));
+    const recent = [
+      ...this.recent(new Date(), all).map((entry) => (gone.has(entry.fingerprint) ? endedPairing(entry) : entry)),
+      ...(paired === undefined ? [] : [paired]),
+    ];
     const devices = all.filter((device) => device.mcp === undefined);
     const mcp = all.flatMap(({ mcp: scopes, ...device }) => (scopes === undefined ? [] : [{ ...device, scopes }]));
     writePrivateJson(this.#path, {
@@ -178,6 +254,8 @@ export class DeviceStore {
     });
   }
 }
+
+const endedPairing = (pairing: Pairing): Pairing => ({ ...pairing, ended: true });
 
 const isPairing = (value: unknown): value is Pairing =>
   isRecord(value) &&

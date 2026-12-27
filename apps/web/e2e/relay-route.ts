@@ -17,8 +17,11 @@ export interface FakeRelayHost {
   readonly pairingLink: () => Promise<string>;
   /** The same offer's typed code, from the same round trip, so a spec can prove the code path without a second offer. */
   readonly pairingOffer: () => Promise<{ readonly link: string; readonly code: string }>;
-  /** Starts a second machine and runs `doriface-host mesh join` there with `link`; resolves with its mesh name. */
-  readonly join: (link: string) => Promise<string>;
+  /**
+   * Starts a second machine and runs `doriface-host mesh join` there with `link`; resolves with its mesh name. `typeDigits` hears
+   * the digits it shows, when the inviting host asks for them.
+   */
+  readonly join: (link: string, typeDigits?: (digits: string) => Promise<void>) => Promise<string>;
   readonly meshOffer: (auto?: boolean) => Promise<{ readonly link: string; readonly code: string }>;
   readonly memberIds: () => Promise<readonly string[]>;
   /** Renames this host's own mesh member, as `doriface-host mesh rename` does; its hc core keeps the name it had. */
@@ -476,10 +479,12 @@ async function startDriver(options: Startup): Promise<FakeRelayHost> {
         const { answered } = await protocol.next("a browser join decision");
         if (!isLine(answered) || answered["decided"] !== true) throw new Error("the host refused the compared code");
       },
-      async join(link) {
+      async join(link, typeDigits) {
         input.write(`join ${link}\n`);
         // A second core, a second host and a join through the relay: more than one startup stage's worth.
-        const { joined } = await protocol.next("a joined machine", 60_000);
+        const said = await protocol.next("a joined machine", 60_000);
+        if (typeof said["digits"] === "string") await typeDigits?.(said["digits"]);
+        const { joined } = said["digits"] === undefined ? said : await protocol.next("a joined machine", 60_000);
         if (typeof joined !== "string") throw new Error("the fake relay host printed no joined machine");
         return joined;
       },

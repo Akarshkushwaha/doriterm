@@ -572,14 +572,23 @@ test("while a computer's one-line join is open, no MCP session gets its link, wh
         else if (args[0] === "file" && scopes.some((scope) => scope === "files")) expect(told).toContain("notes.txt");
       }
     }
-    // The computer it adds, as Add this computer does, is told as one that joined without a question.
+    // An assistant is connected, so the computer it adds, as Add this computer does, comes in on its digits.
     const added = await start("added", false);
     const target = await open.promise;
-    const joined = { fingerprint: undefined, name: "added", relay: bridge.url, yes: true };
-    await requestControl(added.dir, { op: "mesh-join", target, ...joined });
-    expect(await requestControl(a.dir, { op: "mesh-status" })).toMatchObject({
-      notices: [{ name: "added", unasked: true }],
+    const joined = { fingerprint: undefined, name: "added", relay: bridge.url, yes: true, ask: true };
+    const shown = Promise.withResolvers<string>();
+    const joining = requestControl(added.dir, { op: "mesh-join", target, ...joined }, async (digits) => {
+      shown.resolve(digits);
+      return true;
     });
+    const code = await shown.promise;
+    const nonce = String(Reflect.get(Object(await requestControl(a.dir, { op: "mesh-pending" })), "nonce"));
+    expect(await requestControl(a.dir, { op: "mesh-status" })).toMatchObject({ notices: [] });
+    await requestControl(a.dir, { op: "mesh-approve", nonce, approve: true, code });
+    await joining;
+    const { notices } = Object(await requestControl(a.dir, { op: "mesh-status" }));
+    expect(notices).toMatchObject([{ name: "added" }]);
+    expect(notices[0].unasked).toBeUndefined();
   } finally {
     core.close();
     link.close();

@@ -28,7 +28,7 @@ export function meshToolDeps({ e2ee, devices, status, relayUrl, version }: MeshT
     },
     pending: () => hostMesh.pending.list().map(shownJoin),
     devices: () => devices.list(),
-    invite: async () => pairingOfferView({ identity, offer: await hostMesh.pair(false), relayUrl }),
+    invite: async () => pairingOfferView({ identity, offer: await hostMesh.pair(), relayUrl }),
     deny: (nonce) => hostMesh.pending.decide(nonce, false),
     revokeDevice: (id) => devices.revoke(id),
     revoke: (request) => meshCommands.revoke(request),

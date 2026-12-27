@@ -11,8 +11,8 @@ import type { PairOffers } from "./pair-surface.ts";
 /** How long the desktop app's `pair-offer` lives (#2805): the app redeems it at once, on a slow computer too. */
 export const APP_PAIR_OFFER_TTL_MS = 60 * 1000;
 import { intoInviteFile, requiredLink } from "./invite-file.ts";
-import { anyPaired, PAIRED_ALREADY } from "./state/first-device.ts";
-import { AUTO_OFFER_TTL_MS, pendingToWire } from "./state/pairing.ts";
+import { PAIRED_ALREADY, passFor, SHORT_OFFER_TTL_MS } from "./state/first-device.ts";
+import { pendingToWire } from "./state/pairing.ts";
 import type { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 import { shownJoin } from "./mesh/pending-joins.ts";
 
@@ -82,9 +82,10 @@ export function openControl(
           return e2ee.sessions.closeRevoked();
         case "pair": {
           if (request.auto === true) {
-            if (anyPaired(e2ee.devices, e2ee.mesh)) throw new Error(PAIRED_ALREADY);
+            const unasked = passFor("script-device", e2ee.devices, e2ee.mesh);
+            if (unasked === undefined) throw new Error(PAIRED_ALREADY);
             const link = requiredLink(request.link);
-            const offer = { mcp: request.mcp, unasked: "auto", ttlMs: AUTO_OFFER_TTL_MS } as const;
+            const offer = { mcp: request.mcp, unasked, ttlMs: SHORT_OFFER_TTL_MS };
             return intoInviteFile(e2ee, await e2ee.hostMesh.pairDevice(offer), link);
           }
           // An assistant's offer is an agent offer: its command shows the digits and waits (#2939).
@@ -119,7 +120,8 @@ export function openControl(
         }
         case "mesh-pair": {
           const link = request.auto ? requiredLink(request.link) : undefined;
-          const offer = await e2ee.hostMesh.pair(request.auto, request.ttlMs, request.scope);
+          const pass = request.auto ? passFor("script-machine", e2ee.devices, e2ee.mesh) : undefined;
+          const offer = await e2ee.hostMesh.pair(pass, request.ttlMs, request.scope);
           return link === undefined ? pendingToWire(offer) : intoInviteFile(e2ee, offer, link);
         }
         case "mesh-pending":

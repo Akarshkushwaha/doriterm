@@ -1,4 +1,5 @@
 import { JoinRefused } from "@doriface/mesh/join";
+import type { UnaskedPass, UnaskedWay } from "../state/first-device.ts";
 import type { Scope } from "../state/scopes.ts";
 
 /** A join whose committed comparison waits for both people (CLEAR section 9). */
@@ -63,8 +64,8 @@ interface Waiting {
 
 /**
  * The pending joins of this host, in memory only: they die with the offer or the host (section 10.1). The inviting
- * member approves or denies each one, on its terminal or through `mesh-approve`; `mesh pair --auto` approves without
- * asking until its offer expires.
+ * member approves or denies each one, on its terminal or through `mesh-approve`. A machine that comes in without a question
+ * never waits here.
  */
 export class PendingJoins {
   readonly #waiting = new Map<string, Waiting>();
@@ -72,15 +73,16 @@ export class PendingJoins {
   readonly #admitted = new Set<(join: AdmittedJoin) => void>();
   readonly #outdated = new Set<(name: string) => void>();
   readonly #changed = new Set<() => void>();
-  #autoUntil = 0;
+  #auto: { readonly way: UnaskedWay; readonly until: number } | undefined;
 
-  /** Approves every join until `until` (the `--auto` offer's expiry); 0 turns it off. */
-  setAuto(until: number): void {
-    this.#autoUntil = until;
+  /** The open offer has a pass until `until`: its machine may come in without a question; without a pass, none may. */
+  setAuto(pass?: UnaskedPass, until = 0): void {
+    this.#auto = pass === undefined ? undefined : { way: pass.way, until };
   }
 
-  isAuto(now = Date.now()): boolean {
-    return now < this.#autoUntil;
+  /** The way the open offer's machine may come in without a question, which its claim decides again; undefined for none. */
+  auto(now = Date.now()): UnaskedWay | undefined {
+    return this.#auto !== undefined && now < this.#auto.until ? this.#auto.way : undefined;
   }
 
   ask(join: PendingJoin, now = Date.now()): Promise<JoinDecision> {
@@ -95,7 +97,7 @@ export class PendingJoins {
       decided,
       timer,
       wrong: 0,
-      approved: join.kind === "machine" && this.isAuto(now),
+      approved: false,
     });
     const watchers = [...this.#watchers];
     this.#watchers.clear();

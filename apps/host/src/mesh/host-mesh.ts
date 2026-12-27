@@ -14,7 +14,8 @@ import { parseTarget } from "../connect/target.ts";
 import type { LiveSessions } from "../e2ee/sessions.ts";
 import type { PairingSlots } from "../pairing-slots.ts";
 import type { MeshStore, OwnCard } from "../state/mesh.ts";
-import type { PendingPairing, Unasked } from "../state/pairing.ts";
+import { SHORT_OFFER_TTL_MS, type UnaskedPass } from "../state/first-device.ts";
+import type { PendingPairing } from "../state/pairing.ts";
 import { DEFAULT_SCOPES, type Scope } from "../state/scopes.ts";
 import { type HcCore, type HcCoreOptions, hcCoreReader } from "./hc-core.ts";
 import { NOT_ASKED, type Readiness } from "./format-readiness.ts";
@@ -39,7 +40,7 @@ export interface DeviceOffer {
   readonly agent?: boolean | undefined;
   readonly ttlMs?: number | undefined;
   readonly mcp?: readonly Scope[] | undefined;
-  readonly unasked?: Unasked | undefined;
+  readonly unasked?: UnaskedPass | undefined;
 }
 
 export interface HostMeshOptions {
@@ -186,10 +187,11 @@ export class HostMesh {
   }
 
   /**
-   * Opens a mesh offer (replacing any pending offer, whose pending joins expire with it); with `auto`, its joins are
-   * admitted without asking. `check` throws when the offer pending by then must stay.
+   * Opens a mesh offer (replacing any pending offer, whose pending joins expire with it); with a `pass`, its machine may be
+   * admitted without asking: for as long as the offer lives with a script's, for two minutes with any other, after which the
+   * same offer asks. `check` throws when the offer pending by then must stay.
    */
-  async pair(auto: boolean, ttlMs?: number, scope?: string, check?: () => void): Promise<PendingPairing> {
+  async pair(pass?: UnaskedPass, ttlMs?: number, scope?: string, check?: () => void): Promise<PendingPairing> {
     if (ttlMs !== undefined && (!Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > PAIRING_TTL_MS))
       throw new Error(`mesh invite ttl must be between 1 and ${PAIRING_TTL_MS} milliseconds`);
     if (scope !== undefined && (scope.length === 0 || scope.length > 128))
@@ -203,7 +205,8 @@ export class HostMesh {
       this.resumes.clear();
     });
     this.#offerExpiresAt = offer.expiresAt;
-    this.pending.setAuto(auto ? offer.expiresAt : 0);
+    const short = pass !== undefined && pass.way !== "script-machine";
+    this.pending.setAuto(pass, short ? Math.min(offer.expiresAt, Date.now() + SHORT_OFFER_TTL_MS) : offer.expiresAt);
     return offer;
   }
 
@@ -216,7 +219,7 @@ export class HostMesh {
     this.#refuseLocalOnly();
     this.pending.expireAll();
     // The device offer replaces the mesh offer, and an --auto window ends with the offer it was opened for (#2993).
-    this.pending.setAuto(0);
+    this.pending.setAuto();
     this.resumes.clear();
     return this.#options.slots.open(
       false,
@@ -232,7 +235,7 @@ export class HostMesh {
   /** A `mesh join` withdrew this host's mesh offer: its pending joins expire with it and its relay slot is released. */
   offerWithdrawn(): void {
     this.pending.expireAll();
-    this.pending.setAuto(0);
+    this.pending.setAuto();
     this.resumes.clear();
     this.#offerExpiresAt = 0;
     this.#options.slots.sync();

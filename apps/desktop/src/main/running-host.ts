@@ -12,6 +12,10 @@ import type { HostCommand } from "./host-command.ts";
 import { pairOfferAnswer } from "./pair-offer.ts";
 
 const DEFAULT_ANSWER_TIMEOUT_MS = 10_000;
+/** While its digits show, a join waits for a person at the inviting computer: as long as the invite, and its last minute. */
+export const JOIN_ANSWER_MS = 11 * 60_000;
+/** The invite came with its computer's key, so this side has nothing to compare: it shows the digits and goes on. */
+const CONFIRMED = `${JSON.stringify({ confirm: true })}\n`;
 const MAX_ANSWER_BYTES = 1024 * 1024;
 const NO_ANSWER_IN_TIME = "This computer's host did not answer in time.";
 const ANSWER_TOO_LARGE = "This computer's host sent an answer that was too large.";
@@ -39,8 +43,10 @@ export function requestRunningHost(
   command: HostCommand,
   timeoutMs = DEFAULT_ANSWER_TIMEOUT_MS,
   platform: NodeJS.Platform = process.platform,
+  /** Shows the digits of a join, which the person types on the inviting computer; the host's answer then takes as long. */
+  show?: (digits: string) => void,
 ): Promise<RunningHostReply> {
-  if (platform === "win32") return askThroughProgram(command, stateDir, request, timeoutMs);
+  if (platform === "win32") return askThroughProgram(command, stateDir, request, timeoutMs, show);
   const problem = controlSocketPathProblem(stateDir);
   if (problem !== undefined) return Promise.resolve({ kind: "unavailable", reason: problem.message });
   const path = controlSocketPath(stateDir);
@@ -62,7 +68,8 @@ export function requestRunningHost(
       socket.destroy();
       resolve(reply);
     };
-    const timer = setTimeout(() => done({ kind: "unavailable", reason: NO_ANSWER_IN_TIME }), timeoutMs);
+    const late = (): void => done({ kind: "unavailable", reason: NO_ANSWER_IN_TIME });
+    let timer = setTimeout(late, timeoutMs);
     socket.setEncoding("utf8");
     socket.once("connect", () => {
       connected = true;
@@ -76,7 +83,14 @@ export function requestRunningHost(
         return done({ kind: "unavailable", reason: ANSWER_TOO_LARGE });
       }
       const end = text.indexOf("\n");
-      if (end !== -1) done(parseControlReply(text.slice(0, end)));
+      if (end === -1) return;
+      const digits = show === undefined ? undefined : digitsIn(text.slice(0, end));
+      if (digits === undefined) return done(parseControlReply(text.slice(0, end)));
+      text = text.slice(end + 1);
+      clearTimeout(timer);
+      timer = setTimeout(late, JOIN_ANSWER_MS);
+      show?.(digits);
+      socket.write(CONFIRMED);
     });
     socket.once("error", (error) =>
       done(connected ? { kind: "unavailable", reason: error.message } : { kind: "no-host" }),
@@ -101,6 +115,7 @@ function askThroughProgram(
   stateDir: string,
   request: Readonly<Record<string, unknown>>,
   timeoutMs: number,
+  show?: (digits: string) => void,
 ): Promise<RunningHostReply> {
   return new Promise((resolve) => {
     const child = spawn(file, [...args, CONTROL_REQUEST, stateDir], { windowsHide: true });
@@ -117,16 +132,23 @@ function askThroughProgram(
         reason: `This computer's host could not be asked: ${why.trim()}`,
         hostUnknown: true,
       });
-    const timer = setTimeout(
-      () => done({ kind: "unavailable", reason: NO_ANSWER_IN_TIME, hostUnknown: true }),
-      timeoutMs,
-    );
+    const late = (): void => done({ kind: "unavailable", reason: NO_ANSWER_IN_TIME, hostUnknown: true });
+    let timer = setTimeout(late, timeoutMs);
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       text += chunk;
       if (text.length > MAX_ANSWER_BYTES) return done({ kind: "unavailable", reason: ANSWER_TOO_LARGE });
       const end = text.indexOf("\n");
       if (end === -1) return;
       const line = text.slice(0, end).trimEnd();
+      const digits = show === undefined ? undefined : digitsIn(line);
+      if (digits !== undefined) {
+        text = text.slice(end + 1);
+        clearTimeout(timer);
+        timer = setTimeout(late, JOIN_ANSWER_MS);
+        show?.(digits);
+        child.stdin.write(CONFIRMED);
+        return;
+      }
       done(line === NO_HOST_LINE ? { kind: "no-host" } : parseControlReply(line));
     });
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => (said = (said + chunk).slice(-SAID_CHARS)));
@@ -137,6 +159,18 @@ function askThroughProgram(
     // Left open: its end tells the program that this app is gone.
     child.stdin.write(`${JSON.stringify(request)}\n`);
   });
+}
+
+/** The digits of a join the host asks to show, before its answer; undefined for any other line. */
+function digitsIn(line: string): string | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  const digits: unknown = Reflect.get(Object(value), "code");
+  return Reflect.get(Object(value), "state") === "code" && typeof digits === "string" ? digits : undefined;
 }
 
 function parseControlReply(line: string): RunningHostReply {

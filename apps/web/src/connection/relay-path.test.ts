@@ -1,6 +1,6 @@
 import { base64urlEncode, generateX25519, rawStaticKey } from "@doriface/crypto";
 import { DEFAULT_HANDSHAKE_TIMEOUT_MS, HcConnection } from "@doriface/client";
-import { startHost, type Host } from "@doriface/host";
+import { DeviceStore, startHost, type Host } from "@doriface/host";
 import { createHcSession, FakeRelay, type HcSession, RelayClientBridge } from "@doriface/host/testing";
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -27,6 +27,9 @@ let hc: HcSession;
 let host: Host;
 
 async function newOffer(): Promise<{ readonly link: PairingOffer; readonly code: string }> {
+  // Only the first device comes in without its digits typed, which is not what these tests are about.
+  const devices = new DeviceStore(stateDir);
+  for (const { clientStaticPub } of devices.list()) devices.revoke(clientStaticPub);
   const { url, code } = await appOffer(stateDir);
   const parsed = parsePairingFragment(new URL(url).hash);
   if (!parsed.ok) throw new Error(parsed.reason);

@@ -1,9 +1,10 @@
 import { base64urlEncode, fingerprintOf, generateX25519 } from "@doriface/crypto";
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEVICES_FILE, DeviceStore } from "./devices.ts";
+import { passOf } from "../testing/passes.ts";
 import { NOTICE_MS } from "./join-log.ts";
 
 const scratch = (): string => mkdtempSync(join(tmpdir(), "dh-recent-"));
@@ -31,7 +32,9 @@ test("a pairing that nobody was asked about stands for as long as its device is 
   const store = new DeviceStore(scratch());
   const paired = new Date("2026-12-01T09:00:00.000Z");
   const { publicKey } = generateX25519();
-  store.add(publicKey, "claude", paired, ["read"], true);
+  setSystemTime(paired);
+  store.addUnasked(publicKey, "claude", () => passOf("script-device"), ["read"]);
+  setSystemTime();
   // Another device's pairing, long after the 7 days, writes the file again.
   store.add(generateX25519().publicKey, "phone", new Date("2026-12-20T09:00:00.000Z"));
   const names = () => store.recent(new Date("2027-03-01T09:00:00.000Z")).map(({ name }) => name);

@@ -4,6 +4,7 @@ import { OPEN_POLICY, type PlanPolicy, requireWithin } from "@doriface/policy";
 import type { AuthorizeIndex } from "../mesh/authorize-index.ts";
 import type { JoinDecision, PendingJoin, PendingJoins } from "../mesh/pending-joins.ts";
 import type { DeviceStore } from "../state/devices.ts";
+import type { UnaskedPass } from "../state/first-device.ts";
 import type { PairingClaim } from "../state/pairing.ts";
 
 export type Admission = { readonly ok: true } | { readonly ok: false; readonly code: number; readonly reason: string };
@@ -11,27 +12,30 @@ export type Admission = { readonly ok: true } | { readonly ok: false; readonly c
 /** What the approval gate needs of the host's pending joins: it asks and expires, and never decides. */
 export type PairingApprovals = Pick<PendingJoins, "ask" | "expire" | "outdated">;
 
+/** A mesh member's key pairs no device, whoever would let it in, so nobody is asked about it. */
+export function keyRefusal(mesh: AuthorizeIndex | undefined, clientStatic: Uint8Array): Admission | undefined {
+  return mesh?.claimsKey(base64urlEncode(clientStatic)) === true
+    ? { ok: false, code: CloseCode.UnknownDevice, reason: "this key belongs to a mesh member" }
+    : undefined;
+}
+
 /** Stores a device whose pairing completed, unless its key is a mesh member's or the plan has no room for it. */
 function storeDevice(
   devices: DeviceStore,
   clientStatic: Uint8Array,
-  name: string,
   mesh: AuthorizeIndex | undefined,
   policy: PlanPolicy,
-  mcp: PairingClaim["mcp"],
-  /** The offer let it in without a question to anybody. */
-  unasked?: true,
+  add: () => unknown,
 ): Admission {
-  if (mesh?.claimsKey(base64urlEncode(clientStatic)) === true) {
-    return { ok: false, code: CloseCode.UnknownDevice, reason: "this key belongs to a mesh member" };
-  }
+  const refused = keyRefusal(mesh, clientStatic);
+  if (refused !== undefined) return refused;
   try {
     const paired = devices.list();
     if (!paired.some((device) => device.clientStaticPub === base64urlEncode(clientStatic))) {
       const room = requireWithin(policy, "devices", paired.length);
       if (!room.allowed) return { ok: false, code: CloseCode.UnknownDevice, reason: room.message };
     }
-    devices.add(clientStatic, name, new Date(), mcp, unasked);
+    add();
   } catch (error) {
     return { ok: false, code: 1011, reason: `cannot store the paired device: ${String(error)}` };
   }
@@ -41,7 +45,8 @@ function storeDevice(
 const USED = { ok: false, code: CloseCode.UnknownDevice, reason: "the pairing offer was already used" } as const;
 
 /**
- * Finishes a confirmed pairing: burns the offer first, then stores the device. A second handshake that confirmed with
+ * Finishes a confirmed pairing nobody is asked about, which `decide` lets in as it is stored; undefined when that is no
+ * longer so, and the owner must be asked. It burns the offer first, then stores the device. A second handshake that confirmed with
  * an already used offer is refused, and a store failure leaves the offer burned rather than reusable.
  */
 export function admitPairing(
@@ -49,12 +54,16 @@ export function admitPairing(
   devices: DeviceStore,
   clientStatic: Uint8Array,
   name: string,
+  decide: () => UnaskedPass | undefined,
   mesh?: AuthorizeIndex | undefined,
   policy: PlanPolicy = OPEN_POLICY,
-): Admission {
+): Admission | undefined {
   if (!claim.complete()) return USED;
-  // The app's own offer is one a person opened and shows; a script's is not.
-  return storeDevice(devices, clientStatic, name, mesh, policy, claim.mcp, claim.unasked === "auto" ? true : undefined);
+  let stored = true;
+  const admission = storeDevice(devices, clientStatic, mesh, policy, () => {
+    stored = devices.addUnasked(clientStatic, name, decide, claim.mcp) !== undefined;
+  });
+  return stored ? admission : undefined;
 }
 
 /** What the pairing session ends with when an owner did not approve the device in time. */
@@ -67,6 +76,8 @@ export const OUTDATED = "update the app on this device, then connect again with 
 
 export interface AskedPairing {
   readonly claim: PairingClaim;
+  /** This very handshake has burned the offer already. */
+  readonly spent?: boolean | undefined;
   readonly approvals: PairingApprovals | undefined;
   /** How the device came: the relay, or this host's network listener. */
   readonly via: "relay" | "lan";
@@ -104,7 +115,7 @@ export async function approveDevice(
     pairing.outdated();
     return { ok: false, code: CloseCode.UnknownDevice, reason: OUTDATED };
   }
-  if (!claim.complete()) {
+  if (pairing.spent !== true && !claim.complete()) {
     if (waits) pairing.refused("used");
     return USED;
   }
@@ -133,5 +144,5 @@ export async function approveDevice(
     if (waits) pairing.refused(decision);
     return { ok: false, code: CloseCode.UnknownDevice, reason: APPROVAL_REFUSALS[decision] };
   }
-  return storeDevice(devices, clientStatic, name, mesh, policy, claim.mcp);
+  return storeDevice(devices, clientStatic, mesh, policy, () => devices.add(clientStatic, name, new Date(), claim.mcp));
 }

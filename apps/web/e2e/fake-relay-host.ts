@@ -26,6 +26,7 @@ import { loadHostIdentity } from "../../host/src/state/host-keys.ts";
 import { pairingArtifact } from "../../host/src/pair-link.ts";
 import { isJsonObject } from "@doriface/protocol";
 import { appOffer } from "../../host/src/testing/app-offer.ts";
+import { typingOwner } from "../../host/src/testing/typing-owner.ts";
 
 const started = Date.now();
 const say = (line: Readonly<Record<string, unknown>>): void => {
@@ -81,6 +82,9 @@ let joiner:
     }
   | undefined;
 
+/** The digits the joining machine prints for the owner, once it is asked for them. */
+const shownDigits = (printed: string): string | undefined => /This machine shows (\d{3} \d{3})\./.exec(printed)?.[1];
+
 /** What the one-line command on the Computer tab of Connect a device does on the machine to add, minus the install: its host joins with the link. */
 async function joinWith(link: string): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), "dw-fake-joiner-"));
@@ -104,7 +108,16 @@ async function joinWith(link: string): Promise<string> {
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  let stdout = "";
+  const said = async (): Promise<void> => {
+    for await (const chunk of proc.stdout) {
+      const before = shownDigits(stdout);
+      stdout += Buffer.from(chunk).toString();
+      const digits = shownDigits(stdout);
+      if (before === undefined && digits !== undefined) say({ digits });
+    }
+  };
+  const [stderr] = await Promise.all([new Response(proc.stderr).text(), said()]);
   if ((await proc.exited) !== 0) throw new Error(`mesh join failed: ${stdout}${stderr}`);
   return "joiner";
 }
@@ -144,7 +157,11 @@ async function shutdown(code: number): Promise<void> {
 process.once("SIGTERM", () => void shutdown(0));
 process.once("SIGINT", () => void shutdown(0));
 
+/** The owner types the digits of a device on an ordinary offer; on `asking-link` a spec does. */
+let ownerLeaves: (() => void) | undefined;
+
 async function pairingOffer(): Promise<{ readonly link: string; readonly code: string }> {
+  ownerLeaves ??= typingOwner();
   const { url, code } = await appOffer(stateDir, { webOrigin: webOrigin ?? "", relayUrl: relayAddress ?? "" });
   return { link: url, code };
 }
@@ -191,6 +208,8 @@ try {
     else if (line === "mesh-link" || line === "asking-link") {
       // `asking-link` is what `doriface-host pair` prints in a terminal: its host asks before it lets the device in.
       const mesh = line !== "asking-link";
+      ownerLeaves?.();
+      ownerLeaves = undefined;
       const offer = pendingFromWire(
         await requestControl(stateDir, mesh ? { op: "mesh-pair", auto: false } : { op: "pair" }),
       );

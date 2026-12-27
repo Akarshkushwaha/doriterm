@@ -19,6 +19,7 @@ import {
   stringField,
   writePrivateJson,
 } from "./files.ts";
+import { UNASKED_WAYS, type UnaskedPass, type UnaskedWay } from "./first-device.ts";
 import { DEFAULT_LOCK_TIMEOUT_MS, withStateLock } from "./lock.ts";
 import { type Scope, scopesOf } from "./scopes.ts";
 
@@ -44,21 +45,13 @@ export interface PendingPairing extends PairingOffer {
   /** Pairs a device for MCP only, and what its sessions may do. */
   readonly mcp?: readonly Scope[] | undefined;
   /** Why the owner is not asked before the device is paired. An offer without a reason asks. */
-  readonly unasked?: Unasked | undefined;
+  readonly unasked?: UnaskedWay | undefined;
   /** The name this host gave the file in `invites` that holds a script's link; the file is deleted with the offer. */
   readonly file?: string | undefined;
 }
 
-/**
- * `auto`: `doriface-host pair --auto`, for the first device of a new host. `app`: shown by this computer's own app, as a QR
- * code or a link.
- */
-const UNASKED = ["auto", "app"] as const;
-export type Unasked = (typeof UNASKED)[number];
-/** How long a script's offer lives: it uses the link at once. */
-export const AUTO_OFFER_TTL_MS = 2 * 60 * 1000;
 const unaskedIn = (value: Readonly<Record<string, unknown>>) => {
-  const reason = UNASKED.find((known) => known === value["unasked"]);
+  const reason = UNASKED_WAYS.find((known) => known === value["unasked"]);
   return reason === undefined ? {} : { unasked: reason };
 };
 
@@ -119,7 +112,7 @@ export interface PairingClaim {
   readonly agent: boolean;
   /** What the offer lets an MCP device do; undefined pairs an ordinary device. */
   readonly mcp?: readonly Scope[] | undefined;
-  readonly unasked?: Unasked | undefined;
+  readonly unasked?: UnaskedWay | undefined;
   readonly expiresAt: number;
   /**
    * The handshake completed: burns the whole offer (code and link secret) and returns whether this was its first
@@ -175,7 +168,7 @@ export class PairingStore {
     ttlMs?: number,
     scope?: string,
     mcp?: readonly Scope[],
-    unasked?: Unasked,
+    unasked?: UnaskedPass,
   ): PendingPairing {
     const created = createPairingOffer(now);
     const pending = {
@@ -187,7 +180,7 @@ export class PairingStore {
       agent: agent && !mesh,
       ...(scope === undefined ? {} : { scope }),
       ...(mcp === undefined ? {} : { mcp }),
-      ...(unasked === undefined ? {} : { unasked }),
+      ...(unasked === undefined ? {} : { unasked: unasked.way }),
     };
     this.#locked(() => {
       this.#dropFile();

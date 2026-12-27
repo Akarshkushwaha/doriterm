@@ -1,6 +1,10 @@
-import { agentPairingCode, CloseCode } from "@doriface/crypto";
+import { agentPairingCode, CloseCode, generateX25519 } from "@doriface/crypto";
 import { describe, expect, test } from "bun:test";
-import { linkOf, pairingHost, runSession } from "../testing/pairing-harness.ts";
+import { machine, MeshFixture } from "../testing/mesh-history.ts";
+import { passOf } from "../testing/passes.ts";
+import { letIn, linkOf, pairingHost, runSession } from "../testing/pairing-harness.ts";
+import { passFor } from "../state/first-device.ts";
+import { admitPairing } from "./admit.ts";
 
 /** An agent offer redeemed over its link: the request the owner is asked about, and the session that waits on it. */
 async function agentAsks() {
@@ -70,6 +74,64 @@ describe("an agent offer's pairing waits for an owner (#2939)", () => {
     expect(host.approvals.list()).toEqual([]);
     expect(host.approvals.decide(join.nonce, true, join.code)).toBe(false);
     expect(host.deps.devices.list()).toEqual([]);
+  });
+
+  test.each(["a device", "another member of the mesh"] as const)(
+    "the app's offer, opened while nothing was connected, asks once %s is connected before it is used",
+    async (what) => {
+      let mesh: MeshFixture | undefined;
+      const host = pairingHost({
+        mesh: (dir) => {
+          mesh = new MeshFixture(dir, machine("studio"));
+          return mesh.store;
+        },
+      });
+      expect(host.pairing.read()?.unasked).toBe("app");
+      if (what === "a device") host.deps.devices.add(generateX25519().publicKey, "first");
+      else mesh?.admit(mesh.founder, machine("laptop"));
+      const run = runSession(host, { kind: "lan" }, { ...linkOf(host, "second"), wait: true });
+      const join = await host.approvals.next();
+      expect(join).toMatchObject({ kind: "device", name: "second" });
+      expect(host.deps.devices.list().map(({ name }) => name)).not.toContain("second");
+      host.approvals.decide(join.nonce, true, join.code);
+      expect(await run.host).toBeDefined();
+      expect(host.deps.devices.list().map(({ name }) => name)).toContain("second");
+      // It was asked about, so the log does not say otherwise.
+      expect(host.logs).toContain('asking the owner about "second": it is not certain to be the first device');
+      expect(host.logs).toContain('paired device "second"');
+    },
+  );
+
+  test("a claim that comes while another process writes the devices is asked about", async () => {
+    const host = pairingHost();
+    Object.assign(host.deps.devices, { whileFree: () => undefined });
+    const run = runSession(host, { kind: "lan" }, { ...linkOf(host, "phone"), wait: true });
+    await letIn(host);
+    expect(await run.host).toBeDefined();
+    expect(host.deps.devices.recent(new Date())).toMatchObject([{ name: "phone" }]);
+    expect(host.deps.devices.recent(new Date())[0]?.unasked).toBeUndefined();
+  });
+
+  test("of two devices at once, on one invite or on two, one comes in without a question", async () => {
+    const one = pairingHost();
+    const same = ["a", "b"].map((name) => runSession(one, { kind: "lan" }, linkOf(one, name)).host);
+    expect((await Promise.all(same)).filter((secure) => secure !== undefined)).toHaveLength(1);
+    expect(one.deps.devices.list()).toHaveLength(1);
+
+    const two = pairingHost();
+    // Both claims stand before either device is stored: the second invite took the first one's place meanwhile.
+    const claims = [0, 1].map(() => {
+      const claim = two.pairing.claimLink();
+      two.pairing.offer(Date.now(), false, false, undefined, undefined, undefined, passOf("app"));
+      if ("refused" in claim) throw new Error(claim.reason);
+      return claim;
+    });
+    const decide = () => passFor("app", two.deps.devices, undefined);
+    const admitted = claims.map((claim, index) =>
+      admitPairing(claim, two.deps.devices, generateX25519().publicKey, `phone ${index}`, decide),
+    );
+    expect(admitted).toEqual([{ ok: true }, undefined]);
+    expect(two.deps.devices.list().map(({ name }) => name)).toEqual(["phone 0"]);
   });
 
   test("a host that cannot ask an owner refuses an agent and stores nothing (#2993)", async () => {

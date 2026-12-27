@@ -9,12 +9,13 @@ import { clearRosterResumes, fixture, open, required } from "../testing/roster-r
 import { exchange, setup } from "../testing/roster-harness.ts";
 import { welcome } from "../testing/client-propagation-harness.ts";
 import { PendingJoins } from "./pending-joins.ts";
+import { passOf } from "../testing/passes.ts";
 
 afterEach(clearRosterResumes);
 
 function autoJoins(): PendingJoins {
   const pending = new PendingJoins();
-  pending.setAuto(Date.now() + 60_000);
+  pending.setAuto(passOf("script-machine"), Date.now() + 60_000);
   return pending;
 }
 
@@ -95,7 +96,7 @@ describe("every way to join records one notice on this host, with the fields at 
 async function clientJoin(name: string) {
   const f = fixture();
   const client = side(name);
-  await f.host.pair(false);
+  await f.host.pair();
   const dial = await open(f, "pair", client);
   const lines = new MeshLines(required(dial.joined), ["offer", "reveal", "records", "done", "refused"]);
   f.host.serve(required(dial.host));

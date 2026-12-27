@@ -21,21 +21,15 @@ import { REMOVED_READING } from "../mesh/roster-removal.ts";
 import type { DeviceStore } from "../state/devices.ts";
 import type { McpSwitch } from "../state/mcp-switch.ts";
 import type { MeshStore } from "../state/mesh.ts";
-import {
-  type ClaimRefusal,
-  JOIN_ON_DEVICE_OFFER,
-  type PairingClaim,
-  type PairingStore,
-  type Unasked,
-} from "../state/pairing.ts";
+import { type ClaimRefusal, JOIN_ON_DEVICE_OFFER, type PairingClaim, type PairingStore } from "../state/pairing.ts";
 import type { HostEvents } from "../telemetry/host-events.ts";
-import { type Admission, admitPairing, approveDevice, type PairingApprovals } from "./admit.ts";
+import { type Admission, admitPairing, approveDevice, keyRefusal, type PairingApprovals } from "./admit.ts";
 import { authorizationOf, handshakeRefusalLine, sessionPeer } from "./authorize.ts";
 import { logRetired, reportPairing } from "./pairing-report.ts";
 import type { PreparedHello } from "./prepared-hello.ts";
 import { rememberClass, sessionClassOf } from "./session-class.ts";
 import { rememberSuite, suiteRefusal, type SuitePolicy } from "./suite-policy.ts";
-import { anyPaired } from "../state/first-device.ts";
+import { passFor, type UnaskedPass, type UnaskedWay } from "../state/first-device.ts";
 
 /**
  * Where a session arrived: the direct listener, or a relay session (`openSlot` is the slot a `?pair` session named).
@@ -110,14 +104,18 @@ export function spendMeshOffer(secure: SecureLink): boolean {
 
 const HELLO_LINE = new TextEncoder().encode(HELLO_REQUEST_LINE);
 
-/** Every offer asks but the app's own, and a script's for the first device of a new host. */
-const mustAsk = (claim: PairingClaim, { devices, mesh }: Pick<E2eeDeps, "devices" | "mesh">): boolean =>
-  claim.unasked === undefined || (claim.unasked === "auto" && anyPaired(devices, mesh));
+/** The decision on a device that came on an offer opened without a question; undefined for an offer that asks. */
+const unaskedOf = (
+  { unasked: way }: PairingClaim,
+  { devices, mesh }: Pick<E2eeDeps, "devices" | "mesh">,
+): (() => UnaskedPass | undefined) | undefined => (way === undefined ? undefined : () => passFor(way, devices, mesh));
 
 /** Why no owner was asked, as the log says it beside the device. */
-const UNASKED_WORDS: Readonly<Record<Unasked, string>> = {
-  auto: " without asking: its offer was opened with pair --auto",
-  app: " from this computer's app",
+const UNASKED_WORDS: Readonly<Record<UnaskedWay, string>> = {
+  app: " from this computer's app, without asking: it is the first device of this host",
+  "one-line": " without asking: it is the first device of this host",
+  "script-device": " without asking: its offer was opened with pair --auto",
+  "script-machine": " without asking: its offer was opened with mesh pair --auto",
 };
 
 /**
@@ -282,29 +280,38 @@ export async function acceptE2ee(
     deps.log(`mesh join from "${deviceName}"`);
   } else if (secure.kind !== SessionKind.Session) {
     const index = meshIndex(deps);
-    const admitted =
-      claim === undefined || "refused" in index
-        ? REFUSED_CLAIM
-        : claim.agent || mustAsk(claim, deps)
-          ? await approveDevice(
-              {
-                claim,
-                via: transport.kind,
-                waits: asked?.wait === true,
-                waiting: (waitMs) => secure.send(pairingWaitLine(waitMs)),
-                outdated: () => secure.send(PAIRING_OUTDATED_LINE),
-                refused: (reason) => secure.send(pairingRefusedLine(reason)),
-                approvals: deps.approvals,
-                handshakeHash: secure.handshakeHash,
-                clientStatic: secure.remoteStatic,
-                name: deviceName,
-                closed: closedOf(secure),
-              },
-              deps.devices,
-              index.index,
-              deps.policy,
-            )
-          : admitPairing(claim, deps.devices, secure.remoteStatic, deviceName, index.index, deps.policy);
+    const decide = claim === undefined || claim.agent ? undefined : unaskedOf(claim, deps);
+    // Asked now, as the invite is claimed: what is connected may have changed since it was opened.
+    const passes = decide !== undefined && deps.devices.whileFree(decide) !== undefined;
+    let admitted: Admission | undefined =
+      claim === undefined || "refused" in index ? REFUSED_CLAIM : keyRefusal(index.index, secure.remoteStatic);
+    if (admitted === undefined && claim !== undefined && decide !== undefined && passes && !("refused" in index))
+      admitted = admitPairing(claim, deps.devices, secure.remoteStatic, deviceName, decide, index.index, deps.policy);
+    const unasked = admitted === undefined ? undefined : claim?.unasked;
+    if (admitted === undefined && claim !== undefined && !("refused" in index)) {
+      if (decide !== undefined)
+        deps.log(`asking the owner about "${deviceName}": it is not certain to be the first device`);
+      admitted = await approveDevice(
+        {
+          claim,
+          spent: passes,
+          via: transport.kind,
+          waits: asked?.wait === true,
+          waiting: (waitMs) => secure.send(pairingWaitLine(waitMs)),
+          outdated: () => secure.send(PAIRING_OUTDATED_LINE),
+          refused: (reason) => secure.send(pairingRefusedLine(reason)),
+          approvals: deps.approvals,
+          handshakeHash: secure.handshakeHash,
+          clientStatic: secure.remoteStatic,
+          name: deviceName,
+          closed: closedOf(secure),
+        },
+        deps.devices,
+        index.index,
+        deps.policy,
+      );
+    }
+    admitted ??= REFUSED_CLAIM;
     if (!admitted.ok) {
       reportPairing(deps, secure, { code: admitted.code });
       deps.log(`e2ee: close code=${admitted.code} source=pairing-admission: ${admitted.reason}`);
@@ -312,7 +319,6 @@ export async function acceptE2ee(
       return undefined;
     }
     reportPairing(deps, secure, undefined);
-    const unasked = claim?.agent === false ? claim.unasked : undefined;
     deps.log(`paired device "${deviceName}"${unasked === undefined ? "" : UNASKED_WORDS[unasked]}`);
   }
   rememberSuite(secure, deps.suite);

@@ -25,6 +25,8 @@ export interface PairingOfferView {
   readonly slot: PendingPairing["slot"];
   /** False once the code was used up (`PAIRING_CODE_ATTEMPTS`) or the relay holds no slot for it. */
   readonly codeUsable: boolean;
+  /** The device that uses it shows six digits, which the owner types before it is let in. */
+  readonly asks: boolean;
   /** Set when the offer pairs a device for MCP only: what its sessions may do. */
   readonly mcp?: readonly Scope[];
   /** Every scope this host knows. With `machines` among them, each other scope holds for this machine alone. */
@@ -66,6 +68,7 @@ export function pairingOfferView({
     expiresAt: offer.expiresAt,
     slot: offer.slot,
     codeUsable: offer.slot === "registered" && !codeRetired(offer),
+    asks: offer.agent || offer.unasked === undefined,
     ...(offer.mcp === undefined ? {} : { mcp: offer.mcp }),
     mcpScopes: SCOPES,
   };

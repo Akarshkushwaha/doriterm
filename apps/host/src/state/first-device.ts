@@ -1,9 +1,59 @@
 import type { DeviceStore } from "./devices.ts";
 import type { MeshStore } from "./mesh.ts";
 
-export const PAIRED_ALREADY =
-  "a device is paired with this host already: run doriface-host pair in a terminal, which asks you before anything connects";
+/**
+ * The ways an invite that asks nobody is opened: the app's own (its QR code and link), a computer added by one line or by
+ * Add this computer, and the two commands of a script, `pair --auto` and `mesh pair --auto`.
+ */
+export const UNASKED_WAYS = ["app", "one-line", "script-device", "script-machine"] as const;
+export type UnaskedWay = (typeof UNASKED_WAYS)[number];
 
-/** Whether anything is connected to this host for good: a paired device, or another member of its mesh. */
-export const anyPaired = (devices: DeviceStore, mesh: MeshStore | undefined): boolean =>
-  devices.list().length > 0 || (mesh?.authorizeIndex()?.memberCount ?? 0) > 1 || mesh?.unreadable() !== undefined;
+/**
+ * Lets one device or machine in without a question. Only {@link passFor} makes one: the class itself is not exported, and
+ * everything that opens such an invite or stores who came in on it takes a pass, so a new way in cannot leave it out.
+ */
+class Pass {
+  readonly #way: UnaskedWay;
+
+  constructor(way: UnaskedWay) {
+    this.#way = way;
+  }
+
+  get way(): UnaskedWay {
+    return this.#way;
+  }
+}
+export type { Pass as UnaskedPass };
+
+/** Who is connected to this host for good: paired devices and the other members of its mesh. */
+export type Connected = "nobody" | "somebody" | "unknown";
+
+/** "unknown" for a list or a record that cannot be read, is damaged, or misses an entry another one tells of. */
+export function connectedTo(devices: DeviceStore, mesh: MeshStore | undefined): Connected {
+  try {
+    const paired = devices.count();
+    const members = mesh === undefined ? 0 : mesh.otherMembers();
+    if (paired === undefined || members === undefined) return "unknown";
+    return paired + members === 0 ? "nobody" : "somebody";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * The one decision on an invite that asks nobody, made as it is opened and again as it is claimed: only the first to connect
+ * to a host comes in without a question, and only when it is certain to be the first. Undefined: the owner is asked.
+ *
+ * The one exception is `mesh pair --auto`. Its owner runs it for each machine of a mesh, and its link is in a file only
+ * that user can read, so other members do not stand in its way.
+ */
+export function passFor(way: UnaskedWay, devices: DeviceStore, mesh: MeshStore | undefined): Pass | undefined {
+  if (way === "script-machine") return new Pass(way);
+  return connectedTo(devices, mesh) === "nobody" ? new Pass(way) : undefined;
+}
+
+/** How long an invite that asks nobody lives, and any the app shows: its device is at hand. */
+export const SHORT_OFFER_TTL_MS = 2 * 60 * 1000;
+
+export const PAIRED_ALREADY =
+  "a device is paired with this host already, or it cannot be told: run doriface-host pair in a terminal, which asks you before anything connects";

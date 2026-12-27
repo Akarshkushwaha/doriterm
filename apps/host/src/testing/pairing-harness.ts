@@ -18,6 +18,7 @@ import { PendingJoins } from "../mesh/pending-joins.ts";
 import { DeviceStore } from "../state/devices.ts";
 import type { MeshStore } from "../state/mesh.ts";
 import { PairingStore } from "../state/pairing.ts";
+import { passOf } from "./passes.ts";
 
 /** A host with a fresh state dir and one open offer, and a way to run one client session against it. */
 export function pairingHost(
@@ -39,7 +40,7 @@ export function pairingHost(
   const logs: string[] = [];
   const log = (line: string): void => void logs.push(line);
   const pairing = new PairingStore(dir, log);
-  const unasked = options.asks === true ? undefined : "app";
+  const unasked = options.asks === true ? undefined : passOf("app");
   const offer = pairing.offer(
     Date.now(),
     options.meshOffer === true,
@@ -99,6 +100,12 @@ export function runSession(
     () => undefined,
   );
   return { clientEnd, hostEnd, host: hostSide, client };
+}
+
+/** The owner's answer to the device that asks next, by the digits its own handshake gives. */
+export async function letIn(host: PairingHost): Promise<void> {
+  const { nonce, code } = await host.approvals.next();
+  host.approvals.decide(nonce, true, code);
 }
 
 export const codeOf = (host: PairingHost, name = "phone", code = host.offer.code): PairingSecret => ({

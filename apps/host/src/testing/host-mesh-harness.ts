@@ -17,6 +17,7 @@ import { PairingStore } from "../state/pairing.ts";
 import type { HostEvents } from "../telemetry/host-events.ts";
 import type { Side } from "./join-harness.ts";
 import { machine } from "./mesh-history.ts";
+import { passOf } from "./passes.ts";
 
 const dirs: string[] = [];
 const stops: (() => void)[] = [];
@@ -76,7 +77,7 @@ export const pairLink = (
 
 /** `joiner` pairs on a fresh `--auto` mesh offer of `host`, which then serves the join. */
 export async function joining(fixture: HostMeshFixture, host: HostMesh, joiner: Side) {
-  const offer = await host.pair(true);
+  const offer = await host.pair(passOf("script-machine"));
   const [inviterEnd, joinerEnd] = memoryLinkPair();
   const [served, joined] = await Promise.all([
     acceptE2ee(

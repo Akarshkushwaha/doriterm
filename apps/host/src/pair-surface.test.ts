@@ -5,25 +5,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PairOffers } from "./pair-surface.ts";
 import { DeviceStore } from "./state/devices.ts";
+import { passFor } from "./state/first-device.ts";
+import type { MeshStore } from "./state/mesh.ts";
 import { PairingStore } from "./state/pairing.ts";
+import { machine, MeshFixture } from "./testing/mesh-history.ts";
 
 const identity = generateHostIdentity();
 
-function surface(
-  over: {
-    readonly now?: () => number;
-    readonly agentWaiting?: () => boolean;
-    readonly deviceWaiting?: () => boolean;
-  } = {},
-) {
+interface Over {
+  readonly now?: () => number;
+  readonly agentWaiting?: () => boolean;
+  readonly deviceWaiting?: () => boolean;
+  readonly mesh?: (dir: string) => MeshStore;
+}
+function surface({ mesh: meshIn, ...over }: Over = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dh-pair-surface-"));
   const pairing = new PairingStore(dir);
   const devices = new DeviceStore(dir);
+  const mesh = meshIn?.(dir);
   const offers = new PairOffers({
     identity,
     pairing,
     devices,
-    open: async (agent: boolean) => pairing.offer(Date.now(), false, agent),
+    open: async (agent, ttlMs, unasked) =>
+      pairing.offer(Date.now(), false, agent, ttlMs, undefined, undefined, unasked),
+    pass: () => passFor("app", devices, mesh),
     relayUrl: "wss://relay.example",
     ...over,
   });
@@ -48,6 +54,39 @@ describe("this computer's pairing offer", () => {
     if (state.state !== "pending") throw new Error(`state ${state.state}`);
     expect(state.offer.code).toBe(opened.offer.code);
     expect(state.offer.expiresAt).toBe(opened.offer.expiresAt);
+  });
+
+  test("while nothing is connected the offer asks nobody; with a device or another member of the mesh it asks", async () => {
+    const alone = surface();
+    expect(await alone.offers.open()).toMatchObject({ offer: { asks: false } });
+    expect(alone.pairing.read()?.unasked).toBe("app");
+    alone.devices.add(generateX25519().publicKey, "phone");
+    expect(await alone.offers.open()).toMatchObject({ offer: { asks: true } });
+    expect(alone.pairing.read()?.unasked).toBeUndefined();
+
+    const inMesh = (joiner: boolean) =>
+      surface({
+        mesh: (dir) => {
+          const mesh = new MeshFixture(dir, machine("studio"));
+          if (joiner) mesh.admit(mesh.founder, machine("laptop"));
+          return mesh.store;
+        },
+      });
+    expect(await inMesh(false).offers.open()).toMatchObject({ offer: { asks: false } });
+    expect(await inMesh(true).offers.open()).toMatchObject({ offer: { asks: true } });
+  });
+
+  test("a device's offer lives two minutes, whether it asks or not; an assistant's as long as any", async () => {
+    const { offers, devices } = surface();
+    const lives = async (agent: boolean): Promise<number> => {
+      const before = Date.now();
+      const opened = await offers.open(agent);
+      return opened.state === "pending" ? Math.round((opened.offer.expiresAt - before) / 1000) : 0;
+    };
+    expect(await lives(false)).toBe(120);
+    devices.add(generateX25519().publicKey, "phone");
+    expect(await lives(false)).toBe(120);
+    expect(await lives(true)).toBe(PAIRING_TTL_MS / 1000);
   });
 
   test("an offer a device used reads as paired, naming the device", async () => {
