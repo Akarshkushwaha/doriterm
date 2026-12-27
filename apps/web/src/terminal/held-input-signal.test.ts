@@ -602,3 +602,32 @@ test("the Ctrl+C the notice offers is lost with the machine's line: the doubt st
   it.type("ls\r");
   expect([it.took.join(""), it.why(), it.held.lineBegun]).toEqual(["half \u0003\u0003", "behind signal", true]);
 });
+
+const SLOW: Answer = (settle) => setTimeout(settle.resolve, TRIP_MS + 400);
+
+for (const machine of [undefined, "rack"])
+  test(`keys that leave nothing at a prompt stand in front of a signal on a slow answer (${machine ?? "own computer"}): all go`, async () => {
+    const it = await terminal(machine);
+    it.type("\r");
+    await it.pass(2_000);
+    it.answers(SLOW);
+    for (const key of ["\u0003", "\u0004", "\u001a", "\u001c", "\u000c"]) {
+      it.type(key);
+      // oxlint-disable-next-line no-await-in-loop -- one after the other
+      await it.pass(700);
+      it.type("\u0004");
+    }
+    await it.pass(3_000);
+    expect([it.took.slice(-10).join(""), it.held.held]).toEqual([
+      "\u0003\u0004\u0004\u0004\u001a\u0004\u001c\u0004\u000c\u0004",
+      false,
+    ]);
+  });
+
+test("half a line and Ctrl+D in front of a Ctrl+C on a slow answer: the line may stand there still, so what follows does not go", async () => {
+  const it = await terminal();
+  it.answers(SLOW);
+  it.type("\u0004\u0003ls");
+  await it.pass(3_000);
+  expect([it.took.join(""), it.why()]).toEqual(["\u0004\u0003", "behind signal"]);
+});
