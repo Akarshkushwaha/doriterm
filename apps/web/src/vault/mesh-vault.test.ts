@@ -24,6 +24,7 @@ async function device(
   replica: VaultReplica,
   members: () => readonly string[],
   signer?: Awaited<ReturnType<typeof testDevice>>["signer"],
+  replicas: readonly VaultReplica[] = [replica],
 ) {
   const fresh = await testDevice();
   const me = signer === undefined ? fresh : { ...fresh, signer, signPub: signer.signPub };
@@ -37,7 +38,7 @@ async function device(
         records: [],
         self: me.signer,
       },
-      replicas: async () => [replica],
+      replicas: async () => replicas,
     }),
     key: async () => me.key,
     storage: memoryStore(),
@@ -288,6 +289,43 @@ describe("two keys saved for the same item on machines that were apart", () => {
     await everyone();
     expect(await entries(two)).toEqual(await entries(one));
     expect(await Promise.all([laptop, phone].map(keyOf))).toEqual(["sk-next", "sk-next"]);
+  });
+});
+
+describe("a round that loses a race on one of two machines and then the connection to it", () => {
+  test("keeps the key it saved on the other machine in use, and the device goes on saving", async () => {
+    const [one, two] = [machine(), machine()];
+    const [members, before]: [string[], string[]] = [[], []];
+    const phone = await device(two, () => before);
+    const gone = await device(two, () => before);
+    let writes = 0;
+    let armed = false;
+    // The two others write between this round's read and its first write there; the connection drops before the second.
+    const raced: VaultReplica = {
+      ...two,
+      set: async (value, version) => {
+        writes += armed ? 1 : 0;
+        if (armed && writes > 1) throw new Error("connection closed");
+        if (armed) await gone.vault.sync();
+        if (armed) await phone.vault.sync();
+        return two.set(value, version);
+      },
+    };
+    const laptop = await device(one, () => members, undefined, [one, raced]);
+    members.push(laptop.me.signPub, phone.me.signPub);
+    before.push(...members, gone.me.signPub);
+    await laptop.vault.saveSoniox(keyNamed("sk-first"));
+    await phone.vault.sync();
+    await laptop.vault.sync();
+
+    armed = true;
+    await laptop.vault.saveSoniox(keyNamed("sk-next"));
+    armed = false;
+    expect(writes).toBe(2);
+    await laptop.vault.sync();
+    expect((await laptop.vault.sonioxKey())?.apiKey).toBe("sk-next");
+    await laptop.vault.saveSoniox(keyNamed("sk-last"));
+    expect((await laptop.vault.sonioxKey())?.apiKey).toBe("sk-last");
   });
 });
 

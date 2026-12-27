@@ -11,8 +11,8 @@ export interface VaultReplica {
 export interface VaultSync {
   /** What the machines hold now: the step's result, or what was read when no machine stored it. */
   readonly doc: VaultDoc;
-  /** Whether at least one machine holds the step's result. */
-  readonly stored: boolean;
+  /** What the machines took: the step's result, or what `settle` made of it after a lost race; none when none stored it. */
+  readonly written: readonly VaultDoc[];
   /** Machines that could not be read or written this round; the next sync tries them again. */
   readonly failed: readonly { readonly on: string | null; readonly message: string }[];
 }
@@ -82,7 +82,7 @@ export async function syncVault(
   // Every copy goes through the merge, which drops whatever is not signed by who it claims, before `step` sees it.
   const merged = copies.reduce((doc, copy) => merge(doc, copy.doc), EMPTY_VAULT);
   const result = await step(merged);
-  const written = await Promise.all(
+  const taken = await Promise.all(
     copies.map(async (copy) => {
       try {
         return [await writeBack(copy.replica, result, copy.version, copy.doc, async (a, b) => settle(merge(a, b)))];
@@ -92,7 +92,6 @@ export async function syncVault(
       }
     }),
   );
-  const stored = written.flat();
-  if (stored.length === 0) return { doc: merged, stored: false, failed };
-  return { doc: stored.reduce(merge, result), stored: true, failed };
+  const written = taken.flat();
+  return { doc: written.length === 0 ? merged : written.reduce(merge, result), written, failed };
 }

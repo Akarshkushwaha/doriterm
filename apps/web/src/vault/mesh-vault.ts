@@ -270,14 +270,24 @@ export class MeshVault {
       mesh = ctx.mesh;
       const vouch = this.#deps.vouch;
       const { member } = scope;
-      const marks = marksOf(ctx);
-      const act = (work: typeof step) => async (merged: VaultDoc) => {
+      const act = async (work: typeof step, merged: VaultDoc, marked: VaultContext): Promise<VaultDoc> => {
         await vouch?.({ mesh: member.mesh, self: member.self.signPub, records: member.records, doc: merged });
-        return work(merged, marks.ctx);
+        return work(merged, marked);
       };
-      const synced = await syncVault(await scope.replicas(), act(step), ctx.mesh, act(maintain));
-      if (synced.stored) marks.keep();
-      else if (rethrow) throw new Error("no machine could store the mesh vault right now");
+      const marks = marksOf(ctx);
+      const settled = new Map<VaultDoc, () => void>();
+      const settle = async (merged: VaultDoc): Promise<VaultDoc> => {
+        const own = marksOf(marks.ctx);
+        const next = await act(maintain, merged, own.ctx);
+        settled.set(next, own.keep);
+        return next;
+      };
+      const replicas = await scope.replicas();
+      const synced = await syncVault(replicas, (merged) => act(step, merged, marks.ctx), mesh, settle);
+      if (rethrow && synced.written.length === 0) throw new Error("no machine could store the mesh vault right now");
+      // What a lost race led to counts only where that very write was stored.
+      for (const written of synced.written) settled.get(written)?.();
+      if (synced.written.length > 0) marks.keep();
       // A round of this mesh, perhaps a save, ended while this sync ran: the sync may have read the machines before it,
       // so it adds to what is held and never takes it back. A save's own result stands as it is.
       const held = !rethrow && this.#docMesh === mesh && this.#doc !== before ? this.#doc : undefined;
