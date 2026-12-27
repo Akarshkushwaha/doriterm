@@ -120,6 +120,40 @@ for (const { kind, title, label, gives, after } of [
     await expect(field).toHaveCount(0);
   });
 
+test("the dialog that shows the app's invite takes the digits of the device that used it, then names the device", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let owner = "waits";
+    const offer = {
+      code: "JYQZVBSS",
+      link: "doriface://pair#h=4belvqxk2mja7ntd3r5c6wyezu&k=Q2pX0n&s=ab&r=wss%3A%2F%2Frelay.doriterm.com",
+      opens: "desktop",
+      hostId: "4belvqxk2mja7ntd3r5c6wyezu",
+      fingerprint: "3FA9 4C0E 7B21 D855",
+      expiresAt: Date.now() + 120_000,
+      slot: "registered",
+      codeUsable: true,
+    };
+    const device = { name: "Chrome on iOS", id: "07232115", pairedAt: new Date().toISOString() };
+    const pairOffer = async (request: string) => {
+      if (request === "open") return { state: "pending", offer };
+      return owner === "waits" ? { state: "approval" } : { state: "paired", device };
+    };
+    Object.assign(window, { letIn: () => (owner = "typed"), doriface: { pairOffer } });
+  });
+  await page.goto("/settings#device");
+  await page.getByRole("button", { name: "Pair a device", exact: true }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Pair a device" });
+  const field = dialog.getByRole("textbox", { name: "Six digits shown on your new device" });
+  await field.fill("482913");
+  await dialog.getByRole("button", { name: "Let it in" }).click();
+  await expect.poll(() => getCoreDoc(MESH_APPROVAL_DOC), { timeout: 20_000 }).toMatchObject({ approve: NONCE });
+  hostAnswers({ approve: NONCE, decided: true }, true);
+  await page.evaluate("window.letIn()");
+  await expect(dialog.getByText(/^Paired with Chrome on iOS/)).toBeVisible({ timeout: 10_000 });
+});
+
 test("Settings, Machines asks the same question", async ({ page }) => {
   await page.goto("/settings#machines");
   const waiting = page.locator('[data-mesh-group="pending"]');
