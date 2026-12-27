@@ -15,6 +15,8 @@ const monotonic = (): number => performance.now();
 const endOf = ({ state }: PersonAsk): string | null => {
   if (state.kind === "answered")
     return state.by === "you" ? `You answered ${state.shown}` : `${state.by} answered ${state.shown}`;
+  if (state.kind === "away")
+    return `The machine that asks went away${state.pressed ? " before your answer was confirmed" : ""}. The question comes back with it.`;
   return state.kind === "withdrawn" ? "The question was taken back. Nothing more to answer." : null;
 };
 
@@ -141,7 +143,12 @@ export default function PersonAskCard({
       {card === null ? null : (
         <div className="pointer-events-none fixed inset-x-0 top-14 z-40 flex justify-center px-4">
           {end === null && later === card.ask.id ? (
-            <Button size="sm" onClick={() => setLater(null)} className="pointer-events-auto shadow-overlay">
+            <Button
+              size="sm"
+              onClick={() => setLater(null)}
+              onMouseDown={(event) => event.preventDefault()}
+              className="pointer-events-auto shadow-overlay"
+            >
               Agent question
             </Button>
           ) : (

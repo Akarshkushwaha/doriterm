@@ -90,7 +90,11 @@ test("a question taken back while its card is up says so and takes no press, and
 
   put(ask("r2", { question: "Ship it tomorrow?" }));
   await expect(card(page)).toContainText("Ship it tomorrow?", { timeout: 15_000 });
-  await press(page, "Ship", "You answered Ship");
+  // The choices are buttons: the keyboard answers as the mouse does.
+  await expect(async () => {
+    await choice(page, "Ship").press("Enter", { timeout: 1_000 });
+    await expect(card(page)).toContainText("You answered Ship", { timeout: 500 });
+  }).toPass({ timeout: 30_000 });
   await expect.poll(answerOnCore).toBe("Ship");
 });
 

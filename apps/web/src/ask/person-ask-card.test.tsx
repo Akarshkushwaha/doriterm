@@ -1,10 +1,11 @@
 import type { HcConnection } from "@doriface/client";
-import type { JsonObject, Terminal } from "@doriface/protocol";
+import type { JsonObject, MachineView, Terminal } from "@doriface/protocol";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, expect, jest, test } from "bun:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { FakeCore, machine, terminal } from "../roster/fake-core.test-support.ts";
+import { rosterFor } from "../roster/roster.ts";
 import PersonAskCard from "./person-ask-card.tsx";
 import { useAskDocs } from "./use-ask-docs.ts";
 
@@ -62,6 +63,20 @@ async function opened(asks: JsonObject[], on: string | null = null, upFor = 400)
     },
     pass: (ms: number) => void (now += ms),
     card: () => host.querySelector("[data-ask]"),
+    /** Whether the card's own file would have been fetched: it draws its live region as soon as it runs. */
+    loaded: () => host.querySelector("[aria-live]") !== null,
+    /** The machines as hc lists them now, told by the page's next read of the list. */
+    list: (...machines: MachineView[]) =>
+      act(async () => {
+        core.machines = machines;
+        await rosterFor(connection as never).refreshMachines();
+      }),
+    /** Whether pressing the mouse on this button would move the focus onto it. */
+    takesFocus: (name: string) => {
+      const button = [...host.querySelectorAll("button")].find((each) => each.textContent === name);
+      if (button === undefined) throw new Error(`no button ${name}`);
+      return button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    },
     text: () => host.querySelector("[data-ask]")?.textContent ?? "",
     answer: (id = "r1") => {
       const { asks: stored } = Object(core.doc(DOC, on).value) as {
@@ -148,9 +163,9 @@ test("every choice of a hostile document has its own button and its own answer",
   expect(page.answer()).toBe("x".repeat(50_000));
 });
 
-test("closed questions bring up no card, and one asked later does", async () => {
-  await using page = await opened([asked({ withdrawn: { at: 6 } })]);
-  expect(page.card()).toBeNull();
+test("closed questions, also an answer no agent has taken, load no card, and one asked later does", async () => {
+  await using page = await opened([asked({ withdrawn: { at: 6 } }), { ...answeredBy("Laptop", "Ship"), id: "r0" }]);
+  expect(page.loaded()).toBe(false);
   await page.write(asked());
   expect(page.card()).not.toBeNull();
 });
@@ -217,4 +232,92 @@ test("a question that takes the place of another waits again", async () => {
   } finally {
     jest.useRealTimers();
   }
+});
+
+/** A change of the machine list reaches the screen with the roster's next batch. */
+const BATCH_MS = 100;
+
+/** Lets the card's own timers run out by `ms` without waiting for them. */
+async function timed(run: (after: (ms: number) => Promise<void>) => Promise<void>): Promise<void> {
+  jest.useFakeTimers();
+  try {
+    await run((ms) => act(async () => void jest.advanceTimersByTime(ms)));
+  } finally {
+    jest.useRealTimers();
+  }
+}
+
+test.each([
+  ["offline", [machine("bee", "offline")]],
+  ["removed", []],
+])("a question of a machine now %s makes room for one that can be answered, and comes back with it", (_now, left) =>
+  timed(async (after) => {
+    await using page = await opened([asked({ at: 1 })], "bee");
+    await act(async () => page.core.setDoc(DOC, { asks: [asked({ id: "r2", question: "And the docs?" })] }));
+    expect(page.text()).toContain("Ship it?");
+    await page.list(...left);
+    await after(BATCH_MS);
+    expect(page.text()).toBe("The machine that asks went away. The question comes back with it.");
+    // Its terminal has the same id as one of this machine's, which did not ask.
+    expect(page.card()?.getAttribute("aria-label")).not.toContain("release lane");
+    await after(4000);
+    expect(page.text()).toContain("And the docs?");
+    page.pass(400);
+    await page.press(1);
+    expect(Object(page.core.doc(DOC).value).asks[0].answer.choice).toBe("Ship");
+    await after(1500);
+    await page.list(machine("bee"));
+    await after(BATCH_MS);
+    expect(page.text()).toContain("t7 on bee");
+  }),
+);
+
+test("a line that comes back at once leaves the question where it is", () =>
+  timed(async (after) => {
+    await using page = await opened([asked()], "bee");
+    await page.list(machine("bee", "offline"));
+    await after(BATCH_MS);
+    await after(1000);
+    await page.list(machine("bee"));
+    await after(BATCH_MS);
+    await after(10_000);
+    page.pass(400);
+    await page.press(1);
+    expect(page.answer()).toBe("Ship");
+  }));
+
+test.each(["fails", "is saved"])("an older press whose write %s late says nothing about a newer one", (end) =>
+  timed(async (after) => {
+    await using page = await opened([asked({ at: 1 })], "bee");
+    await act(async () => page.core.setDoc(DOC, { asks: [asked({ id: "r2", question: "And the docs?" })] }));
+    const older = Promise.withResolvers<{ readonly version: number }>();
+    const newer = Promise.withResolvers<never>();
+    const { call } = page.connection;
+    const held = (method: "doc.set", params: { readonly on?: string }) => {
+      if (method !== "doc.set") return call(method, params as never);
+      return params.on === "bee" ? older.promise : newer.promise;
+    };
+    Object.assign(page.connection, { call: held });
+    await page.press(1);
+    await page.list(machine("bee", "offline"));
+    await after(BATCH_MS);
+    expect(page.text()).toContain("before your answer was confirmed");
+    await after(4000);
+    page.pass(400);
+    await page.press(1);
+    expect(page.text()).toContain("Sending your answer");
+    await act(async () =>
+      end === "fails" ? older.reject(new Error("the line is gone")) : older.resolve({ version: 2 }),
+    );
+    expect(page.text()).toContain("Sending your answer");
+    await act(async () => newer.reject(new Error("the link is away")));
+    expect(page.text()).toContain("did not get through");
+  }),
+);
+
+test("folding a question away and opening it again leave the focus where it is", async () => {
+  await using page = await opened([asked()]);
+  expect(page.takesFocus("Later")).toBe(false);
+  await page.click("Later");
+  expect(page.takesFocus("Agent question")).toBe(false);
 });
