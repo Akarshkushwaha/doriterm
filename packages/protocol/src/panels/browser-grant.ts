@@ -44,7 +44,25 @@ export function withEndpoint(doc: UiDoc, address: string, key: string, endpoint:
   const grant = grantOf(doc, address);
   if (grant?.key !== key) return null;
   if (grant.endpoint?.port === endpoint.port && grant.endpoint.app === endpoint.app) return null;
+  return answered(doc, address, { endpoint: { ...endpoint } });
+}
+
+/**
+ * The document telling the agent that asked with `key` that no pane opens now, as the person has a page (#5510): the hold
+ * of that page need not be in this document. Null when it was told already, or that grant is no longer there.
+ */
+export function withWaits(doc: UiDoc, address: string, key: string): JsonObject | null {
+  const grant = grantOf(doc, address);
+  if (grant?.key !== key || grant.endpoint !== undefined) return null;
+  const holds = doc.raw["holds"];
+  const hold = isJsonObject(holds) ? holds[address] : undefined;
+  if (isJsonObject(hold) && hold["waits"] === "person") return null;
+  return answered(doc, address, { waits: "person" });
+}
+
+/** The document with `answer` in the hold at `address` in place of any earlier one. */
+function answered(doc: UiDoc, address: string, answer: JsonObject): JsonObject {
   const holds = isJsonObject(doc.raw["holds"]) ? doc.raw["holds"] : {};
-  const hold = isJsonObject(holds[address]) ? holds[address] : {};
-  return { ...doc.raw, holds: { ...holds, [address]: { ...hold, endpoint: { ...endpoint } } } };
+  const { waits: _waits, ...hold } = isJsonObject(holds[address]) ? holds[address] : {};
+  return { ...doc.raw, holds: { ...holds, [address]: { ...hold, ...answer } } };
 }

@@ -1,0 +1,82 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, jest, test } from "bun:test";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { HandedTurn } from "./browser-bridge.ts";
+import HandedRowPlace from "./handed-row-place.tsx";
+import { handedTurns, pageOpened, stripInView } from "./handed-turns.ts";
+
+const first: HandedTurn = { pane: "tb/p1", id: "h1", by: "t7", reason: "Sign in" };
+const second: HandedTurn = { pane: "tb/p2", id: "h2", by: "t8", reason: "Press Pay" };
+/** The desktop app, as the page sees it: it alone keeps the turns. */
+let turns: readonly HandedTurn[] = [];
+let host: HTMLElement;
+let root: Root;
+
+beforeAll(() => {
+  GlobalRegistrator.register();
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  const calls = Object.fromEntries(
+    ["show", "hide", "close", "command", "onState"].map((name) => [name, () => undefined]),
+  );
+  Reflect.set(globalThis, "doriface", {
+    browser: {
+      ...calls,
+      turns: async () => turns,
+      giveBack: async (pane: string) => (turns = turns.filter((turn) => turn.pane !== pane)),
+    },
+  });
+});
+
+afterAll(async () => {
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  await GlobalRegistrator.unregister();
+});
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  handedTurns.set({ turns: [], giving: null, panes: new Map(), inView: new Set() });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  jest.useRealTimers();
+});
+
+/** The app starts with `kept`, and the moment a strip gets to come into view is over. */
+const start = async (...kept: readonly HandedTurn[]): Promise<void> => {
+  turns = kept;
+  await act(async () => root.render(<HandedRowPlace />));
+  await act(async () => void jest.advanceTimersByTime(1_000));
+};
+const row = (): string => host.querySelector('[data-slot="handed-row"]')?.textContent ?? "";
+const press = (): Promise<void> => act(async () => host.querySelector<HTMLElement>('[data-part="give"]')?.click());
+
+test("a page whose pane is gone is asked back above the window, one press for each", async () => {
+  await start(first, second);
+  expect(row()).toContain("The page is closed.");
+  expect(row()).toContain("1 more after this");
+  await press();
+  expect(turns).toEqual([second]);
+});
+
+test("it stays away while the page's own strip is in view, and names the request once that is not", async () => {
+  pageOpened(first.pane, async () => undefined);
+  stripInView(first.pane, true);
+  await start(first);
+  expect(row()).toBe("");
+  await act(async () => stripInView(first.pane, false));
+  await act(async () => void jest.advanceTimersByTime(1_000));
+  expect(row()).toContain("Agent “t7” asks: “Sign in”");
+});
+
+test("a return that cannot be written leaves the page with the person", async () => {
+  pageOpened(first.pane, () => Promise.reject(new Error("the link is down")));
+  await start(first);
+  await press();
+  expect(turns).toEqual([first]);
+  expect(row()).toContain("That did not work.");
+});

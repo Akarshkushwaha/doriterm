@@ -8,11 +8,15 @@ import {
   type BrowserCommand,
   type BrowserFound,
   type BrowserState,
+  type HandedPage,
   type KeyChord,
 } from "../shared/browser.ts";
 
 /** Every browser pane shares one in-memory session, apart from the app's own: no app cookie, storage or preload. */
 const PARTITION = "doriterm-browser";
+
+/** Chromium's code for a load that another one took the place of, as when a page goes on to the next at once. */
+const ABORTED = -3;
 
 function lockBrowserSession(): void {
   const browsing = session.fromPartition(PARTITION);
@@ -66,6 +70,8 @@ export class BrowserViews {
   /** Each pane's page zoom (#3272), kept here so a page that navigates, or a view made after it, still takes it. */
   readonly #zoom = new Map<string, number>();
   #locked = false;
+  /** The panes whose page the person has: the address it was loaded from, and how that went. */
+  readonly #handed = new Map<string, { readonly url: string | null; readonly page: Promise<HandedPage> }>();
 
   /**
    * `closed` runs as a view is destroyed, so whatever was granted on it (#3207) ends with it. `focused` runs as a view's
@@ -135,6 +141,72 @@ export class BrowserViews {
     return image.isEmpty() ? null : image.toDataURL();
   }
 
+  /**
+   * Closes pane `id`'s page and loads its address in a view of its own, for the person an agent handed it to (#5510):
+   * nothing the old page started, registered or opened reaches the new one. Asked again it does nothing, except after a
+   * load that failed. `handed` tells how the load went.
+   */
+  async renew(id: string): Promise<void> {
+    const before = this.#handed.get(id);
+    if (before !== undefined && (await before.page) !== "failed") return;
+    if (this.#handed.get(id) !== before) return;
+    const contents = this.contents(id);
+    const url = before?.url ?? browsableUrl(contents?.getURL());
+    const view = this.#fresh(id);
+    this.#handed.set(id, { url, page: this.#emptied().then(() => this.#load(view, url)) });
+  }
+
+  /** Service workers and caches go: the site's own code would run what they hold. Cookies and stored data stay. */
+  async #emptied(): Promise<void> {
+    const browsing = session.fromPartition(PARTITION);
+    await browsing.clearStorageData({ storages: ["serviceworkers", "cachestorage"] });
+    await browsing.clearCache();
+  }
+
+  /** How the load for the person went, once it is known. */
+  handed(id: string): Promise<HandedPage> {
+    return this.#handed.get(id)?.page.catch((): HandedPage => "failed") ?? Promise.resolve("failed");
+  }
+
+  /** The person gave pane `id` back: the next hand-over loads its page anew again. */
+  givenBack(id: string): void {
+    this.#handed.delete(id);
+  }
+
+  /** Closes pane `id`'s view for good and puts an empty one in its place. */
+  #fresh(id: string): WebContentsView | undefined {
+    const old = this.#views.get(id);
+    if (old === undefined) return undefined;
+    const shown = this.#shown.has(id);
+    this.hide(id);
+    this.#views.delete(id);
+    // A page may ask to stay as it closes; this one is not asked.
+    if (!old.webContents.isDestroyed()) old.webContents.close({ waitForBeforeUnload: false });
+    const next = this.#create(id);
+    next.setBounds(old.getBounds());
+    if (shown) {
+      this.#window()?.contentView.addChildView(next);
+      this.#shown.add(id);
+    }
+    return next;
+  }
+
+  /** Loads `url` in `view`: ready once its document is there, whatever is still on its way into it. */
+  async #load(view: WebContentsView | undefined, url: string | null): Promise<HandedPage> {
+    if (url === null) return "blank";
+    const contents = view?.webContents;
+    if (contents === undefined || contents.isDestroyed()) return "failed";
+    const document = Promise.withResolvers<HandedPage>();
+    // A page that could not be loaded gets a document too, the browser's own, and says so before it.
+    contents.on("did-fail-load", (_event, code, _reason, _url, isMainFrame) => {
+      if (isMainFrame && code !== ABORTED) document.resolve("failed");
+    });
+    contents.on("dom-ready", () => document.resolve("ready"));
+    // Its own end comes only when everything in the page is loaded; `document` has answered by then.
+    contents.loadURL(url).catch(() => undefined);
+    return document.promise;
+  }
+
   hide(id: string): void {
     this.#shown.delete(id);
     const view = this.#views.get(id);
@@ -144,6 +216,7 @@ export class BrowserViews {
   close(id: string): void {
     const contents = this.contents(id);
     this.#drop(id);
+    this.#handed.delete(id);
     this.#zoom.delete(id);
     contents?.close();
   }
