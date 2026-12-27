@@ -71,9 +71,10 @@ const PLATFORMS: Partial<Record<NodeJS.Platform, Platform>> = {
   },
   // `logger` writes its text as a public one: the unified log hides only what a program marks as private.
   darwin: {
-    write: (line, tag) => run(["/usr/bin/logger", "-t", tag, "-p", "user.notice", line]),
+    // The tag stands in the text as well, as the unified log keeps no other place for it.
+    write: (line, tag) => run(["/usr/bin/logger", "-t", tag, "-p", "user.notice", `${tag}: ${line}`]),
     read: async (tag, since) => {
-      const which = `process == "logger" AND eventMessage CONTAINS "${tag}"`;
+      const which = `process == "logger" AND eventMessage CONTAINS "${tag}: "`;
       const args = ["show", "--style", "ndjson", "--start", localTime(since), "--predicate", which];
       const shown = await run(["/usr/bin/log", ...args]);
       return jsonLines(shown).map((entry) => String(Reflect.get(Object(entry), "eventMessage")));

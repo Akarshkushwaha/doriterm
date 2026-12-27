@@ -93,11 +93,57 @@ jobs:
         run: bun test apps/host/src/state/invite-file.test.ts
       - name: The Application log takes the entry of a join and gives it back
         if: ${{ !cancelled() }}
-        run: bun test apps/host/src/system-log/system-log.test.ts
+        shell: bash
+        run: |
+          bun test apps/host/src/system-log/system-log.test.ts 2>&1 | tee system-log.txt
+          grep -E "^\(pass\) this system's own log takes an entry .* in clear text" system-log.txt
+      # The user of the job is an administrator, so the program runs as a user made for this step, who is in Users alone. A
+      # compiled program needs nothing of the job user's own folders.
+      - name: An ordinary user writes and reads the Application log and cannot clear it
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:SystemDrive 'doriterm-plain-user'
+          $name = 'doriterm-plain'
+          $password = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+          Write-Host "::add-mask::$password"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          bun build --compile apps/host/scripts/system-log-as-user.ts --outfile (Join-Path $dir 'as-user.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'the program was not built' }
+          net user $name $password /add | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'the user was not made' }
+          try {
+            icacls $dir /grant "${name}:(OI)(CI)RX" | Out-Null
+            $start = New-Object System.Diagnostics.ProcessStartInfo
+            $start.FileName = Join-Path $dir 'as-user.exe'
+            $start.WorkingDirectory = $dir
+            $start.UseShellExecute = $false
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $start.UserName = $name
+            $start.Domain = $env:COMPUTERNAME
+            $start.Password = ConvertTo-SecureString $password -AsPlainText -Force
+            $start.LoadUserProfile = $true
+            $program = [System.Diagnostics.Process]::Start($start)
+            $out = $program.StandardOutput.ReadToEndAsync()
+            $err = $program.StandardError.ReadToEndAsync()
+            if (-not $program.WaitForExit(120000)) { $program.Kill(); throw 'the program did not end in 120 s' }
+            Write-Host $out.Result
+            Write-Host $err.Result
+            if ($program.ExitCode -ne 0) { throw "the program ended with $($program.ExitCode)" }
+          } finally {
+            net user $name /delete | Out-Null
+          }
+          if (Get-CimInstance Win32_UserAccount -Filter "Name='$name' AND LocalAccount=TRUE") { throw 'the user is still there' }
       # host.sock reads its caller's user from Winsock and the caller's token on Windows (#4079); the own user must pass.
       - name: host.sock takes requests from the host's own user on Windows
         if: ${{ !cancelled() }}
         run: bun test apps/host/src/peer-credentials.test.ts
+      # A start of a program takes seconds on these runners, and one test here starts several.
+      - name: The app lets itself in to a host that already runs here
+        if: ${{ !cancelled() }}
+        run: bun test --timeout 30000 apps/desktop/test/own-pairing-host.test.ts
       - name: Compiled host keeps its keys across two starts
         shell: bash
         run: |

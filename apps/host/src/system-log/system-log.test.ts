@@ -37,7 +37,7 @@ test("DORIFACE_SYSTEM_LOG=off and a platform without a log write nothing", () =>
 /** A container has no journal; every other machine this runs on has its system's log. */
 const HAS_LOG = process.platform !== "linux" || existsSync("/run/systemd/journal/socket");
 test.skipIf(!HAS_LOG)(
-  "this system's own log takes an entry from an ordinary user and gives it back in clear text",
+  "this system's own log takes an entry from the user who runs this and gives it back in clear text",
   async () => {
     const system = systemLogOf(process.platform, {}, "doriterm-join-test");
     if (system === undefined) throw new Error("this platform has no log");
