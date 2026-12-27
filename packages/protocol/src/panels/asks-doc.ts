@@ -1,5 +1,7 @@
 import { isJsonObject, type JsonObject, type JsonValue } from "../json.ts";
 
+export const ASKS_DOC = "doriterm.asks";
+
 /**
  * The `doriterm.asks` document: the questions agents put to the person with the skill's `dt.ask`, on the asking agent's
  * own core (docs/design/panels.md). The agent's side writes a question, `withdrawn` and `received`; a window writes only

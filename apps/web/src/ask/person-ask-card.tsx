@@ -1,7 +1,6 @@
-import type { HcConnection } from "@doriface/client";
 import { AgentMark, Badge, Button, StatusIndicator } from "@doriface/ui";
 import { type SyntheticEvent, useEffect, useRef, useState } from "react";
-import { type NameTerminal, type PersonAsk, usePersonAsk } from "./use-person-ask.ts";
+import { type PersonAsk, type PersonAskSource, usePersonAsk } from "./use-person-ask.ts";
 
 /** Every class here is one the app already ships: a new one would grow the stylesheet of the first load. */
 const SURFACE =
@@ -123,16 +122,11 @@ function OpenAsk({ card, onHide, clock }: OpenAskProps) {
  * An agent's question to the person (dt.ask), over the workspace of every device. It never takes the keyboard: it is
  * given no focus as it comes up, and a press leaves the focus in the terminal. Later folds it on this page alone.
  */
-export function PersonAskCard({
-  connection,
-  nameTerminal,
+export default function PersonAskCard({
   clock = monotonic,
-}: {
-  readonly connection: HcConnection;
-  readonly nameTerminal: NameTerminal;
-  readonly clock?: () => number;
-}) {
-  const card = usePersonAsk(connection, nameTerminal);
+  ...source
+}: PersonAskSource & { readonly clock?: () => number }) {
+  const card = usePersonAsk(source);
   const [later, setLater] = useState<string | null>(null);
   const [announced, setAnnounced] = useState("");
   const said = saidOf(card);

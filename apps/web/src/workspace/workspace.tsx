@@ -1,6 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import { phoneInspectorView } from "../inspector/phone-inspector.tsx";
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { connectionStore } from "../connection/store.ts";
 import { useActionHandler } from "../keys/dispatcher.ts";
 import { ShortcutsHelp } from "../keys/shortcuts-dialog.tsx";
@@ -35,6 +35,7 @@ import { useSteady } from "./steady.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";
 import { usePushPresence } from "../push/use-push-presence.ts";
 import { PromptAnswerBanner } from "../push/prompt-answer-banner.tsx";
+import { PersonAsk } from "./person-ask.tsx";
 import { useTabClosing } from "./use-tab-closing.ts";
 import { CATCHER_ATTRIBUTES } from "./use-type-ahead.ts";
 import { useWorkspaceState, useWorkspaceRoute } from "./use-workspace-state.ts";
@@ -58,9 +59,6 @@ export function Workspace({ connection }: WorkspaceProps) {
     </LiveTerminalsContext>
   );
 }
-
-/** Loaded once an agent asks: a page nobody asks anything never fetches it. */
-const PersonAsk = lazy(() => import("./person-ask.tsx"));
 
 const openPalette = (): void => showPalette("all");
 
@@ -274,7 +272,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                     </SessionContext>
                   </PinContext>
                   <PromptAnswerBanner />
-                  <Suspense>{rosterFor(connection).asked ? <PersonAsk connection={connection} /> : null}</Suspense>
+                  <PersonAsk connection={connection} />
                   <textarea
                     ref={typeAhead.catcher}
                     {...CATCHER_ATTRIBUTES}

@@ -1,7 +1,7 @@
 import type { HcConnection } from "@doriface/client";
-import { type HcEvent, isJsonObject, type JsonValue } from "@doriface/protocol";
+import type { HcEvent } from "@doriface/protocol";
 import { type DocState, LAYOUT_DOC, ORDER_DOC, PINS_DOC, readPinsDocument } from "@doriface/protocol/layout";
-import { ASKS_DOC, readUiDocument, UI_DOC } from "@doriface/protocol/panels";
+import { readUiDocument, UI_DOC } from "@doriface/protocol/panels";
 import { machineKey } from "./machine-entries.ts";
 import type { RosterChange } from "./changes.ts";
 import { displaySubscription } from "./display-subscription.ts";
@@ -51,12 +51,6 @@ export interface RosterOptions {
   readonly now?: () => number;
 }
 
-/** Whether a question in it may still want the person: cheap, as every page asks this before it loads the card. */
-const mayAsk = (value: JsonValue): boolean => {
-  const asks = isJsonObject(value) ? value["asks"] : null;
-  return Array.isArray(asks) && asks.some((ask) => isJsonObject(ask) && !ask["withdrawn"] && !ask["received"]);
-};
-
 const browser = {
   every: (run: () => void, ms: number): (() => void) => {
     const timer = setInterval(run, ms);
@@ -103,10 +97,6 @@ export class Roster {
   readonly pins: LayoutDocs;
   /** Each machine's `doriterm.ui` document: the inspector column of each space and who holds a panel (#3130). */
   readonly ui: LayoutDocs;
-  /** Each machine's questions to the person. */
-  readonly asks: LayoutDocs;
-  /** A question was open at some time on this page: its card is loaded, and says how the question ended. */
-  asked = false;
   readonly order: SharedOrder;
   readonly #options: RosterOptions;
   /** Every terminal as it stands now; `snapshot.terminals` holds them as of their last change of shape. */
@@ -161,22 +151,15 @@ export class Roster {
       },
       { name: `${connection.hello.core.id}.${PINS_DOC}`, read: readPinsDocument, reading, schedule },
     );
-    // Their unsaved edits are not kept: a grant's names where this page listens, which the next page does not (#3207),
-    // and an answer is the person's on the page they pressed it.
-    const unkept = (name: string, read: typeof readUiDocument) =>
-      new LayoutDocs(
-        docCalls({ call }, () => this.machines.read.views, name),
-        () => {
-          this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
-          this.#emit();
-        },
-        { read, reading, schedule },
-      );
-    this.ui = unkept(UI_DOC, readUiDocument);
-    this.asks = unkept(ASKS_DOC, (value) => {
-      this.asked ||= mayAsk(value);
-      return readUiDocument(value);
-    });
+    this.ui = new LayoutDocs(
+      docCalls({ call }, () => this.machines.read.views, UI_DOC),
+      () => {
+        this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
+        this.#emit();
+      },
+      // Its unsaved edits are not kept: a grant's names where this page listens, which the next page does not (#3207).
+      { read: readUiDocument, reading, schedule },
+    );
     this.order = new SharedOrder(
       docCalls({ call }, () => this.machines.read.views, ORDER_DOC),
       (state) => {
@@ -346,7 +329,6 @@ export class Roster {
       [LAYOUT_DOC, this.docs],
       [PINS_DOC, this.pins],
       [UI_DOC, this.ui],
-      [ASKS_DOC, this.asks],
     ]);
   }
 

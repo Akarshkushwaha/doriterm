@@ -1,11 +1,12 @@
+import type { HcConnection } from "@doriface/client";
 import type { JsonObject, Terminal } from "@doriface/protocol";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, expect, jest, test } from "bun:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { FakeCore, machine, terminal } from "../roster/fake-core.test-support.ts";
-import { rosterFor } from "../roster/roster.ts";
-import { PersonAskCard } from "./person-ask-card.tsx";
+import PersonAskCard from "./person-ask-card.tsx";
+import { useAskDocs } from "./use-ask-docs.ts";
 
 const DOC = "doriterm.asks";
 
@@ -31,6 +32,13 @@ const asked = (fields: JsonObject = {}): JsonObject => ({
 const nameTerminal = ({ labels }: Terminal) => ({ name: labels["title"] ?? "a terminal", mark: "shell" });
 const answeredBy = (device: string, choice: string) => asked({ answer: { choice, device, client: device, at: 6 } });
 
+/** The card as the workspace shows it: once a question was open. */
+function Slot({ connection, clock }: { readonly connection: HcConnection; readonly clock: () => number }) {
+  const asks = useAskDocs(connection);
+  if (asks?.asked !== true) return null;
+  return <PersonAskCard connection={connection} asks={asks.docs} nameTerminal={nameTerminal} clock={clock} />;
+}
+
 /** The card on a page of its own core, which holds `asks` before the page opens. */
 async function opened(asks: JsonObject[], on: string | null = null, upFor = 400) {
   const core = new FakeCore(crypto.randomUUID());
@@ -41,15 +49,17 @@ async function opened(asks: JsonObject[], on: string | null = null, upFor = 400)
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   let now = 0;
+  const clock = () => now;
   // The fake answers the calls the roster makes, which is all the card asks of a connection.
-  await act(async () =>
-    root.render(<PersonAskCard connection={connection as never} nameTerminal={nameTerminal} clock={() => now} />),
-  );
+  await act(async () => root.render(<Slot connection={connection as never} clock={clock} />));
   now += upFor;
   return {
     core,
     connection,
-    roster: rosterFor(connection as never),
+    reconnect: () => {
+      connection.drop();
+      return act(async () => root.render(<Slot connection={core.connection() as never} clock={clock} />));
+    },
     pass: (ms: number) => void (now += ms),
     card: () => host.querySelector("[data-ask]"),
     text: () => host.querySelector("[data-ask]")?.textContent ?? "",
@@ -138,11 +148,34 @@ test("every choice of a hostile document has its own button and its own answer",
   expect(page.answer()).toBe("x".repeat(50_000));
 });
 
-test("the page learns that it was asked once a question may be open, and not from closed ones", async () => {
+test("closed questions bring up no card, and one asked later does", async () => {
   await using page = await opened([asked({ withdrawn: { at: 6 } })]);
-  expect(page.roster.asked).toBe(false);
+  expect(page.card()).toBeNull();
   await page.write(asked());
-  expect(page.roster.asked).toBe(true);
+  expect(page.card()).not.toBeNull();
+});
+
+test("a question whose event was lost in a gap comes up after it", async () => {
+  await using page = await opened([]);
+  page.core.setDoc(DOC, { asks: [asked()] }, null, true);
+  expect(page.card()).toBeNull();
+  await act(async () => page.core.feeds.at(-1)?.missed());
+  expect(page.card()).not.toBeNull();
+});
+
+test("a question asked on a machine before this page lists it comes up once it does", async () => {
+  await using page = await opened([]);
+  page.core.machines = [machine("bee"), machine("cat")];
+  await act(async () => page.core.setDoc(DOC, { asks: [asked()] }, "cat"));
+  expect(page.text()).toContain("t7 on cat");
+});
+
+test("a new connection to the same core keeps the card, and a press on it answers", async () => {
+  await using page = await opened([asked()]);
+  await page.reconnect();
+  expect(page.card()?.getAttribute("data-ask-state")).toBe("open");
+  await page.press(1);
+  expect(page.answer()).toBe("Ship");
 });
 
 test("a press in a question's first 400 ms answers nothing, and the next one does", async () => {

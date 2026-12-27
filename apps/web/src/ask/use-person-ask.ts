@@ -3,6 +3,7 @@ import type { Terminal } from "@doriface/protocol";
 import { type Ask, drawable, readAsks, withAnswer } from "@doriface/protocol/panels";
 import { useEffect, useState } from "react";
 import { thisAnswerer } from "../approval/answerer.ts";
+import type { LayoutDocs } from "../roster/docs.ts";
 import { useRoster } from "../roster/use-roster.ts";
 
 /** How long the card says how a question ended before the next one may take its place, under the same finger. */
@@ -24,6 +25,13 @@ interface Press {
 
 /** What the app calls a terminal, and its agent's mark: the shell names them, so it passes this in. */
 export type NameTerminal = (terminal: Terminal) => { readonly name: string; readonly mark: string };
+
+export interface PersonAskSource {
+  readonly connection: HcConnection;
+  /** Each machine's questions; whoever renders the card renders it again as one is read. */
+  readonly asks: LayoutDocs;
+  readonly nameTerminal: NameTerminal;
+}
 
 export type AskCardState =
   | { readonly kind: "open"; readonly press?: Press }
@@ -53,13 +61,13 @@ function stateOf(ask: Ask | undefined, press: Press | null): AskCardState {
  * back, and a moment longer to say which. The page writes one answer per press, at the version it read, so the first of
  * two devices wins and the other reads whose answer stands.
  */
-export function usePersonAsk(connection: HcConnection, nameTerminal: NameTerminal): PersonAsk | null {
-  const { roster, snapshot } = useRoster(connection);
+export function usePersonAsk({ connection, asks, nameTerminal }: PersonAskSource): PersonAsk | null {
+  const { snapshot } = useRoster(connection);
   const [shown, setShown] = useState<Placed | null>(null);
   const [press, setPress] = useState<Press | null>(null);
   const views = snapshot.machines.views;
   const placed = [null, ...views.map((view) => view.id)].flatMap((machine) => {
-    const state = roster.asks.stateOf(machine);
+    const state = asks.stateOf(machine);
     return state?.phase === "ready" ? readAsks(state.doc).map((ask) => ({ machine, ask })) : [];
   });
   const open = placed.filter(({ ask }) => ask.state === "open").toSorted((a, b) => a.ask.askedAt - b.ask.askedAt);
@@ -68,9 +76,7 @@ export function usePersonAsk(connection: HcConnection, nameTerminal: NameTermina
 
   // A machine that dropped keeps the question it last had: a press then says that it did not get through.
   const now =
-    shown === null
-      ? undefined
-      : readAsks(roster.asks.kept(shown.machine) ?? null).find((ask) => ask.id === shown.ask.id);
+    shown === null ? undefined : readAsks(asks.kept(shown.machine) ?? null).find((ask) => ask.id === shown.ask.id);
   const state = stateOf(now, press);
   const ended = shown !== null && state.kind !== "open";
   const own = state.kind === "answered" && state.by === "you";
@@ -101,7 +107,7 @@ export function usePersonAsk(connection: HcConnection, nameTerminal: NameTermina
       const sent = { id: ask.id, choice };
       setPress({ ...sent, phase: "sending" });
       const { by, client } = thisAnswerer();
-      const written = roster.asks
+      const written = asks
         .live(machine)
         ?.edit((doc) => withAnswer(doc, ask.id, { choice, device: by, client, at: Date.now() }), "once saved");
       (written ?? Promise.reject(new Error("the machine is not connected"))).then(
