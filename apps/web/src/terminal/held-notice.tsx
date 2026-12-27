@@ -1,9 +1,12 @@
 import { Button, cn } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
+import { type MachineView, machineOf } from "@doriface/protocol";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useConnection } from "../connection/store.ts";
 import { unprovenLinks } from "../connection/wake.ts";
+import { meshLineHostId } from "../mesh/groups.ts";
+import { useMachinesContext } from "../roster/use-machines.ts";
 import { answersHeld } from "./held-keys.ts";
 import { noticeTop } from "./held-notice-place.ts";
 import type { OutputPacer } from "./output-pacer.ts";
@@ -35,10 +38,28 @@ const INTERRUPT = {
   "not sent": "Ctrl+C was not sent. You can try again.",
 } as const;
 
-function titleOf({ why, what }: Hold): string {
-  if (why === "unknown") return "Typed input may not have arrived";
+function titleOf({ why, what }: Hold, unknown: string): string {
+  if (why === "unknown") return unknown;
   if (why === "behind signal") return "Not sent: what you typed right after Ctrl+C or Ctrl+Z";
   return `Not sent: ${what === "paste" ? "your last paste" : "your last typing"}${REASON[why]}`;
+}
+
+/**
+ * What the notice says while typed input may not have arrived (#5286): a machine added by hand, over ssh or with a
+ * command, still runs what was typed once its line is back (#5322), while a mesh member and this page's own computer
+ * keep the doubt. A machine the list has not named yet is taken as added by hand, as Settings tells them apart
+ * (`meshLineHostId`): until machine.list answers, the code cannot say it is a mesh member.
+ */
+export function unknownNotice(
+  address: string,
+  views: readonly MachineView[],
+): { readonly title: string; readonly hint: string } {
+  const machine = machineOf(address);
+  const member =
+    machine !== undefined && views.some((view) => view.name === machine && meshLineHostId(view) !== undefined);
+  return machine !== undefined && !member
+    ? { title: "Typed input may still run later", hint: "Check the terminal before you type again." }
+    : { title: "Typed input may not have arrived", hint: "Check the terminal before you type on." };
 }
 
 /**
@@ -62,8 +83,12 @@ function Notice({
 }: HeldNoticeProps & { readonly hold: Hold }) {
   const notice = useRef<HTMLDivElement | null>(null);
   useEffect(() => answersHeld(wt.element, onTypeOn), [wt, onTypeOn]);
+  const { views } = useMachinesContext();
+  const doubt = unknownNotice(address, views);
+  const title = titleOf(hold, doubt.title);
+  const hint = hold.why === "unknown" ? doubt.hint : "";
   const lineBegun = typingStates.of(address)?.lineBegun === true;
-  usePlace(notice, wt, pacer, `${titleOf(hold)} ${hold.longer} ${lineBegun}`);
+  usePlace(notice, wt, pacer, `${title} ${hint} ${hold.longer} ${lineBegun}`);
   const link = useConnection();
   const machineDown = useMachineLine(connection, address, true) !== null;
   // After a break nothing is written before the core has answered (resume-wiring.ts), Ctrl+C neither.
@@ -83,12 +108,12 @@ function Notice({
         "text-sm text-popover-foreground shadow-overlay",
       )}
     >
-      <p className="font-medium">{titleOf(hold)}</p>
+      <p className="font-medium">{title}</p>
       <div className="flex flex-col gap-0.5 text-muted-foreground">
         {hold.why === "unknown" ? (
           <p>
-            {hold.longer ? "The connection was away for more than 10 seconds. " : ""}Check the terminal before you type
-            on.
+            {hold.longer ? "The connection was away for more than 10 seconds. " : ""}
+            {hint}
           </p>
         ) : lineBegun ? (
           <p>The start of your line did arrive. Check it before you type on.</p>
