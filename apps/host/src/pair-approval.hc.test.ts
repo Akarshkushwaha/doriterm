@@ -36,6 +36,8 @@ let session: HcSession;
 let host: Host;
 let logs: string[];
 const clients: E2eeClient[] = [];
+/** The lines on which the tests follow what the owner's terminal prints. */
+const viewers: ReturnType<typeof spawnHcLink>[] = [];
 
 beforeEach(async () => {
   stateDir = mkdtempSync(join(tmpdir(), "dh-pair-approval-"));
@@ -56,6 +58,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const client of clients.splice(0)) client.link.close();
+  for (const viewer of viewers.splice(0)) viewer.close();
   await host.stop();
   await session.dispose();
   rmSync(stateDir, { recursive: true, force: true });
@@ -98,7 +101,7 @@ async function reader() {
   };
 }
 
-/** Runs `pair` in a Doriterm terminal and waits, with hc, until it shows `text`; `screen` reads what stands there. */
+/** Runs `pair` in a Doriterm terminal; `shows` waits until `text` stands there and gives what does. */
 async function pairInTerminal(...args: readonly string[]) {
   await hc(
     "run",
@@ -113,13 +116,22 @@ async function pairInTerminal(...args: readonly string[]) {
     stateDir,
     ...args,
   );
+  const link = spawnHcLink({ hc: session.hc, session: session.name, env: session.env });
+  viewers.push(link);
+  const core = await HcConnection.open(link);
+  const output = await core.attach({ terminal: "owner", observe: true, cols: 80, rows: 24 });
+  let printed = Promise.withResolvers<void>();
+  output.onData(() => {
+    printed.resolve();
+    printed = Promise.withResolvers();
+  });
   const shows = async (text: string): Promise<string> => {
-    // The wait hears only what comes after it starts, so the screen is read once it has.
-    const later = hc("wait", "owner", "--output", text, "--timeout", "15");
-    const now = await hc("read", "owner", "--lines", "200");
-    if (now.includes(text)) return now;
-    await later;
-    return hc("read", "owner", "--lines", "200");
+    // Taken before the screen is read, so whatever is printed from then on brings another read.
+    const more = printed.promise;
+    const screen = await hc("read", "owner", "--lines", "200");
+    if (screen.includes(text)) return screen;
+    await more;
+    return shows(text);
   };
   // Keys, one by one: `hc send` pastes and then waits a second for the program to take it.
   const answer = (text: string) =>
