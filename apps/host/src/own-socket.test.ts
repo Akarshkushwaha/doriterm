@@ -74,6 +74,8 @@ test.skipIf(!POSIX)(
   },
 );
 
+const another = () => ({ allowed: false, reason: "it runs as user 1" }) as const;
+
 test.skipIf(!POSIX)(
   "a command sends its request only over a connection that this user's own host answers",
   async () => {
@@ -84,7 +86,6 @@ test.skipIf(!POSIX)(
       return Promise.resolve({ state: "none" });
     });
     try {
-      const another = () => ({ allowed: false, reason: "it runs as user 1" }) as const;
       await expect(requestControl(state, { op: "pair-state" }, undefined, another)).rejects.toThrow(
         "host.sock is not answered by this user's own host: it runs as user 1",
       );

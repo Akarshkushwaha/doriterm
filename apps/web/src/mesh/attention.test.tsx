@@ -16,6 +16,7 @@ for (const entry of [...status.members, ...status.revoked])
   if (entry.name !== null) names.set(entry.hostId, entry.name);
 const nameOf = (hostId: string): string => names.get(hostId) ?? hostId;
 
+const plain = (html: string): string => html.replaceAll(/<[^>]*>/g, "");
 const draw = (value: MeshStatus, now: number): string =>
   renderToStaticMarkup(
     <MeshBanners
@@ -50,7 +51,6 @@ describe("the web app's new-member notice", () => {
       Reflect.deleteProperty(globalThis, "doriface");
     }
     const unasked = { ...joined, name: "old-name", unasked: true } as const;
-    const plain = (html: string) => html.replaceAll(/<[^>]*>/g, "");
     expect(plain(draw({ ...status, notices: [unasked] }, NOW.getTime()))).toContain(
       `doriface-host mesh revoke ${status.members[1]?.name}`,
     );
