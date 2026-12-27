@@ -1,8 +1,10 @@
 import type { EventFeed, HcConnection } from "@doriface/client";
 import {
   isJsonObject,
+  type JsonValue,
   MESH_STATUS_DOC,
   type MeshStatus,
+  PAIRED_DEVICES_DOC,
   type PairedDevicesDoc,
   type RelayUsageDoc,
   type SoloJoins,
@@ -26,11 +28,12 @@ const TICK_MS = 10_000;
 
 export async function docMatches(
   store: Pick<DocStore, "get">,
-  current: () => MeshStatus | undefined,
+  current: () => JsonValue | undefined,
   self: string,
+  name: string = MESH_STATUS_DOC,
 ): Promise<boolean> {
   try {
-    const doc = await store.get(MESH_STATUS_DOC);
+    const doc = await store.get(name);
     const status = current();
     return status === undefined
       ? doc.value === null || !isJsonObject(doc.value) || doc.value["self"] !== self
@@ -81,7 +84,7 @@ export function publishMeshStatusOnCore(
   let lastError: string | undefined;
   let running: Promise<void> = Promise.resolve();
   let follow: EventFeed | undefined;
-  let requestTick: (() => void) | undefined;
+  let requestTick: ((written: string) => void) | undefined;
   const stopping = new AbortController();
 
   const dropConnection = async (): Promise<void> => {
@@ -125,8 +128,7 @@ export function publishMeshStatusOnCore(
         }
         follow = feed;
         feed.onEvent((event) => {
-          if (event.type === "doc" && event.machine === undefined && event.data.name === MESH_STATUS_DOC)
-            requestTick?.();
+          if (event.type === "doc" && event.machine === undefined) requestTick?.(event.data.name);
         });
         feed.onClose(() => {
           if (follow === feed) follow = undefined;
@@ -192,10 +194,16 @@ export function publishMeshStatusOnCore(
       void tick().finally(schedule);
     }, tickMs);
   };
-  requestTick = () => {
+  // What tells who joined and who was paired is put right as soon as anybody else writes it.
+  const watched = new Map<string, () => JsonValue | undefined>([
+    [MESH_STATUS_DOC, current],
+    [PAIRED_DEVICES_DOC, pairedDevices],
+  ]);
+  requestTick = (written) => {
     const connection = open;
-    if (stopped || connection === undefined) return;
-    void docMatches(docStoreOf(connection), current, self).then((same) => {
+    const own = watched.get(written);
+    if (stopped || connection === undefined || own === undefined) return;
+    void docMatches(docStoreOf(connection), own, self, written).then((same) => {
       if (!same) void tick();
       return undefined;
     });

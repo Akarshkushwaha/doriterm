@@ -1,5 +1,5 @@
 import { HcConnection } from "@doriface/client";
-import { type JsonValue, MESH_STATUS_DOC } from "@doriface/protocol";
+import { type JsonValue, MESH_STATUS_DOC, PAIRED_DEVICES_DOC, type PairedDevicesDoc } from "@doriface/protocol";
 import { expect, test } from "bun:test";
 import { meshFixture } from "../testing/mesh-fixture.ts";
 import { createHcSession } from "../testing/hc-session.ts";
@@ -205,6 +205,53 @@ test("a status document rewritten without its notices is restored from the host'
       expect((await restored.promise).value).toMatchObject({
         notices: [expect.objectContaining({ id: "notice-tablet" })],
       });
+      feed.close();
+    });
+  } finally {
+    await publisher.stop();
+    await session.dispose();
+  }
+});
+
+const none = () => undefined;
+
+test("a list of paired devices rewritten without its pairings is restored from the host's own", async () => {
+  const session = createHcSession("dh-mesh-publish-devices");
+  const pairing = {
+    id: "p1",
+    kind: "agent",
+    name: "claude",
+    fingerprint: "3FA9",
+    pairedAt: "2026-11-03",
+    unasked: true,
+  };
+  const own = { v: 1, self: status.self, devices: [], recent: [pairing] } as unknown as PairedDevicesDoc;
+  const publisher = publishMeshStatusOnCore(
+    { hc: session.hc, session: session.name, env: session.env },
+    none,
+    status.self,
+    () => {},
+    spawnHcLink,
+    NEVER,
+    undefined,
+    none,
+    none,
+    () => own,
+  );
+  try {
+    await publisher.settled();
+    await withCore(session, async (core) => {
+      const feed = await core.subscribe();
+      const { version } = await core.call("doc.get", { name: PAIRED_DEVICES_DOC });
+      const restored = Promise.withResolvers<void>();
+      feed.onEvent((event) => {
+        if (event.type === "doc" && event.data.name === PAIRED_DEVICES_DOC && event.data.version > version + 1)
+          restored.resolve();
+      });
+      const emptied = { ...own, recent: [] } as unknown as JsonValue;
+      await core.call("doc.set", { name: PAIRED_DEVICES_DOC, value: emptied, version });
+      await restored.promise;
+      expect((await core.call("doc.get", { name: PAIRED_DEVICES_DOC })).value).toMatchObject({ recent: [pairing] });
       feed.close();
     });
   } finally {
