@@ -56,6 +56,12 @@ export interface ScreenPrompt {
   readonly options: readonly PromptOption[];
   /** A multi-select dialog's key that submits the checked rows. */
   readonly submit?: string;
+  /**
+   * A multi-select dialog with no review of the answers: `submit` only reaches its Submit row, and this key sends them. It
+   * is pressed once the screen shows the cursor there (`ready`) and the boxes as chosen.
+   */
+  readonly confirm?: string;
+  readonly ready?: boolean;
   /** The dialog's own cancel key and the word its footer uses for it. */
   readonly cancel?: { readonly key: string; readonly label: string };
   readonly step?: PromptStep;

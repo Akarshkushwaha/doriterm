@@ -24,7 +24,7 @@ const LAST = "tab to amend · esc to cancel";
 test("both kinds are recorded, at a wide screen's size and a phone's", () => {
   expect(
     whole
-      .filter(({ columns }) => columns === 200)
+      .filter(({ name, columns }) => name.startsWith("2.1.356-") && columns === 200)
       .map(({ lines }) => lines)
       .toSorted((a, b) => a - b),
   ).toEqual([1, 2, 3, 4, 5, 6, 8, 12, 18, 24, 30]);
@@ -49,7 +49,7 @@ test.each(whole)("$name: the whole command, line for line, and every row", ({ li
 
 /** The recorded screen of one question at one size. */
 const at = (size: string, what: string) => {
-  const name = recorded.find((each) => each.includes(`-${size}-${what}-`));
+  const name = recorded.find((each) => each.startsWith(`2.1.356-${size}-${what}-`));
   if (name === undefined) throw new Error(`no ${size} ${what}`);
   return readFileSync(`${RECORDED}/${name}`, "utf8");
 };
@@ -125,7 +125,7 @@ describe("a question whose top the agent left out", () => {
 });
 
 describe("a dialog's last line", () => {
-  const drawn = whole.find(({ columns, lines }) => columns === 200 && lines === 3)?.screen ?? "";
+  const drawn = whole.find(({ name }) => name.startsWith("2.1.356-200x120-bash-3lines"))?.screen ?? "";
 
   test.each([
     ["up to 2.1.337", "Esc to cancel · Tab to amend"],
