@@ -103,6 +103,7 @@ allow("react-doctor", "ubuntu-24.04", "react-doctor");
 allow("from-zero", "ubuntu-latest", "contributor user-guide");
 allow("web-e2e-engines", "ubuntu-latest", "engines");
 allow("deploy-web", "ubuntu-latest", "gate check build sentry staging staging-report production cleanup-artifact");
+allow("input-comparison", "ubuntu-latest", "compare");
 allow("deploy-web-pr", "ubuntu-latest", "build staging staging-report cleanup-artifact");
 // Jobs that hold a signing, publish or deploy key run on GitHub's runners and nothing else (#3832; the test below).
 allow("release-mirror", "ubuntu-latest", "mirror");
