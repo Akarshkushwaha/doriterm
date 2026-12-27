@@ -36,6 +36,7 @@ import { useSteady } from "./steady.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";
 import { usePushPresence } from "../push/use-push-presence.ts";
 import { PromptAnswerBanner } from "../push/prompt-answer-banner.tsx";
+import { PersonAsk } from "./person-ask.tsx";
 import { useTabClosing } from "./use-tab-closing.ts";
 import { CATCHER_ATTRIBUTES } from "./use-type-ahead.ts";
 import { useWorkspaceState, useWorkspaceRoute } from "./use-workspace-state.ts";
@@ -273,6 +274,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                     </SessionContext>
                   </PinContext>
                   <PromptAnswerBanner />
+                  <PersonAsk connection={connection} />
                   <textarea
                     ref={typeAhead.catcher}
                     {...CATCHER_ATTRIBUTES}

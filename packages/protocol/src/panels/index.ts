@@ -28,6 +28,7 @@ export {
   withInspector,
 } from "./ui-doc.ts";
 export type { Actor, FocusRequest, InspectorState, InspectorTab, UiDoc } from "./ui-doc.ts";
+export { ASKS_DOC, type Ask, type AskAnswer, type AskChoice, drawable, readAsks, withAnswer } from "./asks-doc.ts";
 export { grantOf, withEndpoint, withWaits } from "./browser-grant.ts";
 export { handoverIn, readHandover, withCut, withReturn } from "./browser-handover.ts";
 export type { PageHandover } from "./browser-handover.ts";

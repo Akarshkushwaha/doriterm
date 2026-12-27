@@ -46,12 +46,12 @@ interface Still {
 }
 
 /**
- * A dialog, menu or popover open over the page, or a pane, tab or agent dragged over the panes with its drop preview: a
- * native view would draw over it, so the view steps aside.
+ * A dialog, menu or popover open over the page, an agent's question (folded away it covers nothing), or a pane, tab or
+ * agent dragged over the panes with its drop preview: a native view would draw over it, so the view steps aside.
  */
 const overlayOpen = (): boolean =>
   document.querySelector(
-    'dialog[open][aria-modal="true"],[role="dialog"], [role="menu"], [role="listbox"], [data-slot="popover"], [data-pane-dragging]',
+    'dialog[open][aria-modal="true"],[role="dialog"], [role="menu"], [role="listbox"], [data-slot="popover"], [data-ask], [data-pane-dragging]',
   ) !== null;
 
 /**
