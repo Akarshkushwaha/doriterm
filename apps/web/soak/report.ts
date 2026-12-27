@@ -58,7 +58,7 @@ const hosts = process.argv[3];
 
 const HOST_STALL_LINE = /credit stalls: count=(\d+) total_ms=(\d+(?:\.\d+)?) longest_ms=(\d+(?:\.\d+)?)/g;
 
-/** One host's stall lines for a client, summed: what its sessions held back toward the page. */
+/** One host's stall lines for a client, summed: what its sessions held back toward the page. A host without a line had none. */
 function readHostStalls(key: string): Stalls | undefined {
   if (hosts === undefined) return undefined;
   const path = join(hosts, `${key}.txt`);
@@ -66,14 +66,12 @@ function readHostStalls(key: string): Stalls | undefined {
   let count = 0;
   let totalMs = 0;
   let longestMs = 0;
-  let found = false;
   for (const match of readFileSync(path, "utf8").matchAll(HOST_STALL_LINE)) {
-    found = true;
     count += Number(match[1]);
     totalMs += Number(match[2]);
     longestMs = Math.max(longestMs, Number(match[3]));
   }
-  return found ? { count, totalMs: Math.round(totalMs * 10) / 10, longestMs } : undefined;
+  return { count, totalMs: Math.round(totalMs * 10) / 10, longestMs };
 }
 
 const entries: Entry[] = readdirSync(dir).flatMap((name) => {
