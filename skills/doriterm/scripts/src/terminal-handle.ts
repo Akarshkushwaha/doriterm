@@ -83,7 +83,12 @@ const waitOutcome = (value: unknown): WaitOutcome => {
   };
 };
 
-const ownedOrRefuse = async (rpc: Rpc, address: string, action: string): Promise<Terminal> => {
+/** The terminal at `address`; refused when a person opened it. */
+export const ownedOrRefuse = async (
+  rpc: Rpc,
+  address: string,
+  action: string,
+): Promise<Terminal> => {
   const terminal = await getTerminal(rpc, address);
   if (isProtected(terminal)) {
     const who = terminal.name ?? "unnamed";
