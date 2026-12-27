@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { DIAL_LIMITS } from "../../apps/host/src/mesh/dial-policy.ts";
 import { untilFullMesh } from "./support/mesh/echo.ts";
 import { type Mesh, startMesh, TEARDOWN_MS } from "./support/mesh/mesh.ts";
 import { scenario } from "./support/mesh/present.ts";
@@ -13,11 +14,11 @@ const SIDE_CD = ["c", "d"] as const;
  */
 const HEAL_MS = 15 * 60_000 + 60_000;
 /**
- * A host starts at most 12 relay upgrades in any 60 s for its mesh, and adding a machine takes two (docs/transport.md,
+ * A host starts at most 12 relay upgrades in any window of 60 s for its mesh, and adding a machine takes two (docs/transport.md,
  * "Dialing"). The joins before the heal spend them, and a found change is listed within 60 s only when a host has room
  * for the lines and adds that the heal asks of it.
  */
-const WINDOW_MS = 60_000;
+const { windowMs: WINDOW_MS } = DIAL_LIMITS;
 const SPENT_AT_HEAL = 4;
 let mesh: Mesh | undefined;
 
