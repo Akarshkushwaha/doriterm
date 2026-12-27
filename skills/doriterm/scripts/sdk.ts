@@ -44,7 +44,6 @@ import { agentsApi } from "./src/agents.ts";
 import { waitingApi } from "./src/agents-waiting.ts";
 import { agentStart } from "./src/agent-start.ts";
 import { childWait } from "./src/child-wait.ts";
-import { taskReportApi } from "./src/task-report.ts";
 
 export { DoritermError, hasCode, isKind } from "./src/errors.ts";
 export { KINDS } from "./src/dialect/kinds.ts";
@@ -96,8 +95,6 @@ export type {
   WaitingOptions,
   WaitingRow,
 } from "./src/agents-waiting.ts";
-export type { ReportOptions, Reported, TaskResult, TaskRow } from "./src/task-report.ts";
-export type { HandedOut, HandOutOptions } from "./src/task-report-handout.ts";
 export type { Answer, Question } from "./src/question-records.ts";
 export type { Place } from "./src/placement.ts";
 export type { Side } from "./src/panes.ts";
@@ -189,7 +186,6 @@ export const connect = (options: ConnectOptions = {}) => {
     agents: {
       ...agentsApi(rpc, caller),
       ...waitingApi(rpc, caller),
-      ...taskReportApi({ rpc, caller }),
       wait: childWait({ rpc, caller, events: subscriptions.events }),
       start: agentStart({ rpc, caller, events: subscriptions.events }),
     },
