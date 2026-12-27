@@ -47,7 +47,7 @@ console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdou
 
 ## Long jobs and agents
 
-Start with `box.spawn(...)` or `dt.run(...)`; record the address. **An agent's FIRST task goes into its argv: a message sent while it boots can be lost.** Later messages: `term.send` with a stable `key`, and `expect` when needed.
+Start with `box.spawn(...)` or `dt.run(...)`; record the address. **An agent's FIRST task goes into its argv: a message sent while it boots can be lost.** Later messages: `term.send` with a stable `key`, and `expect` when needed: `(await term.conversation()).id` as `expect.conversation` types nothing once the agent went to another conversation (`/new`, `/clear`, `/resume`).
 
 ```ts
 const term = await box.spawn(["omo", "Review src/x.ts."], { name: "review", cwd: "/repo", labels: { task: "review" } });

@@ -10,6 +10,7 @@ import { paneOps } from "./pane-ops.ts";
 import { panesOps } from "./panes-ops.ts";
 import { sessionsOps } from "./sessions-ops.ts";
 import { agentsOps } from "./agents-ops.ts";
+import { conversationOps } from "./conversation-ops.ts";
 import { devicesOps } from "./devices-ops.ts";
 import { viewerOps } from "./viewer-ops.ts";
 import { gitOps } from "./git-ops.ts";
@@ -38,6 +39,7 @@ export const doritermSurface = (dt: Doriterm) =>
       panes: panesOps(dt),
       sessions: sessionsOps(dt),
       agents: agentsOps(dt),
+      terminals: conversationOps(dt),
       devices: devicesOps(dt),
       viewer: viewerOps(dt),
       git: gitOps(dt),
