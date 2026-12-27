@@ -20,7 +20,7 @@ const FINAL: ReadonlySet<string> = new Set(["exited", "killed"]);
 /** How long an owner may be gone before its record goes: one that exited as the terminal ended still resumes. */
 export const OWNER_EXIT_GRACE_MS = 2_000;
 /** A line that closes this soon after it answered for a client had a core that was ending: the watch looks again. */
-const LAST_ANSWER_MS = 10_000;
+const LAST_ANSWER_MS = 2_000;
 
 export interface ResumeWatchOptions {
   readonly core: HcTarget;
@@ -157,9 +157,12 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
       closed.resolve();
     });
     // Once every listener has heard of the close, so the connection counts as closed.
-    void closed.promise.then(() =>
-      child === next && performance.now() - answeredAt < LAST_ANSWER_MS ? reopen() : undefined,
-    );
+    void closed.promise.then(() => {
+      if (child !== next || performance.now() - answeredAt >= LAST_ANSWER_MS) return undefined;
+      // One answer is good for one new line: a core that comes up and falls again is not dialed over and over.
+      answeredAt = Number.NEGATIVE_INFINITY;
+      return reopen();
+    });
     child = next;
     childOpen = true;
     exited = closed.promise;
