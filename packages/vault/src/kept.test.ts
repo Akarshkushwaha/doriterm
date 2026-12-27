@@ -211,3 +211,11 @@ describe("a vault started while the one with the key was out of reach", () => {
     expect(started.reduceRight((all, one) => mergeVaults(all, one, MESH), EMPTY_VAULT)).toEqual(forward);
   });
 });
+
+describe("a key saved over another one", () => {
+  test("replaces it although the clock of the device that saves is behind the one that saved before", async () => {
+    const { laptop, phone, doc: start, among } = await shared(2);
+    const doc = await save(start, among(phone, 0), "sk-next");
+    expect(await readAll(doc, [among(laptop, 3), among(phone, 3)])).toEqual(["sk-next", "sk-next"]);
+  });
+});

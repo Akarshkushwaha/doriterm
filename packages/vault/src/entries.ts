@@ -1,5 +1,5 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { type Envelope, type EntryPayload, verifyEnvelope } from "typevault/core";
+import { type Envelope, type EntryPayload, verifyEnvelope, type VerifyOptions } from "typevault/core";
 import type { VaultContext } from "./context.ts";
 import type { VaultDoc } from "./doc.ts";
 import { stateFor, TIER, type TierHandle } from "./keyholder.ts";
@@ -9,12 +9,20 @@ export const entryMark = (id: string): string => `entry:${id}`;
 
 export type Opened = { readonly envelope: Envelope; readonly payload: EntryPayload };
 
+/** For what is carried on or written over: an entry whose writer's clock ran ahead counts, though not read yet. */
+export const ANY_CLOCK = { ignoreClock: true } as const;
+
 /** Every entry the tier's key signed that opens, with its payload, retired twins too. */
-export async function openEvery(doc: VaultDoc, tier: ResolvedTier, handle: TierHandle): Promise<readonly Opened[]> {
+export async function openEvery(
+  doc: VaultDoc,
+  tier: ResolvedTier,
+  handle: TierHandle,
+  options: VerifyOptions = ANY_CLOCK,
+): Promise<readonly Opened[]> {
   const state = stateFor(tier.gen, tier.publicKey);
   const current = Object.values(doc.entries).flatMap((byTier) => {
     const envelope = byTier[tier.id];
-    return envelope !== undefined && verifyEnvelope(envelope, state) === undefined ? [envelope] : [];
+    return envelope !== undefined && verifyEnvelope(envelope, state, options) === undefined ? [envelope] : [];
   });
   const opened = await Promise.all(
     current.map(async (envelope) => ({ envelope, payload: await handle.open(envelope) })),

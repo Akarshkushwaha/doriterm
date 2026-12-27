@@ -33,7 +33,7 @@ export async function readEntry(doc: VaultDoc, ctx: VaultContext, name: string):
   if (tier === undefined) return { kind: "missing" };
   const handle = await unlockTier(doc, ctx, tier);
   if (handle === undefined) return Object.keys(doc.entries).length > 0 ? { kind: "locked" } : { kind: "missing" };
-  const match = named(live(await openEvery(doc, tier, handle)), name).winner;
+  const match = named(live(await openEvery(doc, tier, handle, {})), name).winner;
   if (match === undefined) return { kind: "missing" };
   const { id, rev } = match.envelope;
   if (!ctx.ledger.accept(entryMark(id), rev)) return { kind: "rolled-back" };
