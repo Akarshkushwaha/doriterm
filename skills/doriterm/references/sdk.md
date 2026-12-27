@@ -175,6 +175,20 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
 
 Folded rows live per browser in the app, not the core: no SDK call reads or sets them.
 
+## Results of handed-out work
+
+The record lives in the document `doriterm.results` on the WORKER's machine: it outlives a restart of either side, and works from any machine that reaches that one.
+
+- `dt.agents.handOut(task, { run, on, cwd, name, ... })` → `{ task, address }`. Starts `run` (`["omo"]`, `["claude"]`, `["codex", "--no-daemon"]`) with the task as its last argument; other options as `dt.run`. `{ to: "machine/t3" }` sends it to a worker that is not working. **KEEP `task`.**
+  - The text ends with ONE command that reports, tried on that machine first. `no_report_command`: bun or a current doriterm skill is missing there; `{ cli }` names its cli.ts elsewhere.
+  - `handed_unclear`: it may have reached the worker. Read the result; never hand it out again blindly.
+- `dt.agents.result(task)` → `{ state, report, evidence, next, address }`.
+  - Reported: `completed`, `blocked`, `failed`, with `report` (`summary`, `paths`, `atMs`, `from`). It is the worker's word: check it.
+  - Not reported: `died`, `not_started` (no turn since the hand-out), `waiting` (on a person), `working`, `quiet` (its turn ended without a report), `unknown` (a program that tells no status, a machine that does not answer, another program in its terminal). `evidence` names the facts.
+- `dt.agents.report({ ticket, state, summary, paths })`: the worker's side, on its own machine. The first report counts; the same one again is `repeated`; another is `already_reported`. 4000 bytes at most: details go in a file named in `paths`.
+- `dt.agents.tasks({ on })` → that machine's tasks, for one who lost the names. Kept 30 days, 200 per machine; a task under a day old without a report is never dropped.
+- The ticket keeps mistakes out, not attackers: it is in the worker's command line and screen, and whoever reaches the core can write its documents.
+
 ## Files pasted on another machine
 
 A file over 8 MB dropped or pasted into a terminal, sitting on another machine of the person's mesh, is NOT uploaded. Doriterm types one reference (sisyphuslabs/doriterm#3224):
