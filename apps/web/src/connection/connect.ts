@@ -22,6 +22,7 @@ import type { ResumableSession } from "./session-resume.ts";
 import type { ConnectionSettings } from "./settings.ts";
 import { loopbackOnly } from "./loopback-address.ts";
 import { answersWithoutToken, refusedWithoutCode } from "./loopback-probe.ts";
+import { recordRelayLink } from "./relay-stall-probe.ts";
 import { openWebSocketLink } from "./ws-link.ts";
 
 const SUBPROTOCOL = "doriface.v1";
@@ -305,8 +306,11 @@ function relayDial(
     await dials.acquire(clientSocketCount(options), signal, { relayUrl, place });
     return options;
   };
-  const ordinary = (options: ClientConnectOptions): Promise<ByteLink> =>
-    dials.watch(relayUrl, connectRelayClient(options), options.signal);
+  const ordinary = async (options: ClientConnectOptions): Promise<ByteLink> => {
+    const link = await dials.watch(relayUrl, connectRelayClient(options), options.signal);
+    recordRelayLink(link);
+    return link;
+  };
   return {
     ordinary: async (signal?: AbortSignal): Promise<ByteLink> => ordinary(await spend(signal)),
     /** The next dial; where the relay takes it, the first message sent on it travels with it (#1271). */
@@ -314,6 +318,7 @@ function relayDial(
       const options = await spend(signal);
       if (!firstMessages.has(relayUrl)) return ordinary(options);
       const link = new FirstLink(options);
+      recordRelayLink(link);
       dials.watch(relayUrl, link.opening, signal).catch(() => undefined);
       return link;
     },

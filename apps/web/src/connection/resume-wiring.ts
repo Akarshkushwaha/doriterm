@@ -1,6 +1,5 @@
 import { hostClocks } from "./host-clock.ts";
 import { trackSessionResumed } from "../telemetry/track.ts";
-import { recordRelayLink } from "./relay-stall-probe.ts";
 import type { OpenConnection } from "./connect.ts";
 import { SessionInput, sessionInput } from "./session-input.ts";
 import { SessionResumer } from "./session-resume.ts";
@@ -90,8 +89,6 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
     log: hooks.log,
     sight: hooks.sight,
   });
-  recordRelayLink(session.secure.link);
-  session.secure.onLink((link) => recordRelayLink(link));
   const input = new SessionInput(
     () => session.secure.counters.sent,
     ask,
