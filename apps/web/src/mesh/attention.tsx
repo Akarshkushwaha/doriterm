@@ -295,7 +295,8 @@ export function MeshBanners({ status, disagreement, nameOf, now, onRemoved, devi
       {more === 0 ? null : (
         <div data-mesh-banner="more-notices">
           <Notice tone="info" title={`+${more} more joined the mesh in the last 7 days`}>
-            The machines, browsers and phones that are members now are all in the lists here.
+            The machines, browsers and phones that are members now are all in the lists here. To see every join, run
+            doriface-host mesh joins on the computer this app is connected to.
           </Notice>
         </div>
       )}
