@@ -199,6 +199,24 @@ The report lives in the document `doriterm.results` on the WORKER's machine: it 
   - A program of the same user can open the ticket's file, and a report it makes with it reads like the worker's: nothing tells them apart.
   - Whoever reaches the core can remove or replace a record. Then the report is lost: the result is `unknown`, or as if none was sent.
 
+## Ask the person
+
+One question, a few buttons: any agent asks, the person presses once on any of their devices. The question is kept by the core of the machine you run on, not by your process.
+
+```ts
+await dt.ask.person("Which name for the new page?", ["Devices", { label: "Machines", description: "As in the CLI" }], { key: "hub-page.name" });
+const answer = await dt.ask.wait("hub-page.name", { timeoutSeconds: 600 });
+if (answer.state === "answered" && answer.first) await rename(answer.choice);
+```
+
+- `dt.ask.person(question, choices, { key })` returns at once → the question, with `asked` (this call put it up). 2 to 6 choices. The same key returns the same question, open or answered, also after a restart; `key_taken`: that key is another question's. A new question takes a new key, with your task in it.
+- `dt.ask.wait(key, { timeoutSeconds, signal })` → `state`: `answered` (`choice`, `device`), `withdrawn`, or `open` when the time (default 180 s) is over: call it again. `first` is true in the one wait that takes the answer. False: an earlier wait had it, so check what was done before you act.
+- `dt.ask.withdraw(key)` takes the card away; no later press counts, and the key may ask again. `answered` back: the press came first and stands.
+- `dt.ask.get(key)`, `dt.ask.list({ state })` read without taking an answer. The core keeps the last 100 closed questions, and at most 32 open ones (`too_many_asks`).
+- **NEVER AN APPROVAL.** The answer says what was chosen, not who chose it: any program that reaches the core can write it, `device` too. Do not delete, pay, publish, send, merge or grant anything on it. For such an action let the person confirm it where it is done, in the app's or the program's own confirmation dialog. The card tells the person that their press approves nothing.
+
+CLI: `ask person|wait|withdraw|get|list`. MCP: `ask_*`; keep `timeoutSeconds` under your client's limit for one call.
+
 ## Files pasted on another machine
 
 A file over 8 MB dropped or pasted into a terminal, sitting on another machine of the person's mesh, is NOT uploaded. Doriterm types one reference (sisyphuslabs/doriterm#3224):

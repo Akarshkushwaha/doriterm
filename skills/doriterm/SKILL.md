@@ -36,6 +36,7 @@ console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdou
 | Window (not labels) | `dt.workspace.spaces({ on })`, `show(term, space, { name })`, `move(tabs, space)`, `hide(tab)`, `renameTab(tab, name)` (`open(folder)` = folder); `panes/panels/viewer/sessions.*` |
 | Agents, waiting questions | `dt.agents.start/wait/tree/children/stop/waiting/answer()` |
 | Hand out work, read its result | `dt.agents.handOut(task, { run: ["claude"], on, cwd })`, then `dt.agents.result(task)` |
+| Ask the person, with buttons | `dt.ask.person(question, choices, { key })`, then `dt.ask.wait(key)`; `withdraw/get/list` |
 
 `await using` closes subscriptions at scope exit; spawned jobs stay alive. Shared client: `await dt.close()`. Import `scripts/sdk.ts`, NEVER `src/`.
 

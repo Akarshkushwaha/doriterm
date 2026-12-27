@@ -47,6 +47,7 @@ import { agentStart } from "./src/agent-start.ts";
 import { childWait } from "./src/child-wait.ts";
 import { taskReportApi } from "./src/task-report.ts";
 import { ticketFolder } from "./src/task-ticket.ts";
+import { askApi } from "./src/ask-person.ts";
 
 export { DoritermError, hasCode, isKind } from "./src/errors.ts";
 export { KINDS } from "./src/dialect/kinds.ts";
@@ -102,6 +103,7 @@ export type { TaskResult, TaskRow } from "./src/task-report.ts";
 export type { ReportOptions, Reported } from "./src/task-report-send.ts";
 export type { HandedOut, HandOutOptions } from "./src/task-report-handout.ts";
 export type { Answer, Question } from "./src/question-records.ts";
+export type * from "./src/ask-person.ts";
 export type { Place } from "./src/placement.ts";
 export type { Side } from "./src/panes.ts";
 export { PANE_KINDS } from "./src/pane-kinds.ts";
@@ -215,6 +217,7 @@ export const connect = (options: ConnectOptions = {}) => {
       wait: childWait({ rpc, caller, events: subscriptions.events }),
       start: agentStart({ rpc, caller, events: subscriptions.events }),
     },
+    ask: askApi({ rpc, caller, events: subscriptions.events }),
     workspace,
     panes,
     palette: paletteApi({ ...windowDeps, caller }, panes, workspace),
