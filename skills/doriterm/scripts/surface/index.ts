@@ -4,6 +4,7 @@ import type { Doriterm } from "../sdk.ts";
 import { defineSurface } from "../vendor/surface/surface.ts";
 import { HC_SCHEMA_VERSION } from "../src/hc/client.ts";
 import { fleetOps } from "./fleet-ops.ts";
+import { guideOp } from "./guide-ops.ts";
 import { hcOps } from "./hc-ops.ts";
 import { workspaceOps } from "./workspace-ops.ts";
 import { paneOps } from "./pane-ops.ts";
@@ -19,8 +20,27 @@ import { inspectorFilesOps, inspectorOps } from "./inspector-ops.ts";
 import { panelsOps } from "./panels-ops.ts";
 import { meshOps } from "./mesh-ops.ts";
 
-export const doritermSurface = (dt: Doriterm) =>
-  defineSurface({
+const servedOps = (dt: Doriterm) => ({
+  ...fleetOps(dt),
+  workspace: { ...workspaceOps(dt), ...paneOps(dt) },
+  panes: panesOps(dt),
+  sessions: sessionsOps(dt),
+  agents: agentsOps(dt),
+  devices: devicesOps(dt),
+  viewer: viewerOps(dt),
+  git: gitOps(dt),
+  browser: browserOps(dt),
+  inspector: inspectorOps(dt),
+  files: { ...filesOps(dt), ...inspectorFilesOps(dt) },
+  panels: panelsOps(dt),
+  mesh: meshOps(dt),
+  join: meshOps(dt).join,
+  hc: hcOps(dt.hc),
+});
+
+export const doritermSurface = (dt: Doriterm) => {
+  const ops = servedOps(dt);
+  return defineSurface({
     name: "doriterm",
     version: `0.1.0+hc${HC_SCHEMA_VERSION}`,
     description:
@@ -30,23 +50,9 @@ export const doritermSurface = (dt: Doriterm) =>
       "Every terminal row says who opened it (opener): person for one the Doriterm app opened (named opened-*), agent for one an agent or program started. Every tool refuses to type into, interrupt, move or close one a person opened; labels never change that.",
       "workspace_* tools change the Doriterm window (spaces, tabs, panes): run them with dryRun first, and workspace_undo takes a change back. The person's own tabs change only with asked, their own words for that change.",
       "panes_* tools open, split, close, focus and list a pane of any kind (terminal, file, image, pdf, diff, browser, devices, sessions); the per-kind tools (viewer_open, browser_open, devices_show, git_show) are the same calls.",
+      "guide prints a topic's guide or describes one tool with its input; without a name it lists them.",
       "agents_* tools read the agent tree (who started whom); agents_stop ends an agent with its sub-agents.",
     ].join("\n"),
-    ops: {
-      ...fleetOps(dt),
-      workspace: { ...workspaceOps(dt), ...paneOps(dt) },
-      panes: panesOps(dt),
-      sessions: sessionsOps(dt),
-      agents: agentsOps(dt),
-      devices: devicesOps(dt),
-      viewer: viewerOps(dt),
-      git: gitOps(dt),
-      browser: browserOps(dt),
-      inspector: inspectorOps(dt),
-      files: { ...filesOps(dt), ...inspectorFilesOps(dt) },
-      panels: panelsOps(dt),
-      mesh: meshOps(dt),
-      join: meshOps(dt).join,
-      hc: hcOps(dt.hc),
-    },
+    ops: { ...ops, guide: guideOp(ops) },
   });
+};
