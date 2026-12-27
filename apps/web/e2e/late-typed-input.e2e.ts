@@ -330,11 +330,5 @@ test("a command that ran at once, its answer still out as the line stalls: it is
   await expect(notice(page)).toContainText("Not sent: your last typing", { timeout: 20_000 });
   await refused();
   expect(existsSync(late)).toBe(false);
-  const words = await lateWords(page);
-  // Only from here on: a setup that breaks above is a failure like any other.
-  test.fail(
-    true,
-    "A known flaw of the page's own judging (#5373): it cannot tell this key from one that came late. The cure is planned for v0.1.158 (#5382).",
-  );
-  expect(words).toBe(0);
+  expect(await lateWords(page)).toBe(0);
 });
