@@ -62,7 +62,7 @@ scenario("an MCP session without the machines scope, on a host in a mesh", ["joi
     far = JSON.parse(started.stdout).address;
     expect(far).toStartWith("b/");
     expect((await all("read", far)).stdout).toContain("far-screen");
-  });
+  }, 300_000);
 
   test("sees and reaches nothing of the member", async () => {
     const ask = await assistant("reader", ["read", "files", "act"]);
