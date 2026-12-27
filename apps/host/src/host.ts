@@ -4,6 +4,7 @@ import { fingerprintOf } from "@doriface/crypto";
 import { controlIsLive } from "./control.ts";
 import { controlSocketPathProblem } from "./control-socket-path.ts";
 import { lanUrlsFor } from "./lan-urls.ts";
+import { coreLook } from "./core-look.ts";
 import { coreWatches } from "./core-watches.ts";
 import { createGateway } from "./gateway.ts";
 import { HC_VERSION_FLOOR, meetsHcFloor } from "./hc-install.ts";
@@ -131,6 +132,12 @@ async function serve(
     env: options.env,
     handshakeTimeoutMs: options.hcHandshakeTimeoutMs,
   };
+  const look = coreLook(core);
+  started(
+    "core look",
+    () => look.stop(),
+    () => look.kill().map((pid) => `hc connect pid ${pid}`),
+  );
   const watches = coreWatches(core, { ...options, hcVersion, dayUsage: hostTelemetry?.events.usage }, started);
   // One expression for the status: the publisher and the control channel must answer from the same function (review #761).
   // It carries this host's relay uplink, which decides whether the other members reach it at all (#2378).
@@ -179,12 +186,15 @@ async function serve(
     resumeGraceMs: options.resumeGraceMs,
     runTokens: watches.runTokens,
     home: options.env?.["HOME"] ?? homedir(),
-    ownState:
+    memberRules:
       stateDir === undefined
         ? undefined
         : {
-            dirs: [resolve(stateDir), coreStateDirOf(process.platform, options.env ?? process.env, homedir())],
-            place: { platform: process.platform, home: homedir(), cwd: process.cwd() },
+            own: {
+              dirs: [resolve(stateDir), coreStateDirOf(process.platform, options.env ?? process.env, homedir())],
+              place: { platform: process.platform, home: homedir(), cwd: process.cwd() },
+            },
+            asksPerson: (terminal) => look.asksPerson(terminal),
           },
     openPipe: (pipeOptions) => {
       if (stopping !== undefined) return undefined;
@@ -318,7 +328,7 @@ async function serve(
         .then(() => e2ee?.sync.stop())
         .then(() => uplink?.stop())
         .then(() => gateway.closeAll())
-        .then(() => watches.stop())
+        .then(() => Promise.all([watches.stop(), look.stop()]))
         .then(() => writers.stopOthers())
         .then(() => pushStopped)
         .then(() => Promise.all([server.stop(true), lanServer?.stop(true)]))

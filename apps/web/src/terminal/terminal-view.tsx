@@ -280,7 +280,7 @@ export function TerminalView(props: TerminalViewProps) {
     hostSize,
   });
   // Shared once the core's screen is in the grid: a blank grid before the attach would read as no dialog on screen.
-  useSharedScreen(address, attachment.painted, pacer);
+  useSharedScreen(address, attachment.painted, pacer, input);
 
   const status = terminalStatus(attachment, props, error, setWt);
   if (status !== null) return status;

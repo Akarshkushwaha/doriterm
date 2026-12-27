@@ -28,7 +28,7 @@ import { classOfSession } from "./e2ee/session-class.ts";
 import { withoutLateInput } from "./late-input/late-input.ts";
 import type { Link } from "./link.ts";
 import type { AuthorizeIndex } from "./mesh/authorize-index.ts";
-import { withoutOwnState } from "./own-state-link.ts";
+import { memberLink } from "./member-link.ts";
 import { mountOwnerRoutes } from "./owner-routes.ts";
 import { LOOPBACK_OWNER } from "./push/subscriptions.ts";
 import { hostGate, originAllowed } from "./request-guard.ts";
@@ -128,9 +128,9 @@ export function createGateway(options: GatewayOptions): Gateway {
     const whole = attachAfterRun(pipe, options.runTokens?.(), options.home);
     // Under the audit log, which keeps the refused call and its answer.
     const core =
-      options.ownState === undefined || audited?.caller.kind !== "member"
+      options.memberRules === undefined || audited?.caller.kind !== "member"
         ? whole
-        : withoutOwnState(whole, options.ownState, log);
+        : memberLink(whole, options.memberRules, log);
     const sink = options.audit;
     void bridge(
       link,

@@ -24,6 +24,7 @@ function mirror(text: string) {
       written.add(listener);
       return () => written.delete(listener);
     },
+    type: () => false,
   };
   return {
     screen,

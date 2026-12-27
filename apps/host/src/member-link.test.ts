@@ -1,11 +1,11 @@
 import { encodeFrame, FrameKind, HEADER_BYTES, RPC_CHANNEL } from "@doriface/protocol";
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Link } from "./link.ts";
 import { FILE_SCRIPTS } from "./mcp/file-tools.ts";
-import { judgeCall, type OwnState, withoutOwnState } from "./own-state-link.ts";
+import { judgeCall, memberLink, type OwnState, typedBy, withoutNotes } from "./member-link.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "dh-own-")));
 const own = join(root, "work", "unusual");
@@ -71,7 +71,7 @@ test.skipIf(process.platform === "win32")(
 const text = (parts: readonly Uint8Array[]): string => parts.map((part) => new TextDecoder().decode(part)).join("");
 
 /** A core that keeps what it is sent, and a link in front of it. */
-function linked() {
+function linked(asksPerson: (terminal: string) => Promise<boolean> = async () => false) {
   const sent: Uint8Array[] = [];
   let toClient: ((bytes: Uint8Array) => unknown) | undefined;
   let closed = false;
@@ -83,11 +83,13 @@ function linked() {
     onClose: () => undefined,
     close: () => void (closed = true),
   };
-  const link = withoutOwnState(core, state, () => undefined);
+  const logs: string[] = [];
+  const link = memberLink(core, { own: state, asksPerson }, (said) => void logs.push(said));
   const got: Uint8Array[] = [];
   link.onData((bytes) => void got.push(bytes.slice()));
   return {
     link,
+    logs,
     fromCore: (bytes: Uint8Array) => void toClient?.(bytes),
     sent: () => text(sent.splice(0)),
     got: () => got.splice(0),
@@ -127,4 +129,98 @@ test("a file command before the connection has frames ends it", async () => {
   const { link, sent, isClosed } = linked();
   await link.send(line({ id: 1, method: "file.read", params: { path: own } }));
   expect([sent(), isClosed()]).toEqual(["", true]);
+});
+
+const keys = (id: number, terminal: string) =>
+  rpc({ id, method: "terminal.keys", params: { terminal, keys: ["enter"] } });
+const answerOf = (bytes: Uint8Array | undefined): unknown =>
+  JSON.parse(new TextDecoder().decode((bytes ?? new Uint8Array(HEADER_BYTES)).subarray(HEADER_BYTES)));
+async function framed(asksPerson: (terminal: string) => Promise<boolean>) {
+  const made = linked(asksPerson);
+  await made.link.send(line({ id: 0, method: "hello", params: { framed: true } }));
+  made.fromCore(line({ id: 0, result: { framed: true } }));
+  made.sent();
+  made.got();
+  return made;
+}
+
+const by = (method: unknown, params: object) => typedBy({ method, params });
+
+describe("keys and text for a terminal, from another machine", () => {
+  test("a terminal that waits for a person gets none of them, and the caller is told", async () => {
+    const looked: string[] = [];
+    const { link, sent, got, logs } = await framed(async (terminal) => (looked.push(terminal), terminal === "t3"));
+    await link.send(keys(1, "t3"));
+    await link.send(rpc({ id: 2, method: "terminal.send", params: { terminal: "t3", text: "yes", force: true } }));
+    expect(sent()).toBe("");
+    expect(got().map(answerOf)).toEqual(
+      [1, 2].map((id) => ({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32000, message: expect.stringContaining("by a person"), data: { kind: "person_only" } },
+      })),
+    );
+    await link.send(keys(3, "t4"));
+    expect(sent()).toContain('"id":3');
+    expect(looked).toEqual(["t3", "t3", "t4"]);
+    expect(logs.join()).not.toContain("yes");
+  });
+
+  test("what follows a held call waits behind it, in order; the terminal's own stream among it", async () => {
+    const asked = Promise.withResolvers<boolean>();
+    const { link, sent } = await framed(() => asked.promise);
+    const typed = encodeFrame(7, FrameKind.Data, new TextEncoder().encode("typed"));
+    const all = Promise.all([
+      link.send(keys(1, "t3")),
+      link.send(typed),
+      link.send(rpc({ id: 2, method: "terminal.list", params: {} })),
+    ]);
+    expect(sent()).toBe("");
+    asked.resolve(false);
+    await all;
+    const out = sent();
+    expect(
+      ['"id":1', "typed", '"id":2'].map((part) => out.indexOf(part)).every((at, n, ats) => at > (ats[n - 1] ?? -1)),
+    ).toBe(true);
+    await link.send(typed);
+    expect(sent()).toContain("typed");
+  });
+
+  test("a terminal that cannot be looked at gets nothing", async () => {
+    const { link, sent, got } = await framed(async () => {
+      throw new Error("no answer");
+    });
+    await link.send(keys(1, "t3"));
+    expect(sent()).toBe("");
+    expect(answerOf(got()[0])).toMatchObject({ id: 1, error: { data: { kind: "person_only" } } });
+  });
+
+  test("before the connection has frames, such a call ends it", async () => {
+    const { link, sent, isClosed } = linked();
+    await link.send(line({ id: 1, method: "terminal.keys", params: { terminal: "t3", keys: ["enter"] } }));
+    expect([sent(), isClosed()]).toEqual(["", true]);
+  });
+
+  test("only what types is looked at; a call this host does not know is, when it names a terminal", () => {
+    expect(by("terminal.keys", { terminal: "t3" })).toBe("t3");
+    expect(by("terminal.send", { terminal: "t3" })).toBe("t3");
+    expect(by("terminal.paste", { terminal: "t3" })).toBe("t3");
+    for (const method of ["terminal.read", "terminal.interrupt", "terminal.attach", "terminal.put"])
+      expect([method, by(method, { terminal: "t3" })]).toEqual([method, undefined]);
+    expect(by("toString", { terminal: "t3" })).toBe("t3");
+    expect(by("machine.reboot", { machine: "box" })).toBeUndefined();
+    expect(by(undefined, { terminal: "t3" })).toBeUndefined();
+  });
+});
+
+const run = (params: object) => ({ jsonrpc: "2.0", id: 1, method: "terminal.run", params });
+
+test("a terminal started under a parent named here types no notes into it; a caller's own keeps its notes", async () => {
+  expect(withoutNotes(run({ argv: ["ls"], parent: "t3", no_notify: false }))).toEqual(
+    run({ argv: ["ls"], parent: "t3", no_notify: true }),
+  );
+  expect(withoutNotes(run({ argv: ["ls"], parent: null, caller: "core/t3" }))).toBeUndefined();
+  const { link, sent } = await framed(async () => false);
+  await link.send(rpc(run({ argv: ["ls"], parent: "t3" })));
+  expect(sent()).toContain('"no_notify":true');
 });

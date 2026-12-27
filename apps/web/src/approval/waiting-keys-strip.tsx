@@ -1,6 +1,7 @@
 import type { HcConnection } from "@doriface/client";
 import { WaitingKeysCard } from "@doriface/ui";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { pressKeys } from "./press-keys.ts";
 import { mirroredScreen, onMirroredScreen } from "../terminal/mirrored-screens.ts";
 import { latestPress, promptStore, WAITING_KEYS } from "./waiting-keys.ts";
 
@@ -40,7 +41,7 @@ export function WaitingKeysStrip({
       stop?.();
       setPressed((now) => (now === key ? undefined : now));
     });
-    send(() => connection.call("terminal.keys", { terminal: address, keys: [key] }));
+    send(() => pressKeys(connection, address, [key]));
   };
   return (
     <WaitingKeysCard
