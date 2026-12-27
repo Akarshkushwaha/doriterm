@@ -80,10 +80,11 @@ test("the app is let in once it sends the digits of its own pairing through the 
   expect(names()).toEqual(["This app"]);
 }, 30_000);
 
+const ask = (dir: string, request: Readonly<Record<string, unknown>>) =>
+  requestRunningHost(dir, request, COMMAND, undefined, "win32");
+
 test("the app is let in the same way where it asks through the bundled host's program, as on Windows", async () => {
   const before = names();
-  const ask = (dir: string, request: Readonly<Record<string, unknown>>) =>
-    requestRunningHost(dir, request, COMMAND, undefined, "win32");
   const own = new OwnPairing(ask);
   const reply = await ask(stateDir, { op: "pair-offer" });
   own.offerFetched();
