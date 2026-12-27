@@ -119,7 +119,10 @@ async function pairInTerminal(...args: readonly string[]) {
     await later;
     return hc("read", "owner", "--lines", "200");
   };
-  return { shows, answer: (text: string) => hc("send", "owner", text) };
+  // Keys, one by one: `hc send` pastes and then waits a second for the program to take it.
+  const answer = (text: string) =>
+    hc("keys", "owner", ...[...text].map((key) => (key === " " ? "space" : key)), "enter");
+  return { shows, answer };
 }
 const linkOn = (screen: string): ParsedPairingLink => {
   const url = /doriface:\/\/pair#\S+/.exec(screen)?.[0];
