@@ -37,6 +37,8 @@ export interface MeshStoreOptions {
    * time would otherwise follow the disk's flush latency (#91). Default true.
    */
   readonly durable?: boolean | undefined;
+  /** Hears the joins this host has just recorded, after they are on disk. */
+  readonly joined?: ((notices: readonly MeshNotice[]) => void) | undefined;
   /** This host's signing key, so a join it stores about itself is never announced to it. */
   readonly self?: string | undefined;
 }
@@ -204,6 +206,7 @@ export class MeshStore {
         throw new JoinRefused("the mesh changed while the join was pending");
       }
       const founding = stored === undefined && initial !== undefined;
+      const told: MeshNotice[] = [];
       const tx = new Transaction(stored ?? initial?.file ?? this.#require(), {
         evaluate: this.#evaluate,
         // A candidate emits no signature before atomic creation; existing meshes reserve counters on disk.
@@ -214,6 +217,7 @@ export class MeshStore {
         joined: (entries) => {
           const recorded = this.joinLog.addAll(entries, this.#options.durable ?? true, stored?.joins);
           this.#told = [...this.#told, ...recorded.map(toldJoin)];
+          told.push(...recorded);
         },
       });
       try {
@@ -224,6 +228,7 @@ export class MeshStore {
           if (!this.#create(next.file.meshId, next.file.records, next.file.selfN))
             throw new JoinRefused("the mesh changed while the join was pending");
         } else if (next !== undefined) this.#write(next.file, next.view);
+        if (told.length > 0) this.#options.joined?.(told);
         return value;
       } catch (error) {
         rollback?.();

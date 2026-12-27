@@ -1120,6 +1120,9 @@ jobs:
         if: needs.macos-scope.outputs.desktop == 'true'
         working-directory: apps/desktop
         run: bun test
+      - name: The unified log takes the entry of a join and shows it in clear text
+        if: needs.macos-scope.outputs.desktop == 'true'
+        run: bun test apps/host/src/system-log/system-log.test.ts
       # As the Linux desktop job: the e2e build trusts the e2e release key, and this packaged app is never shipped.
       - name: Package (electron-builder --dir)
         if: needs.macos-scope.outputs.desktop == 'true'

@@ -24,4 +24,7 @@
 - **Connect a device**, Computer: Run this line in a terminal on the new computer itself.
 - The setup tool's `invite` takes no `--out` any more and prints the path of that file. The agent skill's `mesh.invite()` and
   `mesh_invite` return its path too, never the link.
+- `doriface-host` also writes who came in, with the time, the name and the key's fingerprint, to the log of your system, which a
+  program of yours cannot delete from. `doriface-host mesh joins` compares it with this host's own record and names what is
+  missing there. The system keeps its log only as long as its own settings say; on macOS only an administrator can read it.
 - After a machine joined on an invite that asks nobody, the apps keep showing that it joined until you dismiss it.

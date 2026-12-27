@@ -91,6 +91,9 @@ jobs:
       - name: The file of an invite that asks nobody is the host's own and goes with the invite
         if: ${{ !cancelled() }}
         run: bun test apps/host/src/state/invite-file.test.ts
+      - name: The Application log takes the entry of a join and gives it back
+        if: ${{ !cancelled() }}
+        run: bun test apps/host/src/system-log/system-log.test.ts
       # host.sock reads its caller's user from Winsock and the caller's token on Windows (#4079); the own user must pass.
       - name: host.sock takes requests from the host's own user on Windows
         if: ${{ !cancelled() }}

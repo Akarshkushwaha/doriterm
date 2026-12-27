@@ -56,13 +56,19 @@ export class DeviceStore {
   readonly #dir: string;
   readonly #path: string;
   readonly #lockTimeoutMs: number | undefined;
+  /** Hears each pairing, after it is on disk. */
+  readonly #heard: ((pairing: Pairing) => void) | undefined;
   #paired:
     { readonly stamp: string; readonly keys: ReadonlySet<string>; readonly mcp: ReadonlySet<string> } | undefined;
 
-  constructor(stateDir: string, options: { readonly lockTimeoutMs?: number } = {}) {
+  constructor(
+    stateDir: string,
+    options: { readonly lockTimeoutMs?: number; readonly paired?: (pairing: Pairing) => void } = {},
+  ) {
     this.#dir = ensureStateDir(stateDir);
     this.#path = join(this.#dir, FILE);
     this.#lockTimeoutMs = options.lockTimeoutMs;
+    this.#heard = options.paired;
   }
 
   list(): readonly PairedDevice[] {
@@ -192,6 +198,7 @@ export class DeviceStore {
       ...(pass === undefined ? {} : { unasked: true }),
     };
     this.#save([...others, device], { paired });
+    this.#heard?.(paired);
     return device;
   }
 

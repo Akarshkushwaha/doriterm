@@ -15,7 +15,8 @@ export const MESH_USAGE = `usage: doriface-host mesh status [--json] [--state-di
        doriface-host mesh leave [--yes] [--state-dir <dir>]
 
   status asks the running host on the state dir: line states, presence and the dial budget live only there
-  joins lists every join this host tells of, from its own record; status and the apps show the newest ${MAX_MESH_NOTICES}
+  joins lists every join this host tells of, from its own record, and names anybody the system's own log has beside it;
+  status and the apps show the newest ${MAX_MESH_NOTICES}
   revoke signs a revoke of <member> (its mesh name or hostId); --compromised also names every member it admitted
   rename signs a new mesh name for <member>; leave signs a revoke of this host, pushes it, then deletes mesh.json
   --yes  write a revoke that asks first (--compromised, or one no other member could witness)`;

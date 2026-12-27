@@ -9,6 +9,7 @@ import { type Host, startHost } from "./host.ts";
 import { inviteFileFromWire } from "./invite-file.ts";
 import { DeviceStore } from "./state/devices.ts";
 import { PairingStore } from "./state/pairing.ts";
+import { markLine } from "./system-log/join-mark.ts";
 import { FakeRelay } from "./testing/fake-relay.ts";
 import { createHcSession, HELLO, type HcSession } from "./testing/hc-session.ts";
 import { client, field } from "./testing/offer-doc-client.ts";
@@ -26,6 +27,8 @@ interface Running {
   readonly host: Host;
   readonly token: string;
   readonly logs: string[];
+  /** What it wrote to the system's log. */
+  readonly system: string[];
 }
 let relay: FakeRelay;
 let bridge: RelayClientBridge;
@@ -36,6 +39,7 @@ async function start(name: string, inviting = false): Promise<Running> {
   const session = createHcSession(`paths-${name}`);
   const token = generateToken();
   const logs: string[] = [];
+  const system: string[] = [];
   const host = await startHost({
     listen: { hostname: "127.0.0.1", port: 0 },
     token,
@@ -44,9 +48,13 @@ async function start(name: string, inviting = false): Promise<Running> {
     env: session.env,
     stateDir: dir,
     ...(inviting ? { relay: { url: relay.url } } : {}),
+    systemLog: {
+      write: async (hostId, mark) => void system.push(markLine(hostId, mark)),
+      read: async () => ({ marks: [] }),
+    },
     log: (line) => void logs.push(line),
   });
-  const started = { dir, session, host, token, logs };
+  const started = { dir, session, host, token, logs, system };
   running.push(started);
   return started;
 }
@@ -155,7 +163,8 @@ test.each([
     return String(field(await app.until(answered), "link"));
   };
   try {
-    const first = await joins(await invite("r1"), "first");
+    const links = [await invite("r1")];
+    const first = await joins(links[0] ?? "", "first");
     await first.joined;
     expect(first.digits).toBeUndefined();
     expect(a.logs).toContain('mesh: nobody was asked about "first" (one-line)');
@@ -163,7 +172,8 @@ test.each([
       notices: [{ name: "first", unasked: true }],
     });
 
-    const second = await joins(await invite("r2"), "second");
+    links.push(await invite("r2"));
+    const second = await joins(links[1] ?? "", "second");
     expect(second.digits).toMatch(/^\d{3} \d{3}$/);
     expect(await membersOf(a)).not.toContain("second");
     const { nonce } = Object(await requestControl(a.dir, { op: "mesh-pending" }));
@@ -172,6 +182,13 @@ test.each([
     expect(await membersOf(a)).toContain("second");
     expect(a.logs).toContain('control: approved "second" over host.sock');
     expect(a.logs).not.toContain('mesh: nobody was asked about "second" (one-line)');
+    // The system's log has who came in, and nothing that lets anybody in.
+    expect(a.system.map((line) => /name="(.*)"$/.exec(line)?.[1])).toEqual(["first", "second"]);
+    const secrets = links.map((link) => new URLSearchParams(new URL(link).hash.slice(1)).get("p") ?? "");
+    expect(secrets.map((secret) => secret.length)).toEqual([43, 43]);
+    const written = a.system.join("\n");
+    for (const secret of [...secrets, second.digits ?? "", (second.digits ?? "").replace(" ", ""), a.token, "pair#"])
+      expect(written).not.toContain(secret);
   } finally {
     await app.close();
     web.socket.close();
