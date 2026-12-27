@@ -181,6 +181,17 @@
       "description": "Sends with one key type at most once, and a send the core refused leaves the key free for the next"
     },
     {
+      "id": "skill-send-conversation",
+      "spec": "specs/tla/skill-send-conversation.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/conversation.ts",
+        "skills/doriterm/scripts/src/conversation-evidence.ts",
+        "skills/doriterm/scripts/src/send-guard.ts",
+        "skills/doriterm/scripts/src/terminal-handle.ts"
+      ],
+      "description": "A send that expects a conversation is not typed into another one the agent's record already shows, whether it switched inside one process or was relaunched"
+    },
+    {
       "id": "skill-terminal-end",
       "spec": "specs/tla/skill-terminal-end.tla.ts",
       "watch": ["skills/doriterm/scripts/src/terminal-handle.ts"],
