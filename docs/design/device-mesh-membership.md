@@ -500,7 +500,8 @@ the pairing psk.
   approver's code is uniform whatever the attacker sends, so the real approver's confirmation catches it.
 - **Both at once** (a leaked code and a malicious relay): the attacker wins only if a human confirms on each screen a
   code that the other real screen shows. The two codes are independent and uniform, so they match with probability
-  10^-6. **The offer is spent by the first card it receives**, whatever happens after: nothing reopens it, and a resumed
+  10^-6. **The offer is spent by the first card that may go on**, whatever happens after (a card refused for its version, its
+  signature or its kind is refused before any code is revealed, and leaves it): nothing reopens it, and a resumed
   session (below) continues the same pending join with the same code. The joiner sends one card per invite (§4.1). So
   an invite gives an attacker one try at 1 in 10^6, and a denial or a mismatch on either side spends it.
 - This is Bluetooth numeric comparison as specified: **both** devices require their person's confirmation.
@@ -570,7 +571,7 @@ the pairing psk.
     closing before the CLI's answer line, or the offer's expiry, makes the host send `abort`.
 - **An older machine CLI on an offer that asks** sends a card with no `sas`. The host refuses it with "this machine's
   doriface-host is too old to join on an invite that asks: update it, or use the one-line command on the Computer tab of Connect a device", signs
-  nothing, and the offer is spent like any first card.
+  nothing, and the offer stays good for a machine that is up to date.
 
 **What each side verifies:**
 

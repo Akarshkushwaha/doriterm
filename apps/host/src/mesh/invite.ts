@@ -22,7 +22,7 @@ export interface InviteDeps {
   readonly resumes: JoinResumes;
   readonly devices: DeviceStore;
   readonly handshakeHash: Uint8Array;
-  /** Spends the original pairing claim on its first card, rather than on the handshake. */
+  /** Spends the original pairing claim on the first card that may go on, rather than on the handshake. */
   readonly spend: () => boolean;
   /** This host's own card fields, for the found it writes when it has no mesh yet. */
   readonly own: () => Promise<OwnCard>;
@@ -177,7 +177,6 @@ export async function serveJoin(lines: MeshLines, peerStatic: Uint8Array, deps: 
     const reply = await byDeadline(lines.next(), deps.expiresAt, "the offer expired before the card arrived");
     lines.expect("refused");
     if (reply.t !== "card") throw new JoinRefused(`expected a card, got ${reply.t}`);
-    if (!deps.spend()) throw new JoinRefused("this invite was used");
     if (lines.closed !== undefined) throw lines.closed;
     const card = checkCard(reply, offer, peerStatic);
     if (card.kind === "client" && commit === undefined) {
@@ -188,6 +187,9 @@ export async function serveJoin(lines: MeshLines, peerStatic: Uint8Array, deps: 
         "this machine's doriface-host is too old to join on an invite that asks: update it, or use the one-line command on the Computer tab of Connect a device",
       );
     }
+    // Spent by the first card that may go on, with nothing awaited since it was judged: a card refused above leaves the
+    // invite good for another machine, and its session has ended.
+    if (!deps.spend()) throw new JoinRefused("this invite was used");
     const index =
       deps.mesh.authorizeIndex() ??
       new AuthorizeIndex(indexOf(prepared.file.records, viewOf(prepared.file.records), 0));
