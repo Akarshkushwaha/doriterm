@@ -56,4 +56,4 @@ export function passFor(way: UnaskedWay, devices: DeviceStore, mesh: MeshStore |
 export const SHORT_OFFER_TTL_MS = 2 * 60 * 1000;
 
 export const PAIRED_ALREADY =
-  "a device is paired with this host already, or it cannot be told: run doriface-host pair in a terminal, which asks you before anything connects";
+  "a device is paired with this host already: run doriface-host pair in a terminal, which asks you before anything connects";

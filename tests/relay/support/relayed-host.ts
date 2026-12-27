@@ -1,4 +1,4 @@
-import { HcConnection } from "@doriface/client";
+import { HcConnection, openPairing } from "@doriface/client";
 import {
   type KeyPair,
   type PairingSecret,
@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { requestControl } from "../../../apps/host/src/control.ts";
 import { createHcSession, type HcSession, stopLeftoverCores } from "../../../apps/host/src/testing/hc-session.ts";
+import { typingOwner } from "../../../apps/host/src/testing/typing-owner.ts";
 import { RecordingLink, type Tap, taps, tappedHc } from "./byte-tap.ts";
 import { onInterrupt } from "./process-group.ts";
 import { socketFrom, testIp } from "./probe.ts";
@@ -114,7 +115,10 @@ export async function startRelayedHost(prefix: string, options: RelayedHostOptio
   let session: HcSession | undefined;
   let host: Host | undefined;
   // Every step runs, whatever an earlier one threw: a host that fails to stop still has its core and relay stopped.
+  // From the second device on this host asks, and its owner types the digits: these suites are about what comes after.
+  const ownerLeaves = typingOwner();
   const teardown = [
+    () => ownerLeaves(),
     () => host?.stop(),
     () => session?.dispose(),
     // The core runs outside every process group of this test (hc starts it as a daemon, or launchd does on macOS), so
@@ -289,7 +293,8 @@ async function relayedHost(started: Started): Promise<RelayedHost> {
     async pair(device, name) {
       const { linkSecret } = parsePairingUrl(await pairingLink());
       // The host answers hello on a pairing session only once it stored the device.
-      (await HcConnection.open(await open(device, { mode: "link", linkSecret, name }))).close();
+      const secure = await open(device, { mode: "link", linkSecret, name, wait: true });
+      (await openPairing(secure, { waitMs: 30_000, onWaiting: () => undefined })).close();
     },
     dial: (device, stream) => open(device, undefined, stream),
     connect: async (device) => HcConnection.open(await open(device)),

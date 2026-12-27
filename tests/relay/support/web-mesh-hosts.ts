@@ -26,6 +26,10 @@ import { startMesh } from "./mesh/mesh.ts";
 import { type Member, meshIdOf, statusOf } from "./mesh/status.ts";
 import { appOffer } from "../../../apps/host/src/testing/app-offer.ts";
 
+// Each device on a `PAIR` link is let in by an owner who types its digits: a is in a mesh, so it asks about every one.
+const OWNER = join(import.meta.dir, "../../../apps/host/src/testing/typing-owner-preload.ts");
+process.env["BUN_OPTIONS"] = `--preload=${OWNER}`;
+
 const home = mkdtempSync(join(tmpdir(), "on-b-"));
 const fake = process.env["DORIFACE_RELAY_DIR"] === undefined ? new FakeRelay() : undefined;
 const mesh = await startMesh({

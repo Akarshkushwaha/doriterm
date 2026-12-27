@@ -99,6 +99,7 @@ describe("an agent offer's pairing waits for an owner (#2939)", () => {
       // It was asked about, so the log does not say otherwise.
       expect(host.logs).toContain('asking the owner about "second": it is not certain to be the first device');
       expect(host.logs).toContain('paired device "second"');
+      expect(host.logs).not.toContain('nobody was asked about "second" (app)');
     },
   );
 
@@ -149,5 +150,6 @@ describe("an agent offer's pairing waits for an owner (#2939)", () => {
     expect(await run.host).toBeDefined();
     expect(host.approvals.list()).toEqual([]);
     expect(host.deps.devices.list().map((device) => device.name)).toEqual(["phone"]);
+    expect(host.logs).toContain('nobody was asked about "phone" (app)');
   });
 });

@@ -112,7 +112,7 @@ const unaskedOf = (
 
 /** Why no owner was asked, as the log says it beside the device. */
 const UNASKED_WORDS: Readonly<Record<UnaskedWay, string>> = {
-  app: " from this computer's app, without asking: it is the first device of this host",
+  app: " from this computer's app",
   "one-line": " without asking: it is the first device of this host",
   "script-device": " without asking: its offer was opened with pair --auto",
   "script-machine": " without asking: its offer was opened with mesh pair --auto",
@@ -319,6 +319,7 @@ export async function acceptE2ee(
       return undefined;
     }
     reportPairing(deps, secure, undefined);
+    if (unasked !== undefined) deps.log(`nobody was asked about "${deviceName}" (${unasked})`);
     deps.log(`paired device "${deviceName}"${unasked === undefined ? "" : UNASKED_WORDS[unasked]}`);
   }
   rememberSuite(secure, deps.suite);
