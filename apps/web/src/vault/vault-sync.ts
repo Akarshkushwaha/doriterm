@@ -11,8 +11,10 @@ export interface VaultReplica {
 export interface VaultSync {
   /** What the machines hold now: the step's result, or what was read when no machine stored it. */
   readonly doc: VaultDoc;
-  /** What the machines took: the step's result, or what `settle` made of it after a lost race; none when none stored it. */
-  readonly written: readonly VaultDoc[];
+  /** The machines that hold the step's result. */
+  readonly stored: readonly VaultReplica[];
+  /** Whether a machine holds more than the step's result: somebody else wrote there first. */
+  readonly raced: boolean;
   /** Machines that could not be read or written this round; the next sync tries them again. */
   readonly failed: readonly { readonly on: string | null; readonly message: string }[];
 }
@@ -37,7 +39,7 @@ async function writeBack(
   doc: VaultDoc,
   version: number,
   held: VaultDoc,
-  join: (a: VaultDoc, b: VaultDoc) => Promise<VaultDoc>,
+  merge: (a: VaultDoc, b: VaultDoc) => VaultDoc,
   attempt = 1,
 ): Promise<VaultDoc> {
   if (canonical(held) === canonical(doc)) return doc;
@@ -49,20 +51,18 @@ async function writeBack(
   }
   const again = await replica.get();
   const current = parseVaultDoc(again.value);
-  return writeBack(replica, await join(doc, current), again.version, current, join, attempt + 1);
+  return writeBack(replica, merge(doc, current), again.version, current, merge, attempt + 1);
 }
 
 /**
  * One round of anti-entropy: read every machine's copy, merge them, let `step` (this device's maintenance or write) act
  * on the merge, and write the result back to each machine whose copy differs. Machines only store the document; every
- * check of what it holds happens in `step` and on read. A lost compare-and-set race re-reads that copy and merges it in;
- * `settle` (this device's maintenance alone) then acts on the two as one, before they are written.
+ * check of what it holds happens in `step` and on read. A lost compare-and-set race re-reads that copy and merges it in.
  */
 export async function syncVault(
   replicas: readonly VaultReplica[],
   step: (merged: VaultDoc) => Promise<VaultDoc>,
   mesh: string,
-  settle: (merged: VaultDoc) => Promise<VaultDoc> = async (merged) => merged,
 ): Promise<VaultSync> {
   const merge = (a: VaultDoc, b: VaultDoc): VaultDoc => mergeVaults(a, b, mesh);
   const failed: { on: string | null; message: string }[] = [];
@@ -85,7 +85,7 @@ export async function syncVault(
   const taken = await Promise.all(
     copies.map(async (copy) => {
       try {
-        return [await writeBack(copy.replica, result, copy.version, copy.doc, async (a, b) => settle(merge(a, b)))];
+        return [{ on: copy.replica, doc: await writeBack(copy.replica, result, copy.version, copy.doc, merge) }];
       } catch (cause) {
         failed.push({ on: copy.replica.on, message: messageOf(cause) });
         return [];
@@ -93,5 +93,12 @@ export async function syncVault(
     }),
   );
   const written = taken.flat();
-  return { doc: written.length === 0 ? merged : written.reduce(merge, result), written, failed };
+  const stored = written.map(({ on }) => on);
+  const raced = written.some(({ doc }) => doc !== result);
+  return {
+    doc: written.length > 0 ? written.reduce((all, { doc }) => merge(all, doc), result) : merged,
+    stored,
+    raced,
+    failed,
+  };
 }

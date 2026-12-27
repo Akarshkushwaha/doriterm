@@ -11,6 +11,7 @@ import {
   type MemberSigner,
   readEntry,
   resolveVault,
+  settle,
   type VaultContext,
   type VaultDoc,
   writeEntry,
@@ -18,7 +19,7 @@ import {
 } from "@doriface/vault";
 import { RevisionLedger } from "typevault/core";
 import type { KeyValueStore } from "../storage/idb.ts";
-import { syncVault, type VaultReplica } from "./vault-sync.ts";
+import { syncVault, type VaultReplica, type VaultSync } from "./vault-sync.ts";
 
 export const SONIOX_ENTRY = "soniox";
 export const SONIOX_DEFAULTS = { model: "stt-rt-v6", baseUrl: "https://api.soniox.com" } as const;
@@ -270,24 +271,23 @@ export class MeshVault {
       mesh = ctx.mesh;
       const vouch = this.#deps.vouch;
       const { member } = scope;
-      const act = async (work: typeof step, merged: VaultDoc, marked: VaultContext): Promise<VaultDoc> => {
-        await vouch?.({ mesh: member.mesh, self: member.self.signPub, records: member.records, doc: merged });
-        return work(merged, marked);
+      const exchange = async (work: typeof step, replicas: readonly VaultReplica[]): Promise<VaultSync> => {
+        const marks = marksOf(ctx);
+        const act = async (merged: VaultDoc): Promise<VaultDoc> => {
+          await vouch?.({ mesh: member.mesh, self: member.self.signPub, records: member.records, doc: merged });
+          return work(merged, marks.ctx);
+        };
+        const outcome = await syncVault(replicas, act, ctx.mesh);
+        if (outcome.stored.length > 0) marks.keep();
+        return outcome;
       };
-      const marks = marksOf(ctx);
-      const settled = new Map<VaultDoc, () => void>();
-      const settle = async (merged: VaultDoc): Promise<VaultDoc> => {
-        const own = marksOf(marks.ctx);
-        const next = await act(maintain, merged, own.ctx);
-        settled.set(next, own.keep);
-        return next;
-      };
-      const replicas = await scope.replicas();
-      const synced = await syncVault(replicas, (merged) => act(step, merged, marks.ctx), mesh, settle);
-      if (rethrow && synced.written.length === 0) throw new Error("no machine could store the mesh vault right now");
-      // What a lost race led to counts only where that very write was stored.
-      for (const written of synced.written) settled.get(written)?.();
-      if (synced.written.length > 0) marks.keep();
+      const first = await exchange(step, await scope.replicas());
+      if (rethrow && first.stored.length === 0) throw new Error("no machine could store the mesh vault right now");
+      // What a lost race brought in is settled at once, so that a key just saved shows. Only among the machines that hold
+      // this round's result: what another one holds, perhaps a removed device's access, is not brought to them. And
+      // without a new generation: one that not every machine has could lock this device out.
+      const second = first.raced ? await exchange(settle, first.stored) : first;
+      const synced = second.stored.length > 0 ? second : first;
       // A round of this mesh, perhaps a save, ended while this sync ran: the sync may have read the machines before it,
       // so it adds to what is held and never takes it back. A save's own result stands as it is.
       const held = !rethrow && this.#docMesh === mesh && this.#doc !== before ? this.#doc : undefined;

@@ -177,21 +177,27 @@ function strangerTiers(doc: VaultDoc, ctx: VaultContext): boolean {
   return Date.parse(ctx.now()) - since <= STRANGER_GRACE_MS;
 }
 
-export async function maintain(doc: VaultDoc, ctx: VaultContext): Promise<VaultDoc> {
+/** `maintain` without starting a generation: brings over what is missing, and leaves the rest to the next round. */
+export const settle = (doc: VaultDoc, ctx: VaultContext): Promise<VaultDoc> => maintain(doc, ctx, false);
+
+export async function maintain(doc: VaultDoc, ctx: VaultContext, starts = true): Promise<VaultDoc> {
   if (!ctx.members.has(ctx.self.signPub)) return doc;
   const announced = await announce(pruneOutsiders(doc, ctx), ctx);
   const resolved = resolveVault(announced, ctx);
   const { tier, devices } = resolved;
   if (tier === undefined)
-    return resolved.stale || strangerTiers(announced, ctx) ? announced : newGeneration(announced, ctx, resolved, []);
+    return !starts || resolved.stale || strangerTiers(announced, ctx)
+      ? announced
+      : newGeneration(announced, ctx, resolved, []);
   const wraps = memberWraps(announced, ctx, tier.id);
   const openers = openersOf(announced, ctx, resolved);
   const handle = await unlockTier(announced, ctx, tier);
-  if (handle === undefined) return openers.size > 0 ? announced : newGeneration(announced, ctx, resolved, []);
+  if (handle === undefined)
+    return !starts || openers.size > 0 ? announced : newGeneration(announced, ctx, resolved, []);
   const own = pruneCarried(announced, tier, ctx);
   ctx.memory.remember(tier.id, wraps.keys());
   if ([...ctx.memory.holders(tier.id)].some((holder) => !ctx.members.has(holder)))
-    return newGeneration(own, ctx, resolved, await openEvery(own, tier, handle));
+    return !starts ? own : newGeneration(own, ctx, resolved, await openEvery(own, tier, handle));
   const kept = pruneCarried(await takeOver(own, ctx, tier, handle), tier, ctx);
   const missing = new Map([...devices].filter(([holder]) => !openers.has(holder)));
   if (missing.size === 0) return kept;

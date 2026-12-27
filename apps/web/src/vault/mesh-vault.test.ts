@@ -25,6 +25,7 @@ async function device(
   members: () => readonly string[],
   signer?: Awaited<ReturnType<typeof testDevice>>["signer"],
   replicas: readonly VaultReplica[] = [replica],
+  removed: () => readonly string[] = () => [],
 ) {
   const fresh = await testDevice();
   const me = signer === undefined ? fresh : { ...fresh, signer, signPub: signer.signPub };
@@ -34,11 +35,11 @@ async function device(
       member: {
         mesh: base.mesh,
         members: new Set(members()),
-        removed: new Set<string>(),
+        removed: new Set(removed()),
         records: [],
         self: me.signer,
       },
-      replicas: async () => replicas,
+      replicas: async () => [...replicas],
     }),
     key: async () => me.key,
     storage: memoryStore(),
@@ -358,6 +359,7 @@ describe("a round that loses a race on one of two machines and then the connecti
     await tablet.vault.sync();
     armed = true;
     await laptop.vault.sync();
+    await laptop.vault.sync();
     const sealed = Object.values(parseVaultDoc((await two.get()).value).tiers);
     expect(Math.max(...sealed.map(({ body }) => JSON.parse(body).gen))).toBe(2);
 
@@ -366,6 +368,260 @@ describe("a round that loses a race on one of two machines and then the connecti
     const page = laptop.startsAgain();
     await page.sync();
     expect(await page.sonioxKey()).toBeUndefined();
+  });
+});
+
+/** The laptop saves over two machines and knows of the removal; on the second one the others, who do not, write first. */
+async function racedSave(first: "stays" | "drops" | "takes no write" | "leaves the list") {
+  const inner = [machine(), machine()] as const;
+  const [members, before]: [string[], string[]] = [[], []];
+  const removed: string[] = [];
+  const phone = await device(inner[1], () => before);
+  const gone = await device(inner[1], () => before);
+  let armed = false;
+  let raced = false;
+  const one: VaultReplica = {
+    ...inner[0],
+    get: async () => {
+      if (raced && first === "drops") throw new Error("connection closed");
+      return inner[0].get();
+    },
+    set: async (value, version) => {
+      if (raced && first === "takes no write") throw new Error("connection closed");
+      return inner[0].set(value, version);
+    },
+  };
+  const second: VaultReplica = {
+    ...inner[1],
+    set: async (value, version) => {
+      if (armed) {
+        armed = false;
+        await gone.vault.sync();
+        await phone.vault.sync();
+        raced = true;
+        if (first === "leaves the list") reachable.shift();
+      }
+      return inner[1].set(value, version);
+    },
+  };
+  const reachable: VaultReplica[] = [one, second];
+  const laptop = await device(
+    one,
+    () => members,
+    undefined,
+    reachable,
+    () => removed,
+  );
+  members.push(laptop.me.signPub, phone.me.signPub);
+  before.push(...members, gone.me.signPub);
+  await laptop.vault.saveSoniox(keyNamed("sk-first"));
+  await phone.vault.sync();
+  await laptop.vault.sync();
+  removed.push(gone.me.signPub);
+  armed = true;
+  await laptop.vault.saveSoniox(keyNamed("sk-next"));
+  raced = false;
+  if (first === "leaves the list") reachable.unshift(one);
+  return { vault: laptop.vault, reachable, machines: inner, second };
+}
+
+const works = async (vault: MeshVault, shown: string, next: string): Promise<void> => {
+  await vault.sync();
+  expect((await vault.sonioxKey())?.apiKey).toBe(shown);
+  await vault.saveSoniox(keyNamed(next));
+  expect((await vault.sonioxKey())?.apiKey).toBe(next);
+};
+
+describe("a removed device gets the vault's key while a save loses a race on one of two machines", () => {
+  for (const first of ["stays", "drops", "takes no write", "leaves the list"] as const) {
+    test(`with that machine off the device shows its key and saves; right after the race the first one ${first}`, async () => {
+      const { vault, reachable } = await racedSave(first);
+      reachable.pop();
+      await works(vault, "sk-next", "sk-last");
+    });
+
+    test(`with that machine back but emptied the device shows its key and saves; right after the race the first one ${first}`, async () => {
+      const { vault, reachable, machines, second } = await racedSave(first);
+      reachable.pop();
+      await vault.sync();
+      await machines[1].set(null, (await machines[1].get()).version);
+      reachable.push(second);
+      await vault.sync();
+      await works(vault, "sk-next", "sk-last");
+    });
+  }
+});
+
+/** The highest generation a machine holds, and whether it is sealed to this device. */
+async function highest(at: VaultReplica, who: { readonly signPub: string }) {
+  const doc = parseVaultDoc((await at.get()).value);
+  const tiers = Object.entries(doc.tiers).map(([id, record]) => ({ id, gen: Number(JSON.parse(record.body).gen) }));
+  const top = tiers.toSorted((x, y) => y.gen - x.gen)[0];
+  return { gen: top?.gen ?? 0, sealedToIt: doc.wraps[top?.id ?? ""]?.[who.signPub] !== undefined };
+}
+
+/** Two machines, a laptop that knows of the removal, and what happens at each of its writes to the second one. */
+async function removedOne(onWrite: (gone: MeshVault, write: number) => Promise<void>) {
+  const inner = [machine(), machine()] as const;
+  const [members, before, removed]: [string[], string[], string[]] = [[], [], []];
+  const gone = await device(inner[1], () => before);
+  let writes = 0;
+  let armed = false;
+  const second: VaultReplica = {
+    ...inner[1],
+    set: async (value, version) => {
+      if (armed) await onWrite(gone.vault, (writes += 1));
+      return inner[1].set(value, version);
+    },
+  };
+  const laptop = await device(
+    inner[0],
+    () => members,
+    undefined,
+    [inner[0], second],
+    () => removed,
+  );
+  members.push(laptop.me.signPub, gone.me.signPub);
+  before.push(...members);
+  await laptop.vault.saveSoniox(keyNamed("sk-first"));
+  await gone.vault.sync();
+  await laptop.vault.sync();
+  expect(await highest(inner[1], gone.me)).toEqual({ gen: 1, sealedToIt: true });
+  members.pop();
+  removed.push(gone.me.signPub);
+  armed = true;
+  return { laptop, gone, inner };
+}
+
+describe("a vault that a removed device can open is sealed anew in the next round at the latest", () => {
+  test("although the removed device writes first in each of ten rounds", async () => {
+    const { laptop, gone, inner } = await removedOne((vault) => vault.sync());
+    for (let round = 1; round <= 10; round += 1) {
+      /* oxlint-disable no-await-in-loop -- one round after the other */
+      if (round % 3 === 0) await laptop.vault.saveSoniox(keyNamed(`sk-${String(round)}`));
+      else await laptop.vault.sync();
+      for (const at of inner) expect(await highest(at, gone.me)).toEqual({ gen: 2, sealedToIt: false });
+      /* oxlint-enable no-await-in-loop */
+    }
+    expect((await laptop.vault.sonioxKey())?.apiKey).toBe("sk-9");
+  });
+
+  test("although one machine takes no write in any of ten rounds; that one has it once it takes one", async () => {
+    let refuses = true;
+    const { laptop, gone, inner } = await removedOne(async () => {
+      if (refuses) throw new Error("connection closed");
+    });
+    for (let round = 1; round <= 10; round += 1) {
+      /* oxlint-disable no-await-in-loop -- as above */
+      if (round % 3 === 0) await laptop.vault.saveSoniox(keyNamed(`sk-${String(round)}`));
+      else await laptop.vault.sync();
+      expect(await highest(inner[0], gone.me)).toEqual({ gen: 2, sealedToIt: false });
+      /* oxlint-enable no-await-in-loop */
+    }
+    expect((await laptop.vault.sonioxKey())?.apiKey).toBe("sk-9");
+    refuses = false;
+    await laptop.vault.sync();
+    expect(await highest(inner[1], gone.me)).toEqual({ gen: 2, sealedToIt: false });
+  });
+});
+
+/** A save over three machines: a removed device gets the vault's key on the second, somebody else writes to the third. */
+async function savedOverThree(secondTakesIt: boolean) {
+  const inner = [machine(), machine(), machine()] as const;
+  const [members, before, removed]: [string[], string[], string[]] = [[], [], []];
+  const phone = await device(inner[1], () => before);
+  const gone = await device(inner[1], () => before);
+  let armed = false;
+  let writes = 0;
+  const second: VaultReplica = {
+    ...inner[1],
+    set: async (value, version) => {
+      if (armed && (writes += 1) === 1) {
+        await gone.vault.sync();
+        await phone.vault.sync();
+      } else if (armed && writes === 2 && !secondTakesIt) throw new Error("connection closed");
+      return inner[1].set(value, version);
+    },
+  };
+  let other = true;
+  const third: VaultReplica = {
+    ...inner[2],
+    set: async (value, version) => {
+      if (armed && other) {
+        other = false;
+        const { value: same, version: at } = await inner[2].get();
+        await inner[2].set(same, at);
+      }
+      return inner[2].set(value, version);
+    },
+  };
+  const laptop = await device(
+    inner[0],
+    () => members,
+    undefined,
+    [inner[0], second, third],
+    () => removed,
+  );
+  members.push(laptop.me.signPub, phone.me.signPub);
+  before.push(...members, gone.me.signPub);
+  await laptop.vault.saveSoniox(keyNamed("sk-first"));
+  await phone.vault.sync();
+  await laptop.vault.sync();
+  removed.push(gone.me.signPub);
+  armed = true;
+  await laptop.vault.saveSoniox(keyNamed("sk-next"));
+  expect(writes).toBeGreaterThan(1);
+  return { laptop, gone, inner };
+}
+
+describe("a round that lost a race", () => {
+  test("brings a removed device's access to no machine when the one that holds it did not store the save", async () => {
+    const { laptop, gone, inner } = await savedOverThree(false);
+    for (const at of [inner[0], inner[2]]) {
+      // oxlint-disable-next-line no-await-in-loop -- one machine after the other
+      expect(await highest(at, gone.me)).toEqual({ gen: 1, sealedToIt: false });
+    }
+    expect((await laptop.vault.sonioxKey())?.apiKey).toBe("sk-next");
+    await laptop.vault.sync();
+    await laptop.vault.sync();
+    for (const at of inner) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect(await highest(at, gone.me)).toEqual({ gen: 2, sealedToIt: false });
+    }
+  });
+
+  test("seals no new vault itself, but leaves that to the rounds after it", async () => {
+    const { gone, inner } = await savedOverThree(true);
+    for (const at of inner) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect((await highest(at, gone.me)).gen).toBe(1);
+    }
+  });
+
+  test("shows the first key it saved, whichever of two first vaults is in use", async () => {
+    // Which one is in use is drawn with their ids, so a single try would prove little.
+    for (let tries = 0; tries < 12; tries += 1) {
+      /* oxlint-disable no-await-in-loop -- one try after the other */
+      const shared = machine();
+      const members: string[] = [];
+      let armed = true;
+      const raced: VaultReplica = {
+        ...shared,
+        set: async (value, version) => {
+          if (armed) {
+            armed = false;
+            await twin.sync();
+          }
+          return shared.set(value, version);
+        },
+      };
+      const laptop = await device(raced, () => members);
+      const twin = laptop.startsAgain();
+      members.push(laptop.me.signPub);
+      await laptop.vault.saveSoniox(keyNamed("sk-first"));
+      expect((await laptop.vault.sonioxKey())?.apiKey).toBe("sk-first");
+      /* oxlint-enable no-await-in-loop */
+    }
   });
 });
 

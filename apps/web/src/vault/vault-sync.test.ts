@@ -106,6 +106,18 @@ describe("two first rounds at the same time, each saving a key under its own nam
 });
 
 describe("syncVault", () => {
+  test("names the machines that hold the result, without one that cannot be read or takes no write", async () => {
+    const { announce } = await members(1);
+    const here = replica(null, { value: null, version: 0 });
+    const away = replica("other", { value: null, version: 0 }, { down: true });
+    const shut: VaultReplica = {
+      ...replica("third", { value: null, version: 0 }),
+      set: () => Promise.reject(new Error("connection closed")),
+    };
+    const { stored } = await syncVault([away, here, shut], (doc) => announce(doc, 0), MESH);
+    expect(stored).toEqual([here]);
+  });
+
   test("merges every reachable copy, applies the step once, and writes the result where it differs", async () => {
     const { devices, announce } = await members(2);
     const a = replica(null, { value: asJson(await announce(EMPTY_VAULT, 0)), version: 3 });
