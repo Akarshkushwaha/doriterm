@@ -256,14 +256,11 @@ export class MeshVault {
       mesh = ctx.mesh;
       const vouch = this.#deps.vouch;
       const { member } = scope;
-      const { doc } = await syncVault(
-        await scope.replicas(),
-        async (merged) => {
-          await vouch?.({ mesh: member.mesh, self: member.self.signPub, records: member.records, doc: merged });
-          return step(merged, ctx);
-        },
-        ctx.mesh,
-      );
+      const act = (work: typeof step) => async (merged: VaultDoc) => {
+        await vouch?.({ mesh: member.mesh, self: member.self.signPub, records: member.records, doc: merged });
+        return work(merged, ctx);
+      };
+      const { doc } = await syncVault(await scope.replicas(), act(step), ctx.mesh, act(maintain));
       if (!this.#outdated(round, mesh)) {
         this.#doc = doc;
         this.#docMesh = mesh;

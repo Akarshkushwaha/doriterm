@@ -34,7 +34,7 @@ async function writeBack(
   doc: VaultDoc,
   version: number,
   held: VaultDoc,
-  merge: (a: VaultDoc, b: VaultDoc) => VaultDoc,
+  join: (a: VaultDoc, b: VaultDoc) => Promise<VaultDoc>,
   attempt = 1,
 ): Promise<VaultDoc> {
   if (canonical(held) === canonical(doc)) return doc;
@@ -46,18 +46,20 @@ async function writeBack(
   }
   const again = await replica.get();
   const current = parseVaultDoc(again.value);
-  return writeBack(replica, merge(doc, current), again.version, current, merge, attempt + 1);
+  return writeBack(replica, await join(doc, current), again.version, current, join, attempt + 1);
 }
 
 /**
  * One round of anti-entropy: read every machine's copy, merge them, let `step` (this device's maintenance or write) act
  * on the merge, and write the result back to each machine whose copy differs. Machines only store the document; every
- * check of what it holds happens in `step` and on read. A lost compare-and-set race re-reads that copy and merges it in.
+ * check of what it holds happens in `step` and on read. A lost compare-and-set race re-reads that copy and merges it in;
+ * `settle` (this device's maintenance alone) then acts on the two as one, before they are written.
  */
 export async function syncVault(
   replicas: readonly VaultReplica[],
   step: (merged: VaultDoc) => Promise<VaultDoc>,
   mesh: string,
+  settle: (merged: VaultDoc) => Promise<VaultDoc> = async (merged) => merged,
 ): Promise<VaultSync> {
   const merge = (a: VaultDoc, b: VaultDoc): VaultDoc => mergeVaults(a, b, mesh);
   const failed: { on: string | null; message: string }[] = [];
@@ -80,7 +82,7 @@ export async function syncVault(
   const written = await Promise.all(
     copies.map(async (copy) => {
       try {
-        return await writeBack(copy.replica, result, copy.version, copy.doc, merge);
+        return await writeBack(copy.replica, result, copy.version, copy.doc, async (a, b) => settle(merge(a, b)));
       } catch (cause) {
         failed.push({ on: copy.replica.on, message: messageOf(cause) });
         return result;

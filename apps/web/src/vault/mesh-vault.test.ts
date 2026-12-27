@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { JsonValue } from "@doriface/protocol";
+import { HcRpcError, type JsonValue } from "@doriface/protocol";
 import { contextOf, testDevice } from "../../../../packages/vault/src/testing.ts";
 import { memoryStore } from "../storage/idb.ts";
 import { MeshVault, type MeshVaultDeps, SONIOX_ENTRY } from "./mesh-vault.ts";
@@ -11,7 +11,8 @@ function machine(): VaultReplica {
     on: null,
     get: async () => held,
     set: async (value, version) => {
-      if (version !== held.version) throw new Error("stale");
+      if (version !== held.version)
+        throw new HcRpcError({ code: -32000, message: "version moved", data: { kind: "conflict" } });
       held = { value, version: version + 1 };
       return { version: held.version };
     },
