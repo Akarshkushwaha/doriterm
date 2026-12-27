@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fitReply, hcCli, STDERR_LIMIT, STDOUT_LIMIT } from "./hc-cli.ts";
@@ -44,41 +44,76 @@ test("a command that ignores SIGTERM still ends at its deadline", async () => {
   expect(Date.now() - started).toBeLessThan(10_000);
 });
 
-test("a child that exits promptly on SIGTERM cancels its SIGKILL grace timer", async () => {
-  const signals: (string | number | undefined)[] = [];
-  const graceTimers = new Set<ReturnType<typeof setTimeout>>();
-  const clearedTimers = new Set<ReturnType<typeof setTimeout>>();
-  const originalKill = process.kill;
-  const originalSetTimeout = globalThis.setTimeout;
-  const originalClearTimeout = globalThis.clearTimeout;
-  const graceMs = 2_345;
-  process.kill = ((pid: number, signal?: string | number) => {
-    signals.push(signal);
-    return originalKill.call(process, pid, signal);
-  }) as typeof process.kill;
-  globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
-    const handle = originalSetTimeout(...args);
-    if (args[1] === graceMs) graceTimers.add(handle);
-    return handle;
-  }) as typeof setTimeout;
-  globalThis.clearTimeout = ((handle?: ReturnType<typeof setTimeout>) => {
-    if (handle !== undefined) clearedTimers.add(handle);
-    return originalClearTimeout(handle);
-  }) as typeof clearTimeout;
+function alive(pid: number): boolean {
   try {
-    const run = hcCli({
-      hc: fakeHc(`trap 'exit 0' TERM; while :; do sleep 1; done`),
-      killGraceMs: graceMs,
-    });
-    const result = await run(["wait", "t1"], { timeoutMs: 100, signal: new AbortController().signal });
-    expect(result.timedOut).toBe(true);
-    expect(signals).toContain("SIGTERM");
-    expect(signals).not.toContain("SIGKILL");
-    expect(graceTimers.size).toBe(1);
-    for (const handle of graceTimers) expect(clearedTimers.has(handle)).toBe(true);
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function waitUntil(predicate: () => boolean, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const deadline = Date.now() + timeoutMs;
+    const poll = (): void => {
+      if (predicate()) {
+        resolve(true);
+        return;
+      }
+      if (Date.now() >= deadline) {
+        resolve(false);
+        return;
+      }
+      setTimeout(poll, 10);
+    };
+    poll();
+  });
+}
+
+test("cancelling a call still SIGKILLs a grandchild that ignores SIGTERM and holds no stdio pipes open", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dh-hc-cli-stubborn-"));
+  const pidFile = join(dir, "grandchild.pid");
+  let grandchildPid: number | undefined;
+  try {
+    const hc = join(dir, "hc");
+    writeFileSync(
+      hc,
+      [
+        "#!/bin/sh",
+        `sh -c 'trap "" TERM; echo $$ > "$1.tmp"; mv "$1.tmp" "$1"; exec sleep 60' _ ${JSON.stringify(pidFile)} </dev/null >/dev/null 2>&1 &`,
+        "exec sleep 60",
+        "",
+      ].join("\n"),
+    );
+    chmodSync(hc, 0o755);
+
+    const graceMs = 250;
+    const controller = new AbortController();
+    const run = hcCli({ hc, killGraceMs: graceMs });
+    const pending = run(["wait", "t1"], { timeoutMs: 30_000, signal: controller.signal });
+
+    expect(await waitUntil(() => existsSync(pidFile), 5_000)).toBe(true);
+    grandchildPid = Number.parseInt(readFileSync(pidFile, "utf8").trim(), 10);
+    expect(Number.isInteger(grandchildPid)).toBe(true);
+    expect(alive(grandchildPid)).toBe(true);
+
+    const abortedAt = Date.now();
+    controller.abort();
+    const result = await pending;
+    expect(result.timedOut).toBe(false);
+
+    const pid = grandchildPid;
+    expect(await waitUntil(() => !alive(pid), 5_000)).toBe(true);
+    expect(Date.now() - abortedAt).toBeGreaterThanOrEqual(150);
   } finally {
-    process.kill = originalKill;
-    globalThis.setTimeout = originalSetTimeout;
-    globalThis.clearTimeout = originalClearTimeout;
+    if (grandchildPid !== undefined && alive(grandchildPid)) {
+      try {
+        process.kill(grandchildPid, "SIGKILL");
+      } catch {
+        // Already exited.
+      }
+    }
+    rmSync(dir, { recursive: true, force: true });
   }
 });

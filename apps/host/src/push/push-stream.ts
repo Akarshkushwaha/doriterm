@@ -99,11 +99,17 @@ function servePushLines(
     pending = undefined;
     length = 0;
   };
-  const refuse = (reason: string): void => {
+  const closeLink = (code?: number, reason?: string): void => {
     if (closed) return;
     markClosed();
-    link.close(CloseCode.CryptoFailure, reason);
+    try {
+      if (code === undefined) link.close();
+      else link.close(code, reason);
+    } catch {
+      // The link may already be tearing down after a failed send.
+    }
   };
+  const refuse = (reason: string): void => closeLink(CloseCode.CryptoFailure, reason);
   link.onClose(() => {
     markClosed();
     onClosed?.();
@@ -121,7 +127,7 @@ function servePushLines(
     try {
       await link.send(encoder.encode(encodePushLine(line)));
     } catch {
-      markClosed();
+      closeLink();
     }
   };
   const take = (text: string): void => {

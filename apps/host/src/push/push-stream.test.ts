@@ -258,10 +258,12 @@ describe("push stream reliability: close race, send errors, backpressure and lin
   });
 
   test.each(["sync", "async"] as const)(
-    "a %s link.send failure closes without poisoning replies or triggering unhandled rejections",
+    "a %s link.send failure closes the link once without poisoning replies or triggering unhandled rejections",
     async (mode) => {
       let sendCalls = 0;
+      let closeCalls = 0;
       let onData: ((bytes: Uint8Array) => unknown) | undefined;
+      let onClose: (() => void) | undefined;
       servePushRefusal(
         {
           send: () => {
@@ -270,8 +272,11 @@ describe("push stream reliability: close race, send errors, backpressure and lin
             return Promise.reject(new Error("link closed asynchronously"));
           },
           onData: (handler) => (onData = handler),
-          onClose: () => undefined,
-          close: () => undefined,
+          onClose: (handler) => (onClose = handler),
+          close: () => {
+            closeCalls += 1;
+            onClose?.();
+          },
         },
         "local only",
       );
@@ -283,12 +288,69 @@ describe("push stream reliability: close race, send errors, backpressure and lin
         await onData?.(new TextEncoder().encode(line + line));
         await settle();
         expect(sendCalls).toBe(1);
+        expect(closeCalls).toBe(1);
         expect(seen).toEqual([]);
       } finally {
         process.off("unhandledRejection", onRejection);
       }
     },
   );
+
+  test("a throwing link.close during send failure is absorbed, and already-closed links do not close again", async () => {
+    let closeCalls = 0;
+    let onData: ((bytes: Uint8Array) => unknown) | undefined;
+    servePushRefusal(
+      {
+        send: () => Promise.reject(new Error("send failed")),
+        onData: (handler) => (onData = handler),
+        onClose: () => undefined,
+        close: () => {
+          closeCalls += 1;
+          throw new Error("close failed");
+        },
+      },
+      "local only",
+    );
+
+    let raceCloseCalls = 0;
+    let raceOnData: ((bytes: Uint8Array) => unknown) | undefined;
+    let raceOnClose: (() => void) | undefined;
+    const sendStarted = Promise.withResolvers<void>();
+    const sendGate = Promise.withResolvers<void>();
+    servePushRefusal(
+      {
+        send: () => {
+          sendStarted.resolve();
+          return sendGate.promise;
+        },
+        onData: (handler) => (raceOnData = handler),
+        onClose: (handler) => (raceOnClose = handler),
+        close: () => {
+          raceCloseCalls += 1;
+        },
+      },
+      "local only",
+    );
+
+    const seen: unknown[] = [];
+    const onRejection = (reason: unknown): void => void seen.push(reason);
+    process.on("unhandledRejection", onRejection);
+    try {
+      const line = encodePushLine({ t: "hello" });
+      await onData?.(new TextEncoder().encode(line + line));
+      const racePending = raceOnData?.(new TextEncoder().encode(line));
+      await sendStarted.promise;
+      raceOnClose?.();
+      sendGate.reject(new Error("closed while sending"));
+      await racePending;
+      await settle();
+      expect(closeCalls).toBe(1);
+      expect(raceCloseCalls).toBe(0);
+      expect(seen).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onRejection);
+    }
+  });
 
   test("onData returns the replies promise so callers get backpressure until send settles", async () => {
     const sendGate = Promise.withResolvers<void>();

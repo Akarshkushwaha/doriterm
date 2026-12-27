@@ -145,7 +145,7 @@ export function hcCli(target: HcCliTarget): RunHcCli {
       };
     } finally {
       clearTimeout(timer);
-      clearTimeout(killTimer);
+      // Leave killTimer armed (and unref'd) once end() ran so a descendant ignoring SIGTERM with closed pipes still gets SIGKILL.
       signal.removeEventListener("abort", stop);
     }
   };
