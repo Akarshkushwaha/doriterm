@@ -34,7 +34,7 @@ console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdou
 | Browser, ports | `dt.browser.*`, `dt.net.forward()`, `dt.net.connect()` |
 | Mesh, host | `dt.host.status()`, `dt.mesh.status/enroll/invite/join/previewRevoke/revoke/leave/rename()` |
 | Window (not labels) | `dt.workspace.spaces({ on })`, `show(term, space, { name })`, `move(tabs, space)`, `hide(tab)`, `renameTab(tab, name)` (`open(folder)` = folder); `panes/panels/viewer/sessions.*` |
-| Agents, waiting questions | `dt.agents.tree/children/stop/waiting/answer()` |
+| Agents, waiting questions | `dt.agents.start/wait/tree/children/stop/waiting/answer()` |
 
 `await using` closes subscriptions at scope exit; spawned jobs stay alive. Shared client: `await dt.close()`. Import `scripts/sdk.ts`, NEVER `src/`.
 
@@ -48,6 +48,8 @@ console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdou
 ## Long jobs and agents
 
 Start with `box.spawn(...)` or `dt.run(...)`; record the address. **An agent's FIRST task goes into its argv: a message sent while it boots can be lost.** Later messages: `term.send` with a stable `key`, and `expect` when needed.
+
+`dt.agents.start("claude" | "codex" | "omo" | <hc template>, task, { name, cwd, on, args })` does that and says whether the task was `delivered`; when not, follow `next`. Then `dt.agents.wait({ for: "any" | "all", since })` instead of polling: a row per child with news, saying what happened and what to do next. Keep its `cursor` for the next `since`; a wait that was cut off, run again with the same `since`, misses nothing.
 
 ```ts
 const term = await box.spawn(["omo", "Review src/x.ts."], { name: "review", cwd: "/repo", labels: { task: "review" } });

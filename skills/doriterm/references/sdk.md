@@ -147,6 +147,16 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
   - `opener`: `person` (the Doriterm app opened it) or `agent` (an agent or program started it). `protected` = `opener` is `person`.
   - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words.
 - `dt.agents.children(address, { deep })` → direct sub-agents; `deep`: whole subtree.
+- `dt.agents.start(agent, task, { args, timeoutSeconds, ...run options })` → `{ terminal, delivered, reason, message, next }`.
+  - `agent`: `claude`, `codex` or `omo` (the task goes on the command line, `args` before it), or an hc template on the machine it runs on (no `args`).
+  - `delivered`: true only when the agent was seen at work. Else `reason`: `blocked` (it asks a person first and has the task: do not resend), `error`, `exited`, `not_sent` (hc did not type a template's task), `not_seen` (no sign of work within `timeoutSeconds`, 60 by default; it runs on).
+  - Give it a `name`: a second start with that name is refused while the first is live, so a lost answer never starts two.
+- `dt.agents.wait({ for, of, since, timeoutSeconds, signal })` → `{ ended, reason, children, cursor }`. Waits on the calling terminal's children on every machine, or on the addresses in `of`.
+  - `for: "any"`: until one has news. `"all"`: until none has work under way (`finished`); an agent idle before its first turn, and a program that reports no status, count as working.
+  - Row: `address`, `name`, `happened` (`turn_ended`, `blocked`, `error`, `exited`, `lost`, `removed`), `status`, `message`, `turn`, `exitCode`, `signalName`, `next`. A `timeout` or `message` answer adds `working` and `unreadable` (its machine is away) rows, which are no news.
+  - `reason`: `news`, `finished`, `message` (someone wrote to the calling terminal), `timeout` (a check-in, `ended` false; 180 s by default), `no_children` (nothing is left to wait on).
+  - `cursor`: pass it as `since` once its rows are handled. Without `since`, all that ever happened to a child still listed is news. Name a child in `of` when it may be removed, or its machine away, before any cursor holds it.
+  - It leaves hc's own seen mark alone, so hc still types its notes about children; `notify: false` at the start turns those off.
 - `dt.agents.stop(address)` ends it and every sub-agent, a depth at a time, deepest first. Refused before anything ends if one is the person's own.
 - `dt.agents.waiting({ on, days })` → `{ rows, failed }`: every agent waiting on a person, on the machines `on` names (default all).
   - Terminal row (live terminal whose program said `blocked`): `terminal`, `why`, `text`.
