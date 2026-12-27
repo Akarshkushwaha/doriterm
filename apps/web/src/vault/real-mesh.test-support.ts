@@ -4,7 +4,7 @@ import { createHcSession, FakeRelay, type HcSession } from "@doriface/host/testi
 import { HcConnection } from "@doriface/client";
 import { ProcessLink } from "@doriface/client/process-link";
 import { JOINER_EXPECTS, MeshLines } from "@doriface/mesh/join";
-import { isJsonObject, type JsonValue } from "@doriface/protocol";
+import type { JsonValue } from "@doriface/protocol";
 import { localKeyholder, VAULT_DOC } from "@doriface/vault";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +13,7 @@ import { requestControl } from "../../../host/src/control.ts";
 import { loadHostIdentity } from "../../../host/src/state/host-keys.ts";
 import { pendingFromWire } from "../../../host/src/state/pairing.ts";
 import { ownMeshSession } from "../../../host/src/testing/mesh-session.ts";
+import { ownerTypes } from "../../../host/src/testing/owner.ts";
 import { connect, type OpenConnection } from "../connection/connect.ts";
 import { DEFAULT_SETTINGS } from "../connection/settings.ts";
 import { SuitePins } from "../connection/suite-pins.ts";
@@ -41,6 +42,8 @@ export async function until(what: string, holds: () => Promise<boolean> | boolea
     await new Promise((resolve) => setImmediate(resolve));
   }
 }
+
+type Tail<T extends readonly unknown[]> = T extends readonly [unknown, ...infer Rest] ? Rest : never;
 
 /** A machine: a real host on a state folder and a real core of its own. */
 export class Machine {
@@ -85,8 +88,8 @@ export class Machine {
     this.#host = undefined;
   }
 
-  control(request: Parameters<typeof requestControl>[1]): ReturnType<typeof requestControl> {
-    return requestControl(this.dir, request);
+  control(...request: Tail<Parameters<typeof requestControl>>): ReturnType<typeof requestControl> {
+    return requestControl(this.dir, ...request);
   }
 
   async core<T>(use: (core: HcConnection) => Promise<T>): Promise<T> {
@@ -141,8 +144,9 @@ export class RealMesh {
     return machine;
   }
 
-  async invite(inviter: Machine, auto: boolean): Promise<string> {
-    const pending = pendingFromWire(await inviter.control({ op: "mesh-pair", auto }));
+  /** An invite of that machine that asks its owner. */
+  async invite(inviter: Machine): Promise<string> {
+    const pending = pendingFromWire(await inviter.control({ op: "mesh-pair", auto: false }));
     const { hostId, noise, sign } = loadHostIdentity(inviter.dir);
     return buildPairingUrl({
       webOrigin: "https://web.example",
@@ -155,16 +159,13 @@ export class RealMesh {
     });
   }
 
+  /** A machine joins on that invite: it shows its digits, and the owner of the inviting one types them there. */
   async join(joiner: Machine, inviter: Machine): Promise<void> {
-    const target = await this.invite(inviter, true);
-    await joiner.control({
-      op: "mesh-join",
-      target,
-      fingerprint: undefined,
-      name: undefined,
-      relay: undefined,
-      yes: true,
-    });
+    const target = await this.invite(inviter);
+    await joiner.control(
+      { op: "mesh-join", target, fingerprint: undefined, name: undefined, relay: undefined, yes: true, ask: true },
+      (code) => ownerTypes(inviter.dir, code),
+    );
   }
 
   async page(name: string, inviter: Machine): Promise<Page> {
@@ -242,7 +243,7 @@ export class Page {
     const storage = memoryStore();
     const identity = await loadBrowserIdentity(storage, null);
     const page = new Page(name, inviter, rig, storage, identity);
-    const offer = parsePairingFragment(new URL(await rig.invite(inviter, false)).hash);
+    const offer = parsePairingFragment(new URL(await rig.invite(inviter)).hash);
     if (!offer.ok) throw new Error(offer.reason);
     await joinMesh(offer.offer, name, {
       loadDeviceKey: async () => identity.device,
@@ -250,14 +251,7 @@ export class Page {
       membership: page.membership,
       storage,
       pins: new SuitePins(storage),
-      confirm: async (code) => {
-        const pending = await inviter.control({ op: "mesh-pending" });
-        const nonce = isJsonObject(pending) && pending["code"] === code ? pending["nonce"] : undefined;
-        if (typeof nonce !== "string" || nonce !== (await loadJoinAnchor(storage))?.offer.nonce)
-          throw new Error("another join");
-        await inviter.control({ op: "mesh-approve", nonce, approve: true, code });
-        return true;
-      },
+      confirm: async (code) => ownerTypes(inviter.dir, code, (await loadJoinAnchor(storage))?.offer.nonce),
     });
     await page.goTo(inviter);
     return page;
