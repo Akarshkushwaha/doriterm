@@ -19,6 +19,7 @@ import { generateToken } from "./auth.ts";
 import { requestControl } from "./control.ts";
 import type { ControlRequest } from "./control-requests.ts";
 import { type Host, startHost } from "./host.ts";
+import { DEVICE_OFFER_OPEN } from "./host-writers.ts";
 import { spawnHcLink } from "./mesh/hc-machines.ts";
 import { DeviceStore } from "./state/devices.ts";
 import { loadHostIdentity } from "./state/host-keys.ts";
@@ -26,6 +27,7 @@ import { McpSwitch } from "./state/mcp-switch.ts";
 import { INVITES, PairingStore } from "./state/pairing.ts";
 import { type E2eeClient, openE2eeClient } from "./testing/e2ee-client.ts";
 import { createHcSession, HELLO, type HcSession } from "./testing/hc-session.ts";
+import { client as coreClient, field } from "./testing/offer-doc-client.ts";
 
 // `doriface-host pair` in a terminal of this very host, the way an owner runs it, and devices that use what it prints.
 const CLI = join(import.meta.dir, "cli.ts");
@@ -221,6 +223,34 @@ test("a second device neither replaces the one that waits nor waits behind it", 
   await terminal.shows("Digits:");
   await terminal.answer(digits);
   expect(await first.connected).toBe(true);
+});
+
+test("the app's own request to join this mesh leaves a device that waits for the owner in its place", async () => {
+  const terminal = await pairInTerminal();
+  const phone = await device(linkOn(await terminal.shows("Keep this open")), "phone", true);
+  const digits = await phone.digits;
+  await terminal.shows("Digits:");
+  // The host answers its core's documents from its first client on.
+  const own = generateX25519();
+  new DeviceStore(stateDir).add(own.publicKey, "desktop");
+  const line = await dial({}, own);
+  line.link.send(HELLO);
+  await line.reader.line();
+  const app = await coreClient(session);
+  try {
+    await app.request("own", true, true);
+    const answer = await app.until(
+      (value) => field(value, "link") !== undefined || field(value, "error") !== undefined,
+    );
+    expect(field(answer, "error")).toBe(DEVICE_OFFER_OPEN);
+    await terminal.answer(digits);
+    expect(await phone.connected).toBe(true);
+    // Nobody waits any more, so the app is asked in.
+    await app.request("own again", true, true);
+    await app.until((value) => field(value, "request") === "own again" && field(value, "link") !== undefined);
+  } finally {
+    await app.close();
+  }
 });
 
 test("an app that cannot wait is sent away with the link unspent, and the terminal says to update it", async () => {

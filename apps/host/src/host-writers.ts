@@ -7,6 +7,7 @@ import { type HostInfoPublisher, publishHostInfo } from "./host-info.ts";
 import { type Clock, monotonicClock } from "./mesh/clock.ts";
 import { HC_STOP_GRACE_MS, type HcTarget } from "./mesh/hc-machines.ts";
 import { type MeshOfferService, serveMeshOffers } from "./mesh/offer-doc.ts";
+import type { PendingJoin } from "./mesh/pending-joins.ts";
 import { publishMeshStatusOnCore, type MeshStatusPublisher } from "./mesh/status-publisher.ts";
 import { pairedDevicesDoc } from "./device-surface.ts";
 import { pairingArtifact } from "./pair-link.ts";
@@ -59,6 +60,13 @@ export const DEVICE_OFFER_OPEN =
 export const deviceOfferOpen = (pending: PendingPairing | undefined, now: number): boolean =>
   pending !== undefined && !pending.mesh && now < pending.expiresAt;
 
+/**
+ * Whether somebody used an invite and waits for the owner's answer, which a new invite would end. A browser is left out: the
+ * app's own request replaces what is left of its own attempt before.
+ */
+export const waitsForOwner = (waiting: readonly Pick<PendingJoin, "kind">[]): boolean =>
+  waiting.some(({ kind }) => kind !== "client");
+
 const pids = (killed: readonly number[] | undefined): string[] => (killed ?? []).map((pid) => `hc connect pid ${pid}`);
 
 /**
@@ -91,9 +99,11 @@ export function coreWriters({
     if (e2ee === undefined) throw new Error("this host keeps no state, so it cannot open a mesh offer");
     const pass = client ? undefined : passFor("one-line", e2ee.devices, e2ee.mesh);
     // The desktop app's own request to join this mesh (#3260) asks again on its own; the device offer an owner opened in
-    // Pair a device is the one a person is reading, so that request never replaces it (#3520).
+    // Pair a device is the one a person is reading, so that request never replaces it (#3520), nor whoever used it and waits.
     const offer = await e2ee.hostMesh.pair(pass, undefined, undefined, () => {
-      if (own && deviceOfferOpen(e2ee.pairing.read(), Date.now())) throw new Error(DEVICE_OFFER_OPEN);
+      if (!own) return;
+      if (deviceOfferOpen(e2ee.pairing.read(), Date.now()) || waitsForOwner(e2ee.hostMesh.pending.list()))
+        throw new Error(DEVICE_OFFER_OPEN);
     });
     const keys = e2ee.identity;
     const link = pairingArtifact(
