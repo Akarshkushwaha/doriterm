@@ -1124,8 +1124,8 @@ jobs:
         if: needs.macos-scope.outputs.desktop == 'true'
         shell: bash
         run: |
-          bun test apps/host/src/system-log/system-log.test.ts 2>&1 | tee system-log.txt
-          grep -E "^\(pass\) this system's own log takes an entry .* in clear text" system-log.txt
+          bun test apps/host/src/system-log/system-log.test.ts 2>&1 | tee "$RUNNER_TEMP/system-log.txt"
+          grep -E "^\(pass\) this system's own log takes an entry .* in clear text" "$RUNNER_TEMP/system-log.txt"
       # As the Linux desktop job: the e2e build trusts the e2e release key, and this packaged app is never shipped.
       - name: Package (electron-builder --dir)
         if: needs.macos-scope.outputs.desktop == 'true'
