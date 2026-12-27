@@ -2,7 +2,9 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { relayWebSocketUrl } from "@doriface/crypto";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { Page } from "@playwright/test";
+import type { Page, WebSocketRoute } from "@playwright/test";
+import { fromBase64Url } from "@doriface/relay-client";
+import { FIRST_INCLUDED } from "../../../packages/relay-client/src/first-message.ts";
 import { FAKE_RELAY } from "./capture-relay.ts";
 import { E2E_WEB_PORT } from "./config.ts";
 
@@ -28,6 +30,8 @@ export interface FakeRelayHost {
   readonly devices: () => Promise<readonly PairedDevice[]>;
   /** The pty's size the host's core holds for the terminal at `address`, as "rows cols" (core-size.ts's form). */
   readonly ptySize: (address: string) => Promise<string>;
+  /** The permanent id of this host's own core, as the app lists the computer. */
+  readonly coreId: () => Promise<string>;
   readonly pendingJoin: () => Promise<{ readonly nonce: string; readonly code: string; readonly name: string }>;
   readonly answerJoin: (nonce: string, code: string, approve: boolean) => Promise<void>;
   /** The host's LAN listener, the address a person sets as the Direct address (#446); empty unless `direct` was asked. */
@@ -61,6 +65,23 @@ export interface RelayObserver {
     readonly id: number;
     readonly path: string;
   }) => void;
+}
+
+/**
+ * Dials `url` in the place of the page's `socket`, with what the page offered. A routed socket opens with the first name
+ * it offered, whatever the relay says, so the page takes its first message for delivered: a relay that did not take it
+ * with the dial gets it here, ahead of everything else (#1271).
+ */
+export function dialAsPage(socket: WebSocketRoute, url: string): WebSocket {
+  const [included, , encoded] = socket.protocols();
+  const message = encoded === undefined ? undefined : fromBase64Url(encoded);
+  const relay = new WebSocket(url, socket.protocols());
+  relay.binaryType = "arraybuffer";
+  if (included === FIRST_INCLUDED && message !== undefined)
+    relay.addEventListener("open", () => {
+      if (relay.protocol !== FIRST_INCLUDED) relay.send(Uint8Array.from(message));
+    });
+  return relay;
 }
 
 /**
@@ -103,8 +124,7 @@ export async function routeRelaySockets(
   await page.routeWebSocket(new RegExp(`^(?:${relayPattern})(:\\d+)?/v1/client/${hostId}`), (socket) => {
     const target = new URL(socket.url());
     const id = sockets++;
-    const relay = new WebSocket(`${base}${target.pathname}${target.search}`);
-    relay.binaryType = "arraybuffer";
+    const relay = dialAsPage(socket, `${base}${target.pathname}${target.search}`);
     const early: (string | Uint8Array<ArrayBuffer>)[] = [];
     let dropped = false;
     let silent = false;
@@ -428,6 +448,12 @@ async function startDriver(options: Startup): Promise<FakeRelayHost> {
         const { size } = await protocol.next("the terminal's pty size");
         if (typeof size !== "string") throw new Error("the fake relay host printed no pty size");
         return size;
+      },
+      async coreId() {
+        input.write("core\n");
+        const { core } = await protocol.next("the host's core id");
+        if (typeof core !== "string" || core === "") throw new Error("the fake relay host printed no core id");
+        return core;
       },
       async pendingJoin() {
         input.write("pending\n");

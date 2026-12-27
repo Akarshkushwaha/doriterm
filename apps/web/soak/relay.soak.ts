@@ -73,10 +73,21 @@ function trackSockets(): void {
   Object.defineProperty(window, "__soakFrames", { get: () => frames });
   const events: SocketEvent[] = [];
   Object.defineProperty(window, "__soakSockets", { value: events });
+  // Told to the test as it happens: a page that loads anew, or a run that fails, would take the list with it.
+  const seen = (event: SocketEvent): void => {
+    events.push(event);
+    const tell = Reflect.get(window, "__soakSocketSeen") as
+      ((at: number, event: SocketEvent) => Promise<void>) | undefined;
+    void tell?.(performance.timeOrigin + event.at, event);
+  };
   const Native = window.WebSocket;
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- addInitScript sends this function alone into the page
-  const kindOf = (url: string): string =>
-    new URL(url, location.href).pathname.replace(/\/v1\/(client|host)\/[^/]+/, "/v1/$1/:hostId");
+  const kindOf = (url: string): string => {
+    const { hostname, pathname } = new URL(url, location.href);
+    // Which relay, never its name: the staging relay's address is a secret, and a run's log is public.
+    const where = hostname === "relay-doriface.omo.dev" ? "production relay" : "another relay";
+    return `${where} ${pathname.replace(/\/v1\/(client|host)\/[^/]+/, "/v1/$1/:hostId")}`;
+  };
   const open = new Set<WebSocket>();
   class Tracked extends Native {
     constructor(url: string | URL, protocols?: string | string[]) {
@@ -87,10 +98,10 @@ function trackSockets(): void {
       let openedAt = Number.NaN;
       this.addEventListener("open", () => {
         openedAt = performance.now();
-        events.push({ kind, type: "open", at: openedAt });
+        seen({ kind, type: "open", at: openedAt });
       });
       this.addEventListener("close", (event) =>
-        events.push({
+        seen({
           kind,
           type: "close",
           at: performance.now(),
@@ -247,6 +258,13 @@ test("relay soak: typing and output through the relay", async ({ page }) => {
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
+  await page.exposeFunction("__soakSocketSeen", (at: number, { kind, type, livedMs, code, reason }: SocketEvent) => {
+    const end =
+      type === "open"
+        ? ""
+        : ` ${code} "${reason}" after ${Number.isNaN(livedMs) ? "never opening" : `${Math.round(livedMs ?? 0)} ms`}`;
+    console.log(`SOCKET ${new Date(at).toISOString()} ${type} ${kind}${end}`);
+  });
   await page.addInitScript(trackSockets);
   await pairAndOpen(page, link);
 
@@ -364,7 +382,7 @@ test("relay soak: typing and output through the relay", async ({ page }) => {
     visibility: (
       await page.evaluate(() => Reflect.get(window, "__soakVisibility") as { at: number; state: string }[])
     ).map(({ at, state }) => ({ state, atS: Math.round((at - startedAt) / 1000) })),
-    reconnects: opens.filter((event) => event.kind.startsWith("/v1/client/")).length,
+    reconnects: opens.filter((event) => event.kind.includes(" /v1/client/")).length,
     pageErrors,
     consoleErrors: { count: consoleErrors.length, first: consoleErrors.slice(0, 20) },
     timeline,
