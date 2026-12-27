@@ -102,6 +102,29 @@ describe("handing a page to the person", () => {
     expect(await codeOf(workspace.renameTab("tb1", "shop"))).toBe("resolved");
   });
 
+  test("a page alone in its tab is not closed through the tab either", async () => {
+    const { core, as } = setup();
+    core.setLayout({
+      spaces: [{ id: "sp", tabs: [{ id: "tb1", name: "shop", root: row("r1", "p1") }] }],
+    });
+    await as("t9").handOver(PANE, REASON);
+    const deps = { rpc: core.rpc, journal: fileJournal(join(scratchDir(), "journal.json")) };
+    const workspace = workspaceApi(deps, join(scratchDir(), "organize.json"));
+    const panes = panesApi(deps, panelsApi(core.rpc, "t9").focus);
+
+    const refused = await Promise.all(
+      [
+        panes.close("tb1"),
+        panes.close("shop"),
+        browserZoom(deps)("tb1", 2),
+        workspace.hidePane("tb1"),
+        workspace.hide("tb1"),
+      ].map(codeOf),
+    );
+
+    expect(refused).toEqual(refused.map(() => "with_person"));
+  });
+
   test("an agent in another pane is told so at once, and goes on once the page is back", async () => {
     const { core, as } = setup();
     core.setLayout({
@@ -219,6 +242,15 @@ describe("handing a page to the person", () => {
     expect(await codeOf(as("t9").handOver(PANE, REASON, { answerMs: 20 }))).toBe("not_shown");
 
     expect(core.ui()["holds"]).toEqual({});
+  });
+
+  test("a hand-over removed before an app showed it is not taken for one that was shown", async () => {
+    const { core, as } = setup(false);
+    const giving = as("t9").handOver(PANE, REASON);
+    await core.written((holds) => rawOf(holds[PANE])["handover"] !== undefined);
+    core.setHolds({});
+
+    expect(await codeOf(giving)).toBe("not_shown");
   });
 
   test.each([

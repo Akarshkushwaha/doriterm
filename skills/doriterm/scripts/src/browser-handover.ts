@@ -8,7 +8,7 @@
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail } from "./errors.ts";
 import { handedPages, handoverOf, refuseWithPerson } from "./handed-pages.ts";
-import { rawOf, text } from "./json.ts";
+import { rawOf, text, type Raw } from "./json.ts";
 import {
   addressOf,
   checkBrowserPane,
@@ -129,21 +129,24 @@ export const handoverApi = (
       await checkBrowserPane(deps.rpc, parts);
       const id = await give(parts, said);
       disconnect(parts);
-      const shown = await watchPane(deps, parts, {
+      /** Whether an app shows it; false once something else is in its place, undefined while neither is known. */
+      const shows = (hold: Raw | undefined): boolean | undefined => {
+        const now = handoverOf(hold);
+        if (now?.id !== id) return false;
+        return now.cut || now.returned ? true : undefined;
+      };
+      let shown = await watchPane(deps, parts, {
         ms: options.answerMs ?? CUT_MS,
-        at: async () => {
-          const now = handoverOf(await holdOf(deps.rpc, parts));
-          return now?.id !== id || now.cut || now.returned ? true : undefined;
-        },
+        at: async () => shows(await holdOf(deps.rpc, parts)),
       });
       // Without a window that has Give back nobody could end it. An app that answers at the last moment wins.
-      const undone =
-        shown !== true &&
-        (await editHold(deps.rpc, parts, (hold) => {
-          const now = handoverOf(hold);
-          return now?.id === id && !now.cut && !now.returned ? undefined : null;
-        }));
-      if (undone) {
+      if (shown === undefined) {
+        await editHold(deps.rpc, parts, (hold) => {
+          shown = shows(hold);
+          return shown === undefined ? undefined : null;
+        });
+      }
+      if (shown !== true) {
         throw new DoritermError(
           "not_shown",
           `no Doriterm desktop app showed the hand-over of ${addressOf(parts)}; the person was not asked`,
