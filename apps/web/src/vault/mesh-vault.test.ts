@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HcRpcError, type JsonValue } from "@doriface/protocol";
+import { parseVaultDoc } from "@doriface/vault";
 import { contextOf, testDevice } from "../../../../packages/vault/src/testing.ts";
 import { memoryStore } from "../storage/idb.ts";
 import { MeshVault, type MeshVaultDeps, SONIOX_ENTRY } from "./mesh-vault.ts";
@@ -162,6 +163,133 @@ async function selecting(selected: () => { readonly mesh: string; readonly repli
     now: base.now,
   });
 }
+
+const generation = async (replica: VaultReplica) => Object.entries(parseVaultDoc((await replica.get()).value).tiers)[0];
+
+describe("a round whose result no machine stored", () => {
+  const KEY = { apiKey: "sk-live", model: "stt-rt-v6", baseUrl: "https://api.soniox.com" };
+  /** Two devices on one machine that refuses writes while \`down\`, and a removal the first one has to act on. */
+  async function removalToActOn() {
+    const shared = machine();
+    let down = false;
+    const replica: VaultReplica = {
+      ...shared,
+      set: (value, version) => (down ? Promise.reject(new Error("connection closed")) : shared.set(value, version)),
+    };
+    const signPubs: string[] = [];
+    const laptop = await device(replica, () => signPubs);
+    const phone = await device(replica, () => signPubs);
+    signPubs.push(laptop.me.signPub, phone.me.signPub);
+    await laptop.vault.saveSoniox(KEY);
+    await phone.vault.sync();
+    await laptop.vault.sync();
+    signPubs.pop();
+    const drop = (value: boolean): void => {
+      down = value;
+    };
+    return { vault: laptop.vault, shared, drop };
+  }
+
+  test("leaves the key in use, and the next round does the same work again", async () => {
+    const { vault, shared, drop } = await removalToActOn();
+    const before = await generation(shared);
+    drop(true);
+    await vault.sync();
+    expect((await vault.sonioxKey())?.apiKey).toBe("sk-live");
+    drop(false);
+    await vault.sync();
+    await vault.sync();
+    expect((await vault.sonioxKey())?.apiKey).toBe("sk-live");
+    expect(await generation(shared)).not.toEqual(before);
+  });
+
+  test("is not a saved key: saving says so, and saving again works", async () => {
+    const { vault, drop } = await removalToActOn();
+    drop(true);
+    await expect(vault.saveSoniox({ ...KEY, apiKey: "sk-next" })).rejects.toThrow("no machine could store");
+    expect((await vault.sonioxKey())?.apiKey).toBe("sk-live");
+    drop(false);
+    await vault.saveSoniox({ ...KEY, apiKey: "sk-next" });
+    expect((await vault.sonioxKey())?.apiKey).toBe("sk-next");
+  });
+});
+
+const keyNamed = (apiKey: string) => ({ apiKey, model: "stt-rt-v6", baseUrl: "https://api.soniox.com" });
+/** The entries of the vault a machine holds. */
+const entries = async (at: VaultReplica) =>
+  Object.values(parseVaultDoc((await at.get()).value).entries).flatMap((byTier) => Object.values(byTier));
+const keyOf = async (vault: MeshVault) => (await vault.sonioxKey())?.apiKey;
+
+/** Two machines and two devices; each device saved its key while only its own machine was there. */
+async function apart() {
+  const [one, two] = [machine(), machine()];
+  const refusing = new Set<VaultReplica>();
+  const reach = (inner: VaultReplica): VaultReplica => ({
+    ...inner,
+    set: (value, version) =>
+      refusing.has(inner) ? Promise.reject(new Error("connection closed")) : inner.set(value, version),
+  });
+  const signPubs: string[] = [];
+  let here: readonly VaultReplica[] = [one, two];
+  const all = async () => {
+    const made = await device(one, () => signPubs);
+    const base = contextOf(made.me, []);
+    const scope = async () => ({
+      member: {
+        mesh: base.mesh,
+        members: new Set(signPubs),
+        removed: new Set<string>(),
+        records: [],
+        self: made.me.signer,
+      },
+      replicas: async () => here.map(reach),
+    });
+    signPubs.push(made.me.signPub);
+    return new MeshVault({ scope, key: async () => made.me.key, storage: memoryStore(), now: base.now });
+  };
+  const [laptop, phone] = [await all(), await all()];
+  const everyone = async (): Promise<void> => {
+    for (const vault of [laptop, phone, laptop, phone, laptop])
+      // oxlint-disable-next-line no-await-in-loop -- one device after the other
+      await vault.sync();
+  };
+  await everyone();
+  here = [one];
+  await laptop.saveSoniox(keyNamed("sk-here"));
+  here = [two];
+  await phone.saveSoniox(keyNamed("sk-there"));
+  here = [one, two];
+  await everyone();
+  return { one, two, refusing, laptop, phone, everyone };
+}
+
+describe("two keys saved for the same item on machines that were apart", () => {
+  test("stay as they are, in the machines and for every device, when a save reaches no machine", async () => {
+    const { one, two, refusing, laptop, phone, everyone } = await apart();
+    const [before, shown] = [await entries(one), await keyOf(phone)];
+    expect(["sk-here", "sk-there"]).toContain(shown ?? "");
+    refusing.add(one).add(two);
+    await expect(laptop.saveSoniox(keyNamed("sk-next"))).rejects.toThrow("no machine could store");
+    expect(await keyOf(laptop)).toBe(shown);
+    refusing.clear();
+    await everyone();
+    expect(await entries(one)).toEqual(before);
+    expect(await entries(two)).toEqual(before);
+    expect(await Promise.all([laptop, phone].map(keyOf))).toEqual([shown, shown]);
+  });
+
+  test("give way to a save that one of two machines stored; the other one has it after the next round", async () => {
+    const { one, two, refusing, laptop, phone, everyone } = await apart();
+    refusing.add(two);
+    await laptop.saveSoniox(keyNamed("sk-next"));
+    expect(await keyOf(laptop)).toBe("sk-next");
+    expect(await entries(two)).not.toEqual(await entries(one));
+    refusing.clear();
+    await everyone();
+    expect(await entries(two)).toEqual(await entries(one));
+    expect(await Promise.all([laptop, phone].map(keyOf))).toEqual(["sk-next", "sk-next"]);
+  });
+});
 
 describe("rounds that overlap", () => {
   const KEY = { apiKey: "sk-live", model: "stt-rt-v6", baseUrl: "https://api.soniox.com" };

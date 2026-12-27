@@ -150,6 +150,18 @@ const text = (read: EntryRead & { kind: "open" }, field: string, fallback: strin
 };
 
 /**
+ * One round's own copy of the marks this device keeps of the vault. The round may start a generation; until a machine
+ * stored it, keeping its marks would leave this device waiting for a generation nobody has.
+ */
+function marksOf(held: VaultContext): { readonly ctx: VaultContext; readonly keep: () => void } {
+  const ctx = { ...held, ledger: new RevisionLedger(held.ledger.snapshot()) };
+  const keep = (): void => {
+    for (const [id, rev] of Object.entries(ctx.ledger.snapshot())) held.ledger.accept(id, rev);
+  };
+  return { ctx, keep };
+}
+
+/**
  * This device's view of the mesh vault: syncs the `doriface-vault` document with every reachable machine, keeps the
  * vault (announcing this device, wrapping new members, rotating after a removal), and reads and writes the Soniox entry.
  * Decrypted values are returned to the caller only by `sonioxKey()`; the snapshot never holds one.
@@ -256,11 +268,15 @@ export class MeshVault {
       mesh = ctx.mesh;
       const vouch = this.#deps.vouch;
       const { member } = scope;
+      const marks = marksOf(ctx);
       const act = (work: typeof step) => async (merged: VaultDoc) => {
         await vouch?.({ mesh: member.mesh, self: member.self.signPub, records: member.records, doc: merged });
-        return work(merged, ctx);
+        return work(merged, marks.ctx);
       };
-      const { doc } = await syncVault(await scope.replicas(), act(step), ctx.mesh, act(maintain));
+      const synced = await syncVault(await scope.replicas(), act(step), ctx.mesh, act(maintain));
+      if (synced.stored) marks.keep();
+      else if (rethrow) throw new Error("no machine could store the mesh vault right now");
+      const { doc } = synced;
       if (!this.#outdated(round, mesh)) {
         this.#doc = doc;
         this.#docMesh = mesh;

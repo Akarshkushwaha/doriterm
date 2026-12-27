@@ -9,7 +9,10 @@ export interface VaultReplica {
 }
 
 export interface VaultSync {
+  /** What the machines hold now: the step's result, or what was read when no machine stored it. */
   readonly doc: VaultDoc;
+  /** Whether at least one machine holds the step's result. */
+  readonly stored: boolean;
   /** Machines that could not be read or written this round; the next sync tries them again. */
   readonly failed: readonly { readonly on: string | null; readonly message: string }[];
 }
@@ -78,17 +81,18 @@ export async function syncVault(
   if (copies.length === 0) throw new Error("no machine holds the mesh vault right now");
   // Every copy goes through the merge, which drops whatever is not signed by who it claims, before `step` sees it.
   const merged = copies.reduce((doc, copy) => merge(doc, copy.doc), EMPTY_VAULT);
-  let result = await step(merged);
+  const result = await step(merged);
   const written = await Promise.all(
     copies.map(async (copy) => {
       try {
-        return await writeBack(copy.replica, result, copy.version, copy.doc, async (a, b) => settle(merge(a, b)));
+        return [await writeBack(copy.replica, result, copy.version, copy.doc, async (a, b) => settle(merge(a, b)))];
       } catch (cause) {
         failed.push({ on: copy.replica.on, message: messageOf(cause) });
-        return result;
+        return [];
       }
     }),
   );
-  result = written.reduce(merge, result);
-  return { doc: result, failed };
+  const stored = written.flat();
+  if (stored.length === 0) return { doc: merged, stored: false, failed };
+  return { doc: stored.reduce(merge, result), stored: true, failed };
 }
