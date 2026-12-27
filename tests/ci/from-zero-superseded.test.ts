@@ -11,6 +11,7 @@ const COMMITS = [
   ["the last one before the release", "1.0.0"],
   ["the release", "1.1.0"],
   ["a revert that is the release's new candidate", "1.1.0"],
+  ["the version is taken back", "1.0.0"],
 ] as const;
 let repo = "";
 const shas: string[] = [];
@@ -51,6 +52,7 @@ test("the merge of a release cancels nothing, so the run before it finishes", as
 
 test("a commit whose version is not tagged keeps its run, whatever branch it came from, until the tag is there", async () => {
   expect(await cancels(4, 2, 3, 4)).toEqual([]);
+  expect(await cancels(5, 2, 3, 4)).toEqual([2]);
   await git("tag", "v1.1.0", shas[4] ?? "");
   expect(await cancels(4, 2, 3, 4)).toEqual([2, 3]);
 });
