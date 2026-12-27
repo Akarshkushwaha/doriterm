@@ -101,6 +101,7 @@ allow("changelog", "ubuntu-latest", "changelog");
 allow("review-evidence", "ubuntu-24.04", "review-evidence");
 allow("react-doctor", "ubuntu-24.04", "react-doctor");
 allow("from-zero", "ubuntu-latest", "contributor user-guide");
+allow("from-zero-superseded", "ubuntu-latest", "superseded");
 allow("web-e2e-engines", "ubuntu-latest", "engines");
 allow("deploy-web", "ubuntu-latest", "gate check build sentry staging staging-report production cleanup-artifact");
 allow("deploy-web-pr", "ubuntu-latest", "build staging staging-report cleanup-artifact");
