@@ -10,7 +10,6 @@ import { paneOps } from "./pane-ops.ts";
 import { panesOps } from "./panes-ops.ts";
 import { sessionsOps } from "./sessions-ops.ts";
 import { agentsOps } from "./agents-ops.ts";
-import { conversationOps } from "./conversation-ops.ts";
 import { devicesOps } from "./devices-ops.ts";
 import { viewerOps } from "./viewer-ops.ts";
 import { gitOps } from "./git-ops.ts";
@@ -19,6 +18,7 @@ import { filesOps } from "./files-ops.ts";
 import { inspectorFilesOps, inspectorOps } from "./inspector-ops.ts";
 import { panelsOps } from "./panels-ops.ts";
 import { meshOps } from "./mesh-ops.ts";
+import { conversationOps } from "./conversation-ops.ts";
 
 export const doritermSurface = (dt: Doriterm) =>
   defineSurface({
@@ -39,7 +39,6 @@ export const doritermSurface = (dt: Doriterm) =>
       panes: panesOps(dt),
       sessions: sessionsOps(dt),
       agents: agentsOps(dt),
-      terminals: conversationOps(dt),
       devices: devicesOps(dt),
       viewer: viewerOps(dt),
       git: gitOps(dt),
@@ -47,6 +46,7 @@ export const doritermSurface = (dt: Doriterm) =>
       inspector: inspectorOps(dt),
       files: { ...filesOps(dt), ...inspectorFilesOps(dt) },
       panels: panelsOps(dt),
+      terminals: conversationOps(dt),
       mesh: meshOps(dt),
       join: meshOps(dt).join,
       hc: hcOps(dt.hc),
