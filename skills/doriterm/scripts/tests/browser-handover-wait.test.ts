@@ -74,6 +74,14 @@ describe("waiting for the page", () => {
     expect(core.ui()["holds"]).toEqual({});
   });
 
+  test("a hand-over left behind by an agent that is gone keeps no other agent out", async () => {
+    const { core, as } = setup();
+    await as("t9").handOver(PANE, REASON);
+    core.setLayout({ spaces: [{ id: "sp", tabs: [{ id: "tb2", root: row("r2", "p9") }] }] });
+
+    expect(await as("t4").waitForReturn("local/tb2/p9")).toMatchObject({ outcome: "returned" });
+  });
+
   test("nor is it once the agent read it", async () => {
     const { core, wait } = beside((hold) =>
       hold["waits"] === undefined && hold["again"] === undefined
