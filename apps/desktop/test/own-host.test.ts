@@ -15,11 +15,17 @@ afterEach(() => {
 
 const endpoint = { url: "ws://127.0.0.1:52011/v1/hc", token: "t0k" };
 
-function computer(start: () => Promise<typeof endpoint> = async () => endpoint, service = false) {
+function computer(
+  start: () => Promise<typeof endpoint> = async () => endpoint,
+  service = false,
+  /** Windows asks through this program first. */
+  windows?: { file: string; args: string[] },
+) {
   const dir = mkdtempSync(join(tmpdir(), "dd-own-"));
   dirs.push(dir);
   const seen = { starts: 0, logs: [] as string[] };
   const host = {
+    command: windows ?? { file: "never-started", args: [] },
     stateDir: () => dir,
     startWithoutOffer: () => {
       seen.starts += 1;
@@ -35,6 +41,7 @@ function computer(start: () => Promise<typeof endpoint> = async () => endpoint, 
         host,
         () => service,
         (line) => seen.logs.push(line),
+        windows === undefined ? undefined : "win32",
       ),
   };
 }
@@ -96,6 +103,32 @@ describe("startOwnHost: the host of an app that is paired with its own computer 
     await expect(broken.ask(loadHostIdentity(broken.dir).hostId)).rejects.toThrow("hc-binary-missing");
   });
 
+  test("on Windows, when nobody can say whether a host runs, the start goes on and finds out itself (#5370)", async () => {
+    const failed = { file: process.execPath, args: ["-e", "process.exit(1)"] };
+    const alone = computer(undefined, false, failed);
+    const { hostId } = loadHostIdentity(alone.dir);
+    expect(await alone.ask(hostId)).toEqual({ ...endpoint, hostId });
+    const beside = computer(
+      () => Promise.reject(new LocalHostStartError({ code: "already-running", message: "", details: "" })),
+      false,
+      failed,
+    );
+    expect(await beside.ask(loadHostIdentity(beside.dir).hostId)).toBeUndefined();
+    expect(beside.seen.starts).toBe(1);
+  });
+
+  test("on Windows, a host that answers is left alone, a refusal too", async () => {
+    for (const line of ['{"ok":true,"result":{"state":"none"}}', '{"ok":false,"error":"refused"}']) {
+      const { dir, seen, ask } = computer(undefined, false, {
+        file: process.execPath,
+        args: ["-e", `console.log(${JSON.stringify(line)})`],
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one answer after the other
+      expect(await ask(loadHostIdentity(dir).hostId)).toBeUndefined();
+      expect(seen.starts).toBe(0);
+    }
+  });
+
   test("a state folder whose socket path is too long names the same limit and remedy as the host log (#5390)", async () => {
     const limit = controlSocketPathLimit();
     if (limit === undefined) return;
@@ -104,6 +137,7 @@ describe("startOwnHost: the host of an app that is paired with its own computer 
     const { hostId } = loadHostIdentity(long.dir);
     let starts = 0;
     const host = {
+      command: { file: "never-started", args: [] },
       stateDir: () => long.dir,
       startWithoutOffer: () => {
         starts += 1;

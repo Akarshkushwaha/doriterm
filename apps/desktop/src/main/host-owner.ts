@@ -16,6 +16,7 @@ import {
 import type { MeshJoinAnswer } from "../shared/mesh-join.ts";
 import { isMeshRevokeAnswer, type MeshRevokeAnswer } from "../shared/mesh-revoke.ts";
 import { requestPairedDevices, revokePairedDevice } from "./devices.ts";
+import type { HostCommand } from "./host-command.ts";
 import { LocalHostStartError } from "./local-host.ts";
 import { requestMcp } from "./mcp.ts";
 import { requestMeshJoin } from "./mesh-join.ts";
@@ -27,6 +28,8 @@ const MESH_JOIN_TIMEOUT_MS = 120_000;
 const MESH_REVOKE_TIMEOUT_MS = 30_000;
 
 export interface HostOwnerTarget {
+  /** The bundled host's program, which asks a running host on Windows. */
+  readonly command: HostCommand;
   runningEndpoint(): LocalHostEndpoint | undefined;
   stateDir(): string | undefined;
   startWithoutOffer(): Promise<LocalHostEndpoint>;
@@ -186,7 +189,7 @@ async function runOwnerOp<T>(
 
   const dir = target.stateDir();
   if (dir !== undefined) {
-    const reply = await requestRunningHost(dir, op.control, op.timeoutMs);
+    const reply = await requestRunningHost(dir, op.control, target.command, op.timeoutMs);
     if (reply.kind !== "no-host") {
       return mapControlReply(reply, op.parseControl, op.onUnavailable, op.tooOldMessage);
     }
@@ -199,7 +202,7 @@ async function runOwnerOp<T>(
     endpoint = await (op.start?.() ?? target.startWithoutOffer());
   } catch (error) {
     if (error instanceof LocalHostStartError && error.failure.code === "already-running" && dir !== undefined) {
-      const retry = await requestRunningHost(dir, op.control, op.timeoutMs);
+      const retry = await requestRunningHost(dir, op.control, target.command, op.timeoutMs);
       if (retry.kind !== "no-host") {
         return mapControlReply(retry, op.parseControl, op.onUnavailable, op.tooOldMessage);
       }
