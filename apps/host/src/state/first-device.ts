@@ -33,8 +33,8 @@ export function connectedTo(devices: DeviceStore, mesh: MeshStore | undefined): 
   try {
     const paired = devices.count();
     const members = mesh === undefined ? 0 : mesh.otherMembers();
-    if (paired === undefined || members === undefined) return "unknown";
-    return paired + members === 0 ? "nobody" : "somebody";
+    if ((paired ?? 0) + (members ?? 0) > 0) return "somebody";
+    return paired === undefined || members === undefined ? "unknown" : "nobody";
   } catch {
     return "unknown";
   }

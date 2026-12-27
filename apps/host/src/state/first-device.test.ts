@@ -37,6 +37,16 @@ describe("an invite asks nobody only while it is certain that nothing is connect
     ["a host that ran before any device came", (dir) => void loadHostIdentity(dir)],
     ["a host whose only device was disconnected", (dir) => void new DeviceStore(dir).revoke(pair(dir).clientStaticPub)],
     ["a host alone in its mesh", (dir) => mesh(dir, 1)],
+    [
+      "a host whose only other machine was disconnected",
+      (dir) => {
+        const fixture = new MeshFixture(dir, machine("studio"));
+        const laptop = machine("laptop");
+        fixture.admit(fixture.founder, laptop);
+        fixture.revoke(fixture.founder, laptop);
+        expect(fixture.store.joinLog.standing(new Date())).toHaveLength(1);
+      },
+    ],
   ])("%s", (_, prepare) => {
     const dir = scratch();
     prepare(dir);
@@ -68,6 +78,15 @@ describe("an invite asks nobody only while it is certain that nothing is connect
       (dir) => write(dir, DEVICES_FILE, { version: 1, devices: [], recent: [7] }),
     ],
     ["a mesh record that cannot be read", (dir) => write(dir, "mesh.json", "{ not json")],
+    [
+      "a mesh record without the admission of a machine that is told of",
+      (dir) => {
+        const fixture = new MeshFixture(dir, machine("studio"));
+        const before = readFileSync(join(dir, "mesh.json"));
+        fixture.admit(fixture.founder, machine("laptop"));
+        writeFileSync(join(dir, "mesh.json"), before);
+      },
+    ],
     [
       "a mesh record that is gone while a join is told of",
       (dir) => {
