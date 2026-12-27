@@ -49,12 +49,19 @@ export const handOver = async (browser: DesktopBrowser, page: PageGiven): Promis
 
 /**
  * The person's press: the agent is told in the pane's hold, and the desktop app opens the panes again. A pane that is gone
- * has no hold; whoever asked has heard that its page went. Not written, nothing changes and the page is still theirs.
+ * has no hold; whoever asked has heard that its page went. While the pane's machine cannot be written to, nothing changes
+ * and the page is still theirs: every agent there would go on reading that they have it.
  */
 export async function giveBack(browser: DesktopBrowser, { pane, id }: PageGiven): Promise<void> {
   change({ giving: pane });
   try {
-    await handedTurns.value.panes.get(pane)?.((ui, address) => withReturn(ui, address, id, Date.now()));
+    const editHold = handedTurns.value.panes.get(pane);
+    let reached = editHold === undefined;
+    await editHold?.((ui, address) => {
+      reached = true;
+      return withReturn(ui, address, id, Date.now());
+    });
+    if (!reached) throw new Error("the pane's machine is away, so its agents cannot be told");
     const turns = await browser.giveBack?.(pane);
     ended.set(pane, id);
     change({ turns: turns ?? [] });

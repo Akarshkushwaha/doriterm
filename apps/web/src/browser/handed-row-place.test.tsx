@@ -80,8 +80,11 @@ test("it stays away while the page's own strip is in view, and names the request
   expect(row()).toContain("Agent “t7” asks: “Sign in”");
 });
 
-test("a return that cannot be written leaves the page with the person", async () => {
-  pageOpened(first.pane, () => Promise.reject(new Error("the link is down")));
+test.each([
+  ["is refused", () => Promise.reject(new Error("the write was refused"))],
+  ["finds no document, as the machine is away", async () => false],
+])("a return that %s leaves the page with the person", async (_name, editHold) => {
+  pageOpened(first.pane, editHold);
   await start(first);
   await press();
   expect(turns).toEqual([first]);

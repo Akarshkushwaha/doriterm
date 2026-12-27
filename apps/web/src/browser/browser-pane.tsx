@@ -194,7 +194,6 @@ export function BrowserPane({
   // older than the hand-over cannot take one: the agent then hears that nobody was asked.
   const asked =
     given !== null &&
-    given["returned"] === undefined &&
     (given["app"] === undefined || given["app"] === APP_INSTANCE) &&
     !isEnded(id, given["id"]) &&
     browser?.handOver !== undefined;

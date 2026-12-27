@@ -26,6 +26,18 @@ export function readHandover(value: JsonObject | null): PageHandover | null {
   return { id, by, reason: line(reason) };
 }
 
+/**
+ * The hand-over in the hold at `address` while a person may be asked for it: null for none, for one `readHandover` cannot
+ * read, and for a hold that is an agent's.
+ */
+export function handoverIn(doc: UiDoc, address: string): JsonObject | null {
+  const holds = doc.raw["holds"];
+  const hold = isJsonObject(holds) ? holds[address] : undefined;
+  if (!isJsonObject(hold) || hold["kind"] !== "human") return null;
+  const handover = hold["handover"];
+  return isJsonObject(handover) && readHandover(handover) !== null ? handover : null;
+}
+
 function edited(
   doc: UiDoc,
   address: string,
@@ -33,10 +45,8 @@ function edited(
   next: (handover: JsonObject) => JsonObject,
 ): JsonObject | null {
   const holds = doc.raw["holds"];
-  const hold = isJsonObject(holds) ? holds[address] : undefined;
-  const handover = isJsonObject(hold) ? hold["handover"] : undefined;
-  if (!isJsonObject(holds) || !isJsonObject(handover) || handover["id"] !== id) return null;
-  if (handover["returned"] !== undefined) return null;
+  const handover = handoverIn(doc, address);
+  if (!isJsonObject(holds) || handover === null || handover["id"] !== id) return null;
   return { ...doc.raw, holds: { ...holds, [address]: next(handover) } };
 }
 

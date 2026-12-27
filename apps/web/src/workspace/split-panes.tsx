@@ -1,5 +1,5 @@
 import type { HcConnection } from "@doriface/client";
-import { isJsonObject, type JsonObject } from "@doriface/protocol";
+import type { JsonObject } from "@doriface/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Axis, type Node, nodeAt, pathTo, resizeAt } from "@doriface/protocol/layout";
 import { dropPreview } from "../layout/drop-zone.ts";
@@ -9,7 +9,7 @@ import type { Divider, Rect } from "../layout/rects.ts";
 import { usePortrait, useWidthTier } from "../layout/width-tier.ts";
 import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import type { LayoutPane, LayoutTab } from "./layout-model.ts";
-import { grantOf, paneAddress } from "@doriface/protocol/panels";
+import { grantOf, handoverIn, paneAddress } from "@doriface/protocol/panels";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import { handedTurns, keptClosed } from "../browser/handed-turns.ts";
 import { useValue } from "../storage/value-store.ts";
@@ -91,9 +91,8 @@ function grantIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): PaneGrant | 
 /** An agent's hand-over of a browser pane to the person, as it stands in the pane's hold (#5510). */
 function givenIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): JsonObject | null {
   if (pane.mod !== BROWSER_MOD || tab.transient) return null;
-  const holds = layout.layoutOf(tab.machine)?.ui?.raw["holds"];
-  const hold = isJsonObject(holds) ? holds[paneAddress("local", tab.id, pane.id)] : undefined;
-  return isJsonObject(hold) && isJsonObject(hold["handover"]) ? hold["handover"] : null;
+  const ui = layout.layoutOf(tab.machine)?.ui;
+  return ui === undefined || ui === null ? null : handoverIn(ui, paneAddress("local", tab.id, pane.id));
 }
 
 /**
