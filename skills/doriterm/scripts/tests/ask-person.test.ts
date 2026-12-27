@@ -197,6 +197,8 @@ test.each([
   ["one choice", "Ship?", ["Ship"], KEY],
   ["two equal labels", "Ship?", ["Ship", " Ship"], KEY],
   ["a terminal escape in a label", "Ship?", ["Ship", "\u001b[2JWait"], KEY],
+  ["a bidi override in a label", "Ship?", ["Ship", "\u202eWait"], KEY],
+  ["a zero-width space in a question", "Sh\u200bip?", ["Ship", "Wait"], KEY],
   ["an empty question", " ", ["Ship", "Wait"], KEY],
   ["a key past its limit", "Ship?", ["Ship", "Wait"], "k".repeat(101)],
 ])("%s is refused before anything is written", async (_what, question, choices, key) => {

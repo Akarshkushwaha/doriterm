@@ -63,9 +63,13 @@ const checkText = (what: keyof typeof LONGEST, given: unknown): string => {
       `the ${what} has ${given.length} characters, the limit is ${LONGEST[what]}`,
       "a card is read at a glance: shorten it, and put the detail in your own output",
     );
-  // A question may have lines; no other control character is drawn, and an escape is no text.
-  if (/\p{Cc}/u.test(what === "question" ? given.replaceAll("\n", "") : given))
-    throw usage(`the ${what} holds a control character`, "pass plain text");
+  // A question may have lines. No other control, format (bidi, zero-width) or separator character is
+  // text a person can read: it could hide a choice or turn its words around.
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(what === "question" ? given.replaceAll("\n", "") : given))
+    throw usage(
+      `the ${what} holds a control or invisible character`,
+      "pass plain text: no escapes, bidi marks or zero-width joiners (joined emoji have them)",
+    );
   return given.trim();
 };
 
