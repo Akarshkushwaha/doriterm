@@ -16,10 +16,12 @@ export { NEXT_STEP } from "./dialect/kinds.ts";
 export type SdkCode =
   // talking to the core and the host
   | "hc_unreachable" // nothing answers on the core's socket
+  | "hc_denied" // this process may not open the core's socket
   | "hc_timeout" // the core gave no reply in time
   | "hc_failed" // the connection closed before a reply
   | "hc_error" // the core failed without naming a kind
   | "host_unreachable" // nothing answers on the host's control socket
+  | "host_denied" // this process may not open the host's control socket
   | "host_timeout"
   | "host_failed"
   | "host_refused" // the host answered with an error
@@ -29,6 +31,7 @@ export type SdkCode =
   | "hc_stream_lost" // the core ended an event stream the consumer had not closed
   | "host_state_corrupt" // a host state file could not be read as what it should hold
   | "socket_unreachable" // nothing listens on a unix socket; the caller names its peer
+  | "socket_denied" // this process may not open a unix socket; the caller names its peer
   | "hc_config" // hc's config.toml could not be read the way hc reads it
   // machines and terminals
   | "machine_unknown"
@@ -78,6 +81,9 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   hc_unreachable: "unreachable",
   host_unreachable: "unreachable",
   socket_unreachable: "unreachable",
+  hc_denied: "auth",
+  host_denied: "auth",
+  socket_denied: "auth",
   unavailable: "unreachable",
   hc_stream_lost: "unreachable",
   missing: "not_found",
