@@ -1,6 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import { phoneInspectorView } from "../inspector/phone-inspector.tsx";
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { connectionStore } from "../connection/store.ts";
 import { useActionHandler } from "../keys/dispatcher.ts";
 import { ShortcutsHelp } from "../keys/shortcuts-dialog.tsx";
@@ -58,6 +58,9 @@ export function Workspace({ connection }: WorkspaceProps) {
     </LiveTerminalsContext>
   );
 }
+
+/** Loaded once an agent asks: a page nobody asks anything never fetches it. */
+const PersonAsk = lazy(() => import("../ask/person-ask-card.tsx"));
 
 const openPalette = (): void => showPalette("all");
 
@@ -271,6 +274,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
                     </SessionContext>
                   </PinContext>
                   <PromptAnswerBanner />
+                  <Suspense>{rosterFor(connection).asked ? <PersonAsk connection={connection} /> : null}</Suspense>
                   <textarea
                     ref={typeAhead.catcher}
                     {...CATCHER_ATTRIBUTES}

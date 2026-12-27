@@ -42,18 +42,18 @@ test("the pins, ui and machine-order documents are read again after their first 
   core.setDoc(PINS_DOC, { pinned_tabs: ["tb-1"] }, null, true);
   core.setDoc(UI_DOC, {}, null, true);
   core.setDoc(ORDER_DOC, { machines: ["bee-id"] }, null, true);
-  core.failDocGets = 4;
+  core.failDocGets = 5;
   const { roster, held, stop } = heldRoster(core);
 
   const failed = (): boolean =>
-    [roster.docs, roster.pins, roster.ui].every((docs) => docs.stateOf(null)?.phase === "unavailable") &&
+    [roster.docs, roster.pins, roster.ui, roster.asks].every((docs) => docs.stateOf(null)?.phase === "unavailable") &&
     roster.snapshot.order.phase === "unavailable";
-  await until(roster, failed, "all four first reads failing");
-  expect(held).toHaveLength(4);
+  await until(roster, failed, "all five first reads failing");
+  expect(held).toHaveLength(5);
   for (const { run } of held.splice(0)) run();
 
   const ready = (): boolean =>
-    [roster.docs, roster.pins, roster.ui].every((docs) => docs.stateOf(null)?.phase === "ready") &&
+    [roster.docs, roster.pins, roster.ui, roster.asks].every((docs) => docs.stateOf(null)?.phase === "ready") &&
     roster.snapshot.order.phase === "ready";
   await until(roster, ready, "every document read again");
   expect([...storedPins(roster.pins.kept(null) ?? null)]).toEqual(["tb-1"]);
