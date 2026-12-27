@@ -29,7 +29,7 @@ const SAY = {
     "Nothing sent: a card with several answers cannot be sent as one yet. Pick them, press Esc, then Enter sends them as a message.",
   unknown:
     "Nothing sent: this card does not match the question omo shows. Press Esc, then Enter sends your pick as a message.",
-  stood: "Nothing sent: the line to this terminal stood still. Look at the choice marked now, then press Enter again.",
+  stood: "Nothing sent: the line to this terminal stood still. Look at the card, then press Enter again.",
 } as const;
 
 export interface QuestionKeysHost extends Views {
