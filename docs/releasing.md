@@ -6,18 +6,14 @@ stays the source of truth: the mirror copies a published release into a private 
 
 ## What a tag does
 
-Tag a dev commit only once CI and From zero have both passed on that very commit, the version bump's merge itself.
-`release.yml` refuses any other tag before it builds (`.github/scripts/release-gate.ts`, which also runs by hand with a
-commit sha). If a tag came too early, re-run its failed `Version` job when both are green.
+Tag a commit only once CI and From zero have both passed on that very commit: on the push to dev that brought the version
+bump, or by hand on a release branch (below). `release.yml` refuses any other tag before it builds
+(`.github/scripts/release-gate.ts`, which also runs by hand with a commit sha and the tag). Every job must have passed, a
+skipped one has not, and the commit must hold the last release. If a tag came too early, re-run its failed `Version` job when
+both are green.
 
-A patch release carries one fix on top of the last tag, so its commit is never one of dev:
-
-1. Make the branch `release/vX.Y.Z` from the last tag. Cherry-pick the fix, set the version and write the changelog.
-2. Run CI and From zero by hand on that branch. A run by hand leaves out the desktop, macOS and Windows jobs, so also open a
-   pull request from it against a branch at the last tag, which runs the desktop ones.
-3. Tag that very commit. The gate takes the two runs by hand only from the branch named after the tag, and never over a run
-   of dev that failed.
-4. Bring the changelog and the version back to dev with a pull request.
+A release from dev: merge nothing else until its CI and From zero have ended. A push soon after makes the older run skip its
+later jobs, and running it again skips them again.
 
 `release.yml` builds a `vX.Y.Z` tag into a draft, smoke-tests each platform's files on Linux, macOS and Windows as soon
 as they are built (the draft's `SHA256SUMS.txt` must then list the very bytes the smokes tested, #3846), signs the draft's
@@ -56,6 +52,54 @@ A manual dispatch of `release.yml` from `dev` builds a draft and mirrors it into
 the draft and skips the mirror, since the staging environment holds the real signing key). Builds are not byte for byte
 reproducible and a mirrored file is never replaced, so a second dispatch of the same version fails against the staging
 bucket: try again with a new prerelease version, or empty that version's folder in the staging bucket first.
+
+## A release branch
+
+A release with only its own changes is prepared on `release/vX.Y.Z`, and dev stays open. A push there starts nothing and
+deploys nothing. CI and From zero, started by hand, run every job a push to dev runs, and the gate takes them only from the
+branch named after the tag, never over a run of dev that failed.
+
+1. Cut it from the last tag and bring in each change with its own commits:
+
+   ```sh
+   git fetch origin --tags && git switch -c release/vX.Y.Z vLAST
+   git cherry-pick -x <commits>       # of a merge on dev: git cherry-pick -x -m 1 <merge>
+   ```
+
+   Workflows are read from this branch: one cut from a tag before #5511 has to take that change as well.
+
+2. Set the version and write the changelog, then push:
+
+   ```sh
+   sed -i 's/"version": "LAST"/"version": "X.Y.Z"/' apps/desktop/package.json
+   bun install && bun .github/scripts/changelog-assemble.ts
+   git add -A && git commit -m "release: vX.Y.Z" && git push origin release/vX.Y.Z
+   ```
+
+3. Run both workflows on it. After another push, start them again:
+
+   ```sh
+   gh workflow run ci.yml --ref release/vX.Y.Z && gh workflow run from-zero.yml --ref release/vX.Y.Z
+   ```
+
+4. Tag that very commit once `bun .github/scripts/release-gate.ts <sha> vX.Y.Z` passes.
+
+5. Bring it back to dev the same day, with a pull request that is merged, not squashed. dev then holds the commits that
+   shipped, with the version and the changelog, and the gate refuses every later release that lacks them:
+
+   ```sh
+   git fetch origin --tags && git switch -c back/vX.Y.Z origin/dev && git merge --no-ff --no-commit vX.Y.Z
+   # what this release told is not told again
+   git log --diff-filter=D --no-renames --name-only --format= vLAST..vX.Y.Z -- changes/unreleased |
+     xargs git rm -q --ignore-unmatch --
+   git commit --no-edit
+   ```
+
+   After its merge, `git fetch && git merge-base --is-ancestor vX.Y.Z origin/dev && echo held` says so.
+
+What runs after publishing starts from the tag, since dev may hold a newer script than the release understands:
+`gh workflow run update-check.yml --ref vX.Y.Z -f old=LAST -f new=X.Y.Z`. Only the mirror, channel and core workflows start on
+dev, where their keys are.
 
 ## When InstaBox starts no Mac
 

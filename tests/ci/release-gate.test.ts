@@ -15,11 +15,14 @@ test("only a completed, successful run of that very commit clears it", () => {
   expect(refusal("CI", SHA, run({ head_sha: "b".repeat(40) }))).toContain(`not ${SHA}`);
 });
 
+/** What GitHub says beside the runs: one job, passed, and a commit that holds the last release. */
+const GREEN = { total_count: 1, jobs: [{ conclusion: "success" }], tag_name: "v1.2.2", behind_by: 0 };
+
 const broken = () => Promise.resolve(new Response("", { status: 403 }));
 
 test("one workflow that is not green refuses the release, and an API error is never a pass", async () => {
   const answer = (fromZero: object[]) => (url: string) =>
-    Promise.resolve(Response.json({ workflow_runs: url.includes("/from-zero.yml/") ? fromZero : [run()] }));
+    Promise.resolve(Response.json({ ...GREEN, workflow_runs: url.includes("/from-zero.yml/") ? fromZero : [run()] }));
   expect(await refusals(SHA, "o/r", "t", "v1.2.3", answer([run()]))).toEqual([]);
   expect(await refusals(SHA, "o/r", "t", "v1.2.3", answer([]))).toEqual([
     `From zero has no run for a dev push of ${SHA}`,
@@ -32,8 +35,8 @@ test("a patch release passes on its own branch's runs by hand, never on another 
   const github = (runs: Record<string, object[]>) => (url: string) => {
     const query = new URL(url).searchParams;
     const from = `${query.get("branch")} ${query.get("event")}`;
-    asked.push(`${query.get("head_sha")} ${from}`);
-    return Promise.resolve(Response.json({ workflow_runs: runs[from] ?? [] }));
+    if (query.has("head_sha")) asked.push(`${query.get("head_sha")} ${from}`);
+    return Promise.resolve(Response.json({ ...GREEN, workflow_runs: runs[from] ?? [] }));
   };
   const byHand = "release/v1.2.3 workflow_dispatch";
   const none = `no run for a dev push of ${SHA}`;
@@ -45,6 +48,26 @@ test("a patch release passes on its own branch's runs by hand, never on another 
   const red = [run({ conclusion: "failure" })];
   expect(await refusals(SHA, "o/r", "t", "v1.2.3", github({ [byHand]: red }))).toHaveLength(2);
   expect(await refusals(SHA, "o/r", "t", "v1.2.3", github({ "dev push": red, [byHand]: [run()] }))).toHaveLength(2);
+});
+
+const reasonsFor = (answer: object) =>
+  refusals(SHA, "o/r", "t", "v1.2.3", () =>
+    Promise.resolve(Response.json({ ...GREEN, workflow_runs: [run()], ...answer })),
+  );
+
+test("a successful run with a skipped job, or one with no job listed, does not clear the commit", async () => {
+  const jobs = [{ conclusion: "success" }, { conclusion: "skipped" }];
+  expect(await reasonsFor({ total_count: 2, jobs })).toEqual([
+    "CI run 7: only 1 of 2 jobs passed",
+    "From zero run 7: only 1 of 2 jobs passed",
+  ]);
+  expect(await reasonsFor({ total_count: 0, jobs: [] })).toHaveLength(2);
+  // More jobs than one answer lists are not taken on trust.
+  expect(await reasonsFor({ total_count: 101 })).toHaveLength(2);
+});
+
+test("a commit that does not hold the last release is refused", async () => {
+  expect(await reasonsFor({ behind_by: 3 })).toEqual([`${SHA} does not hold v1.2.2: merge that tag first`]);
 });
 
 test("the workflows it reads exist, and a tag push passes the gate before anything is built", () => {

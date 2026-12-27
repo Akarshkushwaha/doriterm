@@ -13,6 +13,7 @@ on:
     - cron: "0 19 * * *"
   # The nightly run by hand: on dev it takes the nightly's path. GitHub fires a
   # schedule hours late or not at all when Actions is busy, so the nightly must not be the only way to get that run.
+  # On a release branch, release/vX.Y.Z, it runs every job a push to dev runs: the tag's gate asks for it (docs/releasing.md).
   workflow_dispatch:
 
 concurrency:
@@ -231,7 +232,7 @@ jobs:
     # on Linux, skips its steps and reports success, so it never waits on GitHub's scarce macOS arm64 runners. A ready
     # pull request is scoped the same way, for its Desktop jobs.
     name: macOS scope
-    if: (github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    if: (github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/v')) || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ${{ vars.DORITERM_CI_E2B == 'on' && github.run_attempt == 1 && (github.event_name == 'schedule' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev')) && fromJSON(format('["self-hosted","e2b","linux","x64","8c","doriterm-ci-{0}-macos-scope"]', github.run_id)) || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
@@ -250,7 +251,9 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [[ "$EVENT" == schedule || "$EVENT" == workflow_dispatch ]]; then
+          # A release branch may be older than a day, so its last day does not say what the release holds: BEFORE stays empty
+          # there, which runs every target.
+          if [[ "$GITHUB_REF" == refs/heads/dev && ( "$EVENT" == schedule || "$EVENT" == workflow_dispatch ) ]]; then
             git fetch --no-tags --unshallow origin "$GITHUB_SHA"
             # dev's own line: a merged branch's commits are older than its merge and never stand in for dev's state.
             BEFORE=$(git rev-list -1 --first-parent --before='24 hours ago' HEAD)
@@ -279,7 +282,7 @@ jobs:
     # The same on a Mac, with a LaunchAgent. Like the other macOS job it runs after the merge, on the push to dev.
     name: Install (macOS)
     needs: macos-scope
-    if: ${{ (github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && needs.macos-scope.outputs.current != 'false' }}
+    if: ${{ ((github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/v'))) && needs.macos-scope.outputs.current != 'false' }}
     concurrency:
       group: ${{ github.event_name == 'push' && 'ci-dev-install-macos' || format('ci-{0}-install-macos', github.run_id) }}
       cancel-in-progress: false
@@ -927,7 +930,7 @@ jobs:
     # After the merge, like the other platform jobs: the Android app (#704) builds from the web build, and its JVM tests
     # open the host's own push bodies (RFC 8291) with the app's decrypting code.
     name: Android
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/dev') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/v'))
     runs-on: ${{ vars.DORITERM_CI_E2B == 'on' && github.run_attempt == 1 && (github.event_name == 'schedule' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev')) && fromJSON(format('["self-hosted","e2b","linux","x64","8c","doriterm-ci-{0}-android"]', github.run_id)) || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
@@ -954,7 +957,7 @@ jobs:
     # the simulator, unsigned.
     name: iOS
     needs: macos-scope
-    if: ${{ (github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && needs.macos-scope.outputs.current != 'false' }}
+    if: ${{ ((github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/v'))) && needs.macos-scope.outputs.current != 'false' }}
     concurrency:
       group: ${{ github.event_name == 'push' && 'ci-dev-ios' || format('ci-{0}-ios', github.run_id) }}
       cancel-in-progress: false
@@ -992,7 +995,7 @@ jobs:
     # desktop change is launched packaged before it can merge (#3330).
     name: Desktop
     needs: macos-scope
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/dev') || (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.macos-scope.outputs.desktop == 'true') }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/dev') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/v')) || (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.macos-scope.outputs.desktop == 'true') }}
     runs-on: >-
       ${{ vars.DORITERM_CI_E2B == 'on' && github.run_attempt == 1 && (github.event_name == 'schedule' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/dev')) && fromJSON(format('["self-hosted","e2b","linux","x64","8c","doriterm-ci-{0}-desktop"]', github.run_id)) ||
           (contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) ||
@@ -1065,7 +1068,7 @@ jobs:
     # request; on either a commit that does not reach the desktop app runs it on Linux, where it skips and passes (#3330).
     name: Desktop (macOS)
     needs: macos-scope
-    if: ${{ ((github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && needs.macos-scope.outputs.current != 'false') || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
+    if: ${{ (((github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/v'))) && needs.macos-scope.outputs.current != 'false') || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
     concurrency:
       group: ${{ github.event_name == 'push' && 'ci-dev-desktop-macos' || format('ci-{0}-desktop-macos', github.run_id) }}
       cancel-in-progress: false
@@ -1199,5 +1202,5 @@ jobs:
     name: Windows private state
     # After the merge, not on the pull request, like the rest of the platform jobs. A maintainer can start the same job
     # alone for one commit before its merge (#1886).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/dev') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/v'))
     uses: ./.github/workflows/windows-private-state.yml
