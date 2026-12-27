@@ -806,6 +806,22 @@ describe("doriterm-dsp pending questions", () => {
   }
 });
 
+/** From here on no frame is answered; the clock then stands where the test puts it, in seconds from now. */
+const silence = async (harness: Harness) => {
+  harness.stopAnswering();
+  const now = Date.now();
+  await harness.fire("tool_execution_start", { toolCallId: "t1", toolName: "read", args: {} });
+  await harness.frameSent();
+  const clock = spyOn(Date, "now").mockReturnValue(now);
+  cleanups.push(async () => {
+    clock.mockRestore();
+    // The session's end waits for the answer to the frame in flight.
+    harness.answerAgain();
+    harness.sendEvent({ ev: "ack", s: 1 });
+  });
+  return (seconds: number) => clock.mockReturnValue(now + seconds * 1000);
+};
+
 describe("the answer omo receives from a question drawn natively (#5503)", () => {
   const ENTER = "\r";
   const ESC = "\u001b";
@@ -1000,6 +1016,15 @@ describe("the answer omo receives from a question drawn natively (#5503)", () =>
     harness.sendKey(ESC, () => keys.push(ESC));
     expect(keys).toEqual([ESC]);
     await note("does not match");
+
+    // Nor on a line that stood still; 2 s later nobody draws the card.
+    const clock = await silence(harness);
+    clock(12);
+    harness.sendKey(ENTER, () => keys.push(ENTER));
+    expect(keys).toEqual([ESC]);
+    clock(14);
+    harness.sendKey(ENTER, () => keys.push(ENTER));
+    expect(keys).toEqual([ESC, ENTER]);
   });
 
   test("Enter in the composer is untouched while a question waits that does not hold the keyboard", async () => {
@@ -1020,29 +1045,96 @@ describe("the answer omo receives from a question drawn natively (#5503)", () =>
     expect(omo.received).toBeUndefined();
   });
 
-  test("with no view drawing the surface, omo's own widget is what people see, and its keys are left alone", async () => {
-    const { harness, omo, run } = await ask([one]);
-    harness.stopAnswering();
-    const now = Date.now();
-    await harness.fire("tool_execution_start", { toolCallId: "t1", toolName: "read", args: {} });
-    await harness.frameSent();
-    const clock = spyOn(Date, "now").mockReturnValue(now + 60_000);
-    cleanups.push(async () => clock.mockRestore());
-    await run([DOWN]);
-    expect(omo.state.highlightIndex).toBe(1);
+  // Keys pressed while a line stands still arrive together, before the page's answers to the frames it missed.
+  const stood: ReadonlyArray<[string, readonly Step[], readonly Step[], number, string]> = [
+    ["Enter with no pick, after 8 s", [], [ENTER], 8, "no choice is picked"],
+    ["Enter with no pick", [], [ENTER], 12, "stood still"],
+    ["Enter twice with no pick", [], [ENTER, ENTER], 12, "stood still"],
+    ["Down and Enter with no pick", [], [DOWN, ENTER], 12, "stood still"],
+    ["Down, Down and Enter twice", [], [DOWN, DOWN, ENTER, ENTER], 12, "stood still"],
+    ["Enter with the second picked", ["!local", "?local"], [ENTER], 12, "stood still"],
+    ["Down and Enter with the first picked", ["!production", "?production"], [DOWN, ENTER], 12, "stood still"],
+    ["a letter and Enter", [], ["y", ENTER], 12, "stood still"],
+  ];
+  for (const [label, before, keys, seconds, why] of stood) {
+    test(`is none after ${label} on a line that stood still for ${seconds} s`, async () => {
+      const { harness, omo, run } = await ask([one]);
+      await run(before);
+      (await silence(harness))(seconds);
+      await run(keys);
+      expect(omo.received).toBeUndefined();
+      expect(harness.notices().at(-1)).toContain(why);
+    });
+  }
 
-    // The view is back: the next sign of life is answered, and Enter waits for a choice on the card again.
+  test("a line that stood still keeps the pick, and Enter sends it once the page answers again", async () => {
+    const { harness, omo, run } = await ask([one]);
+    await run(["!local", "?local"]);
+    const clock = await silence(harness);
+    clock(12);
+    await run([ENTER]);
     const heard = harness.frameSent();
     harness.answerAgain();
     await heard;
     await run([ENTER]);
-    expect(omo.received).toBeUndefined();
+    expect(omo.received).toBe("db=local");
+  });
 
-    harness.stopAnswering();
+  test("a number pressed while the line stood still answers with that number, as the card shows it", async () => {
+    const { harness, omo, run } = await ask([one]);
+    (await silence(harness))(12);
+    await run(["2"]);
+    expect(omo.received).toBe("db=local");
+  });
+
+  test("2 s after the first key with no answer nobody draws the card, and omo's own marker rules", async () => {
+    const { harness, omo, run, marked } = await ask([one]);
+    const clock = await silence(harness);
+    clock(60);
+    await run([ENTER]);
+    clock(61.9);
+    await run([ENTER]);
+    expect(omo.received).toBeUndefined();
+    clock(62);
+    await run([DOWN]);
+    expect(omo.state.highlightIndex).toBe(1);
+    // A view that comes back finds omo's marker on the card.
     await harness.frameSent();
-    clock.mockReturnValue(now + 120_000);
+    await marked("local");
     await run([ENTER]);
     expect(omo.received).toBe("db=local");
+  });
+
+  test("a card no view ever drew is omo's widget to everybody: its keys pass at once", async () => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+    const clock = await silence(harness);
+    const asked = { requestId: "r1", waitForAnswer: true, questions: [one] };
+    const omo = new OmoQuestion(asked);
+    harness.setFocused(omo);
+    harness.fireBusEvent("ask-user:asked", { request: asked });
+    clock(12);
+    harness.sendKey(DOWN, () => omo.handleInput(DOWN));
+    harness.sendKey(ENTER, () => omo.handleInput(ENTER));
+    expect(omo.received).toBe("db=local");
+  });
+
+  test("a doubled or held Enter does not send the half-typed message, and one meant later does", async () => {
+    const { harness, omo, run } = await ask([one]);
+    const now = Date.now();
+    const clock = spyOn(Date, "now").mockReturnValue(now);
+    cleanups.push(async () => clock.mockRestore());
+    await run(["!local", ENTER]);
+    expect(omo.received).toBe("db=local");
+    harness.setFocused(harness.editor);
+    const sent: number[] = [];
+    const enterAt = (ms: number): void => {
+      clock.mockReturnValue(now + ms);
+      harness.sendKey(ENTER, () => sent.push(ms));
+    };
+    for (const ms of [30, 500, 700, 900, 1_100, 1_300, 1_500]) enterAt(ms);
+    expect(sent).toEqual([]);
+    enterAt(1_800);
+    expect(sent).toEqual([1_800]);
   });
 });
 

@@ -175,3 +175,21 @@ export function askUserAnswerText(value: unknown): string {
     .filter((each): each is string => typeof each === "string")
     .join(", ");
 }
+
+/** The key that leads from a place in the widget back to its options. */
+const WAY_BACK: ReadonlyMap<unknown, string> = new Map([
+  ["own-answer", "\u001b"],
+  ["submit", "\u001b[Z"],
+]);
+
+/** Takes the widget back to its options with nothing selected or typed in it. */
+export const toOptions = (widget: QuestionWidget): void => {
+  const back = WAY_BACK.get(widget.focus());
+  if (back === undefined) return;
+  widget.press(back);
+  if (widget.focus() === "options") widget.press("\u007f");
+};
+
+/** Whether the keyboard is in omo's composer, whose text everybody sees. */
+export const isEditor = (component: unknown): boolean =>
+  typeof component === "object" && component !== null && typeof Reflect.get(component, "getText") === "function";

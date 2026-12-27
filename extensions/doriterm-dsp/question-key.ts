@@ -1,4 +1,7 @@
-/** The names of the keys that omo's question widget knows, in each of the ways a terminal can send them. */
+/**
+ * The names of the keys that omo's question widget knows, in each of the ways a terminal can send them. These are omo's
+ * default keys: an extension cannot read a rebound one, so a key put on `tui.select.confirm` passes as any other.
+ */
 const KITTY = /^\u001b\[(\d+)(?::\d*)*(?:;(\d+)(?::(\d+))?)?(?:;[\d:]+)?u$/;
 const ARROW = /^\u001b(?:O|\[(?:1;\d+(?::(\d+))?)?)([ABCD])$/;
 const MODIFY_OTHER = /^\u001b\[27;(\d+);(\d+)~$/;

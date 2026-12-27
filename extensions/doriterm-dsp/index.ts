@@ -29,6 +29,7 @@ const HELLO_RETRY_MS = 2000;
 /** A surface whose frames nobody answers for this long is drawn by no view: people see omo's own cells. */
 const UNWATCHED_MS = 10_000;
 const QUESTION_NOTE = "dock/question";
+const ANSWERS = "answers";
 
 type Op = unknown[];
 interface Node {
@@ -298,8 +299,11 @@ export default function (pi: ExtensionAPI) {
   let ticks = 0;
   /** When the first frame no view has answered was sent. */
   let unansweredSince: number | null = null;
-  /** The frame that carries a question's latest answers to the views: 0 once one has drawn it, Infinity until it is sent. */
-  let answersFrame = 0;
+  /**
+   * What no view has drawn yet, with the frame that carries it (Infinity until it is sent): a question's card by its id,
+   * and the answers given last by ANSWERS.
+   */
+  const undrawn = new Map<string, number>();
   const picker = { open: false, query: "", cursor: 0, active: "" };
   const slashMenu: {
     open: boolean;
@@ -441,7 +445,7 @@ export default function (pi: ExtensionAPI) {
     inflight = true;
     seq += 1;
     unansweredSince ??= Date.now();
-    if (answersFrame === Infinity) answersFrame = seq;
+    for (const [what, frame] of undrawn) if (frame === Infinity) undrawn.set(what, seq);
     write("f", { sf: SURFACE, s: seq, ops });
     ackTimer = setTimeout(() => {
       releaseFrame();
@@ -728,6 +732,7 @@ export default function (pi: ExtensionAPI) {
     const parent = currentTurn ?? "main";
     const id = `${parent}/${nextId("ask")}`;
     pendingQuestions.set(requestId, id);
+    undrawn.set(id, Infinity);
     add(parent, askUserQuestionNode(id, request));
   };
 
@@ -740,10 +745,11 @@ export default function (pi: ExtensionAPI) {
     answer: (cardId, answers) => {
       // Sent even when it is what the program held already: a card keeps its own click until then.
       setProps(cardId, { answers });
-      answersFrame = Infinity;
+      undrawn.set(ANSWERS, Infinity);
       hostTui?.requestRender?.();
     },
-    shown: () => answersFrame === 0,
+    shown: () => !undrawn.has(ANSWERS),
+    drawn: (cardId) => !undrawn.has(cardId),
     composed: () => uiContext?.ui.getEditorText?.() ?? "",
     compose: (text) => {
       uiContext?.ui.setEditorText?.(text);
@@ -1181,11 +1187,11 @@ export default function (pi: ExtensionAPI) {
       active = true;
       void open();
     } else if (verb === "e" && json["ev"] === "ack") {
-      if (typeof json["s"] === "number" && json["s"] >= answersFrame) answersFrame = 0;
+      for (const [what, frame] of undrawn) if (Number(json["s"]) >= frame) undrawn.delete(what);
       acked();
     } else if (verb === "e" && json["ev"] === "gone" && opened) {
       unansweredSince = null;
-      if (answersFrame > 0) answersFrame = Infinity;
+      for (const what of undrawn.keys()) undrawn.set(what, Infinity);
       publish();
     } else if (
       verb === "e" &&
@@ -1277,6 +1283,7 @@ export default function (pi: ExtensionAPI) {
     const id = pendingQuestions.get(requestId);
     if (id === undefined) return;
     pendingQuestions.delete(requestId);
+    undrawn.delete(id);
     remove(id);
   });
 

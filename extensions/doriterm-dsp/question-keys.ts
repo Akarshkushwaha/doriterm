@@ -3,15 +3,21 @@
  * and its state is not on the card: its first option is marked from the start, Space selects one, a letter opens an own
  * answer. So a key goes to the widget only when what it does there is what the card shows, and Enter sends the choice
  * marked on the card, or nothing and says why (#5503).
+ *
+ * What one view has drawn counts as shown to all: with two devices on the card, a choice made on one can be sent by the
+ * other's Enter until the slower screen has caught up.
  */
 import {
   answerQuestionWidget,
   askUserAnswerText,
+  isEditor,
   loneQuestion,
   questionWidget,
   type QuestionWidget,
+  toOptions,
 } from "./ask-user.ts";
 import { questionKey } from "./question-key.ts";
+import { cardSight, pressOnce, type Views } from "./question-sight.ts";
 
 const SAY = {
   pick: "Nothing sent: no choice is picked. Click one, press its number, or use the arrow keys, then press Enter.",
@@ -23,21 +29,12 @@ const SAY = {
     "Nothing sent: a card with several answers cannot be sent as one yet. Pick them, press Esc, then Enter sends them as a message.",
   unknown:
     "Nothing sent: this card does not match the question omo shows. Press Esc, then Enter sends your pick as a message.",
-  elsewhere:
-    "Nothing sent: the choice picked in the native view was dropped. Enter now answers with the one marked here.",
+  stood: "Nothing sent: the line to this terminal stood still. Look at the choice marked now, then press Enter again.",
 } as const;
 
-/** The key that leads from a place in the widget back to its options. */
-const WAY_BACK: ReadonlyMap<unknown, string> = new Map([
-  ["own-answer", "\u001b"],
-  ["submit", "\u001b[Z"],
-]);
-
-export interface QuestionKeysHost {
+export interface QuestionKeysHost extends Views {
   /** The component omo gives the keyboard to. */
   readonly focused: () => unknown;
-  /** Whether a view that draws the surface answered lately; without one, people see omo's own widget. */
-  readonly watched: () => boolean;
   readonly cardOf: (requestId: string) => string | undefined;
   readonly props: (cardId: string) => Record<string, unknown> | undefined;
   readonly mount: (requestId: string, request: Record<string, unknown>) => void;
@@ -65,14 +62,13 @@ export interface QuestionKeys {
   readonly closed: (requestId: string) => void;
 }
 
-const isEditor = (component: unknown): boolean =>
-  typeof component === "object" && component !== null && typeof Reflect.get(component, "getText") === "function";
-
 export function questionKeys(host: QuestionKeysHost): QuestionKeys {
   /** The requests that hold the keyboard until they are answered. */
   const blocking = new Set<string>();
   /** The mark is a person's first click on the card: they see it before any frame brings it back. */
   let clicked = false;
+  const answer = pressOnce();
+  const seen = cardSight(host);
   /** What stood in the composer before a choice or an own answer took its place there. */
   let draft: { readonly cardId: string; readonly text: string } | undefined;
 
@@ -113,17 +109,11 @@ export function questionKeys(host: QuestionKeysHost): QuestionKeys {
   };
   const picks = (cardId: string): Record<string, unknown> =>
     (host.props(cardId)?.["answers"] as Record<string, unknown> | undefined) ?? {};
-  /** Takes the widget back to its options with nothing selected or typed in it. */
-  const toOptions = (widget: QuestionWidget): void => {
-    const back = WAY_BACK.get(widget.focus());
-    if (back === undefined) return;
-    widget.press(back);
-    if (widget.focus() === "options") widget.press("\u007f");
-  };
   /** Sends the card's choice; the widget is asked for the very question and choices first. */
   const send = (cardId: string, widget: QuestionWidget, answers: unknown): boolean => {
     toOptions(widget);
     if (!answerQuestionWidget(widget, host.props(cardId)?.["items"], answers)) return false;
+    answer.given();
     putDraftBack(cardId);
     host.say("");
     return true;
@@ -155,6 +145,7 @@ export function questionKeys(host: QuestionKeysHost): QuestionKeys {
     if (text.trim() === "") return refuse(SAY.ownEmpty);
     // Ctrl+Enter there sends what is typed; Enter alone would first go on to omo's comment line, which nobody sees.
     widget.press("\u001b[13;5u");
+    answer.given();
     putDraftBack(cardId);
     host.say("");
     return true;
@@ -208,6 +199,24 @@ export function questionKeys(host: QuestionKeysHost): QuestionKeys {
     return true;
   };
 
+  /** Nobody draws the card: omo's widget takes the key, and the card follows its marker for a view that comes back. */
+  const followWidget = (cardId: string, widget: QuestionWidget): false => {
+    const before = widget.highlighted();
+    queueMicrotask(() => {
+      const question = waiting(cardId) === undefined ? undefined : lone(cardId, widget);
+      if (question === undefined || widget.focus() !== "options" || widget.highlighted() === before) return;
+      const choice = question.choices[widget.highlighted()];
+      mark(cardId, choice === undefined ? {} : { [question.id]: choice });
+    });
+    return false;
+  };
+
+  const waitsOnCard = (): boolean =>
+    [...blocking].some((requestId) => {
+      const cardId = host.cardOf(requestId);
+      return cardId !== undefined && seen(cardId) !== "widget";
+    });
+
   const showWaiting = (): void => {
     const widget = questionWidget(host.focused());
     if (widget !== undefined && host.cardOf(widget.requestId) === undefined)
@@ -217,25 +226,24 @@ export function questionKeys(host: QuestionKeysHost): QuestionKeys {
   return {
     key: (data) => {
       const name = questionKey(data);
+      if (name === "enter" && answer.repeats()) return true;
       const focused = host.focused();
       const widget = questionWidget(focused);
       if (name === undefined) {
         // A paste, say: what it adds to an own answer is shown as typed text is.
         const pasted = widget?.focus() === "own-answer" ? host.cardOf(widget.requestId) : undefined;
-        return pasted !== undefined && host.watched() && pass(pasted, "own-answer");
+        return pasted !== undefined && seen(pasted) !== "widget" && pass(pasted, "own-answer");
       }
       if (widget === undefined) {
         // A question holds the keyboard in a widget this side cannot read: Enter there would send what nobody sees.
-        return name === "enter" && blocking.size > 0 && host.watched() && !isEditor(focused) && refuse(SAY.unknown);
+        return name === "enter" && !isEditor(focused) && waitsOnCard() && refuse(SAY.unknown);
       }
       showWaiting();
       const cardId = host.cardOf(widget.requestId);
       if (cardId === undefined) return name === "enter" && host.watched() && refuse(SAY.unknown);
-      if (!host.watched()) {
-        if (name !== "enter" || askUserAnswerText(picks(cardId)) === "") return false;
-        mark(cardId, {});
-        return refuse(SAY.elsewhere);
-      }
+      const by = seen(cardId);
+      if (by === "widget") return followWidget(cardId, widget);
+      if (by === "doubt" && name === "enter") return refuse(SAY.stood);
       const question = lone(cardId, widget);
       if (question === undefined) {
         if (name === "escape") return false;
