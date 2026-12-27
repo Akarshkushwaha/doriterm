@@ -745,7 +745,8 @@ describe("doriterm-dsp pending questions", () => {
     harness.sendEvent({ ev: "change", id, item: "q0", value: "B" });
     harness.sendEvent({ ev: "action", id, act: "submit", value: { q0: "B" } });
 
-    expect(widget.keys.at(-1)).toBe("2");
+    // First omo's own marker moves to the choice, then its number answers.
+    expect(widget.keys).toEqual(["j", "2"]);
     expect(harness.setEditorTextCalls()).toEqual(["B", ""]);
 
     harness.fireBusEvent("ask-user:closed", { requestId: "r1" });

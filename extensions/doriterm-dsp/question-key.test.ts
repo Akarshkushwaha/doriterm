@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { questionKey } from "./question-keys.ts";
+import { questionKey } from "./question-key.ts";
 
 describe("questionKey", () => {
   const keys: ReadonlyArray<[string, string | undefined]> = [
