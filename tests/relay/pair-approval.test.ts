@@ -12,7 +12,7 @@ const scratch = mkdtempSync(join(tmpdir(), "pair-approval-"));
 let relayed: RelayedHost | undefined;
 
 setUpOnce(async () => {
-  relayed = await startRelayedHost("relay-pair-approval");
+  relayed = await startRelayedHost("relay-pair-approval", { asks: true });
 }, 120_000);
 
 afterAll(async () => {

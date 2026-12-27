@@ -73,6 +73,8 @@ export interface RelayedHost {
 }
 
 export interface RelayedHostOptions {
+  /** True for a suite that is the owner itself: then nobody else types a device's digits. */
+  readonly asks?: boolean;
   /** For tests of this helper: the relay the host dials, instead of the local one. */
   readonly hostRelayUrl?: string;
   /** For tests of this helper: the CLI the pairing offer runs instead of doriface-host's, e.g. one that never exits. */
@@ -114,9 +116,9 @@ export async function startRelayedHost(prefix: string, options: RelayedHostOptio
   let relayWorker: ReturnType<typeof startRelayWorker> | undefined;
   let session: HcSession | undefined;
   let host: Host | undefined;
-  // Every step runs, whatever an earlier one threw: a host that fails to stop still has its core and relay stopped.
   // From the second device on this host asks, and its owner types the digits: these suites are about what comes after.
-  const ownerLeaves = typingOwner();
+  const ownerLeaves = options.asks === true ? (): void => undefined : typingOwner();
+  // Every step runs, whatever an earlier one threw: a host that fails to stop still has its core and relay stopped.
   const teardown = [
     () => ownerLeaves(),
     () => host?.stop(),
