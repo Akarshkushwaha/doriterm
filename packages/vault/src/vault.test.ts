@@ -174,8 +174,8 @@ describe("copies on two machines", () => {
     expect(JSON.stringify(rotated)).not.toContain(SONIOX);
     const after = await readEntry(mergeVaults(onB, rotated, MESH), contextOf(phone, members), SONIOX);
     if (after.kind !== "open" || onLaptop.kind !== "open") throw new Error("entry should open");
-    expect([after.id, after.rev, after.payload.fields["$default"]]).toEqual([
-      onLaptop.id,
+    expect([after.id === onLaptop.id, after.rev, after.payload.fields["$default"]]).toEqual([
+      false,
       2,
       { type: "secret", value: "sk-3" },
     ]);

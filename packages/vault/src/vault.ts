@@ -16,7 +16,7 @@ import { TIER, type TierHandle } from "./keyholder.ts";
 import { pruneCarried, pruneOutsiders, STRANGER_GRACE_MS } from "./prune.ts";
 import { readDevice, readTier, recordId, type SignedWrap, signRecord, wrapDigest } from "./records.ts";
 import { memberWraps, openersOf, type ResolvedVault, resolveVault, TIER_MARK, unlockTier } from "./resolve.ts";
-import { takeOver } from "./take-over.ts";
+import { elsewhere, takeOver } from "./take-over.ts";
 
 export { resolveVault } from "./resolve.ts";
 
@@ -33,6 +33,11 @@ export async function readEntry(doc: VaultDoc, ctx: VaultContext, name: string):
   if (tier === undefined) return { kind: "missing" };
   const handle = await unlockTier(doc, ctx, tier);
   if (handle === undefined) return Object.keys(doc.entries).length > 0 ? { kind: "locked" } : { kind: "missing" };
+  const every = await openEvery(doc, tier, handle);
+  // What was replaced stays replaced on this device: an older copy handed over cannot bring its value back.
+  for (const { envelope, payload } of every)
+    if (payload.name === name && payload.tags.includes(SUPERSEDED))
+      ctx.ledger.accept(entryMark(envelope.id), envelope.rev);
   const match = named(live(await openEvery(doc, tier, handle, {})), name).winner;
   if (match === undefined) return { kind: "missing" };
   const { id, rev } = match.envelope;
@@ -52,15 +57,18 @@ export async function writeEntry(
     throw new TypeVaultError("denied", "the mesh vault is locked on this device");
   const { winner: existing, twins } = named(live(await openEvery(doc, tier, handle)), name);
   const at = ctx.now();
-  const id = existing?.envelope.id ?? newEntryId();
   const rev = (existing?.envelope.rev ?? 0) + 1;
+  const id = newEntryId(rev);
   const created = existing?.payload.created ?? at;
   const payload: EntryPayload = { v: 1, name: parseEntryName(name), fields, tags: [], created, rotated: at };
   const envelope = await handle.seal({ id, rev, at, payload });
   ctx.ledger.accept(entryMark(id), rev);
   let next = withEntry(doc, tier.id, envelope);
-  // Each twin is retired at a higher revision, so the merge keeps the retirement over any copy that still holds it.
-  for (const twin of twins) {
+  // Every key it replaces, in another vault too, is retired at a higher revision, so the merge keeps the retirement over
+  // any copy that still holds it. This is the only place that retires one.
+  const apart = (await elsewhere(doc, ctx, tier)).flatMap(({ items }) => live(items));
+  const replaced = [...(existing === undefined ? [] : [existing]), ...twins];
+  for (const twin of [...replaced, ...apart.filter((item) => item.payload.name === name)]) {
     const retired = { ...twin.payload, fields: {}, tags: [SUPERSEDED], rotated: at };
     const draft = { id: twin.envelope.id, rev: twin.envelope.rev + 1, at, payload: retired };
     // oxlint-disable-next-line no-await-in-loop -- each twin is folded into the document in turn

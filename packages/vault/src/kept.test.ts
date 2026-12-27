@@ -218,4 +218,23 @@ describe("a key saved over another one", () => {
     const doc = await save(start, among(phone, 0), "sk-next");
     expect(await readAll(doc, [among(laptop, 3), among(phone, 3)])).toEqual(["sk-next", "sk-next"]);
   });
+
+  test("a device that has read the new key refuses an older copy", async () => {
+    const { laptop, phone, doc: start, among } = await shared();
+    const next = await save(start, among(laptop, 1), "sk-next");
+    expect(await read(next, among(phone, 2))).toBe("sk-next");
+    expect(await read(start, among(phone, 2))).toBe("rolled-back");
+  });
+
+  test("a device that has read only the last of three refuses every copy before it", async () => {
+    const { laptop, phone, doc: start, among } = await shared();
+    const copies = [start];
+    for (const value of ["sk-1", "sk-2", "sk-3"])
+      // oxlint-disable-next-line no-await-in-loop -- one save after the other
+      copies.push(await save(copies.at(-1) ?? start, among(laptop, copies.length), value));
+    expect(await read(copies.at(-1) ?? start, among(phone, 5))).toBe("sk-3");
+    for (const copy of copies.slice(0, -1))
+      // oxlint-disable-next-line no-await-in-loop -- each copy in turn
+      expect(await read(copy, among(phone, 5))).toBe("rolled-back");
+  });
 });

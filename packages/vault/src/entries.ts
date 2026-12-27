@@ -57,7 +57,15 @@ export function named(items: readonly Opened[], name: string): { winner?: Opened
   return { winner, twins: same.filter((item) => item !== winner) };
 }
 
-export const newEntryId = (): string => `${TIER}.${bytesToHex(crypto.getRandomValues(new Uint8Array(16)))}`;
+/**
+ * An id for one saved value; a later save gets another one, so two values saved apart never share an id and both stay.
+ * It begins with the revision counted down: of two that replaced the same value, the lower id is the higher revision.
+ */
+export function newEntryId(rev: number): string {
+  const id = crypto.getRandomValues(new Uint8Array(16));
+  new DataView(id.buffer).setUint32(0, 0xffffffff - Math.min(rev, 0xffffffff));
+  return `${TIER}.${bytesToHex(id)}`;
+}
 
 export const withEntry = (doc: VaultDoc, tierId: string, envelope: Envelope): VaultDoc => ({
   ...doc,
