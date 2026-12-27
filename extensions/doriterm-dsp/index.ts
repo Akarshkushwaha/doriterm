@@ -10,6 +10,7 @@ import {
   type FocusedTuiSurface,
 } from "./editor-cursor.ts";
 import { questionKeys } from "./question-keys.ts";
+import { viewSight } from "./question-sight.ts";
 
 const ESC = "\u001b";
 const ST = `${ESC}\\`;
@@ -26,8 +27,6 @@ const BEACON_MS = 1500;
 const MAX_KEPT_BLOB_CHARS = 8 * 1024 * 1024;
 const ACK_TIMEOUT_MS = 1500;
 const HELLO_RETRY_MS = 2000;
-/** A surface whose frames nobody answers for this long is drawn by no view: people see omo's own cells. */
-const UNWATCHED_MS = 10_000;
 const QUESTION_NOTE = "dock/question";
 const ANSWERS = "answers";
 
@@ -297,8 +296,7 @@ export default function (pi: ExtensionAPI) {
   let tps: number | null = null;
   let streamStart = 0;
   let ticks = 0;
-  /** When the first frame no view has answered was sent. */
-  let unansweredSince: number | null = null;
+  const sight = viewSight();
   /**
    * What no view has drawn yet, with the frame that carries it (Infinity until it is sent): a question's card by its id,
    * and the answers given last by ANSWERS.
@@ -444,7 +442,7 @@ export default function (pi: ExtensionAPI) {
     if (ops.length === 0) return;
     inflight = true;
     seq += 1;
-    unansweredSince ??= Date.now();
+    sight.sent();
     for (const [what, frame] of undrawn) if (frame === Infinity) undrawn.set(what, seq);
     write("f", { sf: SURFACE, s: seq, ops });
     ackTimer = setTimeout(() => {
@@ -463,7 +461,7 @@ export default function (pi: ExtensionAPI) {
   };
 
   const acked = (): void => {
-    unansweredSince = null;
+    sight.answered();
     releaseFrame();
     schedule();
   };
@@ -726,8 +724,6 @@ export default function (pi: ExtensionAPI) {
     else if (!wanted && there) remove(id);
   };
 
-  const watched = (): boolean => unansweredSince === null || Date.now() - unansweredSince < UNWATCHED_MS;
-
   const addQuestion = (requestId: string, request: Record<string, unknown>): void => {
     const parent = currentTurn ?? "main";
     const id = `${parent}/${nextId("ask")}`;
@@ -738,7 +734,7 @@ export default function (pi: ExtensionAPI) {
 
   const questions = questionKeys({
     focused: () => focusedComponent(hostTui),
-    watched,
+    looks: sight.looks,
     cardOf: (requestId) => pendingQuestions.get(requestId),
     props: (cardId) => find(cardId)?.p,
     mount: addQuestion,
@@ -1190,8 +1186,9 @@ export default function (pi: ExtensionAPI) {
       for (const [what, frame] of undrawn) if (Number(json["s"]) >= frame) undrawn.delete(what);
       acked();
     } else if (verb === "e" && json["ev"] === "gone" && opened) {
-      unansweredSince = null;
-      for (const what of undrawn.keys()) undrawn.set(what, Infinity);
+      sight.answered();
+      // A page loaded anew, or another device: it has drawn no card yet.
+      for (const what of [...undrawn.keys(), ...pendingQuestions.values()]) undrawn.set(what, Infinity);
       publish();
     } else if (
       verb === "e" &&

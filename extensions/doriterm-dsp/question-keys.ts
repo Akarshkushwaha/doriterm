@@ -17,7 +17,7 @@ import {
   toOptions,
 } from "./ask-user.ts";
 import { questionKey } from "./question-key.ts";
-import { cardSight, pressOnce, type Views } from "./question-sight.ts";
+import { pressOnce, type Sight } from "./question-sight.ts";
 
 const SAY = {
   pick: "Nothing sent: no choice is picked. Click one, press its number, or use the arrow keys, then press Enter.",
@@ -30,11 +30,18 @@ const SAY = {
   unknown:
     "Nothing sent: this card does not match the question omo shows. Press Esc, then Enter sends your pick as a message.",
   stood: "Nothing sent: the line to this terminal stood still. Look at the card, then press Enter again.",
+  unseen: "Nothing sent: the question was not on the screen yet. Look at the card, then answer it.",
 } as const;
 
-export interface QuestionKeysHost extends Views {
+/** A paste reaches omo as one input. */
+const PASTE = "\u001b[200~";
+
+export interface QuestionKeysHost {
   /** The component omo gives the keyboard to. */
   readonly focused: () => unknown;
+  readonly looks: Sight["looks"];
+  /** Whether a view has drawn this card. */
+  readonly drawn: (cardId: string) => boolean;
   readonly cardOf: (requestId: string) => string | undefined;
   readonly props: (cardId: string) => Record<string, unknown> | undefined;
   readonly mount: (requestId: string, request: Record<string, unknown>) => void;
@@ -68,7 +75,7 @@ export function questionKeys(host: QuestionKeysHost): QuestionKeys {
   /** The mark is a person's first click on the card: they see it before any frame brings it back. */
   let clicked = false;
   const answer = pressOnce();
-  const seen = cardSight(host);
+  const seen = (cardId: string) => host.looks(host.drawn(cardId));
   /** What stood in the composer before a choice or an own answer took its place there. */
   let draft: { readonly cardId: string; readonly text: string } | undefined;
 
@@ -194,6 +201,7 @@ export function questionKeys(host: QuestionKeysHost): QuestionKeys {
     }
     if (!/^[1-9]$/.test(name)) return pass(cardId, "options");
     // The number stands on the card beside its choice, and omo answers with it at once.
+    if (!host.drawn(cardId)) return refuse(SAY.unseen);
     const choice = choices[Number(name) - 1];
     if (choice !== undefined) void send(cardId, widget, { [id]: choice });
     return true;
@@ -227,6 +235,7 @@ export function questionKeys(host: QuestionKeysHost): QuestionKeys {
     key: (data) => {
       const name = questionKey(data);
       if (name === "enter" && answer.repeats()) return true;
+      if (name !== undefined || data.startsWith(PASTE)) answer.otherKey();
       const focused = host.focused();
       const widget = questionWidget(focused);
       if (name === undefined) {
@@ -240,10 +249,10 @@ export function questionKeys(host: QuestionKeysHost): QuestionKeys {
       }
       showWaiting();
       const cardId = host.cardOf(widget.requestId);
-      if (cardId === undefined) return name === "enter" && host.watched() && refuse(SAY.unknown);
+      if (cardId === undefined) return name === "enter" && host.looks(false) !== "widget" && refuse(SAY.unknown);
       const by = seen(cardId);
       if (by === "widget") return followWidget(cardId, widget);
-      if (by === "doubt" && name === "enter") return refuse(SAY.stood);
+      if (by === "doubt" && name === "enter") return refuse(host.drawn(cardId) ? SAY.stood : SAY.unseen);
       const question = lone(cardId, widget);
       if (question === undefined) {
         if (name === "escape") return false;

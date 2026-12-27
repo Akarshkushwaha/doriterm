@@ -122,6 +122,8 @@ interface Harness {
   /** The view goes away: no frame is answered any more. */
   readonly stopAnswering: () => void;
   readonly answerAgain: () => void;
+  /** The page is loaded anew: it asks for the surface, and its line stands still before it draws it. */
+  readonly loadedAnew: () => void;
   /** The next frame the extension writes. */
   readonly frameSent: () => Promise<void>;
 }
@@ -185,6 +187,8 @@ async function createHarness(options: {
   readonly goalStoreFile?: string;
   readonly commands?: readonly { name: string; description: string }[];
   readonly focused?: unknown;
+  /** The page said hello, and its line stood still before it answered a single frame. */
+  readonly neverAnswered?: boolean;
 }): Promise<Harness> {
   const editor = new FakeTuiEditor();
   const encoder = new TextEncoder();
@@ -196,11 +200,15 @@ async function createHarness(options: {
   let inputListener: ((data: string) => unknown) | null = null;
   let focused: unknown = options.focused ?? editor;
   let answering = true;
+  let acking = options.neverAnswered !== true;
   let onFrame: (() => void) | undefined;
 
   const session = new DspSession(
     {
-      reply: (bytes) => (answering ? inputListener?.(decoder.decode(bytes)) : undefined),
+      reply: (bytes) => {
+        const said = decoder.decode(bytes);
+        if (answering && (acking || !said.includes('"ev":"ack"'))) inputListener?.(said);
+      },
       size: () => ({ cols: 80, cellWidth: 8, cellHeight: 17 }),
       dark: () => true,
       line: () => 0,
@@ -332,8 +340,15 @@ async function createHarness(options: {
     stopAnswering: () => {
       answering = false;
     },
+    loadedAnew: () => {
+      answering = true;
+      acking = false;
+      session.event("omo", { ev: "gone", ids: ["omo"] });
+      answering = false;
+    },
     answerAgain: () => {
       answering = true;
+      acking = true;
     },
     frameSent: () => new Promise((resolve) => (onFrame = resolve)),
   };
@@ -806,18 +821,29 @@ describe("doriterm-dsp pending questions", () => {
   }
 });
 
-/** From here on no frame is answered; the clock then stands where the test puts it, in seconds from now. */
-const silence = async (harness: Harness) => {
+/** The line stands still: a frame goes out, and nothing answers it. */
+const stands = async (harness: Harness): Promise<void> => {
   harness.stopAnswering();
+  const sent = harness.frameSent();
+  await harness.fire("tool_execution_start", { toolCallId: crypto.randomUUID(), toolName: "read", args: {} });
+  await sent;
+};
+
+/** The line is back: the page answers all it missed. */
+const back = (harness: Harness): void => {
+  harness.answerAgain();
+  harness.sendEvent({ ev: "ack", s: 1_000_000 });
+};
+
+/** The line stands still from here on; the clock then stands where the test puts it, in seconds from now. */
+const silence = async (harness: Harness) => {
   const now = Date.now();
-  await harness.fire("tool_execution_start", { toolCallId: "t1", toolName: "read", args: {} });
-  await harness.frameSent();
+  await stands(harness);
   const clock = spyOn(Date, "now").mockReturnValue(now);
   cleanups.push(async () => {
     clock.mockRestore();
     // The session's end waits for the answer to the frame in flight.
-    harness.answerAgain();
-    harness.sendEvent({ ev: "ack", s: 1 });
+    back(harness);
   });
   return (seconds: number) => clock.mockReturnValue(now + seconds * 1000);
 };
@@ -989,7 +1015,7 @@ describe("the answer omo receives from a question drawn natively (#5503)", () =>
     harness.setFocused(next);
     harness.sendKey(ENTER, () => next.handleInput(ENTER));
     expect(next.received).toBeUndefined();
-    await note("no choice is picked");
+    await note("not on the screen yet");
     await harness.waitFor(
       (node) => findAllNodes(node, (each) => each.k === "questions").length === 2,
       "the other question has a card too",
@@ -1105,18 +1131,125 @@ describe("the answer omo receives from a question drawn natively (#5503)", () =>
     expect(omo.received).toBe("db=local");
   });
 
-  test("a card no view ever drew is omo's widget to everybody: its keys pass at once", async () => {
-    const harness = await createHarness({ exposeFocusedEditor: true });
+  // Whatever comes between two silences, the second is judged by itself.
+  const between: ReadonlyArray<[string, readonly Step[], string, (harness: Harness) => void]> = [
+    ["nothing", [ENTER], "stood still", back],
+    ["nothing, and no key in the first", [], "stood still", back],
+    [
+      "a key",
+      [ENTER],
+      "stood still",
+      (harness) => {
+        back(harness);
+        harness.sendKey("\t");
+      },
+    ],
+    ["the page loaded anew, not drawn yet", [ENTER], "not on the screen yet", (harness) => harness.loadedAnew()],
+  ];
+  for (const [label, first, why, happens] of between) {
+    test(`is none after Enter in a second silence, with ${label} between the two`, async () => {
+      const { harness, omo, run } = await ask([one]);
+      const clock = await silence(harness);
+      clock(12);
+      await run(first);
+      happens(harness);
+      clock(60);
+      await stands(harness);
+      clock(75);
+      await run([ENTER]);
+      expect(omo.received).toBeUndefined();
+      expect(harness.notices().at(-1)).toContain(why);
+    });
+  }
+
+  test("is none after Enter in a silence at the next question, when the first was refused once and then clicked", async () => {
+    const { harness, omo, run } = await ask([one]);
+    const clock = await silence(harness);
+    clock(12);
+    await run([ENTER]);
+    back(harness);
+    await run(["!local", "?local", SUBMIT]);
+    expect(omo.received).toBe("db=local");
+    harness.fireBusEvent("ask-user:closed", { requestId: "r1" });
+
+    clock(600);
+    const asked = { requestId: "r2", waitForAnswer: true, questions: [two] };
+    const next = new OmoQuestion(asked);
+    harness.setFocused(next);
+    harness.fireBusEvent("ask-user:asked", { request: asked });
+    await harness.waitFor((node) => JSON.stringify(node).includes("tonight"), "the second card");
+    await stands(harness);
+    clock(612);
+    harness.sendKey(ENTER, () => next.handleInput(ENTER));
+    expect(next.received).toBeUndefined();
+  });
+
+  /** A question omo asks while the line already stands still: no page has drawn it when the keys come. */
+  const askedUnseen = async (seconds: number, options: { readonly neverAnswered?: boolean } = {}) => {
+    const harness = await createHarness({ exposeFocusedEditor: true, ...options });
     const clock = await silence(harness);
     const asked = { requestId: "r1", waitForAnswer: true, questions: [one] };
     const omo = new OmoQuestion(asked);
     harness.setFocused(omo);
     harness.fireBusEvent("ask-user:asked", { request: asked });
-    clock(12);
-    harness.sendKey(DOWN, () => omo.handleInput(DOWN));
-    harness.sendKey(ENTER, () => omo.handleInput(ENTER));
+    clock(seconds);
+    const press = (keys: readonly string[]): void => {
+      for (const key of keys) harness.sendKey(key, () => omo.received ?? omo.handleInput(key));
+    };
+    return { harness, omo, press, clock };
+  };
+  for (const seconds of [5, 12])
+    for (const keys of [[ENTER], ["2"], ["2", " ", "f"], ["g", "o", ENTER], [DOWN, ENTER]])
+      test(`is none after ${JSON.stringify(keys)} at a question no page has drawn yet, ${seconds} s into a silence`, async () => {
+        const { harness, omo, press } = await askedUnseen(seconds);
+        press(keys);
+        expect(omo.received).toBeUndefined();
+        expect(harness.notices().at(-1)).toContain("not on the screen yet");
+      });
+
+  test("a question asked in a silence is answered as any other once the page has drawn it", async () => {
+    const { harness, omo, press } = await askedUnseen(12);
+    press(["2"]);
+    back(harness);
+    await harness.waitFor((node) => findOneByKind(node, "questions") !== undefined, "the card");
+    press(["2"]);
     expect(omo.received).toBe("db=local");
   });
+
+  test("people who went over to omo's own cells are refused once in a silence, not at each question", async () => {
+    const { harness, omo, press, clock } = await askedUnseen(60);
+    press([ENTER]);
+    expect(omo.received).toBeUndefined();
+    clock(63);
+    press([DOWN, ENTER]);
+    expect(omo.received).toBe("db=local");
+    harness.fireBusEvent("ask-user:closed", { requestId: "r1" });
+
+    clock(600);
+    const asked = { requestId: "r2", waitForAnswer: true, questions: [two] };
+    const next = new OmoQuestion(asked);
+    harness.setFocused(next);
+    harness.fireBusEvent("ask-user:asked", { request: asked });
+    harness.sendKey(ENTER, () => next.handleInput(ENTER));
+    expect(next.received).toBe("when=now");
+  });
+
+  test("in a session no page ever answered, everybody sees omo's widget: its keys pass at once", async () => {
+    const { omo, press } = await askedUnseen(12, { neverAnswered: true });
+    press([DOWN, ENTER]);
+    expect(omo.received).toBe("db=local");
+  });
+
+  for (const typed of [["g", "o"], ["\u001b[200~go\u001b[201~"], [BACKSPACE]])
+    test(`Enter right after an answer sends the message once ${JSON.stringify(typed)} came in between`, async () => {
+      const { harness, omo, run } = await ask([one]);
+      await run(["!local", ENTER]);
+      expect(omo.received).toBe("db=local");
+      harness.setFocused(harness.editor);
+      const got: string[] = [];
+      for (const key of [ENTER, ...typed, ENTER]) harness.sendKey(key, () => got.push(key));
+      expect(got).toEqual([...typed, ENTER]);
+    });
 
   test("a doubled or held Enter does not send the half-typed message, and one meant later does", async () => {
     const { harness, omo, run } = await ask([one]);

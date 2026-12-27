@@ -1,31 +1,47 @@
-/** What the views tell of themselves. */
-export interface Views {
-  /** Whether a view that draws the surface answered lately; without one, people see omo's own widget. */
-  readonly watched: () => boolean;
-  /** Whether a view has ever drawn this card. */
-  readonly drawn: (cardId: string) => boolean;
+/** What the person who pressed a key looks at, as far as the views' answers tell. */
+export interface Sight {
+  /** A frame went out to the views. */
+  readonly sent: () => void;
+  /** A view gave a sign of life. */
+  readonly answered: () => void;
+  /**
+   * The `card`; omo's own `widget`, when no view draws the surface; or, in `doubt`, perhaps a card on a line that stands
+   * still, or a page that has not drawn this card yet. `drawn`: whether a view has drawn the card.
+   */
+  readonly looks: (drawn: boolean) => "card" | "doubt" | "widget";
 }
 
+/** A surface whose frames nobody answers for this long is drawn by no view, or its line stands still. */
+const UNWATCHED_MS = 10_000;
 /**
  * Keys pressed while a line stands still arrive in one burst, before the view's answers to the frames it missed. So a
  * silent view does not mean that nobody looks: it may still answer for this long after the first key.
  */
 const DOUBT_MS = 2_000;
 
-/**
- * What the person who pressed a key looks at: the `card`; omo's own `widget`, when no view draws the card; or, in
- * `doubt`, perhaps the card on a line that stood still.
- */
-export function cardSight(views: Views): (cardId: string) => "card" | "doubt" | "widget" {
-  /** Since when keys come although no view answers. */
-  let silentSince: number | undefined;
-  return (cardId) => {
-    if (views.watched()) {
-      silentSince = undefined;
-      return "card";
-    }
-    silentSince ??= Date.now();
-    return views.drawn(cardId) && Date.now() - silentSince < DOUBT_MS ? "doubt" : "widget";
+export function viewSight(): Sight {
+  /**
+   * The silence under way: since the first frame no view answered, and when its first key came. All that is known of it
+   * is kept here, so a view's answer ends all of it at once, whether or not a key comes before the next silence.
+   */
+  let silence: { readonly since: number; firstKey?: number } | undefined;
+  /** Until a view has answered once in this session, people can only have seen omo's own cells. */
+  let everAnswered = false;
+  return {
+    sent: () => {
+      silence ??= { since: Date.now() };
+    },
+    answered: () => {
+      silence = undefined;
+      everAnswered = true;
+    },
+    looks: (drawn) => {
+      const now = Date.now();
+      if (silence === undefined || now - silence.since < UNWATCHED_MS) return drawn ? "card" : "doubt";
+      if (!everAnswered) return "widget";
+      silence.firstKey ??= now;
+      return now - silence.firstKey < DOUBT_MS ? "doubt" : "widget";
+    },
   };
 }
 
@@ -35,7 +51,12 @@ const REPEAT_MS = 1_000;
 const HELD_MS = 250;
 
 /** Tells a held or doubled Enter from the next one a person means. */
-export function pressOnce(): { readonly given: () => void; readonly repeats: () => boolean } {
+export function pressOnce(): {
+  readonly given: () => void;
+  readonly repeats: () => boolean;
+  /** Another key came: the next Enter is a new one. */
+  readonly otherKey: () => void;
+} {
   let until = 0;
   return {
     given: () => {
@@ -46,6 +67,9 @@ export function pressOnce(): { readonly given: () => void; readonly repeats: () 
       if (now >= until) return false;
       until = Math.max(until, now + HELD_MS);
       return true;
+    },
+    otherKey: () => {
+      until = 0;
     },
   };
 }
