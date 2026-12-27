@@ -572,6 +572,14 @@ test("while a computer's one-line join is open, no MCP session gets its link, wh
         else if (args[0] === "file" && scopes.some((scope) => scope === "files")) expect(told).toContain("notes.txt");
       }
     }
+    // The computer it adds, as Add this computer does, is told as one that joined without a question.
+    const added = await start("added", false);
+    const target = await open.promise;
+    const joined = { fingerprint: undefined, name: "added", relay: bridge.url, yes: true };
+    await requestControl(added.dir, { op: "mesh-join", target, ...joined });
+    expect(await requestControl(a.dir, { op: "mesh-status" })).toMatchObject({
+      notices: [{ name: "added", unasked: true }],
+    });
   } finally {
     core.close();
     link.close();
