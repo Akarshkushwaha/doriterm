@@ -49,6 +49,11 @@ test.beforeAll(async ({}, testInfo) => {
   );
   app = await electron.launch(await launchOptions([`--user-data-dir=${profile}`], { env }));
   page = await app.firstWindow();
+  // The app's own page joins its host's mesh over the relay, and counts as connected then. Its line is cut here, so the
+  // browser below is the first of this computer, whoever is faster. add-this-computer.e2e.ts has the page as a member.
+  await page.routeWebSocket(/\/v1\/client\//, (socket) =>
+    socket.close({ code: 1001, reason: "no line for this page" }),
+  );
   const started = page.getByRole("button", { name: "Use this computer" });
   const workspace = page
     .getByRole("button", { name: "New tab" })
@@ -118,4 +123,38 @@ test("Settings offers this computer, and a fresh browser pairs with the code it 
   await browser.page.keyboard.type("echo paired-$((40+2))");
   await browser.page.keyboard.press("Enter");
   await expect(terminal).toContainText("paired-42", { timeout: 60_000 });
+});
+
+test("the first device is told as one nobody was asked about, with its Disconnect; the second one's digits are typed in the dialog", async () => {
+  const dialog = page.getByRole("dialog", { name: "Pair a device" });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  const told = page.locator("[data-pairing-notice]").filter({ hasText: "nobody was asked" });
+  await expect(told).toHaveCount(1, { timeout: 60_000 });
+  await expect(told.getByRole("button", { name: "Disconnect" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Pair a device", exact: true }).click();
+  const code = (await dialog.locator("[data-pair-code]").innerText()).replace(/\s/g, "");
+  await expect(dialog.getByText(/^Expires in (2:00|1:\d\d)\.$/)).toBeVisible();
+  await fresh?.close();
+  const second = await freshBrowser(rig, `${rig.webUrl}/pair`, env);
+  fresh = second.app;
+  await second.page.getByLabel("Invite link or code").fill(code, { timeout: 60_000 });
+  await second.page.getByRole("button", { name: "Continue", exact: true }).click();
+  await second.page.getByRole("button", { name: "Join", exact: true }).click();
+  await second.page.getByRole("button", { name: "They match", exact: true }).click({ timeout: 60_000 });
+  const shown = second.page.locator("[data-waiting-digits]");
+  await expect(shown).toHaveText(/^\d{3} \d{3}$/, { timeout: 60_000 });
+  const digits = await shown.innerText();
+
+  const field = dialog.getByRole("textbox", { name: "Six digits shown on your new device" });
+  await expect(field).toBeVisible({ timeout: 30_000 });
+  expect((await page.locator("body").innerText()).replaceAll(" ", "")).not.toContain(digits.replace(" ", ""));
+  await expect(second.page.getByText("Paired", { exact: true })).toHaveCount(0);
+  await field.fill(digits);
+  await dialog.getByRole("button", { name: "Let it in" }).click();
+  await expect(second.page.getByText("Paired", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(dialog.getByText(/^Paired with .+/)).toBeVisible({ timeout: 60_000 });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.locator("[data-pairing-notice]")).toHaveCount(2, { timeout: 60_000 });
+  await expect(told).toHaveCount(1);
 });
