@@ -235,12 +235,13 @@ interface Stalls {
   readonly longestMs: number;
 }
 
-/** The page's credit stalls, summed over every relay link its sessions ran on (relay-stall-probe.ts). */
-const sumStalls = async (page: Page): Promise<Stalls> => {
+/** The page's credit stalls, summed over every relay link its sessions ran on (relay-stall-probe.ts); none read, none said. */
+const sumStalls = async (page: Page): Promise<Stalls | undefined> => {
   const found = await page.evaluate(() => {
     const readers = Reflect.get(window, "__dorifaceRelayStalls") as (() => Stalls)[] | undefined;
     return (readers ?? []).map((read) => read());
   });
+  if (found.length === 0) return undefined;
   let count = 0;
   let totalMs = 0;
   let longestMs = 0;
