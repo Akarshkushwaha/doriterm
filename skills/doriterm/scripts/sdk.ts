@@ -79,7 +79,7 @@ export type {
 } from "./src/machine.ts";
 export type { Fetched, FileRef } from "./src/file-ref.ts";
 export type { HostStats } from "./src/host-stats.ts";
-export type { InviteOptions, Member, MeshStatus, OneLineInvite } from "./src/mesh.ts";
+export type { InviteOptions, Member, MeshStatus } from "./src/mesh.ts";
 export type { Op } from "./src/ops.ts";
 export type { AgentRow, AgentStatus } from "./src/agents.ts";
 export type { AgentKind } from "./src/agent-kind.ts";
@@ -138,7 +138,7 @@ export const connect = (options: ConnectOptions = {}) => {
   const where = { home, env: process.env, exists: existsSync };
   const hostState = () => locateStateDir(where, options.hostStateDir);
   const control = hostControl(hostState);
-  const { offered, ...mesh } = meshApi(hostControl(hostState, restart), hostState);
+  const { offered, ...mesh } = meshApi(hostControl(hostState, restart));
   const hc = defineGuesses(hcClient(protectPersonsTerminals(rpc)), "dt.hc", HC_GUESSES, fail);
   const eventSource: EventSource =
     options.events ?? ((filter, signal) => hcEvents(filter, options.hc, undefined, { signal }));

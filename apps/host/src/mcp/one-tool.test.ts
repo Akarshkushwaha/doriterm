@@ -106,6 +106,7 @@ test("each verb needs its scope: looking is read, a file's content is files, cha
       ["doc", "get", "layout"],
     ].map(scope),
   ).toEqual(["files", "files", "files"]);
+  // The mesh's own documents hold its members and the digits of waiting joins.
   expect(
     [
       ["run", "ls"],
@@ -203,6 +204,8 @@ test("herdr-core's own state, where it saves every document, is as private, by a
   for (const from of ["~", ".", root, "~/.local/state", "work/up", "links/herdr-core", ...through])
     expect(excluded(from, "x")).toEqual(["herdr-core"]);
   expect(excluded("~", "x", "--on", "box")).toEqual(["herdr-core"]);
+  // The name after --on may be this machine's own.
+  expect(excluded("links/herdr-core", "x", "--on", "box")).toEqual(["herdr-core"]);
   // A checkout of that name is searched as any other folder.
   expect([excluded("work", "x"), excluded("work/herdr-core", "x")]).toEqual([[], []]);
 });
