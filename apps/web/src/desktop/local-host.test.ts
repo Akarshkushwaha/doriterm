@@ -11,9 +11,11 @@ import {
   onDesktopNavigate,
   setDesktopBackground,
 } from "./bridge.ts";
+import { hostIdOf } from "../pair/fragment.ts";
 import {
   bootConnection,
   type PairRunningHost,
+  pairRunningHost,
   startFailure,
   answerForThisApp,
   startThisComputer,
@@ -390,6 +392,15 @@ describe("desktop local host", () => {
 });
 
 const LINK = "doriface://pair#h=host&k=k&s=s&p=p&r=wss%3A%2F%2Frelay";
+/** A link that parses, so that pairing goes as far as loading its part. */
+const key = (fill: number): string => Buffer.from(new Uint8Array(32).fill(fill)).toString("base64url");
+const DEVICE_OFFER = `doriface://pair#${new URLSearchParams({
+  h: hostIdOf(new Uint8Array(32).fill(7)),
+  k: key(9),
+  s: key(7),
+  p: key(3),
+  r: "wss://relay.example",
+}).toString()}`;
 const running = { code: "already-running", message: "another doriface-host is already running", details: "" };
 
 const pairs = () => {
@@ -464,6 +475,18 @@ describe("a host already running as a service on this computer (#2805, LEAD ruli
       ["already-running"],
       ["restoring", "hostStartFailed"],
       ["pairing refused"],
+    ]);
+  });
+
+  test.each([
+    ["is refused", () => Promise.reject(new TypeError("Failed to fetch dynamically imported module"))],
+    ["comes back empty, as when the page is about to reload", () => Promise.resolve(undefined as never)],
+  ])("a pairing part whose load %s is told on screen, and nothing is paired", async (_, load) => {
+    const { state, calls, failures } = target({ ...DEFAULT_SETTINGS, mode: "loopback", token: "old" });
+    await bootConnection(shell(DEVICE_OFFER), state, (link, to, admit) => pairRunningHost(link, to, admit, load));
+    expect(calls).toEqual(["restoring", "hostStartFailed"]);
+    expect(failures.map(({ code, message }) => ({ code, message }))).toEqual([
+      { code: "unknown", message: "A part of Doriterm did not load. Quit and reopen Doriterm, then try again." },
     ]);
   });
 });

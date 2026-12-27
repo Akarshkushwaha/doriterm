@@ -1,5 +1,5 @@
 import { type ConnectionSettings, isConfigured } from "../connection/settings.ts";
-import { pairAndOpen, type PairedConnections, type PairingWaitOptions } from "../pair/handshake.ts";
+import { loadPairing, type PairedConnections, type Pairing, type PairingWaitOptions } from "../pair/load-handshake.ts";
 import { deviceName } from "../pair/device-name.ts";
 import { parsePairingFragment } from "../pair/fragment.ts";
 import { type DesktopBridge, HostStartError, type HostStartFailure } from "./bridge.ts";
@@ -19,6 +19,16 @@ type AdmitThisApp = NonNullable<DesktopBridge["admitThisApp"]>;
 export type PairRunningHost = (link: string, target: PairedConnections, admit?: AdmitThisApp) => Promise<void>;
 
 const NOT_LET_IN = "This computer's host did not let Doriterm in. Try again, or restart the host.";
+const NOT_LOADED = "A part of Doriterm did not load. Quit and reopen Doriterm, then try again.";
+
+/** Loaded when this app pairs, since no first screen needs it. One that does not load is told like any failed start. */
+async function loaded(load: () => Promise<Pairing>): Promise<Pairing["pairAndOpen"]> {
+  try {
+    return (await load()).pairAndOpen;
+  } catch (cause) {
+    throw new HostStartError({ code: "unknown", message: NOT_LOADED, details: String(cause) });
+  }
+}
 
 /** Answers for this app as soon as the host asks about it; an answer the host does not take ends the wait. */
 export function answerForThisApp(admit: AdmitThisApp): PairingWaitOptions & { readonly signal: AbortSignal } {
@@ -34,9 +44,15 @@ export function answerForThisApp(admit: AdmitThisApp): PairingWaitOptions & { re
  * Pairs this app as a device of the host already running on this computer (#2805, LEAD ruling C): the connection then
  * reaches it over the relay like any paired device, listed on that host and revocable there.
  */
-export const pairRunningHost: PairRunningHost = async (link, target, admit) => {
+export const pairRunningHost = async (
+  link: string,
+  target: PairedConnections,
+  admit?: AdmitThisApp,
+  load: () => Promise<Pairing> = loadPairing,
+): Promise<void> => {
   const parsed = parsePairingFragment(new URL(link).hash);
   if (!parsed.ok) throw new HostStartError({ code: "already-running", message: parsed.reason, details: parsed.reason });
+  const pairAndOpen = await loaded(load);
   const wait = admit === undefined ? undefined : answerForThisApp(admit);
   try {
     await pairAndOpen(parsed.offer, deviceName(), target, undefined, wait);
