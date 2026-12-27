@@ -116,6 +116,16 @@ export class SessionInput {
     this.#of(undefined).arrivedTo(inputs);
   }
 
+  /** Whether something large may be on its way to that core: an answer from behind it says nothing about the line. */
+  behindLarge(machine: string | undefined): boolean {
+    return this.#uploading() || this.#of(machine).behindLarge;
+  }
+
+  /** Asks that core at once, and tells whether the last input written for it came by itself (InputAnswers.cameAlone). */
+  cameAlone(machine: string | undefined): Promise<boolean> {
+    return this.#of(machine).cameAlone();
+  }
+
   /** Asks that core at once behind what was written for it (InputAnswers.askNow). */
   askNow(machine: string | undefined): Promise<boolean> {
     return this.#of(machine).askNow();
@@ -131,12 +141,16 @@ export class SessionInput {
     if (kind === "pointer" || kind === "answer") return write(() => undefined);
     const first = this.#sent();
     const answers = this.#of(machine);
-    const written = write(answers.between);
+    let large = false;
+    const written = write(() => {
+      large = true;
+      answers.between();
+    });
     if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    answers.wrote(this.#inputs, { kind, last: this.#sent() - 1, late });
+    answers.wrote(this.#inputs, { kind, large, last: this.#sent() - 1, late });
     return true;
   }
 

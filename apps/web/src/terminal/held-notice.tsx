@@ -10,7 +10,7 @@ import { useMachinesContext } from "../roster/use-machines.ts";
 import { answersHeld } from "./held-keys.ts";
 import { noticeTop } from "./held-notice-place.ts";
 import type { OutputPacer } from "./output-pacer.ts";
-import { type Hold, typingStates, useHold } from "./typing-state.ts";
+import { type Hold, typingStates, useHold, type TypingState } from "./typing-state.ts";
 import { useMachineLine } from "./use-machine-line.ts";
 
 interface HeldNoticeProps {
@@ -42,6 +42,18 @@ function titleOf({ why, what }: Hold, unknown: string): string {
   if (why === "unknown") return unknown;
   if (why === "behind signal") return "Not sent: what you typed right after Ctrl+C or Ctrl+Z";
   return `Not sent: ${what === "paste" ? "your last paste" : "your last typing"}${REASON[why]}`;
+}
+
+/** What the person has to look at before they type on; null when nothing of theirs stands at the prompt. */
+export function checkFirst(
+  { why, longer }: Hold,
+  { lineBegun, clearInDoubt }: Pick<TypingState, "lineBegun" | "clearInDoubt">,
+  hint = "Check the terminal before you type on.",
+): string | null {
+  const away = why === "unknown" && longer ? "The connection was away for more than 10 seconds. " : "";
+  if (clearInDoubt) return `${away}The old line may still be there. Check it before you type on.`;
+  if (why === "unknown") return `${away}${hint}`;
+  return lineBegun ? "The start of your line did arrive. Check it before you type on." : null;
 }
 
 /**
@@ -85,10 +97,15 @@ function Notice({
   useEffect(() => answersHeld(wt.element, onTypeOn), [wt, onTypeOn]);
   const { views } = useMachinesContext();
   const doubt = unknownNotice(address, views);
-  const title = titleOf(hold, doubt.title);
-  const hint = hold.why === "unknown" ? doubt.hint : "";
+  // The doubt can come while the notice stands.
+  const clearInDoubt = useSyncExternalStore(
+    typingStates.subscribe,
+    () => typingStates.of(address)?.clearInDoubt === true,
+  );
   const lineBegun = typingStates.of(address)?.lineBegun === true;
-  usePlace(notice, wt, pacer, `${title} ${hint} ${hold.longer} ${lineBegun}`);
+  const title = titleOf(hold, doubt.title);
+  const check = checkFirst(hold, { lineBegun, clearInDoubt }, doubt.hint);
+  usePlace(notice, wt, pacer, `${title} ${check} ${lineBegun}`);
   const link = useConnection();
   const machineDown = useMachineLine(connection, address, true) !== null;
   // After a break nothing is written before the core has answered (resume-wiring.ts), Ctrl+C neither.
@@ -110,13 +127,9 @@ function Notice({
     >
       <p className="font-medium">{title}</p>
       <div className="flex flex-col gap-0.5 text-muted-foreground">
-        {hold.why === "unknown" ? (
-          <p>
-            {hold.longer ? "The connection was away for more than 10 seconds. " : ""}
-            {hint}
-          </p>
-        ) : lineBegun ? (
-          <p>The start of your line did arrive. Check it before you type on.</p>
+        {check === null ? null : <p>{check}</p>}
+        {hold.why === "behind signal" ? (
+          <p>It would have arrived together with that key, and could have run joined to an older line.</p>
         ) : null}
         <p>
           Nothing you type now is sent or kept. <Seen beat={hold.beat} />{" "}
