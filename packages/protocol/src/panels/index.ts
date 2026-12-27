@@ -17,6 +17,7 @@ export type {
   ViewerZoom,
 } from "./state.ts";
 export {
+  ASKS_DOC,
   DEFAULT_INSPECTOR,
   INSPECTOR_TABS,
   inspectorOf,

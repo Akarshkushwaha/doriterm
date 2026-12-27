@@ -10,6 +10,9 @@ import { readChangesState, readFilesState, type ChangesState, type FilesState } 
  */
 export const UI_DOC = "doriterm.ui";
 
+/** The document of agents' questions to the person (asks-doc.ts); its name stands here so that no page loads its reader. */
+export const ASKS_DOC = "doriterm.asks";
+
 export const INSPECTOR_TABS = ["files", "changes", "worktrees"] as const;
 export type InspectorTab = (typeof INSPECTOR_TABS)[number];
 

@@ -3,6 +3,7 @@ import { type EventsSubscribeParams, HcRpcError, type HcMethod } from "@doriface
 import type { McpAudit } from "../audit/mcp-audit.ts";
 import type { PushLink } from "../push/push-stream.ts";
 import { FileToolRefused } from "./file-tools.ts";
+import { questionsRefusal } from "./questions-refusal.ts";
 import { fitReply, type RunHcCli } from "./hc-cli.ts";
 import { type MeshToolDeps, MeshToolRefused } from "./mesh-tools.ts";
 import { type PlanContext, planCall } from "./one-tool.ts";
@@ -129,7 +130,7 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
         return answer({ kind: "refused", message: needsScope(plan.scope, held) }, true);
       }
       if (plan.kind === "rpc" && ownersDocument(plan.method, plan.args)) {
-        return answer({ kind: "refused", message: OWNERS_DOCUMENT }, true);
+        return answer({ kind: "refused", message: questionsRefusal(plan.args) ?? OWNERS_DOCUMENT }, true);
       }
       if (plan.kind === "skill") {
         const text = deps.skill?.find((file) => file.path === "SKILL.md")?.text ?? "";
