@@ -346,3 +346,154 @@ test("the hidden input never holds the scroll area open past the last row as scr
     });
   }
 });
+
+/** Two panes beside one another: the left shows six numbered lines, the right a word of its own, Copy on selection on. */
+async function besidePanes(page: Page, webgl: boolean) {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.addInitScript(() => {
+    const copies: string[] = [];
+    Reflect.set(window, "copies", copies);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { readText: async () => copies.at(-1) ?? "", writeText: async (text: string) => void copies.push(text) },
+    });
+  });
+  if (webgl) await drawWithWebgl(page);
+  await page.goto("/");
+  const terminal = await openNewTerminal(page);
+  await enableCopyOnSelection(page);
+  await terminal.getByRole("textbox").focus();
+  await pressShortcut(page, "pane.split:right");
+  await expect(page.locator("[data-terminal]").filter({ visible: true })).toHaveCount(2, { timeout: 15_000 });
+  const panes = page.locator(".wterm");
+  await expect(panes).toHaveCount(2);
+  const beside = panes.last();
+  await beside.getByRole("textbox").focus();
+  await page.keyboard.type("clear; echo other-pane-word");
+  await page.keyboard.press("Enter");
+  await expect(beside).toContainText("other-pane-word", { timeout: 15_000 });
+  await terminal.getByRole("textbox").focus();
+  await page.keyboard.type("clear; for n in 1 2 3 4 5 6; do echo row-$n-text; done");
+  await page.keyboard.press("Enter");
+  const row3 = terminal.locator(".term-row").filter({ hasText: /^row-3-text\s*$/ });
+  await expect(row3).toBeVisible({ timeout: 15_000 });
+  await expect(terminal.locator(".term-row").filter({ hasText: /^row-6-text\s*$/ })).toBeVisible();
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify([await terminal.boundingBox(), await row3.boundingBox()]);
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [500] },
+    )
+    .toBe(true);
+  const copied = (): Promise<string[]> => page.evaluate(() => Reflect.get(window, "copies") as string[]);
+  const reset = (): Promise<void> => page.evaluate(() => void (Reflect.get(window, "copies") as string[]).splice(0));
+  return { terminal, row3, copied, reset };
+}
+
+for (const renderer of ["dom", "webgl"] as const)
+  for (const shift of [false, true])
+    for (const side of ["right", "left"] as const)
+      test(`${renderer}${shift ? " Shift" : ""}: a drag past the ${side} edge of a pane stops at the row at its height and copies only its text (#5153)`, async ({
+        page,
+      }) => {
+        const { row3, copied, reset } = await besidePanes(page, renderer === "webgl");
+        const box = await row3.boundingBox();
+        const whole = await page.locator(".wterm").first().boundingBox();
+        if (box === null || whole === null) throw new Error("the terminal is not laid out");
+        const cell = await row3.evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).getPropertyValue("--term-cell-width")),
+        );
+        const y = box.y + box.height / 2;
+        const to = side === "right" ? whole.x + whole.width + 12 : whole.x - 6;
+        await reset();
+        await page.mouse.move(box.x + cell * 4.1, y);
+        if (shift) await page.keyboard.down("Shift");
+        await page.mouse.down();
+        await page.mouse.move(to, y, { steps: 12 });
+        await page.mouse.up();
+        if (shift) await page.keyboard.up("Shift");
+        await expect.poll(copied).toEqual([side === "right" ? "3-text" : "row-"]);
+      });
+
+for (const renderer of ["dom", "webgl"] as const)
+  for (const side of ["right", "left"] as const)
+    test(`${renderer}: a drag that leaves the ${side} side and goes down over rows keeps them up to the pointer's side (#5153)`, async ({
+      page,
+    }) => {
+      const { terminal, row3, copied, reset } = await besidePanes(page, renderer === "webgl");
+      const from = await row3.boundingBox();
+      const row6 = terminal.locator(".term-row").filter({ hasText: /^row-6-text\s*$/ });
+      const to = await row6.boundingBox();
+      const whole = await page.locator(".wterm").first().boundingBox();
+      if (from === null || to === null || whole === null) throw new Error("the terminal is not laid out");
+      const cell = await row3.evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).getPropertyValue("--term-cell-width")),
+      );
+      await reset();
+      await page.mouse.move(from.x + cell * 4.1, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(side === "right" ? whole.x + whole.width + 12 : whole.x - 6, to.y + to.height / 2, {
+        steps: 12,
+      });
+      await page.mouse.up();
+      await expect
+        .poll(copied)
+        .toEqual([side === "right" ? "3-text\nrow-4-text\nrow-5-text\nrow-6-text" : "3-text\nrow-4-text\nrow-5-text"]);
+    });
+
+for (const renderer of ["dom", "webgl"] as const)
+  test(`${renderer}: a drag past the bottom edge scrolls forward and copies every line on the way (#5153)`, async ({
+    page,
+  }) => {
+    const { terminal, copied } = await printed(
+      page,
+      "for i in $(seq 1 400); do echo line-$i-; done",
+      "line-400-",
+      renderer === "webgl",
+    );
+    await enableCopyOnSelection(page);
+    const whole = await terminal.boundingBox();
+    if (whole === null) throw new Error("the terminal is not laid out");
+    await page.mouse.move(whole.x + whole.width / 2, whole.y + whole.height / 2);
+    await wheel(page, terminal, 100);
+    const picked = await terminal.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const row = [...element.querySelectorAll(".term-row")].find((each) => {
+        const rect = each.getBoundingClientRect();
+        const text = each.textContent?.trim() ?? "";
+        return (
+          rect.top >= box.top &&
+          rect.bottom <= box.bottom &&
+          /^line-\d+-$/.test(text) &&
+          Number(text.split("-")[1]) % 20 === 0
+        );
+      });
+      if (row === undefined) return null;
+      const rect = row.getBoundingClientRect();
+      const cell = Number.parseFloat(getComputedStyle(row).getPropertyValue("--term-cell-width"));
+      return { text: row.textContent?.trim() ?? "", x: rect.left + cell * 0.5, y: rect.top + rect.height / 2 };
+    });
+    if (picked === null) throw new Error("no numbered line is in view");
+    const position = (): Promise<number> => terminal.evaluate((element) => element.scrollTop);
+    const start = await position();
+    await page.mouse.move(picked.x, picked.y);
+    await page.mouse.down();
+    await page.mouse.move(picked.x, whole.y + whole.height + 20, { steps: 4 });
+    await expect.poll(async () => (await position()) - start, { timeout: 20_000 }).toBeGreaterThan(400);
+    await page.mouse.up();
+    await expect.poll(async () => (await copied()).length).toBe(1);
+    const taken = ((await copied())[0] ?? "").split("\n");
+    const from = Number(/^line-(\d+)-$/.exec(picked.text)?.[1]);
+    expect(taken.length, "it took several lines while it scrolled").toBeGreaterThan(3);
+    expect(taken.map((line) => Number(/^line-(\d+)-$/.exec(line)?.[1]))).toEqual(
+      Array.from({ length: taken.length }, (_, at) => from + at),
+    );
+    const rested = await position();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await position(), "it stops with the release").toBe(rested);
+  });

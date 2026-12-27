@@ -4,7 +4,6 @@ import { currentPlatform } from "../keys/trigger.ts";
 import { copiedText } from "./copied-text.ts";
 import { heldSelection, holdSelection, releaseSelection } from "./held-selection.ts";
 import { longPressed } from "./long-press.ts";
-import { dragSelecting } from "./use-drag-select.ts";
 import { mayTakeFocus } from "./may-take-focus.ts";
 
 /** Keys that leave the held selection for a copy that is about to read it. */
@@ -101,8 +100,6 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       if (event.data !== "") drop();
     };
     const selectionChanged = (): void => {
-      // A drag mirrors its held range into the document while the button is down (use-drag-select.ts).
-      if (dragSelecting(element)) return;
       const selection = document.getSelection();
       if (selection !== null && !selection.isCollapsed) drop();
     };
