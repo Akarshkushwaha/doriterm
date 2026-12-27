@@ -180,7 +180,6 @@ export function coreWriters({
       startIfInMesh();
       void meshDoc?.tick();
     },
-    started: (): boolean => info !== undefined,
     skillChanged: skill?.changed,
     meshOffersReady: () => offers?.ready ?? Promise.resolve(),
     hostInfoSettled: () => info?.settled ?? Promise.resolve(),

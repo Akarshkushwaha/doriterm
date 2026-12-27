@@ -78,15 +78,18 @@ describe("a session whose link drops", () => {
     expect(polite.client.closed).toBe(true);
   });
 
-  test("ends on a close the peer meant, going away (1001), as a host shutting down sends: no detach, no resume", async () => {
+  test.each([
+    [1001, "going away, as a host shutting down sends"],
+    [4415, "the host's prepared answer was out of date"],
+  ])("ends on a close the peer meant (%i, %s): no detach, no resume", async (code, why) => {
     const { client, server, clientEnd } = await resumable();
     const detachedFor: Error[] = [];
     client.onDetached((reason) => detachedFor.push(reason));
     const closed = nextClose(client);
-    clientEnd.end(new CodedCloseError(1001, "host shutting down"));
+    clientEnd.end(new CodedCloseError(code, why));
     const error = await closed;
     expect(error).toBeInstanceOf(Error);
-    expect(closeCodeOf(error)).toBe(1001);
+    expect(closeCodeOf(error)).toBe(code);
     expect(client.closed).toBe(true);
     expect(client.detached).toBe(false);
     expect(detachedFor).toEqual([]);
