@@ -79,6 +79,24 @@ describe("blocked terminals", () => {
     expect(box.typed).toEqual(["t1:yes"]);
   });
 
+  test.each([
+    ["asks for a permission", { state: "blocked", kind: "permission", msg: "Run it?" }],
+    ["waits for a sign-in", { state: "blocked", kind: "auth", msg: "Go?" }],
+    ["names no reason", { state: "blocked", msg: "Go?" }],
+    ["names an unknown one", { state: "blocked", kind: "leave", msg: "Go?" }],
+  ])("a terminal that %s is answered by a person: nothing is typed", async (_, status) => {
+    using box = waitingMachine([{ address: "t1", status }]);
+    const [row] = (await box.api.waiting()).rows;
+    if (row === undefined) throw new Error("no waiting row");
+
+    for (const target of ["t1", row, { ...row, why: "question" }])
+      for (const said of ["yes", "no"])
+        expect(await codeOf(box.api.answer(target, said, { asked: "answer it" }))).toBe(
+          typeof target !== "string" && target.why !== row.why ? "not_open" : "person_only",
+        );
+    expect(box.typed).toEqual([]);
+  });
+
   test("a program that took nothing leaves its question open", async () => {
     using box = waitingMachine([{ address: "t1", status: GO, then: { status: GO } }]);
 
