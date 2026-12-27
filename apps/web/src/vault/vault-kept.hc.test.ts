@@ -1,7 +1,9 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import type { JsonValue } from "@doriface/protocol";
-import { parseVaultDoc } from "@doriface/vault";
+import { localKeyholder, parseVaultDoc } from "@doriface/vault";
+import { fromBase64 } from "typevault/core";
 import { type Machine, type Page, RealMesh, until } from "./real-mesh.test-support.ts";
+import { loadVaultKey } from "./vault-key.ts";
 
 setDefaultTimeout(90_000);
 
@@ -92,6 +94,72 @@ describe("a machine that goes off between the read and the write", () => {
     await everyoneSyncs([laptop, phone]);
     expect(await keysOn([laptop, phone])).toEqual([FIRST, FIRST]);
     expect(generations(await one.vault())).not.toEqual(generations(before));
+  });
+});
+
+/** Every key this page can open in what a core holds, a replaced one not. */
+async function keysIn(vault: JsonValue, page: Page): Promise<readonly string[]> {
+  const doc = parseVaultDoc(vault);
+  const key = localKeyholder(await loadVaultKey(page.storage, crypto.subtle));
+  const found: string[] = [];
+  for (const [id, record] of Object.entries(doc.tiers)) {
+    const body: { gen: number; recipient: string; signPublic: string } = JSON.parse(record.body);
+    const wraps = Object.values(doc.wraps[id] ?? {}).flatMap((signers) => Object.values(signers));
+    for (const { wrap } of wraps) {
+      // oxlint-disable-next-line no-await-in-loop -- each wrap in turn
+      const handle = await key.unwrap(fromBase64(wrap), body.gen, body);
+      for (const byTier of handle === undefined ? [] : Object.values(doc.entries)) {
+        const item = byTier[id];
+        // oxlint-disable-next-line no-await-in-loop -- each entry in turn
+        const value = item === undefined ? undefined : (await handle?.open(item))?.fields["$default"]?.value;
+        if (typeof value === "string") found.push(value);
+      }
+    }
+  }
+  return [...new Set(found)].toSorted();
+}
+
+describe("two keys saved on two machines that were apart", () => {
+  test("are both in every core once the machines meet, and the next key that is saved replaces both", async () => {
+    const mesh = new RealMesh();
+    meshes.push(mesh);
+    const [one, two] = [await mesh.machine("one"), await mesh.machine("two")];
+    await mesh.join(two, one);
+    const laptop = await mesh.page("laptop", one);
+    const phone = await mesh.page("phone", one);
+    const pages = [laptop, phone];
+    await Promise.all(pages.map((page) => page.refresh()));
+    await until("the machines reach each other", async () => (await one.lines()) === 1 && (await two.lines()) === 1);
+    await laptop.vault.saveSoniox(soniox(FIRST));
+    await everyoneSyncs(pages);
+    expect(await keysOn(pages)).toEqual([FIRST, FIRST]);
+
+    await two.stop();
+    await until("the first has lost its line", async () => (await one.lines()) === 0);
+    await laptop.vault.saveSoniox(soniox("sk-made-up-here"));
+    await one.stop();
+    await two.start();
+    await phone.goTo(two);
+    await until("the second has lost its line", async () => (await two.lines()) === 0);
+    await phone.vault.saveSoniox(soniox("sk-made-up-there"));
+
+    await one.start();
+    await until("they have met again", async () => (await one.lines()) === 1 && (await two.lines()) === 1);
+    await laptop.goTo(one);
+    await everyoneSyncs(pages);
+    const both = ["sk-made-up-here", "sk-made-up-there"];
+    for (const machine of [one, two])
+      for (const page of pages)
+        // oxlint-disable-next-line no-await-in-loop -- one after the other
+        expect(await keysIn(await machine.vault(), page)).toEqual(both);
+    expect(new Set(await keysOn(pages)).size).toBe(1);
+
+    await laptop.vault.saveSoniox(soniox("sk-made-up-next"));
+    await everyoneSyncs(pages);
+    expect(await keysOn(pages)).toEqual(["sk-made-up-next", "sk-made-up-next"]);
+    for (const machine of [one, two])
+      // oxlint-disable-next-line no-await-in-loop -- one after the other
+      expect(await keysIn(await machine.vault(), phone)).toEqual(["sk-made-up-next"]);
   });
 });
 
