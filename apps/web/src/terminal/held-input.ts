@@ -179,7 +179,7 @@ export class HeldInput {
   /** The person has seen that something was not sent, and types on: what they type from here on is new. */
   typeOn(): void {
     this.#endInterrupt(null);
-    this.#typing.set({ hold: null });
+    this.#typing.set({ hold: null, clearInDoubt: false });
   }
 
   /**
@@ -254,7 +254,7 @@ export class HeldInput {
     if (why === "restarted") this.#endInterrupt(null);
     else this.#leaveInterrupt();
     this.#lose(entries, why);
-    if (why === "restarted") this.#typing.set({ pasteOpen: false });
+    if (why === "restarted") this.#typing.set({ pasteOpen: false, clearInDoubt: false });
     const { hold } = this.#typing.get();
     // By a late answer the person may have typed on already: what is at the prompt then is theirs.
     if (why === "left" || (entries.length === 0 && hold?.why !== "left")) return;
@@ -290,7 +290,9 @@ export class HeldInput {
 
   /** What the person types now would be written at once. */
   ready(): boolean {
-    return !this.held && this.#open() && this.#markable("key") && !this.#waitsBehind("");
+    return (
+      !this.held && !this.#typing.get().clearInDoubt && this.#open() && this.#markable("key") && !this.#waitsBehind("")
+    );
   }
 
   /** A host that judges typed input by its age needs its time first, and one that fell silent takes none. */
@@ -314,7 +316,9 @@ export class HeldInput {
     this.#apart = apart;
     const heard = (alone: boolean): void => {
       if (this.#apart !== apart) return;
-      // A Ctrl+C that came in one instant with a half line may have cleared nothing: what follows would go on with that line.
+      // What follows would go on with a half line that is still there.
+      if (behind === "signal")
+        this.#typing.set(alone ? { clearInDoubt: false } : { clearInDoubt: true, lineBegun: true });
       if (!alone && behind === "signal") this.#loseTyped();
       this.#spread = true;
       this.#pause(APART_MS);
@@ -362,6 +366,7 @@ export class HeldInput {
       if (kind !== "key" || !this.#open() || !isInterrupt(textOf(data))) return;
     }
     const entry = { data, person: kind !== "answer", kind, at };
+    if (this.#typing.get().clearInDoubt && isTyped(entry)) return this.#lose([entry], "behind signal");
     if (this.#open() && this.#markable(kind) && !this.#waitsBehind(textOf(data))) {
       this.pending.push(entry);
       return this.flush();
@@ -376,8 +381,10 @@ export class HeldInput {
    * what was sent before it too (#5183).
    */
   ended(): void {
-    this.#apart = null;
     const { unanswered } = this;
+    // Nobody knows whether that Ctrl+C came: the line it was to clear may be there.
+    if (unanswered && this.#apart?.behind === "signal") this.#typing.set({ clearInDoubt: true, lineBegun: true });
+    this.#apart = null;
     this.#last = null;
     if (unanswered) this.unconfirmed();
   }

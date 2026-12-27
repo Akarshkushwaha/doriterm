@@ -56,6 +56,7 @@ async function terminal(machine?: string, used = true) {
     asked,
     type: (text: string) => [...text].forEach((key) => held.send(key)),
     why: () => typingStates.of(address)?.hold?.why,
+    inDoubt: () => typingStates.of(address)?.clearInDoubt,
     answers: (as: Answer) => (answer = as),
     pass: async (ms: number) => {
       for (let left = ms; left >= 0; left -= 10) {
@@ -504,4 +505,100 @@ test("a half line pasted into a break, a Ctrl+C and a command: the paste and the
   expect(it.took).toEqual(["half "]);
   await it.pass(TRIP_MS + 110);
   expect(it.took).toEqual(["half ", "\u0003"]);
+});
+
+for (const [what, then] of [
+  ["a command typed right behind it", (it) => it.type("ls\r")],
+  ["nothing typed yet, a command when it is over", async (it) => (await it.pass(8_000), it.type("ls\r"))],
+] as [string, (it: Awaited<ReturnType<typeof terminal>>) => unknown][])
+  test(`half a line and a Ctrl+C came in one instant, ${what}: it is not sent, and the line counts as standing there`, async () => {
+    const it = await terminal();
+    it.answers((settle) => setTimeout(settle.resolve, 5_000));
+    it.type("half \u0003");
+    await then(it);
+    await it.pass(6_000);
+    expect([it.took.join(""), it.why(), it.held.lineBegun]).toEqual(["half \u0003", "behind signal", true]);
+    // As the notice offers: Ctrl+C once more, which comes alone, and the command behind it.
+    it.answers(inTime);
+    it.held.interruptAndTypeOn();
+    it.type("ls\r");
+    await it.pass(TRIP_MS + 300);
+    expect([it.took.join(""), it.held.held, it.held.lineBegun]).toEqual(["half \u0003\u0003ls\r", false, false]);
+  });
+
+test("half a line and a Ctrl+C came in one instant, and a second Ctrl+C alone: what is typed then goes", async () => {
+  const it = await terminal();
+  it.answers((settle) => setTimeout(settle.resolve, 5_000));
+  it.type("half \u0003");
+  await it.pass(6_000);
+  it.answers(inTime);
+  it.type("\u0003");
+  await it.pass(500);
+  it.type("ls");
+  expect([it.took.join(""), it.held.held]).toEqual(["half \u0003\u0003ls", false]);
+});
+
+test("while it is not known that the Ctrl+C cleared the line, no key is shown as written at once, and typing on ends that", async () => {
+  const it = await terminal();
+  it.answers((settle) => setTimeout(settle.resolve, 5_000));
+  it.type("half \u0003");
+  await it.pass(6_000);
+  expect(it.held.ready()).toBe(false);
+  it.type("l");
+  it.held.typeOn();
+  expect(it.held.ready()).toBe(true);
+  it.type("s");
+  expect(it.took.at(-1)).toBe("s");
+});
+
+test("the stream ends with half a line and a Ctrl+C in doubt: the notice offers the Ctrl+C, and a new program has no such line", async () => {
+  const it = await terminal();
+  it.answers(() => undefined);
+  it.type("half \u0003");
+  it.held.ended();
+  expect([it.why(), it.held.lineBegun, it.inDoubt()]).toEqual(["unknown", true, true]);
+  it.held.typeOn();
+  expect(it.inDoubt()).toBe(false);
+  it.type("l");
+  expect(it.took.at(-1)).toBe("l");
+  const other = await terminal();
+  other.answers((settle) => setTimeout(settle.resolve, 5_000));
+  other.type("half \u0003");
+  await other.pass(6_000);
+  other.held.lost([], "restarted");
+  other.type("ls");
+  expect(other.took.slice(-2)).toEqual(["l", "s"]);
+});
+
+test("the first key typed in that doubt brings the notice at once, and is one of those that were not sent", async () => {
+  const it = await terminal();
+  it.answers((settle) => setTimeout(settle.resolve, 5_000));
+  it.type("half \u0003");
+  await it.pass(6_000);
+  expect(it.held.held).toBe(false);
+  it.type("l");
+  expect([it.why(), it.took.at(-1), it.held.pending.length]).toEqual(["behind signal", "\u0003", 0]);
+});
+
+test("Ctrl+C right behind keys all day long on a sound line, as in an editor or a pager: no notice, and everything goes", async () => {
+  const it = await terminal("rack");
+  for (let n = 0; n < 40; n += 1) {
+    it.type("jj\u0003");
+    // oxlint-disable-next-line no-await-in-loop -- one after the other
+    await it.pass(n % 2 === 0 ? 40 : 700);
+  }
+  await it.pass(2_000);
+  expect([it.took.join(""), it.held.held, it.held.ready()]).toEqual(["jj\u0003".repeat(40), false, true]);
+});
+
+test("the Ctrl+C the notice offers is lost with the machine's line: the doubt stays, and what follows is told", async () => {
+  const it = await terminal("rack");
+  it.answers((settle) => setTimeout(settle.resolve, 5_000));
+  it.type("half \u0003ls\r");
+  await it.pass(6_000);
+  it.answers((settle) => setTimeout(() => settle.reject(rpcError("unavailable")), 20));
+  it.held.interruptAndTypeOn();
+  await it.pass(200);
+  it.type("ls\r");
+  expect([it.took.join(""), it.why(), it.held.lineBegun]).toEqual(["half \u0003\u0003", "behind signal", true]);
 });
