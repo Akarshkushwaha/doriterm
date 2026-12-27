@@ -135,7 +135,7 @@ export const answerApi = (
       throw new DoritermError(
         "protected",
         `${where} (${row.name ?? "unnamed"}) was opened by a person; refusing to answer for them`,
-        "answer only when the person asked: pass their words in { asked }",
+        "answer its question only when the person asked: pass their words in { asked }",
       );
     }
     if (row.terminal !== undefined) {

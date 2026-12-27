@@ -151,7 +151,7 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
   - `status`: the program's own report as the app reads it: `working`, `blocked` (also for `error`), `done`, `idle`. A tool or sub-agent it reports on raises it to `blocked`, or from `idle` to `working`. Never reported: `unknown` for an agent (`kind`), `idle` for anything else (a plain `sleep`).
   - `urgency`: most urgent of the row and its live descendants; a child's `done` counts as idle.
   - `opener`: `person` (the Doriterm app opened it) or `agent` (an agent or program started it). `protected` = `opener` is `person`.
-  - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words.
+  - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words (not a sign-in's).
 - `dt.agents.children(address, { deep })` → direct sub-agents; `deep`: whole subtree.
 - `dt.agents.start(agent, task, { args, timeoutSeconds, ...run options })` → `{ terminal, delivered, reason, message, next }`.
   - `agent`: `claude`, `codex` or `omo` (the task goes on the command line, `args` before it), or an hc template on the machine it runs on (no `args`).
@@ -172,11 +172,14 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
   - Every row: `machine`, `opener` (`person` or `agent`; a session counts as `person` when a person-opened terminal runs in its folder), `protected`.
   - `failed`: machines whose records were unreadable (`machine`, `code`, `message`, `hint`), never an empty list. Without omo, `hint` says why the call needs it (`omo.md`).
   - **STALE = thread not listed, or its seat or lane has a newer session. DO NOT ANSWER A STALE REQUEST.**
-- `dt.agents.answer(target, answer, { comment, asked })` answers exactly ONE waiting request and reads back that it closed → `{ delivered, closed, message }`.
+- `dt.agents.answer(target, answer, { comment, asked })` answers exactly ONE waiting question and reads back that it closed → `{ delivered, closed, message }`.
+  - **A person answers a permission question or a sign-in in the app, never this call.** The same holds wherever `why` is not `question`: the program named no reason. `asked` does not change that. Tell the person which terminal waits.
+  - Of a sign-in, `wait`, `tree`, `waiting` and `start` say only that it waits, never the program's words. Do NOT `term.read()` its screen, and pass nothing of it on: a code or an address on it is the person's alone.
+  - This goes by what the program reports as `why`. A login code, a password or the choice of an account is a person's also where a program reports it as `question`: do not answer it and pass nothing of it on.
   - `target`: a row, terminal address, thread id or 8+ character prefix, or request id.
   - `answer`: option label, several labels, or free text; several questions: `{ <header>: answer }`.
   - Sessions go through omo's thread SDK, once per request id (`omo.md`): after a fresh read shows the request still open, the session gets the message its engine writes for a later answer, via `omo thread send` keyed by the request id.
-  - Refusals: `not_open` (answered, left or asking something else by now; nothing sent), `unknown_target` (nothing waits there), `protected` (the person's own without `asked`: their words, logged with the grants), `not_delivered` (the thread SDK's own refusal code), `held` (delivered but behind the person's hold, e.g. a paused goal on an unattended session; open until they release it: NEVER resend), `not_closed` (delivered but still reads open: read the session before anything else).
+  - Refusals: `not_open` (answered, left or asking something else by now; nothing sent), `unknown_target` (nothing waits there), `person_only` (a permission, a sign-in or no named reason: a person answers it in the app; nothing sent), `protected` (the person's own without `asked`: their words), `not_delivered` (the thread SDK's own refusal code), `held` (delivered but behind the person's hold, e.g. a paused goal on an unattended session; open until they release it: NEVER resend), `not_closed` (delivered but still reads open: read the session before anything else).
   - **An answer WAKES the session**: a turn starts on that session's own brief, so a session replaced since it asked (old seat or lane) acts again. Leave such a request unanswered: omo has no call that withdraws an open question without a turn (oh-my-openagent#16043).
 
 Folded rows live per browser in the app, not the core: no SDK call reads or sets them.

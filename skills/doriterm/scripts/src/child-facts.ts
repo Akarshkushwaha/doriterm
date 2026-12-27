@@ -2,6 +2,7 @@
 // two. Every fact here stays readable after it was read, unlike the core's own "seen" mark: that one
 // is set as the core makes its answer, so an answer that is lost takes its news along.
 import type { ChildCursor, ChildHappened, ChildNews } from "./child-news.ts";
+import { answeredByCall, SIGN_IN, toldBy } from "./agents.ts";
 import { assertNever, DoritermError } from "./errors.ts";
 import { count, rawOf, text, type Raw } from "./json.ts";
 import { signalName } from "./signals.ts";
@@ -115,7 +116,9 @@ export const atRest = (child: Child): boolean => {
   return (count(child.raw, "turn") ?? 0) > 0;
 };
 
-const nextFor = (address: string, happened: ChildHappened, status: string | undefined): string => {
+const nextFor = (address: string, happened: ChildHappened, facts: Raw): string => {
+  const status = statusOf(facts);
+  const why = text(rawOf(facts["status"]), "kind");
   const term = `dt.terminal(${JSON.stringify(address)})`;
   switch (happened) {
     case "turn_ended":
@@ -123,7 +126,10 @@ const nextFor = (address: string, happened: ChildHappened, status: string | unde
         ? `a turn ended and it is at work again: ${term}.read(100) shows what it said, or wait for the next turn`
         : `read its result: ${term}.read(100); then ${term}.send(text, { key }) for more, or ${term}.close() when done`;
     case "blocked":
-      return `it waits on a person: ${term}.read() shows the question; dt.agents.answer(${JSON.stringify(address)}, answer) answers it`;
+      if (why === "auth") return `it ${SIGN_IN}: tell them, then wait again with this cursor`;
+      return answeredByCall(why)
+        ? `it waits on a person: ${term}.read() shows the question; dt.agents.answer(${JSON.stringify(address)}, answer) answers it`
+        : `it waits on a person: ${term}.read() shows what it asks. A person answers a permission question in the app, and one whose kind the program does not name: tell them, then wait again with this cursor`;
     case "error":
       return `read why: ${term}.read(100); then send it on with ${term}.send(text, { key }), or end it with ${term}.close()`;
     case "exited":
@@ -147,16 +153,15 @@ export const newsOf = (address: string, child: Child, happened: ChildHappened): 
   const raw = child.kind === "terminal" ? child.raw : child.kind === "removed" ? child.ending : {};
   const facts = raw ?? {};
   const signal = count(facts, "signal");
-  const status = statusOf(facts);
   return {
     address,
     name: text(facts, "name"),
     happened,
-    status,
-    message: text(rawOf(facts["status"]), "msg"),
+    status: statusOf(facts),
+    message: toldBy(rawOf(facts["status"])),
     turn: count(facts, "turn") ?? 0,
     exitCode: count(facts, "exit_code"),
     signalName: signalName(signal),
-    next: nextFor(address, happened, status),
+    next: nextFor(address, happened, facts),
   };
 };
