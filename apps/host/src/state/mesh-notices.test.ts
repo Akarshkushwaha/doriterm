@@ -171,6 +171,39 @@ describe("a successful join is recorded in the host's own record", () => {
     expect(here.joinLog.standing(T0).map((entry) => entry.name)).toEqual(["b", "x"]);
   });
 
+  test("a join is told when the removal of the member that let it in is known here first", () => {
+    setSystemTime(T0);
+    const [f, b, x] = [machine("f"), machine("b"), machine("x")];
+    const mesh = new MeshFixture(scratch(), f);
+    mesh.admit(f, b);
+    // b lets x in, and x leaves, before either has heard that f removed b.
+    const letIn = mesh.next(b, "admit", { card: cardFor(x, mesh.meshId, b) });
+    const admitX = signRecord(letIn, b.identity.sign.secretKey);
+    const leaves = mesh.next(x, "revoke", { signPubs: [signPubOf(x)], reason: "leave" });
+    const leaveX = signRecord({ ...leaves, prev: [hashOf(admitX)] }, x.identity.sign.secretKey);
+    mesh.revoke(f, b);
+    expect(mesh.store.merge([admitX, leaveX]).added).toHaveLength(2);
+    expect(mesh.store.authorizeIndex()?.isMemberHost(x.identity.hostId)).toBe(false);
+    const { notices } = storedMeshStatus(mesh.store, f.identity, IDLE_MESH_HOOKS) ?? {};
+    expect(notices?.map(({ id, admittedBy }) => [id, admittedBy])).toContainEqual([
+      hashOf(admitX),
+      b.identity.hostId,
+    ]);
+  });
+
+  test("an admission signed with its signer's removal in view is told as no join, also when both arrive at once", () => {
+    setSystemTime(T0);
+    const [f, a, x] = [machine("f"), machine("a"), machine("x")];
+    const mesh = new MeshFixture(scratch(), f);
+    mesh.admit(f, a);
+    const removes = mesh.next(f, "revoke", { signPubs: [signPubOf(a)], reason: "revoke" });
+    const removal = signRecord(removes, f.identity.sign.secretKey);
+    const late = mesh.next(a, "admit", { card: cardFor(x, mesh.meshId, a) });
+    const admitX = signRecord({ ...late, prev: [hashOf(removal)] }, a.identity.sign.secretKey);
+    expect(mesh.store.merge([removal, admitX]).added).toHaveLength(2);
+    expect(mesh.store.joinLog.standing(T0).map(({ name }) => name)).toEqual(["a"]);
+  });
+
   test("an admission by a member that was removed before lets nobody in and is told as no join", () => {
     setSystemTime(T0);
     const dir = scratch();

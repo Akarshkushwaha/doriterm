@@ -16,6 +16,8 @@ import {
   type Signed,
   signRecord,
   type View,
+  ViewCache,
+  viewOf,
 } from "@doriface/mesh";
 import { AckCover } from "./ack-cover.ts";
 import type { JoinEntry } from "./join-log.ts";
@@ -81,8 +83,6 @@ export class Transaction implements MeshTx {
   #ownSince: Signed | undefined;
   /** Over the records as merged, for every own record signed on them since (see AckCover). */
   #cover: AckCover | undefined;
-  /** The records as they were before this transaction. */
-  readonly #before: readonly Signed[];
   /** Records added since the last joined step. */
   #pendingAdded: Signed[] = [];
   #self: string | undefined;
@@ -91,7 +91,6 @@ export class Transaction implements MeshTx {
   constructor(file: MeshFile, deps: TxDeps) {
     this.#disk = file;
     this.#records = file.records;
-    this.#before = file.records;
     this.#dangling = file.dangling;
     this.#deps = deps;
     this.#self = deps.self;
@@ -181,12 +180,27 @@ export class Transaction implements MeshTx {
     this.#unasked.add(hashOf(admission));
   }
 
-  /** The members as they would stand without the removals this transaction brought: who was let in, if only for a moment. */
-  #letIn(): View {
-    const before = new Set(this.#before.map(hashOf));
-    return this.#deps.evaluate(
-      this.#records.filter((record) => before.has(hashOf(record)) || parseRecord(record)?.type !== "revoke"),
-    );
+  /**
+   * Which of `admissions` (hash to the key it admits, oldest first) let their subject in by what their signer knew: the
+   * view of the records an admission was signed on and of itself. A removal the signer did not know of changes nothing,
+   * whether this host learned of it before, with it or after it. The newest goes first, as its past settles most others.
+   */
+  #letIn(admissions: ReadonlyMap<string, string>): ReadonlySet<string> {
+    const byHash = new Map(this.#records.map((record) => [hashOf(record), record]));
+    const cache = new ViewCache();
+    const letIn = new Set<string>();
+    for (const hash of [...admissions.keys()].toReversed()) {
+      if (letIn.has(hash)) continue;
+      const past = new Set([hash]);
+      for (const known of past) {
+        const record = byHash.get(known);
+        for (const prev of (record === undefined ? undefined : parseRecord(record))?.prev ?? []) past.add(prev);
+      }
+      const records = [...byHash].flatMap(([id, record]) => (past.has(id) ? [record] : []));
+      const { governing } = viewOf(records, cache);
+      for (const [admitted, signPub] of admissions) if (governing.get(signPub) === admitted) letIn.add(admitted);
+    }
+    return letIn;
   }
 
   /**
@@ -207,12 +221,12 @@ export class Transaction implements MeshTx {
     });
     if (admissions.length === 0) return;
     const view = this.view();
-    let letIn: View | undefined;
+    const unclear = admissions.filter(({ hash, card }) => view.governing.get(card.signPub) !== hash);
+    const letIn = unclear.length === 0 ? undefined : this.#letIn(new Map(unclear.map((each) => [each.hash, each.card.signPub])));
     const entries: JoinEntry[] = [];
     for (const { hash, body, card } of admissions) {
       if (card.signPub === this.#self) continue;
-      if (view.governing.get(card.signPub) !== hash && (letIn ??= this.#letIn()).governing.get(card.signPub) !== hash)
-        continue;
+      if (view.governing.get(card.signPub) !== hash && letIn?.has(hash) !== true) continue;
       entries.push({
         id: hash,
         hostId: card.hostId,
