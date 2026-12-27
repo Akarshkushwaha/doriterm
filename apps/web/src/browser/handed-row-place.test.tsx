@@ -1,10 +1,12 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, jest, test } from "bun:test";
+import { readUiDoc } from "@doriface/protocol/panels";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { HandedTurn } from "./browser-bridge.ts";
 import HandedRowPlace from "./handed-row-place.tsx";
-import { handedTurns, isEnded, isGone, NOTHING_HANDED, pageOpened, stripInView } from "./handed-turns.ts";
+import { handedTurns, isEnded, isGone, NOTHING_HANDED, pageOpened, stripInView, tellReturned } from "./handed-turns.ts";
+import type { EditHold } from "./page-handover.tsx";
 
 const first: HandedTurn = {
   pane: "tb/p1",
@@ -87,6 +89,17 @@ test("a pane whose machine's layout was not read yet is not said to be closed, a
   await press();
   expect(turns).toEqual([]);
   expect(isEnded(first.pane, first.id)).toBe(false);
+});
+
+test.each([
+  ["was refused", (edit: Parameters<EditHold>[0]) => (edit(readUiDoc(null), ""), Promise.reject(new Error("refused")))],
+  ["reached nothing", async () => false],
+])("an agent counts as told only once the write landed, not when it %s", async (how, editHold: EditHold) => {
+  const id = `h-${how}`;
+  await expect(tellReturned(editHold, "tb/p9", id)).rejects.toThrow();
+  expect(isEnded("tb/p9", id)).toBe(false);
+  await tellReturned(async (edit) => void edit(readUiDoc(null), ""), "tb/p9", id);
+  expect(isEnded("tb/p9", id)).toBe(true);
 });
 
 test("a missing pane is gone only from the machine whose layout was read", () => {

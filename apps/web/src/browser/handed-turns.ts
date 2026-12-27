@@ -30,8 +30,18 @@ const change = (next: Partial<Handed>): void => handedTurns.set({ ...handedTurns
 
 /** The last hand-over the person ended in each pane, once its agent was told: its hold may still name it for a moment. */
 const ended = new Map<string, string>();
-export const agentTold = (pane: string, id: string): void => void ended.set(pane, id);
 export const isEnded = (pane: string, id: unknown): boolean => ended.get(pane) === id;
+
+/** Tells the agent in the pane's hold that the page is given back; throws while that is not written. */
+export async function tellReturned(editHold: EditHold, pane: string, id: string): Promise<void> {
+  let reached = false;
+  await editHold((ui, address) => {
+    reached = true;
+    return withReturn(ui, address, id, Date.now());
+  });
+  if (!reached) throw new Error("the pane's machine is away, so its agents cannot be told");
+  ended.set(pane, id);
+}
 
 export const loadTurns = async (browser: DesktopBrowser): Promise<void> => {
   if (browser.turns !== undefined) change({ turns: await browser.turns() });
@@ -75,14 +85,8 @@ export async function giveBack(browser: DesktopBrowser, { pane, id }: PageGiven)
   change({ giving: pane });
   try {
     const editHold = handedTurns.value.panes.get(pane);
-    let reached = editHold === undefined;
-    await editHold?.((ui, address) => {
-      reached = true;
-      return withReturn(ui, address, id, Date.now());
-    });
-    if (!reached) throw new Error("the pane's machine is away, so its agents cannot be told");
+    if (editHold !== undefined) await tellReturned(editHold, pane, id);
     const turns = await browser.giveBack?.(pane);
-    if (editHold !== undefined) agentTold(pane, id);
     change({ turns: turns ?? [] });
   } finally {
     change({ giving: null });
