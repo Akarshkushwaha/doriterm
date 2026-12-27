@@ -329,4 +329,113 @@ describe("rounds that overlap", () => {
     await saving;
     expect(vault.snapshot.soniox.kind).toBe("saved");
   });
+
+  for (const [name, earlier] of [
+    ["the first key", []],
+    ["a key that replaces another", ["sk-before"]],
+  ] as const) {
+    test(`${name} stays shown and in use when a sync that read the machine before the save ends after it`, async () => {
+      const shared = machine();
+      let next = shared;
+      const vault = await selecting(() => ({ mesh: "mesh-a", replica: { ...shared, get: () => next.get() } }));
+      await vault.sync();
+      for (const apiKey of earlier) {
+        // oxlint-disable-next-line no-await-in-loop -- one save after the other
+        await vault.saveSoniox({ ...KEY, apiKey });
+      }
+      await vault.sync();
+
+      const asked = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      const slow = {
+        ...shared,
+        get: async () => {
+          next = shared;
+          const copy = await shared.get();
+          asked.resolve();
+          await gate.promise;
+          return copy;
+        },
+      };
+      next = slow;
+      const syncing = vault.sync();
+      await asked.promise;
+      await vault.saveSoniox(KEY);
+      gate.resolve();
+      await syncing;
+      expect(vault.snapshot).toMatchObject({ phase: "ready", soniox: { kind: "saved" } });
+      expect((await vault.sonioxKey())?.apiKey).toBe("sk-live");
+    });
+  }
+
+  test("a saved key stays shown and in use when a sync that started during the save read the machine before it", async () => {
+    const shared = machine();
+    const reads: PromiseWithResolvers<void>[] = [];
+    let hold = false;
+    const get: VaultReplica["get"] = async () => {
+      const copy = await shared.get();
+      if (hold) {
+        const gate = Promise.withResolvers<void>();
+        reads.push(gate);
+        await gate.promise;
+      }
+      return copy;
+    };
+    const vault = await selecting(() => ({ mesh: "mesh-a", replica: { ...shared, get } }));
+    await vault.saveSoniox({ ...KEY, apiKey: "sk-before" });
+    await vault.sync();
+    hold = true;
+    const saving = vault.saveSoniox(KEY);
+    const syncing = vault.sync();
+    while (reads.length < 2) {
+      // oxlint-disable-next-line no-await-in-loop -- until both rounds have read the machine
+      await Promise.resolve();
+    }
+    reads[0]?.resolve();
+    await saving;
+    reads[1]?.resolve();
+    await syncing;
+    expect(vault.snapshot.soniox.kind).toBe("saved");
+    expect((await vault.sonioxKey())?.apiKey).toBe("sk-live");
+  });
+
+  test("a saved key stays shown when a sync that had already read the machine is still storing what it learned", async () => {
+    const shared = machine();
+    const me = await testDevice();
+    const base = contextOf(me, [me]);
+    const storage = memoryStore();
+    const storing = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    let hold = false;
+    const slow: typeof storage = {
+      ...storage,
+      put: async (key, value) => {
+        if (hold) {
+          hold = false;
+          storing.resolve();
+          await gate.promise;
+        }
+        return storage.put(key, value);
+      },
+    };
+    const vault = new MeshVault({
+      scope: async () => ({
+        member: { mesh: "mesh-a", members: new Set([me.signPub]), removed: new Set(), records: [], self: base.self },
+        replicas: async () => [shared],
+      }),
+      key: async () => base.key,
+      storage: slow,
+      now: base.now,
+    });
+    await vault.saveSoniox({ ...KEY, apiKey: "sk-before" });
+    await vault.sync();
+    hold = true;
+    const syncing = vault.sync();
+    await storing.promise;
+    await vault.saveSoniox(KEY);
+    gate.resolve();
+    await syncing;
+    expect(vault.snapshot.soniox.kind).toBe("saved");
+    expect((await vault.sonioxKey())?.apiKey).toBe("sk-live");
+  });
 });

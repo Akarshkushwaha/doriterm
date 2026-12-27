@@ -6,6 +6,7 @@ import {
   type Keyholder,
   type KeyProtection,
   maintain,
+  mergeVaults,
   openersOf,
   type MemberSigner,
   readEntry,
@@ -260,6 +261,7 @@ export class MeshVault {
   async #round(step: (doc: VaultDoc, ctx: VaultContext) => Promise<VaultDoc>, rethrow = false): Promise<void> {
     this.#started += 1;
     const round = this.#started;
+    const before = this.#doc;
     let mesh: string | undefined;
     try {
       const scoped = await this.#context();
@@ -276,7 +278,10 @@ export class MeshVault {
       const synced = await syncVault(await scope.replicas(), act(step), ctx.mesh, act(maintain));
       if (synced.stored) marks.keep();
       else if (rethrow) throw new Error("no machine could store the mesh vault right now");
-      const { doc } = synced;
+      // A round of this mesh, perhaps a save, ended while this sync ran: the sync may have read the machines before it,
+      // so it adds to what is held and never takes it back. A save's own result stands as it is.
+      const held = !rethrow && this.#docMesh === mesh && this.#doc !== before ? this.#doc : undefined;
+      const doc = held === undefined ? synced.doc : mergeVaults(held, synced.doc, mesh);
       if (!this.#outdated(round, mesh)) {
         this.#doc = doc;
         this.#docMesh = mesh;
@@ -288,7 +293,9 @@ export class MeshVault {
       if (this.#memory !== undefined) await this.#deps.storage.put(HOLDERS, this.#memory.snapshot());
       if (this.#strangers !== undefined) await this.#deps.storage.put(STRANGERS, this.#strangers.snapshot());
       if (this.#pins !== undefined) await this.#deps.storage.put(PINS, this.#pins.snapshot());
-      this.#show(round, mesh, await this.#view(doc, ctx));
+      const view = await this.#view(doc, ctx);
+      // Replaced since: the round that did holds this one's document too, and shows it.
+      if (this.#doc === doc) this.#show(round, mesh, view);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       this.#show(round, mesh, { ...this.#snapshot, phase: "failed", message });
