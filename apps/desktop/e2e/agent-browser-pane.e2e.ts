@@ -1,7 +1,8 @@
 // #3207: an agent drives a browser pane. It asks through the machine's doriterm.ui document (a hold carrying the
 // SHA-256 of its secret), the pane shows who drives it, and the app answers with a page-scoped CDP endpoint. The agent
 // here speaks that contract directly, as the doriterm skill's SDK does: it opens a link, types, clicks and takes a
-// screenshot in the pane; it never reaches the app's own page or the other pane; and Take back ends it.
+// screenshot in the pane; it never reaches the app's own page or the other pane; it gives the page to the person and
+// sees nothing of it until they give it back (#5510); and Take back ends it.
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -19,6 +20,7 @@ const PAGES: Record<string, string> = {
     '<!doctype html><title>Form</title><input id="name" aria-label="Name" style="font-size:24px">' +
     '<button id="greet" style="font-size:24px" onclick="out.textContent = `Hello, ${document.getElementById(\'name\').value}`">Greet</button>' +
     '<p id="out"></p>',
+  "/signed-in": "<!doctype html><title>Signed in</title><p>only for the person</p>",
   "/other": "<!doctype html><title>Other pane</title><p>not the agent's</p>",
 };
 
@@ -279,9 +281,52 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
   expect(Buffer.from(shot, "base64").subarray(1, 4).toString()).toBe("PNG");
   writeFileSync(test.info().outputPath("agent-screenshot.png"), Buffer.from(shot, "base64"));
 
+  // The agent gives the page to the person: its connection is closed before they are asked.
+  const handover = { id: "h1", by: "review-agent", reason: "Sign in to the registry", at: Date.now() };
+  const giveToPerson = (): void => setDoc("doriterm.ui", { holds: { [HOLD]: { kind: "human", handover } } });
+  const cutBy = (): unknown => Reflect.get(Object(hold()["handover"]), "cut");
+  giveToPerson();
+  await agent.closed;
+  await expect(page.getByText("Sign in to the registry")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => typeof cutBy()).toBe("string");
+  await shoot("4-with-the-person");
+  // Where the person goes is not in the layout, which every agent can read.
+  const layout = (): string => JSON.stringify(call("doc.get", { name: "herdr-app" }));
+  await paneText(app, "/form", "location.href = '/signed-in'; 1");
+  await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual([`${base}/other`, `${base}/signed-in`]);
+  await expect(page.getByRole("textbox", { name: "Address" }).first()).toHaveValue(/signed-in/);
+  expect(layout()).not.toContain("/signed-in");
+  // A hold written over the person's turn opens nothing; only their press does.
+  const secondSecret = randomBytes(32).toString("base64url");
+  const ask = (): void => {
+    const secondKey = createHash("sha256").update(secondSecret).digest("hex");
+    setDoc("doriterm.ui", { holds: { [HOLD]: { kind: "agent", terminal: "review-agent", key: secondKey, at: 1 } } });
+  };
+  const refusal = page.waitForEvent("console", (message) =>
+    message.text().includes("the agent's grant was not opened"),
+  );
+  ask();
+  await refusal;
+  expect(hold()["endpoint"]).toBeUndefined();
+  await expect(page.getByRole("button", { name: "Give back" })).toBeVisible();
+  giveToPerson();
+  await expect(page.getByText("is driving this pane")).toHaveCount(0);
+  await page.getByRole("button", { name: "Give back" }).click();
+  await expect.poll(() => typeof Reflect.get(Object(hold()["handover"]), "returned")).toBe("number");
+  expect(hold()).toMatchObject({ kind: "agent", terminal: "review-agent" });
+  expect(hold()["key"]).toBeUndefined();
+  await expect(page.getByRole("button", { name: "Give back" })).toHaveCount(0);
+  await expect.poll(layout).toContain("/signed-in");
+  ask();
+  await expect.poll(() => typeof Reflect.get(Object(hold()["endpoint"]), "port"), { timeout: 30_000 }).toBe("number");
+  const secondPort = Number(Reflect.get(Object(hold()["endpoint"]), "port"));
+  const again = await cdpClient(secondPort, secondSecret);
+  const [seen] = Object(result(await again.send("Target.getTargets"))["targetInfos"]);
+  expect(Reflect.get(Object(seen), "url")).toBe(`${base}/signed-in`);
+
   // Take back: the connection closes, the debugger lets go, the hold is gone and the chip with it.
   await page.getByRole("button", { name: "Take back" }).click();
-  await agent.closed;
+  await again.closed;
   await expect(page.getByText("is driving this pane")).toHaveCount(0);
   await expect.poll(() => Object.keys(hold()).length).toBe(0);
   expect(
@@ -295,11 +340,11 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
     .poll(
       () =>
         new Promise((resolve) =>
-          connect(port, "127.0.0.1")
+          connect(secondPort, "127.0.0.1")
             .once("error", () => resolve("refused"))
             .once("connect", () => resolve("open")),
         ),
     )
     .toBe("refused");
-  await shoot("4-taken-back");
+  await shoot("5-taken-back");
 });

@@ -21,6 +21,10 @@ export const BrowserChannel = {
   grant: "doriface:browser-grant",
   /** Renderer to main: the person took pane `id` back, or the hold ended; its agent connections close. */
   revoke: "doriface:browser-revoke",
+  /** Renderer to main: an agent gave pane `id` to the person (#5510); close it to every agent. */
+  handOver: "doriface:browser-hand-over",
+  /** Renderer to main: the person gave pane `id` back; agents may be granted it again. */
+  giveBack: "doriface:browser-give-back",
   /** Renderer to main: pane `id`'s page as a PNG data URL, shown in its place while a divider drag resizes it (#3395). */
   snapshot: "doriface:browser-snapshot",
   /** Main to renderer: pane `id`'s find in page found its `active` match (1-based) of `total` (#3449). */
@@ -208,5 +212,7 @@ export interface BrowserBridge {
   onFound(listener: (id: string, found: BrowserFound) => void): () => void;
   grant(id: string, key: string): Promise<BrowserGrant>;
   revoke(id: string): Promise<void>;
+  handOver(id: string): Promise<void>;
+  giveBack(id: string): Promise<void>;
   snapshot(id: string): Promise<string | null>;
 }

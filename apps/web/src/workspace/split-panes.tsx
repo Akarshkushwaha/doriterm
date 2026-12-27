@@ -1,4 +1,5 @@
 import type { HcConnection } from "@doriface/client";
+import { isJsonObject, type JsonObject } from "@doriface/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Axis, type Node, nodeAt, pathTo, resizeAt } from "@doriface/protocol/layout";
 import { dropPreview } from "../layout/drop-zone.ts";
@@ -81,6 +82,14 @@ function grantIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): PaneGrant | 
   const ui = layout.layoutOf(tab.machine)?.ui;
   const grant = ui === undefined ? null : grantOf(ui, paneAddress("local", tab.id, pane.id));
   return grant === null ? null : { driver: grant.terminal, key: grant.key, answeredBy: grant.endpoint?.app ?? null };
+}
+
+/** An agent's hand-over of a browser pane to the person, as it stands in the pane's hold (#5510). */
+function givenIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): JsonObject | null {
+  if (pane.mod !== BROWSER_MOD || tab.transient) return null;
+  const holds = layout.layoutOf(tab.machine)?.ui?.raw["holds"];
+  const hold = isJsonObject(holds) ? holds[paneAddress("local", tab.id, pane.id)] : undefined;
+  return isJsonObject(hold) && isJsonObject(hold["handover"]) ? hold["handover"] : null;
 }
 
 /** The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none. */
@@ -222,6 +231,7 @@ export function SplitPanes(props: SplitPanesProps) {
                     dock={selected && layout.focused?.id === pane.id ? dock : null}
                     onGrab={movable ? grab(tab.key, pane.id) : undefined}
                     grant={grantIn(layout, tab, pane)}
+                    given={givenIn(layout, tab, pane)}
                     driver={driverIn(layout, tab, pane)}
                   />
                 );

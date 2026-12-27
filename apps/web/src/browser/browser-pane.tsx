@@ -1,7 +1,19 @@
+import type { JsonObject } from "@doriface/protocol";
 import type { BrowserEndpoint } from "@doriface/protocol/panels";
 import { Button, EmptyState, useCommittedRef } from "@doriface/ui";
 import { Globe, Unplug } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 import { type ForwardSupport, openTerminalLink, remoteForwardBridge } from "../desktop/bridge.ts";
 import { BrowserBar } from "./browser-bar.tsx";
 import { addressToUrl, desktopBrowser, shownAddress, type PageState } from "./browser-bridge.ts";
@@ -12,8 +24,11 @@ import { placementOf, ViewPlacer } from "./view-placement.ts";
 import { usePageKeys } from "./use-page-keys.ts";
 import { useBrowserKeys } from "./use-browser-keys.ts";
 import { PageFindBar } from "./page-find-bar.tsx";
+import type { EditHold } from "./page-handover.tsx";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { trackBrowserLoad } from "../telemetry/track.ts";
+
+const PageHandoverBar = lazy(() => import("./page-handover.tsx"));
 
 /** The page as it looked when a drag began, at the box width it was captured at. */
 interface Still {
@@ -129,11 +144,13 @@ export function BrowserPane({
   home = null,
   zoom = null,
   shown,
-  onNavigated,
+  onNavigated: saveAddress,
   onFocus = () => {},
   onZoom = () => {},
   grant = null,
   onGranted = () => {},
+  given = null,
+  editHold,
 }: {
   readonly id: string;
   /** The permanent id of the core this page is connected to: the one that names `via`. */
@@ -153,8 +170,25 @@ export function BrowserPane({
   /** An agent's request to drive this page (#3207): the pane answers it; its frame says who drives it, as for any pane. */
   readonly grant?: PaneGrant | null;
   readonly onGranted?: (key: string, endpoint: BrowserEndpoint) => void;
+  /** An agent's hand-over of this page to the person, as the pane's hold carries it (#5510). */
+  readonly given?: JsonObject | null;
+  readonly editHold?: EditHold;
 }) {
   const browser = useMemo(() => desktopBrowser(), []);
+  // Kept as it came: a hold written over meanwhile does not end the person's turn, only their press does.
+  const [turn, setTurn] = useState<{ readonly given: JsonObject; readonly over: boolean } | null>(null);
+  if (given !== null && given["returned"] === undefined && given["id"] !== turn?.given["id"] && turn?.over !== false)
+    setTurn({ given, over: false });
+  const theirs = browser !== null && turn?.over === false;
+  // Any agent can read the layout, so where the person goes meanwhile is saved only once they give the page back.
+  const unsaved = useRef<Parameters<typeof saveAddress> | null>(null);
+  const onNavigated = useCallback(
+    (...address: Parameters<typeof saveAddress>): void => {
+      if (theirs) unsaved.current = address;
+      else saveAddress(...address);
+    },
+    [saveAddress, theirs],
+  );
   const [page, setPage] = useState<PageState | null>(null);
   const [typed, setTyped] = useState(() => shownAddress(url));
   const [forwarded, setForwarded] = useState<{ readonly remote: string; readonly local: string } | null>(null);
@@ -197,14 +231,14 @@ export function BrowserPane({
     event.preventDefault();
     const next = addressToUrl(typed);
     if (next === null) return;
-    const turn = (submits.current += 1);
+    const submitted = (submits.current += 1);
     // From a localhost another port is still its owner's; from any other page it is the computer's it is typed on. That
     // is known before the address is saved: another computer showing this pane would open its own meanwhile.
     const owned = home !== null || added !== null;
     const mine = localhostOf(next) !== null && !(owned && localhostOf(current) !== null);
     if (mine) {
       const here = await typedHere();
-      if (turn !== submits.current) return;
+      if (submitted !== submits.current) return;
       if (here !== null || owned) onNavigated(next, here);
     }
     const direct = mine || browserRoute(next, via).kind === "direct";
@@ -264,6 +298,22 @@ export function BrowserPane({
           onClose={keys.closeFind}
         />
       )}
+      {theirs && editHold !== undefined ? (
+        <Suspense>
+          <PageHandoverBar
+            key={String(turn.given["id"])}
+            browser={browser}
+            id={id}
+            given={turn.given}
+            editHold={editHold}
+            onOver={() => {
+              setTurn({ ...turn, over: true });
+              if (unsaved.current !== null) saveAddress(...unsaved.current);
+              unsaved.current = null;
+            }}
+          />
+        </Suspense>
+      ) : null}
       {waits ? (
         <div className="min-h-0 flex-1" />
       ) : body.kind !== "page" ? (

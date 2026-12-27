@@ -15,6 +15,8 @@ export const browser: BrowserBridge = {
     return { port };
   },
   revoke: async (id) => void (await ipcRenderer.invoke(BrowserChannel.revoke, id)),
+  handOver: async (id) => void (await ipcRenderer.invoke(BrowserChannel.handOver, id)),
+  giveBack: async (id) => void (await ipcRenderer.invoke(BrowserChannel.giveBack, id)),
   snapshot: async (id) => {
     const image: unknown = await ipcRenderer.invoke(BrowserChannel.snapshot, id);
     return typeof image === "string" && image.startsWith("data:image/png;base64,") ? image : null;

@@ -46,6 +46,8 @@ export interface PaneSlotProps {
   readonly onGrab: Parameters<typeof Pane>[0]["onGrab"];
   /** An agent's request to drive this browser pane, from the machine's `doriterm.ui` (#3207). */
   readonly grant?: PaneGrant | null;
+  /** An agent's hand-over of this browser pane to the person, as its hold carries it (#5510). */
+  readonly given?: JsonObject | null;
   /** The agent driving this pane, by the name its hold gives, whatever the pane shows; null when the person drives it. */
   readonly driver?: string | null;
 }
@@ -69,6 +71,7 @@ function PaneSlot(props: PaneSlotProps) {
     dock,
     onGrab,
     grant = null,
+    given = null,
     driver: driverName = null,
   } = props;
   const onTakeBack = useCallback(() => actions.takeBack(tab, pane), [actions, tab, pane]);
@@ -128,6 +131,7 @@ function PaneSlot(props: PaneSlotProps) {
     actions,
     sends,
     grant,
+    given,
     focus: take,
   };
   const kind = paneKindOf(mod, panel);

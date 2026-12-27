@@ -31,6 +31,7 @@ export function registerBrowserIpc(origin: string, views: BrowserViews, agents: 
   ipcMain.handle(BrowserChannel.close, (event, id: unknown) => {
     assertAppFrame(event, origin);
     views.close(paneId(id));
+    agents.giveBack(paneId(id));
   });
   ipcMain.handle(BrowserChannel.command, (event, id: unknown, command: unknown) => {
     assertAppFrame(event, origin);
@@ -52,6 +53,14 @@ export function registerBrowserIpc(origin: string, views: BrowserViews, agents: 
   ipcMain.handle(BrowserChannel.revoke, (event, id: unknown) => {
     assertAppFrame(event, origin);
     agents.revoke(paneId(id));
+  });
+  ipcMain.handle(BrowserChannel.handOver, (event, id: unknown) => {
+    assertAppFrame(event, origin);
+    agents.handOver(paneId(id));
+  });
+  ipcMain.handle(BrowserChannel.giveBack, (event, id: unknown) => {
+    assertAppFrame(event, origin);
+    agents.giveBack(paneId(id));
   });
   ipcMain.handle(BrowserChannel.snapshot, (event, id: unknown) => {
     assertAppFrame(event, origin);

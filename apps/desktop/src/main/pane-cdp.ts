@@ -41,6 +41,8 @@ const sameKey = (a: Buffer, b: Buffer): boolean => a.length === b.length && timi
 export class PaneCdpGateway {
   readonly #contents: (id: string) => PaneContents | undefined;
   readonly #grants = new Map<string, Grant>();
+  /** The panes whose page the person has (#5510): no document an agent can write opens one, only their press here. */
+  readonly #withPerson = new Set<string>();
   #server: Server | undefined;
   #listenGen = 0;
   #listening: Promise<number> | undefined;
@@ -54,6 +56,7 @@ export class PaneCdpGateway {
   async grant(id: string, key: string): Promise<{ readonly port: number }> {
     if (!/^[0-9a-f]{64}$/.test(key)) throw new Error("a grant key is a SHA-256 in hex");
     if (this.#contents(id) === undefined) throw new Error("no browser pane with that id");
+    if (this.#withPerson.has(id)) throw new Error("the person has this page");
     this.#end(id);
     const grant: Grant = { key: Buffer.from(key, "hex"), sockets: new Set(), attached: false };
     this.#grants.set(id, grant);
@@ -67,6 +70,17 @@ export class PaneCdpGateway {
   revoke(id: string): void {
     this.#end(id);
     if (this.#grants.size === 0) void this.stop();
+  }
+
+  /** The person has pane `id`'s page: every connection to it is closed, and none opens until `giveBack`. */
+  handOver(id: string): void {
+    this.#withPerson.add(id);
+    this.revoke(id);
+  }
+
+  /** The person gave pane `id`'s page back, or closed it. */
+  giveBack(id: string): void {
+    this.#withPerson.delete(id);
   }
 
   #end(id: string): void {
