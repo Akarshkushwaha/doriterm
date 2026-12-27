@@ -115,19 +115,35 @@ describe("handing out", () => {
     }
   });
 
-  test("to one that runs reaches it between turns only, and never one a person opened", async () => {
+  test.each([
+    ["protected", "a person opened", "do it", { to: "bee/t3" }],
+    ["finished", "ended", "do it", { to: "bee/t4" }],
+    ["bad_options", "is given nothing to do", " \n", { to: "bee/t1" }],
+    ["bad_options", "is started for nothing", "", { run: ["claude"], on: "bee" }],
+  ] as const)(
+    "is refused as %s, with nothing run or written, for one that %s",
+    async (code, _name, task, to) => {
+      const mesh = taskMesh();
+      mesh.put("bee", "t1", { pid: 5, reported: true, turn: 3, status: { state: "idle" } });
+      mesh.put("bee", "t3", { pid: 7, name: "opened-1" });
+      mesh.put("bee", "t4", { state: "finished", exit_code: 0 });
+
+      await expect(mesh.client("ay").handOut(task, to)).rejects.toMatchObject({ code });
+
+      expect(mesh.execs).toEqual([]);
+      expect([readdirSync(mesh.homes.ay), readdirSync(mesh.homes.bee)]).toEqual([[], []]);
+    },
+  );
+
+  test("to one that runs reaches it between turns only", async () => {
     const mesh = taskMesh();
     mesh.put("bee", "t1", { pid: 5, reported: true, turn: 3, status: { state: "idle" } });
     mesh.put("bee", "t2", { pid: 6, reported: true, status: { state: "working" } });
-    mesh.put("bee", "t3", { pid: 7, name: "opened-1" });
     const asker = mesh.client("ay");
 
     const { task } = await asker.handOut("more", { to: "bee/t1" });
     await expect(asker.handOut("more", { to: "bee/t2" })).rejects.toMatchObject({
       code: "worker_busy",
-    });
-    await expect(asker.handOut("more", { to: "bee/t3" })).rejects.toMatchObject({
-      kind: "protected",
     });
 
     expect((await asker.tasks({ on: "bee" })).map((row) => row.task)).toEqual([task]);

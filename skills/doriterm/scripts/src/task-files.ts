@@ -139,7 +139,8 @@ export const taskFiles = (folder: string, openFile: typeof open = open) => {
   };
 
   const drop = async (id: string): Promise<void> => {
-    await orNone(unlink(at(id)));
+    const path = at(id);
+    await inFolder("shut out", () => orNone(unlink(path)));
   };
 
   const contents = async (path: string): Promise<Raw | "none" | "not_private"> => {

@@ -207,7 +207,10 @@ export const connect = (options: ConnectOptions = {}) => {
       ...taskReportApi({
         rpc,
         caller,
-        folders: { tasks: join(stateDir, "tasks"), tickets: ticketFolder(process.env, home) },
+        folders: {
+          tasks: join(stateDir, "tasks"),
+          tickets: ticketFolder(options.home === undefined ? process.env : {}, home),
+        },
       }),
       wait: childWait({ rpc, caller, events: subscriptions.events }),
       start: agentStart({ rpc, caller, events: subscriptions.events }),

@@ -11,14 +11,8 @@ import { addressOn, LOCAL, type Rpc } from "./rpc.ts";
 import type { Handed, OwnTasks } from "./task-own.ts";
 import { newSecret, newTaskId } from "./task-seal.ts";
 import { giveTicket, takeTicket, type WorkerPlace } from "./task-ticket.ts";
-import { terminalHandle } from "./terminal-handle.ts";
-import {
-  getTerminal,
-  runTerminal,
-  SPAWN_OPTIONS,
-  type RunOptions,
-  type Terminal,
-} from "./terminals.ts";
+import { ownedOrRefuse, terminalHandle } from "./terminal-handle.ts";
+import { runTerminal, SPAWN_OPTIONS, type RunOptions, type Terminal } from "./terminals.ts";
 
 /** On the terminal a task was started in, so it is found even if its address was never recorded. */
 export const TASK_LABEL = "dt.task";
@@ -125,7 +119,15 @@ const startRoute = ({ rpc, caller }: HandOutDeps, options: StartWorker): Route =
 
 const sendRoute = async ({ rpc, caller }: HandOutDeps, options: SendWorker): Promise<Route> => {
   checkOptions(fail, "agents.handOut", options, ["to", "cli"]);
-  const worker = await getTerminal(rpc, options.to);
+  const worker = await ownedOrRefuse(rpc, options.to, "send to");
+  if (worker.state !== "live") {
+    throw fail(
+      "wrong_state",
+      "finished",
+      `the program in ${options.to} is over; nothing was sent`,
+      'start a worker with { run: ["claude"] }, or name one that runs',
+    );
+  }
   // Sent into a running turn it joins that turn, and no turn count tells whether it was begun.
   if (worker.status === "working") {
     throw fail(
@@ -153,6 +155,14 @@ export const handOutTask = async (
   task: string,
   options: HandOutOptions,
 ): Promise<HandedOut> => {
+  if (task.trim() === "") {
+    throw fail(
+      "usage",
+      "bad_options",
+      "agents.handOut: the task is empty",
+      "say what the worker is to do, complete in itself",
+    );
+  }
   const { own, now } = deps;
   const { machine, give } =
     "to" in options ? await sendRoute(deps, options) : startRoute(deps, options);

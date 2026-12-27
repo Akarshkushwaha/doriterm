@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MAX_PATHS, MAX_REPORT_BYTES } from "../src/task-report-doc.ts";
+import { KEEP_MS } from "../src/task-seal.ts";
 import { taskIn, taskMesh } from "./support/task-mesh.ts";
 
 const DONE = { state: "completed", summary: "fixed it", paths: ["/srv/out.md"] } as const;
@@ -80,23 +81,50 @@ describe("a report", () => {
     });
   });
 
-  test("the same one again is answered after its ticket went, any other finds no ticket", async () => {
+  test("leaves a receipt in its ticket's place, which answers the same one again and signs nothing", async () => {
     const { mesh, id, taskId } = await handedOut();
+    const ticket = join(mesh.homes.ay, "tickets", taskId);
+    const { secret } = JSON.parse(readFileSync(ticket, "utf8"));
     const worker = mesh.client("ay", id);
     await worker.report({ task: taskId, ...DONE });
     const stored = mesh.stored("ay");
 
-    expect(readdirSync(join(mesh.homes.ay, "tickets"))).toEqual([]);
+    expect(readFileSync(ticket, "utf8")).not.toContain(secret);
     expect(await worker.report({ task: taskId, ...DONE })).toMatchObject({ repeated: true });
     await expect(worker.report({ task: taskId, ...DONE, summary: "more" })).rejects.toMatchObject({
-      code: "no_ticket",
+      code: "already_reported",
     });
     expect(mesh.stored("ay")).toBe(stored);
   });
 
-  test("without a ticket of this user is refused", async () => {
+  test("is not answered as sent for 30 days after it, nor once the record is another", async () => {
+    const { mesh, id, taskId } = await handedOut();
+    const worker = mesh.client("ay", id);
+    await worker.report({ task: taskId, ...DONE });
+    const record = JSON.parse(mesh.stored("ay")).reports[taskId];
+
+    for (const other of [
+      { ...record, atMs: record.atMs + 1 },
+      { ...record, seal: "0".repeat(64) },
+    ]) {
+      mesh.writeStraight("ay", taskId, other);
+      await expect(worker.report({ task: taskId, ...DONE })).rejects.toMatchObject({
+        code: "no_ticket",
+      });
+    }
+    mesh.writeStraight("ay", taskId, record);
+    expect(await worker.report({ task: taskId, ...DONE })).toMatchObject({ repeated: true });
+
+    mesh.state.now += KEEP_MS;
+    await expect(worker.report({ task: taskId, ...DONE })).rejects.toMatchObject({
+      code: "no_ticket",
+    });
+  });
+
+  test("without a ticket is refused, also when a record with its words stands there", async () => {
     const { mesh, id, taskId } = await handedOut();
     rmSync(join(mesh.homes.ay, "tickets", taskId));
+    mesh.writeStraight("ay", taskId, { ...DONE, atMs: 1_000, from: id, seal: "0".repeat(64) });
 
     await expect(mesh.client("ay", id).report({ task: taskId, ...DONE })).rejects.toMatchObject({
       kind: "not_ours",

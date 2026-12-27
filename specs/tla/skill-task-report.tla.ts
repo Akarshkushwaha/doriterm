@@ -2,7 +2,8 @@
 // report lies in a document of the worker's core, written by compare-and-set, and any program that reaches the core may
 // write that document at any moment: `writer`. The ticket is in a private file on the worker's machine and in the
 // asker's own file; a record made with it is `first` or `second` (two sends with different words), any other `foreign`.
-// The asker keeps its file over a restart and forgets a half-read answer.
+// An accepted report leaves a receipt of itself in the ticket's place, which can make no other. The asker keeps its file
+// over a restart and forgets a half-read answer.
 // Left out: a program of the worker's user that opens the ticket's file, whose report nothing tells from the worker's; a
 // foreign record that copies a report made with the ticket, which is that report; and the 200 records a document keeps.
 type Who = "first" | "second";
@@ -13,6 +14,8 @@ type Asker = "idle" | "readTerminal" | "sawTerminal" | "saysReport" | "saysDied"
 let doc: Doc = "none";
 let writes = 0;
 let ticket = true;
+let receipt: Who | "none" = "none";
+let toldUnproved = false;
 let expired = false;
 let pc: Record<Who, Pc> = { first: "idle", second: "idle" };
 // Whether the document was written since this one read it: doc.set names the version read, and only that is asked of it.
@@ -31,6 +34,10 @@ let diedOverReport = false;
 
 const other = (id: Who): Who => (id === "first" ? "second" : "first");
 const verifies = (record: Doc) => record === "first" || record === "second";
+const accepted = (id: Who) => {
+  ticket = false;
+  receipt = id;
+};
 const written = (record: Doc) => {
   doc = record;
   for (const id of ["first", "second"] as const) if (pc[id] === "read") moved[id] = true;
@@ -48,7 +55,9 @@ const ends = (id: Who, as: Pc) => {
 export function read(id: Who) {
   if (!coreUp || !workerRuns || pc[id] !== "idle") return;
   if (!ticket || expired) {
-    pc[id] = doc === id ? "told" : "refused";
+    const proved = !expired && receipt === doc;
+    pc[id] = proved && doc === id ? "told" : "refused";
+    if (pc[id] === "told" && (expired || !verifies(doc))) toldUnproved = true;
     return;
   }
   seenDoc[id] = doc;
@@ -59,7 +68,7 @@ export function read(id: Who) {
 export function write(id: Who, reply: "arrives" | "is lost") {
   if (!coreUp || !workerRuns || pc[id] !== "read") return;
   if (verifies(seenDoc[id])) {
-    if (seenDoc[id] === id) ticket = false;
+    if (seenDoc[id] === id) accepted(id);
     ends(id, seenDoc[id] === id ? "told" : "refused");
     return;
   }
@@ -70,7 +79,12 @@ export function write(id: Who, reply: "arrives" | "is lost") {
   if (doc === other(id)) overwroteReport = true;
   ends(id, reply === "arrives" ? "told" : "idle");
   written(id);
-  if (reply === "arrives") ticket = false;
+  if (reply === "arrives") accepted(id);
+}
+
+// A worker that never saw the answer, or simply sends once more.
+export function sendsAgain(id: Who) {
+  if (workerRuns && pc[id] === "told") pc[id] = "idle";
 }
 
 export function writer(what: "a record" | "nothing") {
@@ -145,5 +159,6 @@ export function answer() {
 export const onlyWordsMadeWithTheTicket = () => asker !== "saysReport" || verifies(saidWords);
 export const nothingIsToldPastItsTime = () => !saidLate;
 export const aForeignRecordKeepsNoWorkerOut = () => !keptOut;
+export const sentBeforeIsToldOnlyOfAReportThatCounts = () => !toldUnproved;
 export const theFirstReportStands = () => !overwroteReport;
 export const noDeathIsToldOverARecord = () => !diedOverReport;

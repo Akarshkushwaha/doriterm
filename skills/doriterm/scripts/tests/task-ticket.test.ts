@@ -14,9 +14,10 @@ import {
 } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
+import { connect } from "../sdk.ts";
 import { taskFiles } from "../src/task-files.ts";
 import { KEEP_MS, newSecret, newTaskId } from "../src/task-seal.ts";
-import { secretFor, ticketFolder, ticketScript } from "../src/task-ticket.ts";
+import { heldFor, ticketFolder, ticketScript } from "../src/task-ticket.ts";
 import { scratchDir } from "./support/scratch.ts";
 
 const NOW = 5_000;
@@ -53,7 +54,7 @@ describe("the ticket written on the worker's machine", () => {
     expect([code, said]).toEqual([0, ""]);
     expect([mode(folderOf(state)), mode(join(folderOf(state), id))]).toEqual(["700", "600"]);
     expect(ticketFolder({ XDG_STATE_HOME: state })).toBe(folderOf(state));
-    expect(await secretFor(folderOf(state), id, NOW)).toBe(secret);
+    expect(await heldFor(folderOf(state), id, NOW)).toEqual({ secret });
 
     expect((await onWorker(state, id, "drop")).code).toBe(0);
     expect(readdirSync(folderOf(state))).toEqual([]);
@@ -66,7 +67,7 @@ describe("the ticket written on the worker's machine", () => {
 
     expect((await onWorker(state, id)).code).not.toBe(0);
 
-    expect(await secretFor(folderOf(state), id, NOW)).toBe(secret);
+    expect(await heldFor(folderOf(state), id, NOW)).toEqual({ secret });
   });
 
   test.each([
@@ -84,6 +85,24 @@ describe("the ticket written on the worker's machine", () => {
 
     expect(readdirSync(state)).toEqual([]);
   });
+});
+
+test("connect({ home }) keeps to that home's tickets, whatever folder the environment names", async () => {
+  const state = scratchDir();
+  const id = newTaskId();
+  await onWorker(state, id);
+  const { XDG_STATE_HOME: before } = process.env;
+  process.env["XDG_STATE_HOME"] = state;
+  try {
+    const dt = connect({ home: scratchDir(), rpc: async () => ({ version: 0, value: null }) });
+    await expect(
+      dt.agents.report({ task: id, state: "completed", summary: "done" }),
+    ).rejects.toMatchObject({ code: "no_ticket" });
+  } finally {
+    if (before === undefined) delete process.env["XDG_STATE_HOME"];
+    else process.env["XDG_STATE_HOME"] = before;
+  }
+  expect(readdirSync(folderOf(state))).toEqual([id]);
 });
 
 describe("a folder with a private file per task", () => {
@@ -139,6 +158,7 @@ describe("a folder with a private file per task", () => {
     symlinkSync(`${folder}.elsewhere`, folder);
     expect(await files.read(id, NOW)).toEqual({ kind: "not_private" });
     await expect(files.add(newTaskId(), VALUE, NOW)).rejects.toMatchObject({ code: "not_private" });
+    await files.drop(id);
     expect(readdirSync(`${folder}.elsewhere`)).toEqual([id]);
   });
 

@@ -13,10 +13,11 @@ import {
   readReports,
   REPORT_STATES,
   type ReportState,
+  type SealedReport,
   type TaskReport,
 } from "./task-report-doc.ts";
-import { badTask, isSealed, isTaskId, sealOf } from "./task-seal.ts";
-import { dropSecret, secretFor } from "./task-ticket.ts";
+import { badTask, isMarked, isSealed, isTaskId, sealOf } from "./task-seal.ts";
+import { heldFor, leaveReceipt } from "./task-ticket.ts";
 
 export type ReportOptions = {
   /** The id in the text of the worker's task. */
@@ -37,8 +38,16 @@ const noTicket = (id: string): DoritermError =>
   fail(
     "not_ours",
     "no_ticket",
-    `this user has no ticket for task ${id} on this machine; nothing was recorded`,
+    `this user has no ticket on this machine that task ${id} could be reported with now; nothing was recorded`,
     "run the command of your task on the machine you were started on, as the user you run as; a task counts for 30 days",
+  );
+
+const alreadyReported = (id: string, state: ReportState): DoritermError =>
+  fail(
+    "wrong_state",
+    "already_reported",
+    `task ${id} was already reported as ${state}; this report was not recorded`,
+    "the first report stands; tell the one who gave you the task what changed in your own words",
   );
 
 const checkReport = (options: ReportOptions): Omit<TaskReport, "atMs" | "from"> => {
@@ -92,15 +101,18 @@ export const reportTask =
     const said = checkReport(options);
     const id = options.task;
     if (!isTaskId(id)) throw badTask();
-    const secret = await secretFor(tickets, id, now());
-    if (secret === undefined) {
+    const held = await heldFor(tickets, id, now());
+    if (held === undefined) throw noTicket(id);
+    if ("mark" in held) {
       // Its ticket went with its report, whose answer the worker may never have seen.
       const standing = (await readReports(rpc, LOCAL))(id);
-      if (standing === undefined || standing === "malformed" || !sameReport(standing, said)) {
+      if (standing === undefined || standing === "malformed" || !isMarked(held.mark, id, standing))
         throw noTicket(id);
-      }
+      if (!sameReport(standing, said)) throw alreadyReported(id, standing.state);
       return { task: id, state: said.state, repeated: true };
     }
+    const { secret } = held;
+    let accepted: SealedReport | undefined;
     let repeated = false;
     await editReport(rpc, { id, machine: LOCAL, nowMs: now() }, (standing) => {
       repeated = false;
@@ -109,19 +121,14 @@ export const reportTask =
       // Whatever else stands there is no report of this worker: it takes its place.
       if (!isOwn) {
         const report = { ...said, atMs: now(), from: caller };
-        return { ...report, seal: sealOf(secret, id, report) };
+        accepted = { ...report, seal: sealOf(secret, id, report) };
+        return accepted;
       }
-      if (!sameReport(standing, said)) {
-        throw fail(
-          "wrong_state",
-          "already_reported",
-          `task ${id} was already reported as ${standing.state}; this report was not recorded`,
-          "the first report stands; tell the one who gave you the task what changed in your own words",
-        );
-      }
+      if (!sameReport(standing, said)) throw alreadyReported(id, standing.state);
+      accepted = standing;
       repeated = true;
       return undefined;
     });
-    await dropSecret(tickets, id);
+    if (accepted !== undefined) await leaveReceipt(tickets, id, accepted);
     return { task: id, state: said.state, repeated };
   };

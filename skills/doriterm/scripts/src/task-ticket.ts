@@ -8,7 +8,8 @@ import { fail } from "./errors.ts";
 import { count, isRaw, parseJson, text } from "./json.ts";
 import type { ExecResult, Machine } from "./machine.ts";
 import { taskFiles } from "./task-files.ts";
-import { isHex256 } from "./task-seal.ts";
+import type { SealedReport } from "./task-report-doc.ts";
+import { isHex256, markOf } from "./task-seal.ts";
 
 export type Ticket = { readonly secret: string; readonly atMs: number };
 
@@ -16,18 +17,24 @@ export type Ticket = { readonly secret: string; readonly atMs: number };
 export const ticketFolder = (env: NodeJS.ProcessEnv = process.env, home = homedir()): string =>
   join(env["XDG_STATE_HOME"] || join(home, ".local", "state"), "doriterm", "tickets");
 
-/** The secret for task `id`; undefined when this user has none that counts. The id is checked before it is a path. */
-export const secretFor = async (
+/** The ticket for task `id`, or the receipt that took its place once the report was accepted. */
+export type Held = { readonly secret: string } | { readonly mark: string };
+
+/** Undefined when this user has nothing that counts. The id is checked before it is a path. */
+export const heldFor = async (
   folder: string,
   id: string,
   nowMs: number,
-): Promise<string | undefined> => {
+): Promise<Held | undefined> => {
   const file = await taskFiles(folder).read(id, nowMs);
-  const secret = file.kind === "found" ? text(file.value, "secret") : undefined;
-  return isHex256(secret) ? secret : undefined;
+  if (file.kind !== "found") return undefined;
+  const [secret, mark] = [text(file.value, "secret"), text(file.value, "mark")];
+  if (isHex256(secret)) return { secret };
+  return isHex256(mark) ? { mark } : undefined;
 };
 
-export const dropSecret = (folder: string, id: string): Promise<void> => taskFiles(folder).drop(id);
+export const leaveReceipt = (folder: string, id: string, report: SealedReport): Promise<void> =>
+  taskFiles(folder).replace(id, { mark: markOf(id, report), atMs: report.atMs });
 
 /** The worker's machine, its bun, and the skill's cli.ts there. */
 export type WorkerPlace = {
