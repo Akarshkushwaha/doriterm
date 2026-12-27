@@ -7,7 +7,7 @@ import type { LocalHostEndpoint, LocalHostFailure } from "../shared/bridge.ts";
 import type { HostCommand } from "./host-command.ts";
 import { StderrTail } from "./host-failure.ts";
 import { OwnPairing } from "./own-pairing.ts";
-import { runningHostOffer } from "./running-host.ts";
+import { requestRunningHost, runningHostOffer } from "./running-host.ts";
 
 export interface LocalHostOptions {
   readonly command: HostCommand;
@@ -64,7 +64,7 @@ const STDERR_TAIL = 20;
  */
 export class LocalHost {
   readonly #options: LocalHostOptions;
-  readonly #ownPairing = new OwnPairing();
+  readonly #ownPairing: OwnPairing;
   #spawning: Promise<LocalHostEndpoint> | undefined;
   #starting: Promise<LocalHostEndpoint> | undefined;
   #endpoint: LocalHostEndpoint | undefined;
@@ -72,6 +72,7 @@ export class LocalHost {
 
   constructor(options: LocalHostOptions) {
     this.#options = options;
+    this.#ownPairing = new OwnPairing((dir, request) => requestRunningHost(dir, request, this.command));
   }
 
   /** The bundled host's program. */

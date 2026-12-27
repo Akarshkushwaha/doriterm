@@ -1,7 +1,10 @@
-import { requestRunningHost, type RunningHostReply } from "./running-host.ts";
+import type { RunningHostReply } from "./running-host.ts";
 
 /** How long after its offer this app may still answer for itself; the host's offer lives as long. */
 const ANSWER_MS = 60_000;
+
+/** Asks the running host on a state folder one control request. */
+type Ask = (stateDir: string, request: Readonly<Record<string, unknown>>) => Promise<RunningHostReply>;
 
 const field = (reply: RunningHostReply, key: string): unknown =>
   reply.kind === "ok" ? Reflect.get(Object(reply.result), key) : undefined;
@@ -13,10 +16,10 @@ const field = (reply: RunningHostReply, key: string): unknown =>
  */
 export class OwnPairing {
   #until = 0;
-  readonly #ask: typeof requestRunningHost;
+  readonly #ask: Ask;
   readonly #now: () => number;
 
-  constructor(ask: typeof requestRunningHost = requestRunningHost, now: () => number = Date.now) {
+  constructor(ask: Ask, now: () => number = Date.now) {
     this.#ask = ask;
     this.#now = now;
   }

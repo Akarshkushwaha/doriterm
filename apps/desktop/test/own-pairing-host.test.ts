@@ -7,9 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DeviceStore } from "../../host/src/state/devices.ts";
 import { OwnPairing } from "../src/main/own-pairing.ts";
-import { runningHostOffer } from "../src/main/running-host.ts";
+import { requestRunningHost, runningHostOffer } from "../src/main/running-host.ts";
 
 const CLI = join(import.meta.dir, "..", "..", "host", "src", "cli.ts");
+/** The bundled host's program, which only Windows asks through. */
+const COMMAND = { file: process.execPath, args: [CLI] };
 const scratch = mkdtempSync(join(tmpdir(), "own-pairing-"));
 const stateDir = join(scratch, "host");
 const relay = new FakeRelay();
@@ -43,8 +45,8 @@ const names = (): readonly string[] => new DeviceStore(stateDir).list().map((eac
 let before: readonly string[] | undefined;
 let admitted: boolean | undefined;
 beforeAll(async () => {
-  const own = new OwnPairing();
-  const offer = await runningHostOffer(stateDir);
+  const own = new OwnPairing((dir, request) => requestRunningHost(dir, request, COMMAND));
+  const offer = await runningHostOffer(stateDir, COMMAND);
   own.offerFetched();
   // The app's page pairs as any device does; the host's own connect command stands in for it here.
   const args = [
