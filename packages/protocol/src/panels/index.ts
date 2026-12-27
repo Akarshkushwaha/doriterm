@@ -28,6 +28,7 @@ export {
   withInspector,
 } from "./ui-doc.ts";
 export type { Actor, FocusRequest, InspectorState, InspectorTab, UiDoc } from "./ui-doc.ts";
+export { type Ask, type AskAnswer, type AskChoice, drawable, readAsks, withAnswer } from "./asks-doc.ts";
 export { grantOf, withEndpoint } from "./browser-grant.ts";
 export { BROWSER_ZOOM, readBrowserZoom } from "./browser-zoom.ts";
 export type { BrowserEndpoint, BrowserGrant } from "./browser-grant.ts";
