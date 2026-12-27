@@ -13,6 +13,7 @@ Transport: JSON-RPC over unix sockets (hc: core socket; host: `host.sock` in its
 
 - Core socket order: `socket` option, `$HC_SOCKET`, `socket` key in `~/.config/herdr-core/config.toml`, hc's session default. `session` option: that session's own socket, skipping the middle two.
 - Second client (test core, other home, other host state dir): `connect({ hc: { socket, session }, rpc, events, caller, home, hostStateDir, skillStateDir })`.
+- Core or host restarts: a read, `dt.hc.doc.set` at a version and a keyed send's claim wait up to 10 s for the same socket and are sent again (`connect({ restartWaitSeconds })`; 0 = fail at once). Every other write goes out at most once: code `hc_unreachable` = nothing was sent, call again; kind `outcome_unknown` = the hint names the read that shows it.
 - Undo journal `journal.json`: in `skillStateDir`, else `$DORITERM_SKILL_STATE`, else `~/.local/state/doriterm`. Host state dir order: `mesh.md`.
 - Names: `box` = `await dt.machines.get(name)`; `term` = `dt.terminal(address)`; `m` = `await bunshin.machines.get(name)` (herdr-bunshin). `box` and `m` share one dialect: `exec`, `spawn`, `files.*`.
 - Other files: `window.md`, `browser.md` (browsers, ports), `references/bunshin.md`, `gui.md` (remote GUI apps).
@@ -91,7 +92,11 @@ Fanout:
   - Signal-ended (interrupt, kill): no `exitCode`; `signal` = number (2 after `term.interrupt()`), `signalName` = name (`SIGINT`) for the shared numbers (1, 2, 3, 6, 9, 14, 15); `reason` still `"exit"`.
 - Act: `term.send(text, { wait, force, ifStatus, timeoutSeconds, expect, key })`, `term.keys(...names)` (`"down", "enter"` — variadic key names, never an array or ANSI escape), `term.interrupt()`, `term.label(labels)`.
   - `send` → `{ started, turn, wait, duplicate }`.
-  - `expect: { name, labels, pid }` = the occupant you recorded. Any difference: `wrong_state` (code `occupant_mismatch`), nothing typed. hc keeps no agent session id: the launch `pid` tells a relaunched occupant from the recorded one.
+  - `expect: { name, labels, pid }` = the occupant you recorded. Any difference: `wrong_state` (code `occupant_mismatch`), nothing typed. The launch `pid` tells a relaunched occupant from the recorded one, but stays the same over `/new`, `/clear` and `/resume`: for those, `expect.conversation`.
+  - `term.conversation()` → `{ state: "known", agent, id }` or `{ state: "unknown", agent, reason }`. Read it when you choose the terminal; pass its `id` as `expect: { conversation: id }`. Another conversation: `wrong_state` (code `conversation_changed`). Not knowable: `wrong_state` (code `conversation_unknown`), never a pass. Both: nothing typed, key free. A missing `id`: `usage`.
+    - Known for `claude` and `omo`; for `codex` only when started with `-c 'tui.terminal_title=["thread-id"]'`. Unknown: other agents, a claude once its agents view was opened, an agent run inside ssh, a container or tmux, or with its own config folder. Read on the terminal's machine, so another machine works too (not Windows).
+    - Not closed: hc cannot check and type in one step. A switch after the check, or in its last ~10 ms, is not seen, and hc may hold the text while a person has a draft (`draft_wait`, 60 s by default). `ifStatus` does not help: a new conversation is `idle` too.
+  - CLI and MCP: `terminals conversation --address t3`, `terminals send --address t3 --text "..." --expect '{"conversation":"<id>"}'`.
   - `key` = deliver once. A claim label `dori.sent.<key>/<id>` lands BEFORE typing; a repeat or racing send → `duplicate: true`, nothing typed, even after a lost reply. `duplicate` = key taken, NOT proof of delivery (its sender may have been refused or died first): `term.read()`, and if the text is missing send under a new key. hc refused the send (`blocked`, `status_mismatch`, `finished`, `still_starting`): key free again. `still_starting` (`busy`): the program's first output has not settled in 5 s; wait for its ready line, then send again. 1 to 64 letters, digits, `.`, `_`, `:`, `-` (`<task>.<attempt>` works). Refused on the person's own terminal (never relabelled).
 - End: `term.kill()` ends the program, keeps the row. `term.remove()` drops an ended terminal's row (kills nothing; on a running one: `wrong_state`, nothing sent). `term.close()` = kill if running, then remove. Neither ends a child that left the terminal's session (`setsid`, a daemon): stop it by its pid.
 - Every act and end call checks first and refuses the person's own (`protected`), finished or not.
@@ -147,6 +152,16 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
   - `opener`: `person` (the Doriterm app opened it) or `agent` (an agent or program started it). `protected` = `opener` is `person`.
   - `blocked` rows add `why` (`permission`, `question`, `auth`, when the program said) and `message`, its own words.
 - `dt.agents.children(address, { deep })` → direct sub-agents; `deep`: whole subtree.
+- `dt.agents.start(agent, task, { args, timeoutSeconds, ...run options })` → `{ terminal, delivered, reason, message, next }`.
+  - `agent`: `claude`, `codex` or `omo` (the task goes on the command line, `args` before it), or an hc template on the machine it runs on (no `args`).
+  - `delivered`: true only when the agent was seen at work. Else `reason`: `blocked` (it asks a person first and has the task: do not resend), `error`, `exited`, `not_sent` (hc did not type a template's task), `not_seen` (no sign of work within `timeoutSeconds`, 60 by default; it runs on).
+  - Give it a `name`: a second start with that name is refused while the first is live, so a lost answer never starts two.
+- `dt.agents.wait({ for, of, since, timeoutSeconds, signal })` → `{ ended, reason, children, cursor }`. Waits on the calling terminal's children on every machine, or on the addresses in `of`.
+  - `for: "any"`: until one has news. `"all"`: until none has work under way (`finished`); an agent idle before its first turn, and a program that reports no status, count as working.
+  - Row: `address`, `name`, `happened` (`turn_ended`, `blocked`, `error`, `exited`, `lost`, `removed`), `status`, `message`, `turn`, `exitCode`, `signalName`, `next`. A `timeout` or `message` answer adds `working` and `unreadable` (its machine is away) rows, which are no news.
+  - `reason`: `news`, `finished`, `message` (someone wrote to the calling terminal), `timeout` (a check-in, `ended` false; 180 s by default), `no_children` (nothing is left to wait on).
+  - `cursor`: pass it as `since` once its rows are handled. Without `since`, all that ever happened to a child still listed is news. Name a child in `of` when it may be removed, or its machine away, before any cursor holds it.
+  - It leaves hc's own seen mark alone, so hc still types its notes about children; `notify: false` at the start turns those off.
 - `dt.agents.stop(address)` ends it and every sub-agent, a depth at a time, deepest first. Refused before anything ends if one is the person's own.
 - `dt.agents.waiting({ on, days })` → `{ rows, failed }`: every agent waiting on a person, on the machines `on` names (default all).
   - Terminal row (live terminal whose program said `blocked`): `terminal`, `why`, `text`.
@@ -208,7 +223,7 @@ Each SDK throws one class (`DoritermError`, `BunshinError`): `kind`, `code`, `me
 | `name_taken` | pick another name |
 | `not_ours` | exists, but this SDK did not create it: leave it alone |
 | `protected` | a person opened it: do not touch |
-| `auth` | credential missing or refused |
+| `auth` | credential missing or refused, or this process may not open the socket (`hc_denied`, `host_denied`): nothing was sent, starting a server does not help |
 | `quota` | a limit: reuse something or wait |
 | `busy` | another operation is running: wait and retry (`exec_slots_full`: meanwhile use a call that takes no exec slot) |
 | `wrong_state` | change the state first; the hint names the call |
@@ -239,6 +254,7 @@ Every error has a non-empty `hint` naming what to call or check next; a core err
 - **No approval step stands before the join-link tools.** To serve without them: `--exclude 'mesh_invite,mesh_join,join'`.
 - SDK-only: mesh calls that cannot be taken back (`revoke`, `leave`).
 - The guard runs under all of it: the person's terminals are `protected` here too.
+- `guide` (tool `guide`): lists the topics and groups of calls. `guide <topic>` prints that reference file, `guide <group>` its calls, `guide <group>.<call>` one call with its input, an example and the lines of the guides that name it. An SDK-only call is found too (`guide dt.browser.connect`). It reads the installed files and needs no core.
 - Command line: `bun cli.ts <group> <command> --flag value`.
   - Commands and flags are kebab-case (`workspace ensure-space --dry-run`; its MCP tool stays `workspace_ensureSpace`). A camelCase command is refused with a hint naming the kebab form.
   - List flag repeats (`--tabs a --tabs b`). Whole input: `--json '{...}'` or `--input file` (`-` = stdin), except where a command has its own `--input` (`hc machine exec`: base64 stdin). `--help` works at every level and names each command's MCP tool.
