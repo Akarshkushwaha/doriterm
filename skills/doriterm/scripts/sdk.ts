@@ -42,6 +42,8 @@ import {
 import { workspaceApi } from "./src/workspace.ts";
 import { agentsApi } from "./src/agents.ts";
 import { waitingApi } from "./src/agents-waiting.ts";
+import { agentStart } from "./src/agent-start.ts";
+import { childWait } from "./src/child-wait.ts";
 
 export { DoritermError, hasCode, isKind } from "./src/errors.ts";
 export { KINDS } from "./src/dialect/kinds.ts";
@@ -83,6 +85,9 @@ export type { InviteOptions, Member, MeshStatus } from "./src/mesh.ts";
 export type { Op } from "./src/ops.ts";
 export type { AgentRow, AgentStatus } from "./src/agents.ts";
 export type { AgentKind } from "./src/agent-kind.ts";
+export type { AgentStart, AgentStartOptions, UndeliveredReason } from "./src/agent-start.ts";
+export type { ChildCursor, ChildHappened, ChildNews, ChildrenWait } from "./src/child-news.ts";
+export type { ChildWaitOptions } from "./src/child-wait.ts";
 export type { AnswerOptions, AnswerOutcome } from "./src/agents-answer.ts";
 export type {
   WaitingFailure,
@@ -178,7 +183,12 @@ export const connect = (options: ConnectOptions = {}) => {
       return terminalHandle(rpc, started.address, caller);
     },
     events: subscriptions.events,
-    agents: { ...agentsApi(rpc, caller), ...waitingApi(rpc, caller) },
+    agents: {
+      ...agentsApi(rpc, caller),
+      ...waitingApi(rpc, caller),
+      wait: childWait({ rpc, caller, events: subscriptions.events }),
+      start: agentStart({ rpc, caller, events: subscriptions.events }),
+    },
     workspace,
     panes,
     palette: paletteApi({ ...windowDeps, caller }, panes, workspace),
