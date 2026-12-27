@@ -2,13 +2,14 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { answerQuestionWidget, askUserAnswerText, askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
+import { askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
 import {
   focusedComponent,
   resolveEditorCursor,
   type EditorUiSurface,
   type FocusedTuiSurface,
 } from "./editor-cursor.ts";
+import { questionKeys } from "./question-keys.ts";
 
 const ESC = "\u001b";
 const ST = `${ESC}\\`;
@@ -25,6 +26,9 @@ const BEACON_MS = 1500;
 const MAX_KEPT_BLOB_CHARS = 8 * 1024 * 1024;
 const ACK_TIMEOUT_MS = 1500;
 const HELLO_RETRY_MS = 2000;
+/** A surface whose frames nobody answers for this long is drawn by no view: people see omo's own cells. */
+const UNWATCHED_MS = 10_000;
+const QUESTION_NOTE = "dock/question";
 
 type Op = unknown[];
 interface Node {
@@ -257,6 +261,7 @@ export default function (pi: ExtensionAPI) {
   let uiContext: {
     ui: EditorUiSurface & {
       setEditorText?: (text: string) => void;
+      notify?: (message: string, type?: "info") => void;
       onTerminalInput: (handler: (data: string) => unknown) => unknown;
     };
   } | null = null;
@@ -291,6 +296,10 @@ export default function (pi: ExtensionAPI) {
   let tps: number | null = null;
   let streamStart = 0;
   let ticks = 0;
+  /** When the first frame no view has answered was sent. */
+  let unansweredSince: number | null = null;
+  /** The frame that carries a question's latest answers to the views: 0 once one has drawn it, Infinity until it is sent. */
+  let answersFrame = 0;
   const picker = { open: false, query: "", cursor: 0, active: "" };
   const slashMenu: {
     open: boolean;
@@ -431,6 +440,8 @@ export default function (pi: ExtensionAPI) {
     if (ops.length === 0) return;
     inflight = true;
     seq += 1;
+    unansweredSince ??= Date.now();
+    if (answersFrame === Infinity) answersFrame = seq;
     write("f", { sf: SURFACE, s: seq, ops });
     ackTimer = setTimeout(() => {
       releaseFrame();
@@ -448,6 +459,7 @@ export default function (pi: ExtensionAPI) {
   };
 
   const acked = (): void => {
+    unansweredSince = null;
     releaseFrame();
     schedule();
   };
@@ -710,6 +722,41 @@ export default function (pi: ExtensionAPI) {
     else if (!wanted && there) remove(id);
   };
 
+  const watched = (): boolean => unansweredSince === null || Date.now() - unansweredSince < UNWATCHED_MS;
+
+  const addQuestion = (requestId: string, request: Record<string, unknown>): void => {
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("ask")}`;
+    pendingQuestions.set(requestId, id);
+    add(parent, askUserQuestionNode(id, request));
+  };
+
+  const questions = questionKeys({
+    focused: () => focusedComponent(hostTui),
+    watched,
+    cardOf: (requestId) => pendingQuestions.get(requestId),
+    props: (cardId) => find(cardId)?.p,
+    mount: addQuestion,
+    answer: (cardId, answers) => {
+      // Sent even when it is what the program held already: a card keeps its own click until then.
+      setProps(cardId, { answers });
+      answersFrame = Infinity;
+      hostTui?.requestRender?.();
+    },
+    shown: () => answersFrame === 0,
+    composed: () => uiContext?.ui.getEditorText?.() ?? "",
+    compose: (text) => {
+      uiContext?.ui.setEditorText?.(text);
+      scheduleEditorSync();
+    },
+    say: (text) => {
+      const note = (): Node => ({ id: QUESTION_NOTE, k: "text", p: { text, tone: "warn" } });
+      present(QUESTION_NOTE, text !== "", "dock", note, "dock/editor");
+      put(QUESTION_NOTE, { text });
+    },
+    tell: (text) => uiContext?.ui.notify?.(text, "info"),
+  });
+
   const account = (usage: unknown): void => {
     const counts = (usage ?? {}) as {
       input?: unknown;
@@ -851,6 +898,9 @@ export default function (pi: ExtensionAPI) {
   const tick = (): void => {
     write("o", { id: SURFACE, adopt: true });
     ticks += 1;
+    questions.showWaiting();
+    // An empty change is still answered: while a question waits, this tells within seconds whether a view draws it.
+    if (pendingQuestions.size > 0) setProps("dock/editor", {});
     syncEditor();
     refreshChrome();
     if (ticks % 7 === 1) void refreshBranch();
@@ -955,6 +1005,7 @@ export default function (pi: ExtensionAPI) {
     }
     opened = true;
     publish();
+    questions.showWaiting();
     syncEditor();
     refreshChrome();
     void refreshBranch();
@@ -1099,6 +1150,7 @@ export default function (pi: ExtensionAPI) {
         pickerKey(data);
         return { consume: true };
       }
+      if (opened && questions.key(data)) return { consume: true };
       if (opened && slashMenu.open && slashMenuKey(data)) return { consume: true };
       if (opened && isEnterKey(data)) {
         const redirect = SLASH_REDIRECTS.get((uiContext?.ui.getEditorText?.() ?? "").trim());
@@ -1128,9 +1180,19 @@ export default function (pi: ExtensionAPI) {
       helloRetryTimer = null;
       active = true;
       void open();
-    } else if (verb === "e" && json["ev"] === "ack") acked();
-    else if (verb === "e" && json["ev"] === "gone" && opened) publish();
-    else if (verb === "e" && json["ev"] === "change" && json["id"] === MODEL_ID && typeof json["value"] === "string") {
+    } else if (verb === "e" && json["ev"] === "ack") {
+      if (typeof json["s"] === "number" && json["s"] >= answersFrame) answersFrame = 0;
+      acked();
+    } else if (verb === "e" && json["ev"] === "gone" && opened) {
+      unansweredSince = null;
+      if (answersFrame > 0) answersFrame = Infinity;
+      publish();
+    } else if (
+      verb === "e" &&
+      json["ev"] === "change" &&
+      json["id"] === MODEL_ID &&
+      typeof json["value"] === "string"
+    ) {
       const [provider, ...rest] = json["value"].split("/");
       const model = sessionCtx?.modelRegistry.find(provider ?? "", rest.join("/"));
       void (model === undefined ? Promise.resolve(false) : pi.setModel(model)).then(refreshChrome);
@@ -1183,10 +1245,7 @@ export default function (pi: ExtensionAPI) {
       const node = find(json["id"]);
       const item = json["item"];
       const previous = (node?.p["answers"] as Record<string, unknown> | undefined) ?? {};
-      const answers = typeof item === "string" ? { ...previous, [item]: json["value"] } : previous;
-      setProps(json["id"], { answers });
-      const text = askUserAnswerText(answers);
-      if (text !== "") uiContext?.ui.setEditorText?.(text);
+      questions.picked(json["id"], typeof item === "string" ? { ...previous, [item]: json["value"] } : previous);
     } else if (
       verb === "e" &&
       json["ev"] === "action" &&
@@ -1197,16 +1256,8 @@ export default function (pi: ExtensionAPI) {
       // While a blocking question waits, omo's own question widget has the focus, and nothing an extension can send
       // resolves it: pi.sendUserMessage is refused mid-turn without a delivery mode and, with one, only queues behind
       // the question. So a lone single-select answer is typed into that widget as its choice number, once the widget
-      // is confirmed to be showing this very question, and the picks the composer was holding are dropped. Any other
-      // answer stays in the composer for the user to send.
-      const cardId = json["id"];
-      const requestId = [...pendingQuestions].find(([, id]) => id === cardId)?.[0] ?? "";
-      if (answerQuestionWidget(focusedComponent(hostTui), requestId, find(cardId)?.p["items"], json["value"])) {
-        uiContext?.ui.setEditorText?.("");
-      } else {
-        const text = askUserAnswerText(json["value"]);
-        if (text !== "") uiContext?.ui.setEditorText?.(text);
-      }
+      // is confirmed to be showing this very question. Any other answer stays in the composer for the user to send.
+      questions.submit(json["id"], json["value"]);
     }
     return { consume: true };
   };
@@ -1215,15 +1266,14 @@ export default function (pi: ExtensionAPI) {
     const request =
       typeof event?.request === "object" && event.request !== null ? (event.request as Record<string, unknown>) : {};
     const requestId = askUserRequestId(request);
-    if (!opened || requestId === "" || pendingQuestions.has(requestId)) return;
-    const parent = currentTurn ?? "main";
-    const id = `${parent}/${nextId("ask")}`;
-    pendingQuestions.set(requestId, id);
-    add(parent, askUserQuestionNode(id, request));
+    if (requestId === "") return;
+    questions.asked(requestId, request);
+    if (opened && !pendingQuestions.has(requestId)) addQuestion(requestId, request);
   });
 
   pi.events.on("ask-user:closed", (event: { requestId?: unknown }) => {
     const requestId = typeof event?.requestId === "string" ? event.requestId : "";
+    questions.closed(requestId);
     const id = pendingQuestions.get(requestId);
     if (id === undefined) return;
     pendingQuestions.delete(requestId);

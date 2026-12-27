@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,6 +7,7 @@ import { readExtensionSource } from "../../apps/host/src/skill/bundle-macro.ts";
 import type { DspNode } from "../../apps/web/src/dsp/document.ts";
 import { SUPPORTED_KINDS } from "../../apps/web/src/dsp/kinds.tsx";
 import { DspSession } from "../../apps/web/src/dsp/session.ts";
+import { type OmoAsked, OmoQuestion } from "./omo-question.ts";
 
 const extensionDir = mkdtempSync(join(tmpdir(), "dh-dsp-ext-"));
 for (const file of readExtensionSource("doriterm-dsp")) {
@@ -115,7 +116,14 @@ interface Harness {
   readonly root: () => DspNode | undefined;
   readonly waitFor: (predicate: (root: DspNode) => boolean, label: string) => Promise<DspNode>;
   readonly setEditorTextCalls: () => readonly string[];
+  /** What omo's own view was told to say. */
+  readonly notices: () => readonly string[];
   readonly setFocused: (component: unknown) => void;
+  /** The view goes away: no frame is answered any more. */
+  readonly stopAnswering: () => void;
+  readonly answerAgain: () => void;
+  /** The next frame the extension writes. */
+  readonly frameSent: () => Promise<void>;
 }
 
 function findNode(node: DspNode, id: string): Record<string, unknown> | undefined {
@@ -176,6 +184,7 @@ async function createHarness(options: {
   readonly exposeFocusedEditor: boolean;
   readonly goalStoreFile?: string;
   readonly commands?: readonly { name: string; description: string }[];
+  readonly focused?: unknown;
 }): Promise<Harness> {
   const editor = new FakeTuiEditor();
   const encoder = new TextEncoder();
@@ -183,12 +192,15 @@ async function createHarness(options: {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
   const busHandlers = new Map<string, (event: unknown) => void>();
   const setEditorTextCalls: string[] = [];
+  const notices: string[] = [];
   let inputListener: ((data: string) => unknown) | null = null;
-  let focused: unknown = editor;
+  let focused: unknown = options.focused ?? editor;
+  let answering = true;
+  let onFrame: (() => void) | undefined;
 
   const session = new DspSession(
     {
-      reply: (bytes) => inputListener?.(decoder.decode(bytes)),
+      reply: (bytes) => (answering ? inputListener?.(decoder.decode(bytes)) : undefined),
       size: () => ({ cols: 80, cellWidth: 8, cellHeight: 17 }),
       dark: () => true,
       line: () => 0,
@@ -221,6 +233,7 @@ async function createHarness(options: {
     ui: {
       getEditorText: () => editor.getText(),
       setEditorText: (text: string) => setEditorTextCalls.push(text),
+      notify: (text: string) => notices.push(text),
       onTerminalInput: (handler: (data: string) => unknown) => {
         inputListener = handler;
         return () => {
@@ -229,7 +242,12 @@ async function createHarness(options: {
       },
       setWidget: (_name: string, factory: (tui: unknown) => unknown) => {
         factory({
-          terminal: { write: (data: string) => session.read(encoder.encode(data)) },
+          terminal: {
+            write: (data: string) => {
+              session.read(encoder.encode(data));
+              if (data.includes("_dsp;f;")) onFrame?.();
+            },
+          },
           ...(options.exposeFocusedEditor ? { getFocusedComponent: () => focused } : {}),
         });
       },
@@ -307,9 +325,17 @@ async function createHarness(options: {
     root,
     waitFor,
     setEditorTextCalls: () => [...setEditorTextCalls],
+    notices: () => [...notices],
     setFocused: (component) => {
       focused = component;
     },
+    stopAnswering: () => {
+      answering = false;
+    },
+    answerAgain: () => {
+      answering = true;
+    },
+    frameSent: () => new Promise((resolve) => (onFrame = resolve)),
   };
 }
 
@@ -719,7 +745,7 @@ describe("doriterm-dsp pending questions", () => {
     harness.sendEvent({ ev: "change", id, item: "q0", value: "B" });
     harness.sendEvent({ ev: "action", id, act: "submit", value: { q0: "B" } });
 
-    expect(widget.keys).toEqual(["2"]);
+    expect(widget.keys.at(-1)).toBe("2");
     expect(harness.setEditorTextCalls()).toEqual(["B", ""]);
 
     harness.fireBusEvent("ask-user:closed", { requestId: "r1" });
@@ -777,6 +803,246 @@ describe("doriterm-dsp pending questions", () => {
       expect(harness.setEditorTextCalls()).toEqual(["B", "B"]);
     });
   }
+});
+
+describe("the answer omo receives from a question drawn natively (#5503)", () => {
+  const ENTER = "\r";
+  const ESC = "\u001b";
+  const UP = "\u001b[A";
+  const DOWN = "\u001b[B";
+  const BACKSPACE = "\u007f";
+  const one = { id: "db", question: "Which database?", options: [{ label: "production" }, { label: "local" }] };
+  const two = { id: "when", question: "When?", options: [{ label: "now" }, { label: "tonight" }] };
+  type Questions = OmoAsked["questions"];
+  /**
+   * A pick on the card (`!label`, or `!question=label`), its Submit, a wait until the page marks a choice (`?label`), or a
+   * key as omo's terminal input gets it.
+   */
+  type Step = string;
+  const SUBMIT = "!!submit";
+
+  const ask = async (questions: Questions, request: Partial<OmoAsked> = {}) => {
+    const harness = await createHarness({ exposeFocusedEditor: true });
+    const asked = { requestId: "r1", waitForAnswer: true, questions, ...request };
+    const omo = new OmoQuestion(asked);
+    harness.setFocused(omo);
+    harness.fireBusEvent("ask-user:asked", { request: asked });
+    const card = async () =>
+      findOneByKind(
+        await harness.waitFor((node) => findOneByKind(node, "questions") !== undefined, "the card"),
+        "questions",
+      );
+    const id = (await card())?.id ?? "";
+    const answers: Record<string, unknown> = {};
+    const marked = async (label: string | undefined) => {
+      const shows = (node: DspNode): boolean =>
+        Object.is((findOneByKind(node, "questions")?.p["answers"] as Record<string, unknown>)?.["db"], label);
+      await harness.waitFor(shows, `the card marks ${String(label)}`);
+    };
+    const step = async (each: Step): Promise<void> => {
+      if (each.startsWith("?")) await marked(each.slice(1));
+      else if (each === SUBMIT) harness.sendEvent({ ev: "action", id, act: "submit", value: answers });
+      else if (each.startsWith("!")) {
+        const [item, label] = each.includes("=") ? each.slice(1).split("=") : [questions[0]?.id, each.slice(1)];
+        const multi = questions.find((question) => question.id === item)?.multiSelect === true;
+        const value = multi ? label?.split("+") : label;
+        answers[item ?? ""] = value;
+        harness.sendEvent({ ev: "change", id, item, value });
+      } else harness.sendKey(each, () => omo.received ?? omo.handleInput(each));
+      await Promise.resolve();
+    };
+    const run = (steps: readonly Step[]) =>
+      steps.reduce<Promise<void>>((before, each) => before.then(() => step(each)), Promise.resolve());
+    const note = async (text: string) => {
+      const says = (node: DspNode): boolean => String(findNode(node, "dock/question")?.["text"] ?? "").includes(text);
+      await harness.waitFor(says, `the page says "${text}"`);
+    };
+    return { harness, omo, run, note, marked };
+  };
+
+  const answered: ReadonlyArray<[string, readonly Step[], string]> = [
+    ["the picked second choice, by Enter", ["!local", ENTER], "db=local"],
+    ["the picked first choice, by Enter", ["!production", ENTER], "db=production"],
+    ["the last of three picks", ["!local", "!production", "!local", "?local", ENTER], "db=local"],
+    ["the pick, with Ctrl+Enter", ["!local", "\u001b[13;5u"], "db=local"],
+    ["the pick, with the numpad's Enter", ["!local", "\u001b[57414u"], "db=local"],
+    ["the pick, when Space was pressed beside it", ["!local", " ", ENTER], "db=local"],
+    ["the pick, when Tab was pressed beside it", ["!local", "\t", ENTER], "db=local"],
+    ["the pick, when c was pressed beside it", ["!local", "c", ENTER], "db=local"],
+    ["the choice the arrows marked", ["!production", DOWN, "?local", ENTER], "db=local"],
+    ["the choice the arrows marked with no pick before", [DOWN, DOWN, "?local", ENTER], "db=local"],
+    ["the choice an arrow marked from below", [UP, UP, "?production", ENTER], "db=production"],
+    ["the number pressed, at once, as the card shows it", ["2"], "db=local"],
+    ["the choice Space marked", [" ", "?production", ENTER], "db=production"],
+    ["the pick, sent by the card's Submit", ["!local", SUBMIT], "db=local"],
+    ["an own answer as typed", ["m", "y", " ", "d", "b", ENTER], "db=my db"],
+    ["a pick made after an own answer was begun", ["m", "y", "!local", ENTER], "db=local"],
+    ["an own answer typed after a pick", ["!local", "m", "y", ENTER], "db=my"],
+    ["the pick made after Esc left an own answer", ["m", "y", ESC, "!local", ENTER], "db=local"],
+  ];
+  for (const [label, steps, received] of answered) {
+    test(`is ${label}`, async () => {
+      const { omo, run, harness } = await ask([one]);
+      await run(steps);
+      expect(omo.received).toBe(received);
+      // Nothing of the answer stays behind for the next Enter to send as a message.
+      expect(harness.setEditorTextCalls().at(-1) ?? "").toBe("");
+    });
+  }
+
+  const unsent: ReadonlyArray<[string, Questions, readonly Step[], string]> = [
+    ["no choice is picked", [one], [ENTER], "no choice is picked"],
+    ["no choice is picked, however often Enter comes", [one], [ENTER, ENTER, ENTER], "no choice is picked"],
+    ["an arrow's mark is not on the page yet", [one], [DOWN, ENTER], "the choice changed"],
+    ["Space's mark is not on the page yet", [one], [" ", ENTER], "the choice changed"],
+    ["the pick changed and no page shows it yet", [one], ["!local", "!production", ENTER], "the choice changed"],
+    ["the pick was taken back", [one], ["!local", BACKSPACE, ENTER], "no choice is picked"],
+    ["the own answer is empty", [one], ["m", BACKSPACE, ENTER], "own answer is empty"],
+    ["Submit comes without a pick", [one], [SUBMIT], "no choice is picked"],
+    ["there are two questions", [one, two], ["!db=local", "!when=tonight", ENTER, ENTER, ENTER], "several answers"],
+    ["there are two questions and numbers are pressed", [one, two], ["1", "1", ENTER, ENTER], "several answers"],
+    ["there are two questions and only a number is pressed", [one, two], ["1"], "several answers"],
+    ["there are two questions, by Submit", [one, two], ["!db=local", "!when=tonight", SUBMIT], "several answers"],
+    ["several may be chosen", [{ ...one, multiSelect: true }], ["!local", ENTER, "\t", ENTER], "several answers"],
+  ];
+  for (const [label, questions, steps, why] of unsent) {
+    test(`is none, and the page says why, when ${label}`, async () => {
+      const { omo, run, note, harness } = await ask(questions);
+      await run(steps);
+      expect(omo.received).toBeUndefined();
+      // Nothing waits in omo's widget either: a timeout or Esc would report it.
+      expect(omo.draft()).toBe("");
+      await note(why);
+      if (steps.at(-1) !== SUBMIT) expect(harness.notices().at(-1)).toContain(why);
+    });
+  }
+
+  test("two questions: Esc leaves omo's question with no answer nobody chose, and the picks stand in the composer", async () => {
+    const { omo, run, harness } = await ask([one, two]);
+    await run(["!db=local", "!when=tonight", "1", ENTER, ESC]);
+    expect(omo.received).toBe("cancelled");
+    expect(harness.setEditorTextCalls().at(-1)).toBe("local, tonight");
+  });
+
+  test("what another device picks last is marked on every card and is what Enter sends", async () => {
+    const { omo, run, marked } = await ask([one]);
+    await run(["!production", "!local"]);
+    await marked("local");
+    // omo's own marker stands there too, for a device that shows omo's cells.
+    expect(omo.state.highlightIndex).toBe(1);
+    await run([ENTER]);
+    expect(omo.received).toBe("db=local");
+  });
+
+  test("a half-typed message is back in the composer after the answer, and after the question closed without one", async () => {
+    const { harness, run } = await ask([one]);
+    harness.editor.insert("fix the te");
+    await run(["!local", ENTER]);
+    expect(harness.setEditorTextCalls()).toEqual(["local", "fix the te"]);
+
+    const second = await ask([one]);
+    second.harness.editor.insert("fix the te");
+    await second.run(["!local"]);
+    second.harness.fireBusEvent("ask-user:closed", { requestId: "r1" });
+    expect(second.harness.setEditorTextCalls()).toEqual(["local", "fix the te"]);
+  });
+
+  test("text pasted into an own answer stands in the composer before Enter sends it", async () => {
+    const { harness, run, omo } = await ask([one]);
+    await run(["m"]);
+    await run(["\u001b[200~pasted\u001b[201~"]);
+    expect(harness.setEditorTextCalls().at(-1)).toContain("pasted");
+    expect(omo.received).toBeUndefined();
+  });
+
+  test("an own answer stands in the composer while it is typed, and no choice stays marked beside it", async () => {
+    const { run, marked, note, harness } = await ask([one]);
+    await run(["!local", "m", "y"]);
+    await marked(undefined);
+    await note("Your own answer");
+    expect(harness.notices()).toEqual([]);
+    expect(harness.setEditorTextCalls().at(-1)).toBe("my");
+  });
+
+  test("another question that takes omo's widget is not answered by the pick made for the first", async () => {
+    const { harness, run, note } = await ask([one]);
+    await run(["!local"]);
+    const other = { ...one, id: "delete", options: [{ label: "delete all" }, { label: "keep" }] };
+    const next = new OmoQuestion({ requestId: "r2", questions: [other] });
+    harness.setFocused(next);
+    harness.sendKey(ENTER, () => next.handleInput(ENTER));
+    expect(next.received).toBeUndefined();
+    await note("no choice is picked");
+    await harness.waitFor(
+      (node) => findAllNodes(node, (each) => each.k === "questions").length === 2,
+      "the other question has a card too",
+    );
+  });
+
+  test("a card that offers other choices than omo's widget answers nothing and says so", async () => {
+    const { harness, run, note } = await ask([one]);
+    await run(["!local"]);
+    const changed = { ...one, options: [{ label: "local" }, { label: "production" }] };
+    const omo = new OmoQuestion({ requestId: "r1", questions: [changed] });
+    harness.setFocused(omo);
+    harness.sendKey(ENTER, () => omo.handleInput(ENTER));
+    harness.sendKey("2", () => omo.handleInput("2"));
+    expect(omo.received).toBeUndefined();
+    await note("does not match");
+  });
+
+  test("a waiting question in a widget this side cannot read takes no Enter, and its Esc still works", async () => {
+    const { harness, note } = await ask([one]);
+    const keys: string[] = [];
+    harness.setFocused({ handleInput: () => undefined });
+    harness.sendKey(ENTER, () => keys.push(ENTER));
+    harness.sendKey(ESC, () => keys.push(ESC));
+    expect(keys).toEqual([ESC]);
+    await note("does not match");
+  });
+
+  test("Enter in the composer is untouched while a question waits that does not hold the keyboard", async () => {
+    const { harness, run } = await ask([one], { waitForAnswer: false });
+    harness.setFocused(harness.editor);
+    const keys: string[] = [];
+    await run(["!local"]);
+    harness.sendKey(ENTER, () => keys.push(ENTER));
+    expect(keys).toEqual([ENTER]);
+    expect(harness.setEditorTextCalls()).toEqual(["local"]);
+  });
+
+  test("a question asked before the surface was open gets its card, and Enter alone does not answer it", async () => {
+    const omo = new OmoQuestion({ requestId: "r1", waitForAnswer: true, questions: [one] });
+    const harness = await createHarness({ exposeFocusedEditor: true, focused: omo });
+    await harness.waitFor((node) => findOneByKind(node, "questions") !== undefined, "the waiting question's card");
+    harness.sendKey(ENTER, () => omo.handleInput(ENTER));
+    expect(omo.received).toBeUndefined();
+  });
+
+  test("with no view drawing the surface, omo's own widget is what people see, and its keys are left alone", async () => {
+    const { harness, omo, run } = await ask([one]);
+    harness.stopAnswering();
+    const now = Date.now();
+    await harness.fire("tool_execution_start", { toolCallId: "t1", toolName: "read", args: {} });
+    await harness.frameSent();
+    const clock = spyOn(Date, "now").mockReturnValue(now + 60_000);
+    cleanups.push(async () => clock.mockRestore());
+    await run([DOWN]);
+    expect(omo.state.highlightIndex).toBe(1);
+
+    // The view is back: the next sign of life is answered, and Enter waits for a choice on the card again.
+    const heard = harness.frameSent();
+    harness.answerAgain();
+    await heard;
+    await run([ENTER]);
+    expect(omo.received).toBeUndefined();
+
+    harness.stopAnswering();
+    await harness.frameSent();
+    clock.mockReturnValue(now + 120_000);
+    await run([ENTER]);
+    expect(omo.received).toBe("db=local");
+  });
 });
 
 describe("doriterm-dsp composer slash commands", () => {
