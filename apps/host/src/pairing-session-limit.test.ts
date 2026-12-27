@@ -8,17 +8,13 @@ import { generateToken } from "./auth.ts";
 import { type Host, startHost } from "./host.ts";
 import { openE2eeClient } from "./testing/e2ee-client.ts";
 import { createHcSession, HELLO, type HcSession } from "./testing/hc-session.ts";
-import { appOffer } from "./testing/app-offer.ts";
+import { appOffer, scriptOffer } from "./testing/app-offer.ts";
 import { ownerLetsIn } from "./testing/owner.ts";
 
 setDefaultTimeout(30_000);
 const stateDir = mkdtempSync(join(tmpdir(), "dh-pair-limit-"));
 let session: HcSession;
 let host: Host;
-
-async function linkOffer(): Promise<ReturnType<typeof parsePairingUrl>> {
-  return parsePairingUrl((await appOffer(stateDir)).url);
-}
 
 const endpoint = (): string => {
   const url = host.e2ee?.url;
@@ -57,14 +53,14 @@ afterAll(async () => {
 
 test("a pairing at the plan's session limit pairs and answers hello, then closes 4429 instead of staying open as a workspace (#1271)", async () => {
   const first = generateX25519();
-  const firstOffer = await linkOffer();
+  const firstOffer = parsePairingUrl((await scriptOffer(stateDir)).url);
   // The first device pairs and keeps its pairing session as its workspace: the host's one session.
   const workspace = await pairing(firstOffer, "laptop", first);
   workspace.link.send(HELLO);
   await workspace.reader.line();
 
   // The second one shows its digits, and the owner types them.
-  const second = await pairing(await linkOffer(), "phone", generateX25519(), true);
+  const second = await pairing(parsePairingUrl((await appOffer(stateDir)).url), "phone", generateX25519(), true);
   expect(new TextDecoder().decode(await second.reader.line())).toContain("waiting");
   await ownerLetsIn(stateDir, second.link.handshakeHash);
   second.link.send(HELLO);

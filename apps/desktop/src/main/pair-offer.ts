@@ -89,7 +89,8 @@ function pairOffer(value: unknown): Extract<PairOfferAnswer, { state: "pending" 
   const mcpScopes: unknown = Reflect.get(value, "mcpScopes");
   if (mcpScopes !== undefined && !(Array.isArray(mcpScopes) && mcpScopes.every((scope) => typeof scope === "string")))
     return undefined;
-  const offer: PairOffer = { code, link, opens, hostId, fingerprint, expiresAt, slot, codeUsable };
+  const asks = Reflect.get(value, "asks") === true;
+  const offer: PairOffer = { code, link, opens, hostId, fingerprint, expiresAt, slot, codeUsable, asks };
   return {
     ...offer,
     ...(phoneLink === undefined ? {} : { phoneLink }),

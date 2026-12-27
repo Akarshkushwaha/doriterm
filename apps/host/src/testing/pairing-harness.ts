@@ -40,7 +40,7 @@ export function pairingHost(
   const logs: string[] = [];
   const log = (line: string): void => void logs.push(line);
   const pairing = new PairingStore(dir, log);
-  const unasked = options.asks === true ? undefined : passOf("app");
+  const unasked = options.asks === true ? undefined : passOf("script-device");
   const offer = pairing.offer(
     Date.now(),
     options.meshOffer === true,

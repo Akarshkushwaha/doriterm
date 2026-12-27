@@ -17,6 +17,8 @@ import { type Scope, scopesOf } from "./scopes.ts";
 
 const FILE = "devices.json";
 export const DEVICES_FILE = FILE;
+/** Whether an app ever used this host. An app that is not in the records, or no more, still counts. */
+export const APP_FILE = "app-uses-host.json";
 
 export interface PairedDevice {
   /** base64url of the device's X25519 static public key. */
@@ -36,7 +38,7 @@ export interface Pairing {
   readonly name: string;
   readonly fingerprint: string;
   readonly pairedAt: string;
-  /** Nobody was asked, as it was the first device of this host: it stands for as long as the device is paired. */
+  /** Nobody was asked, as a script connected the first device of this host: it stands for as long as the device is paired. */
   readonly unasked?: true | undefined;
   /** Its device was disconnected here, so a pairing without this whose device is gone tells of a damaged list. */
   readonly ended?: true | undefined;
@@ -69,6 +71,26 @@ export class DeviceStore {
     this.#path = join(this.#dir, FILE);
     this.#lockTimeoutMs = options.lockTimeoutMs;
     this.#heard = options.paired;
+  }
+
+  /** Notes that an app uses this host, before the app can do anything here. A note that cannot be written throws. */
+  noteApp(): void {
+    writePrivateJson(join(this.#dir, APP_FILE), { version: 1, used: true });
+  }
+
+  /**
+   * Whether an app ever used this host; undefined when that is not certain: the note cannot be read, or is not there though
+   * this host has run, as after an update from a version that wrote none.
+   */
+  appUses(): boolean | undefined {
+    try {
+      const note = readJson(join(this.#dir, APP_FILE));
+      if (note === undefined) return existsSync(join(this.#dir, HOST_KEYS_FILE)) ? undefined : false;
+      const used: unknown = Reflect.get(Object(note), "used");
+      return typeof used === "boolean" ? used : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   list(): readonly PairedDevice[] {

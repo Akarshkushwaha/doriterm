@@ -248,9 +248,11 @@ export function createHostOwner(target: HostOwnerTarget, installCore?: () => Pro
         onUnavailable: unavailable,
         tooOldMessage,
       });
-      // An assistant pairs for MCP only: an older host's offer, which does not say so, is not shown.
-      const ordinary = request === "open-agent" && answer.state === "pending" && answer.offer.mcp === undefined;
-      return ordinary ? unavailable(tooOldMessage) : answer;
+      if (answer.state !== "pending") return answer;
+      // Whoever uses an invite is asked for the six digits, and an assistant pairs for MCP only: an older host's offer, which
+      // does not say so, is not shown.
+      const { asks, mcp } = answer.offer;
+      return asks && (request !== "open-agent" || mcp !== undefined) ? answer : unavailable(tooOldMessage);
     },
     pairedDevices: () =>
       runOwnerOp(target, {

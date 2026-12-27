@@ -1,7 +1,7 @@
 import type { HostIdentity } from "@doriface/crypto";
 import { type PairingOfferView, pairingOfferView } from "./pair-offer.ts";
 import { type DeviceStore, deviceIdOf, type PairedDevice } from "./state/devices.ts";
-import { SHORT_OFFER_TTL_MS, type UnaskedPass } from "./state/first-device.ts";
+import { SHORT_OFFER_TTL_MS } from "./state/first-device.ts";
 import type { PairingStore, PendingPairing } from "./state/pairing.ts";
 
 export interface PairedDeviceView {
@@ -27,13 +27,7 @@ export interface PairOffersOptions {
   readonly pairing: PairingStore;
   readonly devices: DeviceStore;
   /** Opens a fresh offer, replacing any pending one (the running host's `pairDevice`); `agent` asks for approval. */
-  readonly open: (
-    agent: boolean,
-    ttlMs: number | undefined,
-    unasked: UnaskedPass | undefined,
-  ) => Promise<PendingPairing>;
-  /** The decision on an offer of this surface that asks nobody (`passFor`); undefined, and it asks. */
-  readonly pass: () => UnaskedPass | undefined;
+  readonly open: (agent: boolean, ttlMs: number | undefined) => Promise<PendingPairing>;
   readonly relayUrl: string;
   /** Whether an agent's pairing waits for an owner's approval now (the host's pending joins). */
   readonly agentWaiting?: (() => boolean) | undefined;
@@ -49,18 +43,20 @@ export interface PairOffersOptions {
  */
 export class PairOffers {
   readonly #options: PairOffersOptions;
-  #opened:
-    { readonly expiresAt: number; readonly at: number; readonly agent: boolean; readonly asks: boolean } | undefined;
+  #opened: { readonly expiresAt: number; readonly at: number; readonly agent: boolean } | undefined;
 
   constructor(options: PairOffersOptions) {
     this.#options = options;
   }
 
-  /** Opens an offer to show: an agent's lives as any does, a device's two minutes unless `ttlMs` says otherwise. */
-  async open(agent = false, ttlMs = agent ? undefined : SHORT_OFFER_TTL_MS, always = false): Promise<PairState> {
-    const pass = agent || always ? undefined : this.#options.pass();
-    const offer = await this.#options.open(agent, ttlMs, pass);
-    this.#opened = { expiresAt: offer.expiresAt, at: this.#now(), agent, asks: pass === undefined };
+  /**
+   * Opens an offer to show, which always asks: an agent's lives as any does, a device's two minutes unless `ttlMs` says
+   * otherwise. Only an app opens one here, so the mark that an app uses this host is written first.
+   */
+  async open(agent = false, ttlMs = agent ? undefined : SHORT_OFFER_TTL_MS): Promise<PairState> {
+    this.#options.devices.noteApp();
+    const offer = await this.#options.open(agent, ttlMs);
+    this.#opened = { expiresAt: offer.expiresAt, at: this.#now(), agent };
     return { state: "pending", offer: this.#view(offer) };
   }
 
@@ -75,14 +71,10 @@ export class PairOffers {
     // A device that paired with this offer is still named while the next invitation is open (#5394).
     const device = this.#pairedSince(opened.at);
     if (device !== null) return { state: "paired", device };
-    // An offer that asks is spent when its handshake confirms; until an owner approves, no device is stored.
+    // The offer is spent when its handshake confirms; until an owner approves, no device is stored. One that was taken by a
+    // mesh invite, or whose device was turned down, has ended.
     const { agentWaiting, deviceWaiting } = this.#options;
-    if ((opened.agent ? agentWaiting : deviceWaiting)?.() === true) return { state: "approval" };
-    if (opened.agent || opened.asks) return { state: "expired" };
-    // A mesh invite that took an unused offer's place ends it, and so does an owner who said no to a device that had to ask;
-    // an offer consumed before its device was recorded reads paired.
-    const asked = pending !== undefined || this.#options.pass() === undefined;
-    return asked ? { state: "expired" } : { state: "paired", device };
+    return { state: (opened.agent ? agentWaiting : deviceWaiting)?.() === true ? "approval" : "expired" };
   }
 
   #view(offer: PendingPairing): PairingOfferView {

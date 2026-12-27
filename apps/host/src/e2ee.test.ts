@@ -19,6 +19,7 @@ import { DeviceStore } from "./state/devices.ts";
 import { openE2eeClient, type E2eeClient } from "./testing/e2ee-client.ts";
 import { createHcSession, HELLO, type HcSession, rpcFrame } from "./testing/hc-session.ts";
 import { appOffer } from "./testing/app-offer.ts";
+import { ownerLetsIn } from "./testing/owner.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
 const device = generateX25519();
@@ -105,6 +106,13 @@ const dial = (staticKey: KeyPair, pairingWith?: PairingSecret) =>
     pairing: pairingWith,
   });
 
+/** A device that uses the link, let in with the digits it shows. */
+async function letIn(staticKey: KeyPair, name: string): Promise<E2eeClient> {
+  const client = await dial(staticKey, { ...viaLink(name), wait: true });
+  await ownerLetsIn(stateDir, client.link.handshakeHash);
+  return client;
+}
+
 function pairDevice(): void {
   new DeviceStore(stateDir).add(device.publicKey, "test phone");
 }
@@ -175,8 +183,8 @@ describe("/v1/e2ee against a real hc", () => {
 
   test("a device pairs once with the link secret; the offer then refuses anyone else with 4401", async () => {
     const used = released(pairingSlotOf(pairing.code));
-    const stored = nextLog(/^paired device "test phone" from this/);
-    const first = await dial(device, viaLink("test phone"));
+    const stored = nextLog(/^paired device "test phone"$/);
+    const first = await letIn(device, "test phone");
     expect(first.link.kind).toBe(SessionKind.PairLink);
     expect(first.link.lanUrls).toEqual([lanEndpoint()]);
     first.link.close();
@@ -218,7 +226,7 @@ describe("/v1/e2ee against a real hc", () => {
 
   test("wrong link secrets leave the offer usable; the right one pairs and releases the relay slot", async () => {
     const used = released(pairingSlotOf(pairing.code));
-    const stored = nextLog(/^paired device "second phone" from this/);
+    const stored = nextLog(/^paired device "second phone"$/);
     const guesses = [1, 2, 3, 4].map((attempt) =>
       refusal(
         dial(generateX25519(), {
@@ -229,7 +237,7 @@ describe("/v1/e2ee against a real hc", () => {
       ),
     );
     expect(await Promise.all(guesses)).toEqual([4, 4, 4, 4].map(() => CloseCode.CryptoFailure));
-    const right = await dial(generateX25519(), viaLink("second phone"));
+    const right = await letIn(generateX25519(), "second phone");
     expect(right.link.kind).toBe(SessionKind.PairLink);
     right.link.close();
     await Promise.all([used, stored]);

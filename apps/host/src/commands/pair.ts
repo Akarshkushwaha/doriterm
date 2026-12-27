@@ -36,7 +36,8 @@ export const PAIR_USAGE = `usage: doriface-host pair [options]
                       machines (all of it on the connected machines too); several with commas.
                       ${ACT_MEANS}
   --auto              for a script that sets up a new host: connects the first device without asking, and only while
-                      none is paired. The host puts the link in a file only you can read, and prints the file's path
+                      none is paired and no app uses the host. The host puts the link in a file only you can read, and
+                      prints the file's path
   --wait-host <secs>  wait up to <secs> for the running host (a service still starting) and fail if none answers`;
 
 /**

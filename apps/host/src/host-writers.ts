@@ -13,7 +13,7 @@ import { pairedDevicesDoc } from "./device-surface.ts";
 import { pairingArtifact } from "./pair-link.ts";
 import { type RelayUsage, relayUsageDoc } from "./relay/relay-usage.ts";
 import { skillHooks } from "./skill/skill-host.ts";
-import { passFor } from "./state/first-device.ts";
+import { SHORT_OFFER_TTL_MS } from "./state/first-device.ts";
 import type { PendingPairing } from "./state/pairing.ts";
 
 type E2ee = ReturnType<typeof e2eeDeps>;
@@ -95,12 +95,15 @@ export function coreWriters({
       : skillHooks(options.skill, () => info?.refresh(), options.log, options.skillTimer);
   if (options.skillAtStart === "update") void skill?.refreshOutdated();
   // A one-line join command (Connect a device > Computer, #668, #2949): a client asks for a mesh offer through a core document, and the host answers it.
-  const meshOffer = async ({ client, own }: { readonly client: boolean; readonly own: boolean }) => {
+  // It always asks: a client is there to ask, whether the records hold it yet or not.
+  const meshOffer = async ({ own }: { readonly own: boolean }) => {
     if (e2ee === undefined) throw new Error("this host keeps no state, so it cannot open a mesh offer");
-    const pass = client ? undefined : passFor("one-line", e2ee.devices, e2ee.mesh);
+    e2ee.devices.noteApp();
     // The desktop app's own request to join this mesh (#3260) asks again on its own; the device offer an owner opened in
     // Pair a device is the one a person is reading, so that request never replaces it (#3520), nor whoever used it and waits.
-    const offer = await e2ee.hostMesh.pair(pass, undefined, undefined, () => {
+    // Its invite is used at once, so it is short: one left by a page that was loaded anew has ended when the new page asks
+    // for the last time (`ADMIT_RETRY_MS`).
+    const offer = await e2ee.hostMesh.pair(undefined, own ? SHORT_OFFER_TTL_MS : undefined, undefined, () => {
       if (!own) return;
       if (deviceOfferOpen(e2ee.pairing.read(), Date.now()) || waitsForOwner(e2ee.hostMesh.pending.list()))
         throw new Error(DEVICE_OFFER_OPEN);

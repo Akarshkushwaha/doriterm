@@ -14,7 +14,7 @@ import { parseTarget } from "../connect/target.ts";
 import type { LiveSessions } from "../e2ee/sessions.ts";
 import type { PairingSlots } from "../pairing-slots.ts";
 import type { MeshStore, OwnCard } from "../state/mesh.ts";
-import { SHORT_OFFER_TTL_MS, type UnaskedPass } from "../state/first-device.ts";
+import type { UnaskedPass } from "../state/first-device.ts";
 import type { PendingPairing } from "../state/pairing.ts";
 import { DEFAULT_SCOPES, type Scope } from "../state/scopes.ts";
 import { type HcCore, type HcCoreOptions, hcCoreReader } from "./hc-core.ts";
@@ -188,8 +188,7 @@ export class HostMesh {
 
   /**
    * Opens a mesh offer (replacing any pending offer, whose pending joins expire with it); with a `pass`, its machine may be
-   * admitted without asking: for as long as the offer lives with a script's, for two minutes with any other, after which the
-   * same offer asks. `check` throws when the offer pending by then must stay.
+   * admitted without asking for as long as the offer lives. `check` throws when the offer pending by then must stay.
    */
   async pair(pass?: UnaskedPass, ttlMs?: number, scope?: string, check?: () => void): Promise<PendingPairing> {
     if (ttlMs !== undefined && (!Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > PAIRING_TTL_MS))
@@ -205,8 +204,7 @@ export class HostMesh {
       this.resumes.clear();
     });
     this.#offerExpiresAt = offer.expiresAt;
-    const short = pass !== undefined && pass.way !== "script-machine";
-    this.pending.setAuto(pass, short ? Math.min(offer.expiresAt, Date.now() + SHORT_OFFER_TTL_MS) : offer.expiresAt);
+    this.pending.setAuto(pass, offer.expiresAt);
     return offer;
   }
 

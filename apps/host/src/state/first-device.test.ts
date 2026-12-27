@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { machine, MeshFixture } from "../testing/mesh-history.ts";
-import { DEVICES_FILE, DeviceStore } from "./devices.ts";
+import { APP_FILE, DEVICES_FILE, DeviceStore } from "./devices.ts";
 import { noPassReason, passFor, UNASKED_WAYS } from "./first-device.ts";
 import { loadHostIdentity } from "./host-keys.ts";
 import { MeshStore } from "./mesh.ts";
@@ -56,6 +56,16 @@ describe("an invite asks nobody only while it is certain that nothing is connect
   test.each<[string, (dir: string) => void]>([
     ["a paired device", (dir) => void pair(dir)],
     ["another member of the mesh", (dir) => mesh(dir, 2)],
+    ["an app that uses it and is in no record", (dir) => new DeviceStore(dir).noteApp()],
+    ["a note about the app that cannot be read", (dir) => write(dir, APP_FILE, "{ not json")],
+    ["a note about the app in another format", (dir) => write(dir, APP_FILE, { version: 2 })],
+    [
+      "a host that ran and has no note about the app, as after an update",
+      (dir) => {
+        loadHostIdentity(dir);
+        rmSync(join(dir, APP_FILE));
+      },
+    ],
     ["a list of devices that cannot be read", (dir) => write(dir, DEVICES_FILE, "{ not json")],
     ["a list of devices in another format", (dir) => write(dir, DEVICES_FILE, { version: 2, devices: [] })],
     ["a damaged entry in the list", (dir) => write(dir, DEVICES_FILE, { version: 1, devices: [{ name: "phone" }] })],
@@ -102,7 +112,7 @@ describe("an invite asks nobody only while it is certain that nothing is connect
   });
 });
 
-const pass = (dir: string) => passFor("app", new DeviceStore(dir), undefined);
+const pass = (dir: string) => passFor("script-device", new DeviceStore(dir), undefined);
 
 const reason = (prepare: (dir: string) => void): string => {
   const dir = scratch();
@@ -113,6 +123,7 @@ const reason = (prepare: (dir: string) => void): string => {
 test("a refused script is told what stands in its way, and that nobody can tell when nobody can", () => {
   expect(reason((dir) => void pair(dir))).toStartWith("a device is paired with this host already");
   expect(reason((dir) => mesh(dir, 2))).toStartWith("a device is paired with this host already");
+  expect(reason((dir) => new DeviceStore(dir).noteApp())).toStartWith("the Doriterm app uses this host");
   expect(reason((dir) => write(dir, DEVICES_FILE, "{ not json"))).toStartWith("this host cannot tell whether");
 });
 
