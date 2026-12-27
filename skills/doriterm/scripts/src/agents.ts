@@ -45,6 +45,17 @@ export const toldBy = (said: Raw): string | undefined =>
  */
 export const answeredByCall = (why: string | undefined): boolean => why === "question";
 
+/** The agents whose question can be read from their screen. */
+const READ_ON_SCREEN: ReadonlySet<AgentKind | null> = new Set<AgentKind | null>([
+  "claude",
+  "codex",
+]);
+
+/** Whether `dt.agents.answer()` may answer in this terminal: any other agent's question there is a person's. */
+export const answeredInTerminal = (raw: Raw): boolean =>
+  answeredByCall(text(rawOf(raw["status"]), "kind")) &&
+  READ_ON_SCREEN.has(agentKind(runningOf(raw)));
+
 export type AgentRow = {
   readonly terminal: Terminal;
   readonly kind: AgentKind | null;

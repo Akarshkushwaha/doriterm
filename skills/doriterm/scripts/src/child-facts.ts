@@ -2,7 +2,7 @@
 // two. Every fact here stays readable after it was read, unlike the core's own "seen" mark: that one
 // is set as the core makes its answer, so an answer that is lost takes its news along.
 import type { ChildCursor, ChildHappened, ChildNews } from "./child-news.ts";
-import { answeredByCall, SIGN_IN, toldBy } from "./agents.ts";
+import { answeredInTerminal, SIGN_IN, toldBy } from "./agents.ts";
 import { assertNever, DoritermError } from "./errors.ts";
 import { count, rawOf, text, type Raw } from "./json.ts";
 import { signalName } from "./signals.ts";
@@ -127,9 +127,9 @@ const nextFor = (address: string, happened: ChildHappened, facts: Raw): string =
         : `read its result: ${term}.read(100); then ${term}.send(text, { key }) for more, or ${term}.close() when done`;
     case "blocked":
       if (why === "auth") return `it ${SIGN_IN}: tell them, then wait again with this cursor`;
-      return answeredByCall(why)
+      return answeredInTerminal(facts)
         ? `it waits on a person: ${term}.read() shows the question; dt.agents.answer(${JSON.stringify(address)}, answer) answers it`
-        : `it waits on a person: ${term}.read() shows what it asks. A person answers a permission question in the app, and one whose kind the program does not name: tell them, then wait again with this cursor`;
+        : `it waits on a person: ${term}.read() shows what it asks. A person answers it in the app: tell them, then wait again with this cursor`;
     case "error":
       return `read why: ${term}.read(100); then send it on with ${term}.send(text, { key }), or end it with ${term}.close()`;
     case "exited":

@@ -49,14 +49,18 @@ describe("what a wait on children answers", () => {
   });
 
   test.each([
-    ["question", true],
-    ["auth", false],
-    ["permission", false],
-    ["a reason of its own", false],
-    [undefined, false],
-  ])("a child that waits for %p is one to answer with the call: %p", async (kind, byCall) => {
+    ["claude", "question", true],
+    ["codex", "question", true],
+    ["omo", "question", false],
+    ["a-program", "question", false],
+    ["claude", "auth", false],
+    ["claude", "permission", false],
+    ["claude", "a reason of its own", false],
+    ["claude", undefined, false],
+  ])("%p that waits for %p is one to answer with the call: %p", async (program, kind, byCall) => {
     const status = { state: "blocked", ...(kind === undefined ? {} : { kind }) };
-    const rig = childRig({ rows: [child("t2", { status, status_ms: 20, turn: 1 })] });
+    const row = child("t2", { argv: [program], status, status_ms: 20, turn: 1 });
+    const rig = childRig({ rows: [row] });
     const { children } = await waitOn(rig, { for: "any" });
     expect(children[0]?.next.includes("dt.agents.answer(")).toBe(byCall);
   });

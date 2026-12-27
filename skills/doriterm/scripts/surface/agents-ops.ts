@@ -69,7 +69,7 @@ export const agentsOps = (dt: Doriterm) => ({
   }),
   answer: op({
     description:
-      "Answer one waiting question (a terminal address, a thread id or prefix, or a request id) and read back that it closed. A person answers a permission question or a sign-in in the app: refused here as person_only, also with asked, and so is a request whose program named no reason. Refused as not_open when it was answered or left meanwhile, protected for the person's own without asked.",
+      "Answer one waiting question (a terminal address, a thread id or prefix, or a request id) and read back that it closed. A person answers a permission question or a sign-in in the app: refused here as person_only, also with asked, and so are a request whose program named no reason and, in a terminal, a question of any agent but Claude Code and Codex, whose screens it reads. Refused as not_open when it was answered or left meanwhile, protected for the person's own without asked.",
     input: s.object({
       target: s.string({
         description:
