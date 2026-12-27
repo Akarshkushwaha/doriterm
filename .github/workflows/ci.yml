@@ -1100,7 +1100,6 @@ jobs:
         working-directory: apps/desktop
         run: bun test
       - name: The unified log takes the entry of a join and shows it in clear text
-        if: needs.macos-scope.outputs.desktop == 'true'
         shell: bash
         run: |
           bun test apps/host/src/system-log/system-log.test.ts 2>&1 | tee "$RUNNER_TEMP/system-log.txt"
