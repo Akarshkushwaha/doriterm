@@ -1,5 +1,5 @@
 import { type ApprovalClock, CLAIM_TTL_MS, clockOf, FENCE_MARGIN_MS, holds } from "./approval-clock.ts";
-import { livePrompt, type ApprovalCore } from "./approval-live.ts";
+import { livePrompt, liveScreen, type ApprovalCore } from "./approval-live.ts";
 import { type ApprovalMark, approvalKey, waitsOnApproval } from "./approval-prompt.ts";
 import { type PromptReply, replyClass, replyKeys, replyLabel, replyShown, typedAnswer } from "./approval-reply.ts";
 import {
@@ -81,9 +81,9 @@ async function entryOpen(
   const [ms, ...later] = waits;
   if (ms === undefined) return undefined;
   await pause(ms);
-  const checking = Promise.all([core.terminal(address), core.screen(address)]);
+  const checking = liveScreen(core, address);
   const fence = prefetchFence(core, address);
-  const [terminal, screen] = await checking;
+  const { terminal, screen } = await checking;
   if (!waitsOnApproval(terminal)) return undefined;
   const now = readScreenPrompt(terminal.status?.app ?? "", screen);
   if (now?.typing !== true || now.cursor !== option) return entryOpen(core, address, option, pause, later);
