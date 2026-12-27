@@ -22,8 +22,8 @@ export function useAttention(
   const terminals = useMemo(() => withHandovers(listed, layouts), [listed, layouts]);
   useEffect(() => {
     layoutsRead(layouts.flatMap(({ loaded, machineId }) => (loaded ? [machineId] : [])));
-    return () => layoutsRead([]);
   }, [layouts]);
+  useEffect(() => () => layoutsRead([]), []);
   const inView = useMemo(() => (open === null ? panesInView(active, zoomed) : [open]), [open, active, zoomed]);
   const watched = useMemo(() => marksInView(terminals, inView), [terminals, inView]);
   useEffect(() => remember(watched), [remember, watched]);
