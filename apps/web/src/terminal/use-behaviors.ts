@@ -62,15 +62,22 @@ export function useBehaviors(
       onFiles(files);
     });
     if (copyOnSelect) {
-      // A shift-drag's selection is the view's own (use-shift-drag-select.ts), not wterm's.
+      // Select all is wterm's own; what the mouse selects is held by the view (use-drag-select.ts).
       const copySelected = (): void =>
         copySelectionText(element, wt.getSelectionText() ?? heldSelection(element)?.text ?? "", trimCopy);
-      // A double or triple click is held from its press (use-multi-click-select.ts), and the browser may send no click
-      // for it. One it left to wterm still has the browser's own word at the release: wterm selects the terminal's on the
-      // click that follows, in a listener added before this one.
-      on("mouseup", (event) => {
-        if (event.button === 0 && (event.detail < 2 || heldSelection(element) !== null)) copySelected();
+      const release = (event: MouseEvent): void => {
+        if (event.button !== 0) return;
+        element.ownerDocument.removeEventListener("mouseup", release);
+        // A double or triple click the view did not take still selects in wterm's click handler: copy after that click.
+        if (event.detail < 2 || heldSelection(element) !== null) copySelected();
+      };
+      // The release may be outside the terminal: a drag past its edge scrolls it.
+      on("mousedown", (event) => {
+        if (event.button === 0) element.ownerDocument.addEventListener("mouseup", release, { signal: abort.signal });
       });
+      // A double or triple click is held from its press (use-drag-select.ts), and the browser may send no click for it.
+      // One it left to wterm still has the browser's own word at the release: wterm selects the terminal's on the click
+      // that follows, in a listener added before this one.
       on("click", (event) => {
         if (event.button === 0 && event.detail >= 2 && heldSelection(element) === null) copySelected();
       });

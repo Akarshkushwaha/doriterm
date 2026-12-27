@@ -4,6 +4,7 @@ import { currentPlatform } from "../keys/trigger.ts";
 import { copiedText } from "./copied-text.ts";
 import { heldSelection, holdSelection, releaseSelection } from "./held-selection.ts";
 import { longPressed } from "./long-press.ts";
+import { dragSelecting } from "./use-drag-select.ts";
 import { mayTakeFocus } from "./may-take-focus.ts";
 
 /** Keys that leave the held selection for a copy that is about to read it. */
@@ -44,7 +45,7 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       const range = selection !== null && selection.rangeCount > 0 ? within(element, selection.getRangeAt(0)) : null;
       // The selection is emptied before the input takes focus, so focusing puts the input's caret back as the document's
       // selection. Emptied after, the input keeps focus with no caret, and macOS's Korean input method commits each jamo.
-      if (!longPressed(element)) keepPressSelection(selection, element, range);
+      if (!longPressed(element) && heldSelection(element) === null) keepPressSelection(selection, element, range);
       wt.focus();
     };
     const press = (event: MouseEvent): void => {
@@ -100,6 +101,8 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       if (event.data !== "") drop();
     };
     const selectionChanged = (): void => {
+      // A drag mirrors its held range into the document while the button is down (use-drag-select.ts).
+      if (dragSelecting(element)) return;
       const selection = document.getSelection();
       if (selection !== null && !selection.isCollapsed) drop();
     };
