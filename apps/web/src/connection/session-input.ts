@@ -134,7 +134,16 @@ export class SessionInput {
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
   write(
     write: (between: () => void) => boolean,
-    { kind, at, lineBegun, machine }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly machine?: string },
+    {
+      kind,
+      at,
+      lineBegun,
+      blank,
+      machine,
+    }: Pick<Written, "kind" | "at" | "lineBegun"> & {
+      readonly blank?: boolean;
+      readonly machine?: string;
+    },
     { notSent, late }: InputNotices,
   ): boolean {
     // Nobody is told about these, and a session is not ended for them.
@@ -150,7 +159,7 @@ export class SessionInput {
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    answers.wrote(this.#inputs, { kind, large, last: this.#sent() - 1, late });
+    answers.wrote(this.#inputs, { kind, large, blank, last: this.#sent() - 1, late });
     return true;
   }
 

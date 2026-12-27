@@ -38,6 +38,8 @@ export interface AskedFor {
   readonly kind: "key" | "paste";
   /** It went in several pieces: an answer from behind it says nothing about the line. */
   readonly large: boolean;
+  /** No line stands at the prompt behind it, so nothing can go on with one. */
+  readonly blank?: boolean | undefined;
   /** Its last record in the session. */
   readonly last: number;
   /** Told once for a silence, of the first input that stood in it. */
@@ -45,7 +47,7 @@ export interface AskedFor {
 }
 
 /** A key without an answer yet. */
-interface Unanswered extends Pick<AskedFor, "last" | "late"> {
+interface Unanswered extends Pick<AskedFor, "blank" | "last" | "late"> {
   readonly nth: number;
   readonly written: Moment;
   /** What the line's clock said then. */
@@ -170,12 +172,12 @@ export class InputAnswers {
   }
 
   /** The session's input `nth` went to this machine. */
-  wrote(nth: number, { kind, large, last, late }: AskedFor): void {
+  wrote(nth: number, { kind, large, blank, last, late }: AskedFor): void {
     this.#last = nth;
     if (large) this.#lastLarge = nth;
     else if (kind === "paste") this.#pastes.push({ nth, from: this.#clock.ms });
     if (kind === "key")
-      this.#unanswered.push({ nth, last, late, written: momentNow(), from: this.#clock.ms, stoodMs: 0 });
+      this.#unanswered.push({ nth, blank, last, late, written: momentNow(), from: this.#clock.ms, stoodMs: 0 });
     if (this.#booked === undefined) this.#book();
     else this.#booked();
   }
@@ -200,7 +202,9 @@ export class InputAnswers {
    */
   async cameAlone(): Promise<boolean> {
     this.#pastes = this.#pastes.filter(({ nth }) => nth > this.#answeredTo);
-    const front = [...this.#unanswered, ...this.#pastes].filter(({ nth }) => nth < this.#last).map(({ from }) => from);
+    const front = [...this.#unanswered.filter(({ blank }) => blank !== true), ...this.#pastes]
+      .filter(({ nth }) => nth < this.#last)
+      .map(({ from }) => from);
     if (front.length === 0) return this.#question();
     const watched = { from: Math.max(Math.min(...front), this.#brokeAt), heldUp: false };
     this.#watched.add(watched);
