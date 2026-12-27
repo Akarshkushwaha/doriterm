@@ -4,7 +4,7 @@ import { controlSocketPath } from "./control-socket-path.ts";
 import { type ControlRequest, parseRequest } from "./control-requests.ts";
 import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
 import { hasOwnSocket, requireOwnSocket, requirePrivateDir } from "./own-socket.ts";
-import { hostPeerCheck, type PeerCheck } from "./peer-credentials.ts";
+import { hostPeerCheck, listenerCheck, type PeerCheck, type PeerVerdict } from "./peer-credentials.ts";
 import { SocketWriter, type WritableSocket } from "./socket-writer.ts";
 
 /**
@@ -64,6 +64,12 @@ export async function controlIsLive(stateDir: string): Promise<boolean> {
 const REFUSED = "refused: this host takes control requests only from its own user";
 const REFUSED_LINGER_MS = 1000;
 
+/** Judges who is at the other end of this very connection, as the kernel knows it. */
+const peerOf = (socket: object, peer: PeerCheck): PeerVerdict =>
+  "fd" in socket && typeof socket.fd === "number" && socket.fd >= 0
+    ? peer(socket.fd)
+    : { allowed: false, reason: "the connection has no socket to read its user from" };
+
 export interface ControlOptions {
   /** Who may connect; the host's own user only, by default. */
   readonly peer?: PeerCheck;
@@ -95,10 +101,7 @@ export function listenControl(
           answer: undefined,
           out: new SocketWriter(),
         };
-        const verdict =
-          "fd" in socket && typeof socket.fd === "number" && socket.fd >= 0
-            ? peer(socket.fd)
-            : { allowed: false, reason: "the connection has no socket to read its user from" };
+        const verdict = peerOf(socket, peer);
         if (verdict.allowed) return;
         socket.data.refused = true;
         log(`control: refused a connection on host.sock: ${verdict.reason}`);
@@ -202,6 +205,8 @@ export async function requestControl(
   stateDir: string,
   request: ControlRequest,
   confirm?: (code: string) => Promise<boolean>,
+  /** Who must answer: this user's own host. */
+  peer: PeerCheck = listenerCheck(),
 ): Promise<unknown> {
   const { promise, resolve, reject } = Promise.withResolvers<string>();
   let text = "";
@@ -215,7 +220,13 @@ export async function requestControl(
       unix,
       socket: {
         open(socket) {
-          sendLine(socket, out, request);
+          const verdict = peerOf(socket, peer);
+          if (verdict.allowed) {
+            sendLine(socket, out, request);
+            return;
+          }
+          reject(new Error(`host.sock is not answered by this user's own host: ${verdict.reason}`));
+          socket.end();
         },
         drain(socket) {
           out.flush(socket);

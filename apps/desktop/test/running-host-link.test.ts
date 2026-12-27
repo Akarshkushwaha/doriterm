@@ -34,3 +34,25 @@ test.skipIf(process.platform === "win32")("the app asks no host through a link i
   expect(await requestRunningHost(link, { op: "pair-offer" }, NEVER)).toMatchObject({ kind: "unavailable" });
   expect(handled).toEqual(["pair-offer", "pair-offer"]);
 });
+
+test.skipIf(process.platform === "win32")(
+  "the app sends its request only while the socket it judged stands",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dh-link-"));
+    dirs.push(dir);
+    const handled: string[] = [];
+    const listen = () =>
+      listenControl(dir, (request) => {
+        handled.push(request.op);
+        return Promise.resolve({ state: "none" });
+      });
+    const first = listen();
+    const asked = requestRunningHost(dir, { op: "pair-offer" }, NEVER);
+    listener = listen();
+    expect(await asked).toMatchObject({ kind: "unavailable" });
+    expect(handled).toEqual([]);
+    first.stop();
+    listener = listen();
+    expect(await requestRunningHost(dir, { op: "pair-offer" }, NEVER)).toMatchObject({ kind: "ok" });
+  },
+);

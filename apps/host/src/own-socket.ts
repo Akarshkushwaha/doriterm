@@ -81,6 +81,12 @@ export function requireOwnSocket(unix: string): void {
     );
 }
 
+/** Names the socket at `unix` now, so a caller can tell after it connected that this is still the one it judged. */
+export function socketId(unix: string): string | undefined {
+  const stat = lstatSync(unix, { bigint: true, throwIfNoEntry: false });
+  return stat === undefined ? undefined : `${stat.dev}:${stat.ino}:${stat.ctimeNs}`;
+}
+
 /**
  * Whether a caller may ask at `unix` in `stateDir`: false when there is no socket, so nobody connects to one that turns up
  * later. The folder is judged before what is in it: only in one closed to others does a socket stay the one that was judged.

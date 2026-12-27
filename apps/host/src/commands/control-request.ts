@@ -1,4 +1,5 @@
 import { CONTROL_REQUEST, controlSocketPath, NO_HOST_LINE } from "../control-socket-path.ts";
+import { hasOwnSocket } from "../own-socket.ts";
 import { SocketWriter } from "../socket-writer.ts";
 
 const LINE_END = 10;
@@ -26,11 +27,17 @@ export async function controlRequestCommand(args: readonly string[]): Promise<nu
     if (value === undefined) throw new Error("no request on stdin");
     request.push(value);
   }
+  const unix = controlSocketPath(stateDir);
+  if (!hasOwnSocket(stateDir, unix)) {
+    process.stdout.write(`${NO_HOST_LINE}\n`);
+    await input.cancel();
+    return 0;
+  }
   const { promise: closed, resolve: close, reject } = Promise.withResolvers<void>();
   const writer = new SocketWriter();
   try {
     await Bun.connect({
-      unix: controlSocketPath(stateDir),
+      unix,
       socket: {
         open: (socket) => writer.send(socket, Buffer.concat(request)),
         drain: (socket) => writer.flush(socket),

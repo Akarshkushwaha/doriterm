@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
   chmodSync,
   chownSync,
@@ -50,6 +51,50 @@ test.skipIf(!POSIX)("the folder that is judged is the one opened, not the one th
   };
   expect(() => requirePrivateDir(state, { follow: linked })).toThrow(/ELOOP|ENOTDIR/);
 });
+
+test.skipIf(!POSIX)(
+  "the folder is judged by the handle it was opened with, whatever stands at its path after that",
+  () => {
+    const { state } = stateDir();
+    chmodSync(state, 0o755);
+    const open = fs.openSync;
+    const spy = spyOn(fs, "openSync").mockImplementation((path, ...rest) => {
+      const opened = open(path, ...rest);
+      renameSync(state, `${state}.was`);
+      mkdirSync(state, { mode: 0o700 });
+      return opened;
+    });
+    try {
+      expect(() => requirePrivateDir(state)).toThrow("closed to others (mode 0700)");
+    } finally {
+      spy.mockRestore();
+    }
+    // What stands at the path now would pass.
+    requirePrivateDir(state);
+  },
+);
+
+test.skipIf(!POSIX)(
+  "a command sends its request only over a connection that this user's own host answers",
+  async () => {
+    const { state } = stateDir();
+    const handled: string[] = [];
+    const listener = listenControl(state, ({ op }) => {
+      handled.push(op);
+      return Promise.resolve({ state: "none" });
+    });
+    try {
+      const another = () => ({ allowed: false, reason: "it runs as user 1" }) as const;
+      await expect(requestControl(state, { op: "pair-state" }, undefined, another)).rejects.toThrow(
+        "host.sock is not answered by this user's own host: it runs as user 1",
+      );
+      expect(handled).toEqual([]);
+      expect(await requestControl(state, { op: "pair-state" })).toEqual({ state: "none" });
+    } finally {
+      listener.stop();
+    }
+  },
+);
 
 test.skipIf(!POSIX)(
   "a folder above the state dir that a group with others in it may write to is refused, unless sticky",

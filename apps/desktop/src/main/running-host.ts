@@ -6,7 +6,7 @@ import {
   controlSocketPathProblem,
   NO_HOST_LINE,
 } from "@doriface/host/control-socket-path";
-import { hasOwnSocket } from "@doriface/host/own-socket";
+import { hasOwnSocket, socketId } from "@doriface/host/own-socket";
 import type { PairOffer } from "../shared/bridge.ts";
 import type { HostCommand } from "./host-command.ts";
 import { pairOfferAnswer } from "./pair-offer.ts";
@@ -15,6 +15,7 @@ const DEFAULT_ANSWER_TIMEOUT_MS = 10_000;
 const MAX_ANSWER_BYTES = 1024 * 1024;
 const NO_ANSWER_IN_TIME = "This computer's host did not answer in time.";
 const ANSWER_TOO_LARGE = "This computer's host sent an answer that was too large.";
+const SOCKET_CHANGED = "This computer's host was replaced while this app connected to it. Try again.";
 /** How much of what the program said on stderr goes into a reason: its end. */
 const SAID_CHARS = 300;
 
@@ -43,6 +44,7 @@ export function requestRunningHost(
   const problem = controlSocketPathProblem(stateDir);
   if (problem !== undefined) return Promise.resolve({ kind: "unavailable", reason: problem.message });
   const path = controlSocketPath(stateDir);
+  const judged = socketId(path);
   try {
     if (!hasOwnSocket(stateDir, path)) return Promise.resolve({ kind: "no-host" });
   } catch (error) {
@@ -64,6 +66,8 @@ export function requestRunningHost(
     socket.setEncoding("utf8");
     socket.once("connect", () => {
       connected = true;
+      // Node tells nobody who answers, so the request goes out only while the socket that was judged still stands there.
+      if (socketId(path) !== judged) return done({ kind: "unavailable", reason: SOCKET_CHANGED });
       socket.write(`${JSON.stringify(request)}\n`);
     });
     socket.on("data", (chunk: string) => {
