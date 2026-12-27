@@ -78,7 +78,7 @@ test("the app is let in once it sends the digits of its own pairing through the 
   const link = started instanceof LocalHostStartError ? (started.failure.offer?.link ?? "") : "";
   expect(await pairs("This app", link, (digits) => app.admitThisApp(digits))).toEqual({ before: [], admitted: true });
   expect(names()).toEqual(["This app"]);
-}, 30_000);
+});
 
 const ask = (dir: string, request: Readonly<Record<string, unknown>>) =>
   requestRunningHost(dir, request, COMMAND, undefined, "win32");
@@ -91,4 +91,4 @@ test("the app is let in the same way where it asks through the bundled host's pr
   const link = reply.kind === "ok" ? Object(reply.result).offer.link : "";
   expect(await pairs("Windows app", link, (digits) => own.admit(stateDir, digits))).toEqual({ before, admitted: true });
   expect(names()).toEqual([...before, "Windows app"]);
-}, 30_000);
+});

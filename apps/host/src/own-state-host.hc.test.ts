@@ -53,4 +53,4 @@ test("a host keeps the state folder it runs on, wherever that is, out of another
     await session.dispose();
     rmSync(dir, { recursive: true, force: true });
   }
-}, 30_000);
+});
