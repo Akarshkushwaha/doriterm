@@ -79,6 +79,11 @@ nor written over MCP, whatever the scopes, and no file command reaches the state
 Without `machines` a session sees and reaches the terminals of this machine only, in every command, resource and event.
 Without `act` a terminal is shown with its program's name, not its arguments.
 
+`send` and `keys` type nothing while a person is asked in that terminal: a permission question, a plan, a sign-in, or a
+question the host cannot read whole on the screen. They answer `person_only`, and the person answers in the app or its
+terminal. The host looks at the terminal's status and its screen before each such call; what a program says of itself
+never lets keys through. A whole question to choose from (Claude Code, Codex) takes keys, and `interrupt` always works.
+
 `read` is always held, and alone for a device no pairing gave more to. A device paired with `--mcp` opens the MCP stream
 only. A mesh client (`mcp join`) may do what a member may. A refused call names the scope it needs and how to pair again,
 and the host logs it.

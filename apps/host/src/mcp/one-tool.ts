@@ -4,7 +4,7 @@ import { FILE_TOOLS, type FileTool } from "./file-tools.ts";
 import { HOST_TOOLS, MESH_TOOLS, type MeshTool } from "./mesh-tools.ts";
 import { isWithin, leadsTo, namesRemoteState, type Place } from "./private-paths.ts";
 import type { Scope } from "../state/scopes.ts";
-import { aboutElsewhere } from "./this-machine.ts";
+import { aboutElsewhere, head } from "./this-machine.ts";
 
 export const SKILL_URI = "doriterm://skill/SKILL.md";
 
@@ -44,17 +44,28 @@ export type Plan =
     };
 
 const READ_VERBS: ReadonlySet<string> = new Set(["ls", "get", "read", "wait", "templates", "schema"]);
-const ACT_VERBS: ReadonlySet<string> = new Set([
-  "run",
-  "exec",
-  "send",
-  "keys",
-  "interrupt",
-  "put",
-  "kill",
-  "rm",
-  "label",
-  "keep",
+/** The verbs of hc this tool knows, in any way: one hc gains later is refused until it is judged here. */
+export const knownVerbs = (): readonly string[] => [
+  ...READ_VERBS,
+  ...ACT_VERBS.keys(),
+  ...Object.keys(REFUSED),
+  "server",
+  "machine",
+  "file",
+];
+/** The verbs that change something, each with whether it types into a terminal that is there: tried on hc 0.1.23. */
+const ACT_VERBS: ReadonlyMap<string, boolean> = new Map([
+  ["run", false],
+  ["exec", false],
+  ["send", true],
+  ["keys", true],
+  // Its key is the program's stop key, no other.
+  ["interrupt", false],
+  ["put", false],
+  ["kill", false],
+  ["rm", false],
+  ["label", false],
+  ["keep", false],
 ]);
 const REFUSED: Readonly<Record<string, string>> = {
   attach: "attach takes over a terminal interactively; use read, send and wait",
@@ -74,6 +85,41 @@ const fileTool = (name: string): FileTool => {
   return tool;
 };
 const refused = (message: string): Plan => ({ kind: "refused", message });
+
+/** The options `send` and `keys` take, each with whether a value follows it. */
+export const TYPING_OPTIONS: ReadonlyMap<string, boolean> = new Map([
+  ["--json", false],
+  ["--force", false],
+  ["--wait", false],
+  ["--if", true],
+  ["--timeout", true],
+]);
+
+/**
+ * The one terminal a command types into: the first word that is no option, which is how hc reads it. `unclear` when a
+ * word is an option hc does not have here, or no terminal is named; undefined for a command that types nothing.
+ */
+export function typesInto([verb = "", ...words]: readonly string[]):
+  { readonly terminal: string } | "unclear" | undefined {
+  if (ACT_VERBS.get(verb) !== true || (words.length === 1 && words[0] === "--help")) return undefined;
+  let terminal: string | undefined;
+  for (let at = 0; at < words.length; at += 1) {
+    const word = words[at] ?? "";
+    if (word === "--") {
+      terminal ??= words[at + 1];
+      break;
+    }
+    if (word === "-" || !word.startsWith("-")) {
+      terminal ??= word;
+      continue;
+    }
+    const [name = "", ...given] = word.split("=");
+    const takesValue = TYPING_OPTIONS.get(name);
+    if (takesValue === undefined || (given.length > 0 && !takesValue)) return "unclear";
+    if (takesValue && given.length === 0) at += 1;
+  }
+  return terminal === undefined || terminal === "" ? "unclear" : { terminal };
+}
 
 /** `--key value` and `--flag` pairs after the positional words, as the host's own CLI reads them. */
 function flags(words: readonly string[]): {
@@ -157,7 +203,12 @@ export function planCall(args: readonly string[], context: PlanContext): Plan {
   // A terminal an agent starts outlives the agent's own terminal, as every terminal.run Doriterm sends does (#2990).
   if (verb === "run") {
     const argv = args.includes("--outlive-parent") ? args : ["run", "--outlive-parent", ...args.slice(1)];
-    return { kind: "hc", argv, scope: "act" };
+    // A terminal started under a named parent types no notes into it.
+    const parent = args.some((word) => word === "--parent" || word.startsWith("--parent="));
+    // Counted among hc's own options only: the started program may have a word like it.
+    const own = head(args.slice(1));
+    const quiet = own.slice(0, own.includes("--") ? own.indexOf("--") : undefined).includes("--no-notify");
+    return { kind: "hc", argv: parent && !quiet ? ["run", "--no-notify", ...argv.slice(1)] : argv, scope: "act" };
   }
   if (READ_VERBS.has(verb)) return { kind: "hc", argv: args, scope: "read" };
   if (ACT_VERBS.has(verb)) return { kind: "hc", argv: args, scope: "act" };

@@ -1,12 +1,12 @@
 import { MCP_EXCLUDED_METHODS, MCP_TOOLS } from "@doriface/protocol";
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cliEnv } from "./hc-cli.ts";
 import { FILE_TOOLS } from "./file-tools.ts";
 import { HOST_TOOLS, MESH_TOOLS } from "./mesh-tools.ts";
-import { type Plan, type PlanContext, planCall } from "./one-tool.ts";
+import { type Plan, type PlanContext, planCall, typesInto } from "./one-tool.ts";
 
 const CONTEXT = { stateDirs: ["/home/me/.local/state/doriface-host"], home: "/home/me", cwd: "/home/me/project" };
 const plan = (args: readonly string[]): Plan => planCall(args, CONTEXT);
@@ -261,4 +261,72 @@ const hcArgv = (args: readonly string[]): readonly string[] => {
 test("run starts a terminal that outlives the agent's own, unless the args already say so (#2990)", () => {
   expect(hcArgv(["run", "--bg", "claude"])).toEqual(["run", "--outlive-parent", "--bg", "claude"]);
   expect(hcArgv(["run", "--outlive-parent", "ls"])).toEqual(["run", "--outlive-parent", "ls"]);
+});
+
+describe("the terminal a command types into", () => {
+  test.each([
+    [["send", "t3", "yes"], "t3"],
+    [["send", "--force", "box/t3", "yes"], "box/t3"],
+    [["send", "worker", "yes", "--force"], "worker"],
+    [["send", "--if", "idle", "t3", "t4"], "t3"],
+    [["send", "--if=idle", "--timeout", "5", "t3", "t4"], "t3"],
+    [["send", "--timeout=5", "--wait", "t3", "t4", "--json"], "t3"],
+    [["send", "--", "t3", "yes"], "t3"],
+    [["send", "t3", "--", "--on"], "t3"],
+    [["keys", "t3", "enter"], "t3"],
+    [["keys", "t3", "-", "t4"], "t3"],
+    [["keys", "--json", "t3", "up", "enter"], "t3"],
+  ])("%j: the first word that is no option", (args, terminal) => {
+    expect(typesInto(args)).toEqual({ terminal });
+  });
+
+  test.each([
+    [["send", "--on", "box", "t7", "yes"]],
+    [["send", "--on=box", "t7", "yes"]],
+    [["send", "--machine", "box", "t7", "yes"]],
+    [["send", "t7", "yes", "--on", "box"]],
+    [["keys", "--session", "other", "t7", "enter"]],
+    [["keys", "t7", "enter", "--parent=t9"]],
+    [["send", "-f", "t7", "yes"]],
+    [["send", "--forc", "t7", "yes"]],
+    [["send", "--force=yes", "t7", "yes"]],
+    [["send", "", "yes"]],
+    [["send"]],
+    [["keys", "--"]],
+    [["keys", "--json"]],
+  ])("%j is not plainly one terminal", (args) => {
+    expect(typesInto(args)).toBe("unclear");
+  });
+
+  test.each([[["send", "--help"]], [["read", "t3"]], [["interrupt", "t3"]], [["run", "--bg", "claude"]]])(
+    "%j types into none that is there",
+    (args) => {
+      expect(typesInto(args)).toBeUndefined();
+    },
+  );
+});
+
+test("a terminal started under a named parent types no notes into it", () => {
+  expect(hcArgv(["run", "--bg", "--parent", "t3", "ls"])).toEqual([
+    "run",
+    "--no-notify",
+    "--outlive-parent",
+    "--bg",
+    "--parent",
+    "t3",
+    "ls",
+  ]);
+  expect(hcArgv(["run", "--parent=t3", "ls"])).toContain("--no-notify");
+  // Where hc reads its own options it is there already; a word of the started program is none of them.
+  expect(hcArgv(["run", "--no-notify", "--parent", "t3", "ls"])).toEqual([
+    "run",
+    "--outlive-parent",
+    "--no-notify",
+    "--parent",
+    "t3",
+    "ls",
+  ]);
+  expect(hcArgv(["run", "--parent", "t3", "echo", "--no-notify"]).slice(0, 2)).toEqual(["run", "--no-notify"]);
+  expect(hcArgv(["run", "--parent", "t3", "--", "echo", "--no-notify"]).slice(0, 2)).toEqual(["run", "--no-notify"]);
+  expect(hcArgv(["run", "--parent", "t3", "--", "--no-notify"]).slice(0, 2)).toEqual(["run", "--no-notify"]);
 });

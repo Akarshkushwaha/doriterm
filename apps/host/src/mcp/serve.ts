@@ -6,8 +6,9 @@ import { FileToolRefused } from "./file-tools.ts";
 import { questionsRefusal } from "./questions-refusal.ts";
 import { fitReply, type RunHcCli } from "./hc-cli.ts";
 import { type MeshToolDeps, MeshToolRefused } from "./mesh-tools.ts";
-import { type PlanContext, planCall, scopesFor } from "./one-tool.ts";
+import { type PlanContext, planCall, scopesFor, typesInto } from "./one-tool.ts";
 import { elsewhere, shownFeed, shownTo } from "./this-machine.ts";
+import { asksPerson, PERSON_ONLY } from "../person-only.ts";
 import { DEFAULT_SCOPES, type Scope } from "../state/scopes.ts";
 import { OWNERS_DOCUMENT, ownersDocument } from "./owner-documents.ts";
 import {
@@ -58,8 +59,11 @@ export interface McpServeDeps {
   readonly skill?: readonly SkillFile[] | undefined;
   /** The scopes this session holds now, asked on every call; {@link DEFAULT_SCOPES} without it. */
   readonly scopes?: (() => readonly Scope[]) | undefined;
-  /** Hears each call that was not allowed: the scope it needs, or undefined for one no session may make. */
-  readonly refused?: ((needs: Scope | undefined) => void) | undefined;
+  /**
+   * Hears each call that was not allowed: the scope it needs, a person where one is asked, or undefined for one no session
+   * may make.
+   */
+  readonly refused?: ((needs: Scope | "a person" | undefined) => void) | undefined;
   /** Hears each tool call this session is asked to run, before it is planned: counted, never read. */
   readonly called?: (() => void) | undefined;
   /** Records each tool call in the host's audit log (#2509): its first words and how it ended, never its stdin. */
@@ -149,6 +153,22 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
       }
       if (plan.kind === "hc") {
         if (deps.runHc === undefined) throw new Error("this host runs no hc commands");
+        const typed = typesInto(plan.argv);
+        if (typed === "unclear") {
+          deps.refused?.(undefined);
+          return answer(
+            { kind: "refused", message: `${plan.argv[0]} takes one terminal first, then what to type` },
+            true,
+          );
+        }
+        if (typed !== undefined) {
+          const connection = await openHc();
+          const signal = abort.signal;
+          if (await asksPerson((method, params) => connection.callByName(method, params, { signal }), typed.terminal)) {
+            deps.refused?.("a person");
+            return answer(PERSON_ONLY, true);
+          }
+        }
         const options = { stdin: line.stdin, timeoutMs: line.timeoutMs, signal: abort.signal };
         const ran = await deps.runHc(plan.argv, options);
         const result = fitReply(shownTo(held, plan.argv, ran));

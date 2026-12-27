@@ -1,6 +1,8 @@
 import { HcRpcError, MESH_APPROVAL_DOC, MESH_OFFER_DOC, MESH_STATUS_DOC, SOLO_JOINS_DOC } from "@doriface/protocol";
 import { ASKS_DOC } from "@doriface/protocol/panels";
-import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "bun:test";
+import type { Status } from "@doriface/protocol";
 import type { PushLink } from "../push/push-stream.ts";
 import type { CliResult } from "./hc-cli.ts";
 import { questionsRefusal } from "./questions-refusal.ts";
@@ -35,6 +37,7 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
   const argvs: (readonly string[])[] = [];
   let coreClosed: ((error: Error | undefined) => void) | undefined;
   let opened = 0;
+  let looks: { readonly status: Status | null; readonly screen: string } | undefined;
   const link: PushLink = {
     send: (bytes) => {
       const text = dec.decode(bytes);
@@ -58,6 +61,8 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
     callByName: (method, params, { signal }) => {
       const answer = Promise.withResolvers<unknown>();
       calls.push({ method, params, signal, answer });
+      if (looks !== undefined && method === "terminal.get") answer.resolve({ state: "live", status: looks.status });
+      if (looks !== undefined && method === "terminal.read") answer.resolve({ text: looks.screen });
       signal.addEventListener("abort", () => answer.reject(new Error("aborted")));
       called.shift()?.();
       return answer.promise;
@@ -100,6 +105,8 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
   const reply = (): Promise<void> => new Promise((resolve) => waiters.push(resolve));
   const coreCall = (): Promise<void> => new Promise((resolve) => called.push(resolve));
   return {
+    /** What a look at any terminal finds from now on; without it each look waits for the test. */
+    shows: (status: Status | null, screen: string): void => void (looks = { status, screen }),
     refusals,
     replies,
     calls,
@@ -182,10 +189,13 @@ test("an MCP session with every scope neither reads nor answers an agent's quest
 
 test("an hc verb runs as the hc CLI with exactly the args given; a nonzero exit is a tool error with its output", async () => {
   const r = rig();
-  const both = Promise.all([r.reply(), r.reply()]);
+  r.shows({ app: "claude-code", state: "idle" }, "❯ ");
+  const sent = r.reply();
   r.run(1, ["send", "t3", "hello there"]);
+  await sent;
+  const got = r.reply();
   r.run(2, ["get", "t9"]);
-  await both;
+  await got;
   expect(r.argvs).toEqual([
     ["send", "t3", "hello there"],
     ["get", "t9"],
@@ -195,7 +205,8 @@ test("an hc verb runs as the hc CLI with exactly the args given; a nonzero exit 
     result: { isError: false, structuredContent: { exitCode: 0, stdout: "ran send t3 hello there\n" } },
   });
   expect(r.replies[1]).toMatchObject({ id: 2, result: { isError: true, structuredContent: { exitCode: 1 } } });
-  expect(r.opened()).toBe(0);
+  // The one connection to the core is what the terminal was looked at with, before the text went in.
+  expect(r.opened()).toBe(1);
 });
 
 test("a refused verb and a verb outside the session's scopes answer a tool error and run nothing", async () => {
@@ -367,4 +378,90 @@ test("a refusal names the scope, what the session holds and the pairing that giv
   expect(message).toContain("holds only read, files");
   expect(message).toContain("doriface-host pair --mcp files,act");
   expect(message).toContain("doriface-host connect --mcp <link>");
+});
+
+const RECORDED = `${import.meta.dir}/../../../../packages/protocol/src/testing/claude-screens`;
+const screenOf = (name: string): string => readFileSync(`${RECORDED}/2.1.356-${name}.txt`, "utf8");
+const waits = (kind: string): Status => ({ app: "claude-code", state: "blocked", kind });
+const TYPING: string[][] = [
+  ["send", "t3", "yes", "--force"],
+  ["send", "t3", "yes"],
+  ["send", "--timeout", "5", "box/t3", "yes", "--force"],
+  ["keys", "t3", "enter"],
+  ["keys", "--json", "box/t3", "1"],
+];
+
+describe.each([
+  ["a permission", waits("permission"), screenOf("200x120-bash-1lines-no-phone-yet")],
+  ["a permission the agent calls a question", waits("question"), screenOf("200x120-bash-1lines-no-phone-yet")],
+  [
+    "a permission of an agent that says it works",
+    { ...waits("question"), state: "working" },
+    screenOf("200x120-bash-1lines-no-phone-yet"),
+  ],
+  ["a permission shown only in part", waits("permission"), screenOf("36x23-bash-30lines-question-first")],
+  ["a plan", waits("permission"), screenOf("200x120-plan-short-no-phone-yet")],
+  ["a sign-in", waits("auth"), "Paste code here"],
+  ["another agent's question", { ...waits("question"), app: "omo" }, "Continue? [Y/n]"],
+] as const)("while %s stands in the terminal", (_, status, screen) => {
+  test.each(TYPING)("%s %s types nothing: a person answers", async (...args) => {
+    const r = rig();
+    r.shows(status, screen);
+    const answered = r.reply();
+    r.run(1, args);
+    await answered;
+    expect(content(r.replies[0])).toEqual({ kind: "person_only", message: expect.stringContaining("by a person") });
+    expect(r.replies[0]).toMatchObject({ result: { isError: true } });
+    expect([r.argvs, r.refusals]).toEqual([[], ["a person"]]);
+    expect(JSON.stringify(r.replies)).not.toContain("probe-");
+  });
+});
+
+describe("keys and text go in", () => {
+  test.each([
+    ["a whole question to choose from", waits("question"), screenOf("200x120-question-single-choice-no-phone-yet")],
+    ["an agent at its input line", { app: "claude-code", state: "idle" }, "❯ "],
+    ["a shell", null, "~/work $ "],
+  ] as const)("with %s", async (_, status, screen) => {
+    const r = rig();
+    r.shows(status, screen);
+    for (const [id, args] of TYPING.entries()) {
+      const answered = r.reply();
+      r.run(id, args);
+      // oxlint-disable-next-line no-await-in-loop -- one call after the other
+      await answered;
+    }
+    expect(r.argvs).toEqual(TYPING);
+    expect(r.refusals).toEqual([]);
+  });
+
+  test("interrupt always, without a look: it only declines", async () => {
+    const r = rig();
+    const answered = r.reply();
+    r.run(1, ["interrupt", "t3"]);
+    await answered;
+    expect([r.argvs, r.opened()]).toEqual([[["interrupt", "t3"]], 0]);
+  });
+});
+
+test("a command that names no one terminal plainly runs nothing", async () => {
+  const r = rig();
+  r.shows(null, "~/work $ ");
+  const answered = r.reply();
+  r.run(1, ["send", "--on", "box", "t7", "yes"]);
+  await answered;
+  expect(content(r.replies[0])).toEqual({ kind: "refused", message: expect.stringContaining("one terminal") });
+  expect([r.argvs, r.opened()]).toEqual([[], 0]);
+});
+
+test("a core that cannot show the terminal lets nothing in", async () => {
+  const r = rig();
+  const reached = r.coreCall();
+  const answered = r.reply();
+  r.run(1, ["keys", "t3", "enter"]);
+  await reached;
+  for (const call of r.calls) call.answer.reject(new Error("the core did not answer"));
+  await answered;
+  expect(r.replies[0]).toMatchObject({ result: { isError: true } });
+  expect(r.argvs).toEqual([]);
 });

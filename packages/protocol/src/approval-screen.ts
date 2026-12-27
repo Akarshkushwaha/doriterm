@@ -22,6 +22,10 @@ export function readScreenPrompt(app: string, screen: string): ScreenPrompt | un
   return reader?.(screen.split("\n").map((line) => line.trimEnd()));
 }
 
+/** What any of the readers finds on the screen, whatever program runs there. */
+export const readAnyPrompts = (screen: string): readonly ScreenPrompt[] =>
+  Object.keys(READERS).flatMap((app) => readScreenPrompt(app, screen) ?? []);
+
 /** Whether the agent drew only part of its dialog for want of rows: a bigger screen shows the rest, history does not. */
 export function drawnInPart(app: string, screen: string): boolean {
   if (app !== "claude-code") return false;
