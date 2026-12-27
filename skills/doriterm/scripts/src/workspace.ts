@@ -74,7 +74,7 @@ export const workspaceApi = (deps: Deps, configPath: string) => {
     };
   };
   return {
-    ...paneCalls(onTargets),
+    ...paneCalls(deps.rpc, onTargets),
     spaces: async (at: Window = {}) =>
       report(
         (await snapshot(deps.rpc, checked("spaces", at, ["on", "machine"]).machine ?? LOCAL)).snap,

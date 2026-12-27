@@ -410,6 +410,16 @@
       "description": "An agent gets a browser pane once the person left it, and not when they left and came back"
     },
     {
+      "id": "skill-page-handover",
+      "spec": "specs/tla/skill-page-handover.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/browser-handover.ts",
+        "skills/doriterm/scripts/src/browser-pane.ts",
+        "skills/doriterm/scripts/src/pane-hold.ts"
+      ],
+      "description": "No agent's connection to a page is served while the person has it, and its return is never missed"
+    },
+    {
       "id": "skill-recorded-output",
       "spec": "specs/tla/skill-recorded-output.tla.ts",
       "watch": [
