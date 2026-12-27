@@ -97,8 +97,18 @@ export const claimKey = async (
   return undefined;
 };
 
-/** hc's refusals of a send, all made before it types. Any other failure may have typed the text. */
+const TYPED_NOTHING = [
+  // hc's refusals of a send, all made before it types
+  "blocked",
+  "status_mismatch",
+  "finished",
+  "invalid_params",
+  "still_starting",
+  // the send never reached the core (a restart began after the claim)
+  "hc_unreachable",
+  "hc_denied",
+];
+
+/** Whether a failed send typed nothing for certain. Any other failure may have typed the text. */
 export const typedNothing = (error: unknown): boolean =>
-  ["blocked", "status_mismatch", "finished", "invalid_params", "still_starting"].some((code) =>
-    hasCode(error, code),
-  );
+  TYPED_NOTHING.some((code) => hasCode(error, code));
