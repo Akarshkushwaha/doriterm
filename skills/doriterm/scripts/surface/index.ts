@@ -4,6 +4,7 @@ import type { Doriterm } from "../sdk.ts";
 import { defineSurface } from "../vendor/surface/surface.ts";
 import { HC_SCHEMA_VERSION } from "../src/hc/client.ts";
 import { fleetOps } from "./fleet-ops.ts";
+import { guideOp } from "./guide-ops.ts";
 import { hcOps } from "./hc-ops.ts";
 import { workspaceOps } from "./workspace-ops.ts";
 import { paneOps } from "./pane-ops.ts";
@@ -19,13 +20,14 @@ import { inspectorFilesOps, inspectorOps } from "./inspector-ops.ts";
 import { panelsOps } from "./panels-ops.ts";
 import { meshOps } from "./mesh-ops.ts";
 
-export const doritermSurface = (dt: Doriterm) =>
+const servedSurface = (dt: Doriterm) =>
   defineSurface({
     name: "doriterm",
     version: `0.1.0+hc${HC_SCHEMA_VERSION}`,
     description:
       "herdr-core (hc) and the Doriterm host: machines, terminals, files, the window layout, mesh state",
     instructions: [
+      "guide prints a topic's guide or describes one tool with its input; without a name it lists them.",
       "hc_* tools are herdr-core's own methods; pass on: <machine> to act on another machine (machines_list names them).",
       "Every terminal row says who opened it (opener): person for one the Doriterm app opened (named opened-*), agent for one an agent or program started. Every tool refuses to type into, interrupt, move or close one a person opened; labels never change that.",
       "workspace_* tools change the Doriterm window (spaces, tabs, panes): run them with dryRun first, and workspace_undo takes a change back. The person's own tabs change only with asked, their own words for that change.",
@@ -50,3 +52,9 @@ export const doritermSurface = (dt: Doriterm) =>
       hc: hcOps(dt.hc),
     },
   });
+
+/** Everything above, and `guide`, which describes it. */
+export const doritermSurface = (dt: Doriterm) => {
+  const surface = servedSurface(dt);
+  return defineSurface({ ...surface, ops: { ...surface.ops, guide: guideOp(surface.ops) } });
+};

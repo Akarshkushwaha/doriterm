@@ -56,3 +56,5 @@ await term.send("Now src/y.ts.", { key: "review.2" });
 ```
 
 `references/sdk.md`: signatures, returns, errors. Topics under `references/`: `browser`, `gui`, `mesh`, `host`, `window`, `recipes`, `orchestration`, `bunshin`, `omo`. Build NO workflow on raw CLI syntax.
+
+`bun scripts/cli.ts guide` lists every guide and call from the installed files, offline; `guide <topic>` prints one, `guide browser.open` one call with its input.

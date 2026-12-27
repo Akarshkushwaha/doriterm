@@ -239,6 +239,7 @@ Every error has a non-empty `hint` naming what to call or check next; a core err
 - **No approval step stands before the join-link tools.** To serve without them: `--exclude 'mesh_invite,mesh_join,join'`.
 - SDK-only: mesh calls that cannot be taken back (`revoke`, `leave`).
 - The guard runs under all of it: the person's terminals are `protected` here too.
+- `guide` (tool `guide`): lists the topics and groups of calls. `guide <topic>` prints that reference file, `guide <group>` its calls, `guide <group>.<call>` one call with its input, an example and the lines of the guides that name it. An SDK-only call is found too (`guide dt.browser.connect`). It reads the installed files and needs no core.
 - Command line: `bun cli.ts <group> <command> --flag value`.
   - Commands and flags are kebab-case (`workspace ensure-space --dry-run`; its MCP tool stays `workspace_ensureSpace`). A camelCase command is refused with a hint naming the kebab form.
   - List flag repeats (`--tabs a --tabs b`). Whole input: `--json '{...}'` or `--input file` (`-` = stdin), except where a command has its own `--input` (`hc machine exec`: base64 stdin). `--help` works at every level and names each command's MCP tool.
