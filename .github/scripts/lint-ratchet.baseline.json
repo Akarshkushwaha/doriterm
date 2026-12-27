@@ -292,9 +292,6 @@
   "apps/web/src/roster/doc-calls.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/roster/machine-entries.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/roster/use-machines.ts": {
     "eslint/no-restricted-imports": 3
   },
