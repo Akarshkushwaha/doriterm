@@ -45,6 +45,7 @@ import { agentsApi } from "./src/agents.ts";
 import { waitingApi } from "./src/agents-waiting.ts";
 import { agentStart } from "./src/agent-start.ts";
 import { childWait } from "./src/child-wait.ts";
+import { askApi } from "./src/ask-person.ts";
 
 export { DoritermError, hasCode, isKind } from "./src/errors.ts";
 export { KINDS } from "./src/dialect/kinds.ts";
@@ -97,6 +98,15 @@ export type {
   WaitingRow,
 } from "./src/agents-waiting.ts";
 export type { Answer, Question } from "./src/question-records.ts";
+export type {
+  Ask,
+  AskChoice,
+  Asked,
+  AskOptions,
+  AskState,
+  AskWaitOptions,
+  Waited,
+} from "./src/ask-person.ts";
 export type { Place } from "./src/placement.ts";
 export type { Side } from "./src/panes.ts";
 export { PANE_KINDS } from "./src/pane-kinds.ts";
@@ -202,6 +212,7 @@ export const connect = (options: ConnectOptions = {}) => {
       wait: childWait({ rpc, caller, events: subscriptions.events }),
       start: agentStart({ rpc, caller, events: subscriptions.events }),
     },
+    ask: askApi({ rpc, caller, events: subscriptions.events }),
     workspace,
     panes,
     palette: paletteApi({ ...windowDeps, caller }, panes, workspace),

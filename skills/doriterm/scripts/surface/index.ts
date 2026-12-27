@@ -10,6 +10,7 @@ import { workspaceOps } from "./workspace-ops.ts";
 import { paneOps } from "./pane-ops.ts";
 import { panesOps } from "./panes-ops.ts";
 import { sessionsOps } from "./sessions-ops.ts";
+import { askOps } from "./ask-ops.ts";
 import { agentsOps } from "./agents-ops.ts";
 import { childrenOps } from "./children-ops.ts";
 import { devicesOps } from "./devices-ops.ts";
@@ -35,6 +36,7 @@ const servedSurface = (dt: Doriterm) =>
       "workspace_* tools change the Doriterm window (spaces, tabs, panes): run them with dryRun first, and workspace_undo takes a change back. The person's own tabs change only with asked, their own words for that change.",
       "panes_* tools open, split, close, focus and list a pane of any kind (terminal, file, image, pdf, diff, browser, devices, sessions); the per-kind tools (viewer_open, browser_open, devices_show, git_show) are the same calls.",
       "agents_* tools read the agent tree (who started whom); agents_stop ends an agent with its sub-agents. agents_start starts one with its first task; agents_wait waits on children and says what happened to each.",
+      "ask_person puts one question with choices on the person's devices and ask_wait brings their press; ask_withdraw takes it back.",
     ].join("\n"),
     ops: {
       ...fleetOps(dt),
@@ -42,6 +44,7 @@ const servedSurface = (dt: Doriterm) =>
       panes: panesOps(dt),
       sessions: sessionsOps(dt),
       agents: { ...agentsOps(dt), ...childrenOps(dt) },
+      ask: askOps(dt),
       devices: devicesOps(dt),
       viewer: viewerOps(dt),
       git: gitOps(dt),
