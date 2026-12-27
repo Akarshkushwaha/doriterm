@@ -1,6 +1,7 @@
 import type { HcConnection } from "@doriface/client";
 import { Button, Notice, SegmentedControl, Spinner } from "@doriface/ui";
 import { useEffect, useRef, useState } from "react";
+import { WaitingAnswer } from "./waiting-answer.tsx";
 import { AddThisComputer } from "./add-this-computer.tsx";
 import { joinShown, type JoinOffer, type JoinSystem, useJoinOffer } from "./join-command.ts";
 import type { MachineEntry } from "../roster/machine-entries.ts";
@@ -99,9 +100,13 @@ export function JoinCommandBlock({
             </Button>
             <span className="text-prose text-muted-foreground">It works once, for 10 minutes.</span>
           </div>
+          <p className="max-w-measure text-prose text-muted-foreground">
+            Once anything is connected to this computer, the new one shows six digits, which you type here.
+          </p>
           <p role="status" className="flex items-center gap-2 text-prose text-muted-foreground">
             <Spinner /> Waiting for the machine to join…
           </p>
+          <WaitingAnswer connection={connection} kind="machine" />
         </div>
       ) : (
         <JoinStatus offer={offer} added={added} />

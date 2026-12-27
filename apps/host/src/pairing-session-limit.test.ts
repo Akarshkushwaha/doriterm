@@ -8,20 +8,16 @@ import { generateToken } from "./auth.ts";
 import { type Host, startHost } from "./host.ts";
 import { openE2eeClient } from "./testing/e2ee-client.ts";
 import { createHcSession, HELLO, type HcSession } from "./testing/hc-session.ts";
+import { appOffer } from "./testing/app-offer.ts";
+import { ownerLetsIn } from "./testing/owner.ts";
 
-const CLI = join(import.meta.dir, "cli.ts");
 setDefaultTimeout(30_000);
 const stateDir = mkdtempSync(join(tmpdir(), "dh-pair-limit-"));
 let session: HcSession;
 let host: Host;
 
 async function linkOffer(): Promise<ReturnType<typeof parsePairingUrl>> {
-  const args = ["pair", "--no-qr", "--web-origin", "https://web.example", "--state-dir", stateDir];
-  const proc = Bun.spawn([process.execPath, CLI, ...args], { stdout: "pipe", stderr: "pipe" });
-  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  const url = stdout.split("\n").find((line) => line.startsWith("https://web.example/pair#"));
-  if (code !== 0 || url === undefined) throw new Error(`pair failed: ${stdout}`);
-  return parsePairingUrl(url);
+  return parsePairingUrl((await appOffer(stateDir)).url);
 }
 
 const endpoint = (): string => {
@@ -30,12 +26,12 @@ const endpoint = (): string => {
   return url;
 };
 
-const pairing = (offer: ReturnType<typeof parsePairingUrl>, name: string, key = generateX25519()) =>
+const pairing = (offer: ReturnType<typeof parsePairingUrl>, name: string, key = generateX25519(), wait = false) =>
   openE2eeClient(endpoint(), {
     hostId: offer.hostId,
     staticKey: rawStaticKey(key),
     remoteStatic: offer.noiseStaticPub,
-    pairing: { mode: "link", linkSecret: offer.linkSecret, name },
+    pairing: { mode: "link", linkSecret: offer.linkSecret, name, wait },
   });
 
 beforeAll(async () => {
@@ -67,7 +63,10 @@ test("a pairing at the plan's session limit pairs and answers hello, then closes
   workspace.link.send(HELLO);
   await workspace.reader.line();
 
-  const second = await pairing(await linkOffer(), "phone");
+  // The second one shows its digits, and the owner types them.
+  const second = await pairing(await linkOffer(), "phone", generateX25519(), true);
+  expect(new TextDecoder().decode(await second.reader.line())).toContain("waiting");
+  await ownerLetsIn(stateDir, second.link.handshakeHash);
   second.link.send(HELLO);
   expect(JSON.parse(new TextDecoder().decode(await second.reader.line())).result.framed).toBe(true);
   const closed = await Promise.race([second.closed, Bun.sleep(5_000).then(() => "still open")]);
