@@ -14,7 +14,7 @@ test.use({ ...PHONE, serviceWorkers: "block" });
 
 const AGENT = join(import.meta.dirname, "long-permission-agent.ts");
 
-function startLong(name: string, lines: number, taller: "whole" | "part") {
+function startLong(name: string, lines: number, taller: "whole" | "part" | "edit") {
   const dir = mkdtempSync(join(tmpdir(), "df-long-"));
   const log = join(dir, "keys.log");
   const args = [
@@ -187,3 +187,30 @@ for (const order of ["answer", "attach"] as const) {
     });
   }
 }
+
+test.describe("on a wide screen", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
+
+  test("a long change to a file is unfolded before a yes to it, and the yes reaches the agent", async ({ page }) => {
+    const name = `edit-${crypto.randomUUID().slice(0, 8)}`;
+    const agent = startLong(name, 40, "edit");
+    try {
+      await page.goto("/");
+      await agentRow(page, name, false).click({ timeout: 20_000 });
+      const card = cardOf(page, agent.address);
+      await expect(card).toContainText("note line 1", { timeout: 15_000 });
+      await expect(card).not.toContainText("changed line 40");
+      await expect(row(page, agent.address, 1)).toBeDisabled();
+      await expect(row(page, agent.address, 2)).toBeDisabled();
+      await expect(row(page, agent.address, 3)).toBeEnabled();
+      await card.getByRole("button", { name: "Show the whole change (80 lines)" }).click();
+      await expect(card).toContainText("changed line 40");
+      await expect(row(page, agent.address, 1)).toBeEnabled();
+      expect(agent.keys()).toEqual([]);
+      await row(page, agent.address, 1).click();
+      await expect.poll(agent.keys, { timeout: 10_000 }).toEqual(["1"]);
+    } finally {
+      agent.end();
+    }
+  });
+});

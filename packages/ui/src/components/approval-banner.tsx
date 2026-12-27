@@ -74,36 +74,44 @@ function Notice({
   );
 }
 
-/** A command longer than this, in lines or in characters, is folded until the person opens it. */
+/** A command or a change longer than this, in lines or in characters, is folded until the person opens it. */
 const FOLD_LINES = 10;
 const FOLD_CHARS = 600;
-/** How many of its lines a folded command shows. */
+/** How many of its lines a folded one shows. */
 const FOLDED_LINES = 6;
+
+const isLong = (text: string) => text.split("\n").length > FOLD_LINES || text.length > FOLD_CHARS;
 
 /** A text without its line breaks and spaces: the same command drawn at another width is still the same. */
 const essence = (text: string) => text.replaceAll(/\s+/g, "");
 
-/** The command an answer applies to, whole; a long one folded behind its own button. */
-function Command({
-  command,
+/** What an answer applies to, a command or an edit's change, whole; a long one folded behind its own button. */
+function Asked({
+  what,
+  text,
   folded,
   onUnfold,
 }: {
-  readonly command: string;
+  readonly what: "command" | "change";
+  readonly text: string;
   readonly folded: boolean;
   readonly onUnfold: () => void;
 }) {
   const id = useId();
   if (!folded)
     return (
-      <pre id={id} data-command className={block}>
-        {command}
+      <pre id={id} data-asked={what} className={cn(block, what === "change" && "text-xs")}>
+        {text}
       </pre>
     );
-  const lines = command.split("\n");
+  const lines = text.split("\n");
   return (
     <div className="flex flex-col gap-1.5">
-      <pre id={id} data-command="folded" className={cn(block, "max-h-40 overflow-hidden")}>
+      <pre
+        id={id}
+        data-asked="folded"
+        className={cn(block, "max-h-40 overflow-hidden", what === "change" && "text-xs")}
+      >
         {lines.slice(0, FOLDED_LINES).join("\n").slice(0, FOLD_CHARS)}
         {"\n…"}
       </pre>
@@ -115,7 +123,8 @@ function Command({
         onClick={onUnfold}
         className="coarse:h-11"
       >
-        Show the whole command{lines.length > 1 ? ` (${lines.length} lines)` : ""}
+        Show the whole {what}
+        {lines.length > 1 ? ` (${lines.length} lines)` : ""}
       </Button>
     </div>
   );
@@ -129,7 +138,7 @@ function Answers({
   onAnswer,
 }: {
   readonly prompt: ApprovalPrompt;
-  /** The command is still folded: only a row that declines can be chosen. */
+  /** The command or the change is still folded: only a row that declines can be chosen. */
   readonly unread: boolean;
   readonly sending: ApprovalChoice | undefined;
   readonly onAnswer: ((choice: ApprovalChoice) => void) | undefined;
@@ -267,10 +276,14 @@ export function ApprovalBanner({
   canOpenFile,
   className,
 }: ApprovalBannerProps) {
-  // Which command the person has opened: another one starts folded, the same one drawn anew stays open.
+  // Which command or change the person has opened: another one starts folded, the same one drawn anew stays open.
   const [opened, setOpened] = useState<string | undefined>(undefined);
-  const long = prompt.command.split("\n").length > FOLD_LINES || prompt.command.length > FOLD_CHARS;
-  const folded = prompt.kind === "permission" && long && opened !== essence(prompt.command);
+  // An edit names its file in the command; what the person agrees to is the change under it.
+  const edits = prompt.kind === "permission" && prompt.files.length > 0 && prompt.body !== "";
+  const what = edits ? "change" : "command";
+  const asked = edits ? `${prompt.command}\n${prompt.body}` : prompt.command;
+  const folded = prompt.kind === "permission" && isLong(edits ? prompt.body : asked) && opened !== essence(asked);
+  const unfold = () => setOpened(essence(asked));
   if (state.kind === "answered") {
     return (
       <section aria-label={`${prompt.agent} prompt`} className={cn(frame, "flex-row items-center gap-2.5", className)}>
@@ -346,12 +359,14 @@ export function ApprovalBanner({
       {prompt.step === undefined ? null : <p className="m-0 text-xs text-muted-foreground">{stepText(prompt.step)}</p>}
       <h3 className="m-0 text-base font-semibold text-pretty text-foreground">{title}</h3>
       {prompt.kind === "permission" ? (
-        <Command command={prompt.command} folded={folded} onUnfold={() => setOpened(essence(prompt.command))} />
+        <Asked what="command" text={prompt.command} folded={folded && !edits} onUnfold={unfold} />
       ) : null}
       {prompt.body === "" ? null : prompt.kind === "permission" && prompt.files.length === 0 ? (
         <p data-selectable className="m-0 text-xs text-pretty text-muted-foreground">
           {prompt.body}
         </p>
+      ) : edits ? (
+        <Asked what="change" text={prompt.body} folded={folded} onUnfold={unfold} />
       ) : (
         <pre className={cn(block, "max-h-48 overflow-auto text-xs")}>{prompt.body}</pre>
       )}
@@ -379,7 +394,7 @@ export function ApprovalBanner({
         sending={sending}
         onAnswer={onAnswer}
       />
-      {folded ? <p className="m-0 text-xs text-muted-foreground">Show the whole command before you say yes.</p> : null}
+      {folded ? <p className="m-0 text-xs text-muted-foreground">Show the whole {what} before you say yes.</p> : null}
       {sending === undefined ? null : (
         <p className="text-xs text-muted-foreground">
           Checking the prompt is still on screen, then answering {choiceLabel(prompt, sending)}…
