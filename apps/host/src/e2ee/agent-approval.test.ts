@@ -1,5 +1,7 @@
 import { agentPairingCode, CloseCode, generateX25519 } from "@doriface/crypto";
 import { describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { machine, MeshFixture } from "../testing/mesh-history.ts";
 import { passOf } from "../testing/passes.ts";
 import { letIn, linkOf, pairingHost, runSession } from "../testing/pairing-harness.ts";
@@ -102,6 +104,18 @@ describe("an agent offer's pairing waits for an owner (#2939)", () => {
       expect(host.logs).not.toContain('nobody was asked about "second" (app)');
     },
   );
+
+  test("a device is asked about when its offer's file names a machine's way in", async () => {
+    const host = pairingHost();
+    const file = path.join(host.dir, "pairing.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), unasked: "script-machine" }));
+    expect(host.pairing.read()?.unasked).toBe("script-machine");
+    const run = runSession(host, { kind: "lan" }, { ...linkOf(host, "phone"), wait: true });
+    expect(await host.approvals.next()).toMatchObject({ kind: "device", name: "phone" });
+    expect(host.deps.devices.list()).toEqual([]);
+    await letIn(host);
+    expect(await run.host).toBeDefined();
+  });
 
   test("a claim that comes while another process writes the devices is asked about", async () => {
     const host = pairingHost();

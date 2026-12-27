@@ -55,5 +55,10 @@ export function passFor(way: UnaskedWay, devices: DeviceStore, mesh: MeshStore |
 /** How long an invite that asks nobody lives, and any the app shows: its device is at hand. */
 export const SHORT_OFFER_TTL_MS = 2 * 60 * 1000;
 
-export const PAIRED_ALREADY =
-  "a device is paired with this host already: run doriface-host pair in a terminal, which asks you before anything connects";
+const ASKS = "run doriface-host pair in a terminal, which asks you before anything connects";
+export const PAIRED_ALREADY = `a device is paired with this host already: ${ASKS}`;
+export const CANNOT_TELL = `this host cannot tell whether anything is paired with it, as its list of devices or the record of its mesh is missing or damaged: ${ASKS}`;
+
+/** Why a script gets no pass now: something is connected, or nobody can tell. */
+export const noPassReason = (devices: DeviceStore, mesh: MeshStore | undefined): string =>
+  connectedTo(devices, mesh) === "somebody" ? PAIRED_ALREADY : CANNOT_TELL;

@@ -15,7 +15,7 @@ import { typeDigits, typeWhat } from "./digits.ts";
 import { pause, waitForHost, waitSeconds } from "./wait-host.ts";
 import { DeviceStore } from "../state/devices.ts";
 import { defaultStateDir } from "../state/files.ts";
-import { PAIRED_ALREADY, passFor, SHORT_OFFER_TTL_MS } from "../state/first-device.ts";
+import { noPassReason, passFor, SHORT_OFFER_TTL_MS } from "../state/first-device.ts";
 import { loadHostIdentity } from "../state/host-keys.ts";
 import { type InviteFile, inviteFileFromWire, inviteFileText, intoInviteFile } from "../invite-file.ts";
 import type { LinkForm } from "../control-requests.ts";
@@ -71,8 +71,10 @@ const OLDER_HOST = "the running host is older than this command: restart it, the
 async function openUnasked(stateDir: string, mcp: readonly Scope[] | undefined, link: LinkForm): Promise<InviteFile> {
   const answer = await requestControl(stateDir, { op: "pair", mcp, auto: true, link });
   if (answer !== undefined) return inviteFileFromWire(answer);
-  const pass = passFor("script-device", new DeviceStore(stateDir), new MeshStore(stateDir, { log: () => {} }));
-  if (pass === undefined) throw new Error(PAIRED_ALREADY);
+  const devices = new DeviceStore(stateDir);
+  const mesh = new MeshStore(stateDir, { log: () => {} });
+  const pass = passFor("script-device", devices, mesh);
+  if (pass === undefined) throw new Error(noPassReason(devices, mesh));
   const pairing = new PairingStore(stateDir);
   const offer = pairing.offer(undefined, false, false, SHORT_OFFER_TTL_MS, undefined, mcp, pass);
   return intoInviteFile({ identity: loadHostIdentity(stateDir), pairing }, offer, link);

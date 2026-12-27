@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { machine, MeshFixture } from "../testing/mesh-history.ts";
 import { DEVICES_FILE, DeviceStore } from "./devices.ts";
-import { passFor, UNASKED_WAYS } from "./first-device.ts";
+import { noPassReason, passFor, UNASKED_WAYS } from "./first-device.ts";
 import { loadHostIdentity } from "./host-keys.ts";
 import { MeshStore } from "./mesh.ts";
 
@@ -84,6 +84,18 @@ describe("an invite asks nobody only while it is certain that nothing is connect
 });
 
 const pass = (dir: string) => passFor("app", new DeviceStore(dir), undefined);
+
+const reason = (prepare: (dir: string) => void): string => {
+  const dir = scratch();
+  prepare(dir);
+  return noPassReason(new DeviceStore(dir), new MeshStore(dir, { log: () => {} }));
+};
+
+test("a refused script is told what stands in its way, and that nobody can tell when nobody can", () => {
+  expect(reason((dir) => void pair(dir))).toStartWith("a device is paired with this host already");
+  expect(reason((dir) => mesh(dir, 2))).toStartWith("a device is paired with this host already");
+  expect(reason((dir) => write(dir, DEVICES_FILE, "{ not json"))).toStartWith("this host cannot tell whether");
+});
 
 describe("a device nobody is asked about is decided on as it is stored", () => {
   test("the decision and the entry are one step for every other process", () => {

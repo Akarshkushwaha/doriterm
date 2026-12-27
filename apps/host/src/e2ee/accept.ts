@@ -95,7 +95,7 @@ const typedJoinVerdict = (verdict: Authorization): Authorization =>
     : verdict;
 const meshClaims = new WeakMap<SecureLink, PairingClaim>();
 
-/** A mesh offer is spent by its first card, leaving a no-terminal refusal before the card unspent. */
+/** A mesh offer is spent by the first card that may go on: a joiner refused before that leaves it good. */
 export function spendMeshOffer(secure: SecureLink): boolean {
   const claim = meshClaims.get(secure);
   meshClaims.delete(secure);
@@ -104,11 +104,15 @@ export function spendMeshOffer(secure: SecureLink): boolean {
 
 const HELLO_LINE = new TextEncoder().encode(HELLO_REQUEST_LINE);
 
+/** The ways a device comes in without a question. Another one in the offer's file is no reason not to ask. */
+const DEVICE_WAYS: ReadonlySet<UnaskedWay> = new Set(["app", "script-device"]);
+
 /** The decision on a device that came on an offer opened without a question; undefined for an offer that asks. */
 const unaskedOf = (
   { unasked: way }: PairingClaim,
   { devices, mesh }: Pick<E2eeDeps, "devices" | "mesh">,
-): (() => UnaskedPass | undefined) | undefined => (way === undefined ? undefined : () => passFor(way, devices, mesh));
+): (() => UnaskedPass | undefined) | undefined =>
+  way === undefined || !DEVICE_WAYS.has(way) ? undefined : () => passFor(way, devices, mesh);
 
 /** Why no owner was asked, as the log says it beside the device. */
 const UNASKED_WORDS: Readonly<Record<UnaskedWay, string>> = {

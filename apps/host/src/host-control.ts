@@ -11,7 +11,7 @@ import type { PairOffers } from "./pair-surface.ts";
 /** How long the desktop app's `pair-offer` lives (#2805): the app redeems it at once, on a slow computer too. */
 export const APP_PAIR_OFFER_TTL_MS = 60 * 1000;
 import { intoInviteFile, requiredLink } from "./invite-file.ts";
-import { PAIRED_ALREADY, passFor, SHORT_OFFER_TTL_MS } from "./state/first-device.ts";
+import { noPassReason, passFor, SHORT_OFFER_TTL_MS } from "./state/first-device.ts";
 import { pendingToWire } from "./state/pairing.ts";
 import type { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 import { shownJoin } from "./mesh/pending-joins.ts";
@@ -83,7 +83,7 @@ export function openControl(
         case "pair": {
           if (request.auto === true) {
             const unasked = passFor("script-device", e2ee.devices, e2ee.mesh);
-            if (unasked === undefined) throw new Error(PAIRED_ALREADY);
+            if (unasked === undefined) throw new Error(noPassReason(e2ee.devices, e2ee.mesh));
             const link = requiredLink(request.link);
             const offer = { mcp: request.mcp, unasked, ttlMs: SHORT_OFFER_TTL_MS };
             return intoInviteFile(e2ee, await e2ee.hostMesh.pairDevice(offer), link);

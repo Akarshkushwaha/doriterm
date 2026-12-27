@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderUnicodeCompact } from "uqr";
 import { listenControl } from "../control.ts";
-import { PAIRED_ALREADY } from "../state/first-device.ts";
+import { CANNOT_TELL } from "../state/first-device.ts";
 import { loadHostIdentity } from "../state/host-keys.ts";
 import { INVITES, PairingStore, pendingToWire } from "../state/pairing.ts";
 import { meshJoinCommand } from "./mesh-join.ts";
@@ -156,7 +156,7 @@ test("without a running host, pair opens no offer and says that the host asks th
 test("--auto is refused while the record of this host's mesh cannot be read, as a machine may be connected", async () => {
   await withStateDir("dh-pair-unreadable-", async (dir) => {
     writeFileSync(join(dir, "mesh.json"), "{ not json", { mode: 0o600 });
-    await expect(pairCommand(["--auto", "--state-dir", dir], () => {})).rejects.toThrow(PAIRED_ALREADY);
+    await expect(pairCommand(["--auto", "--state-dir", dir], () => {})).rejects.toThrow(CANNOT_TELL);
     expect(new PairingStore(dir).read()).toBeUndefined();
   });
 });
