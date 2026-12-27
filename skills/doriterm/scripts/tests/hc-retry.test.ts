@@ -248,28 +248,33 @@ describe("the host's control socket", () => {
     return { dir, host: restartingCore(join(dir, "host.sock")) };
   };
 
-  test.each<Raw>([{ op: "mesh-status" }, { op: "mesh-leave", preview: true }])(
-    "%j is asked again after a restart",
-    async (request) => {
-      const { dir, host } = hostAt();
-      const clock = throughOne(host, () => ({ result: "mesh" }));
+  test.each<Raw>([
+    { op: "mesh-status" },
+    { op: "mesh-leave", preview: true },
+    { op: "mesh-revoke", preview: true },
+  ])("%j is asked again after a restart", async (request) => {
+    const { dir, host } = hostAt();
+    const clock = throughOne(host, () => ({ result: "mesh" }));
 
-      expect(await hostControl(() => dir, clock.restart)(request)).toBe("mesh");
-      expect(host.asked).toHaveLength(2);
-    },
-  );
+    expect(await hostControl(() => dir, clock.restart)(request)).toBe("mesh");
+    expect(host.asked).toHaveLength(2);
+  });
 
-  test.each<Raw>([{ op: "mesh-pair" }, { op: "mesh-leave", preview: false }])(
-    "%j is asked once",
-    async (request) => {
-      const { dir, host } = hostAt();
-      const clock = throughOne(host, () => ({ result: "mesh" }));
+  test.each<Raw>([
+    { op: "mesh-pair" },
+    { op: "mesh-leave", preview: false },
+    // The host knows a preview of a revoke and of a leave; any other request would be carried out.
+    { op: "mesh-pair", preview: true },
+    { op: "mesh-join", preview: true },
+    { op: "mesh-rename", preview: true },
+  ])("%j is asked once", async (request) => {
+    const { dir, host } = hostAt();
+    const clock = throughOne(host, () => ({ result: "mesh" }));
 
-      const error = await failure(hostControl(() => dir, clock.restart)(request));
+    const error = await failure(hostControl(() => dir, clock.restart)(request));
 
-      expect([error.code, host.asked.length, clock.pauses]).toEqual(["host_failed", 1, []]);
-    },
-  );
+    expect([error.code, host.asked.length, clock.pauses]).toEqual(["host_failed", 1, []]);
+  });
 });
 
 // Root opens any socket, so there is nothing to refuse.

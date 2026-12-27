@@ -54,9 +54,12 @@ const hostUnreachable = (error: DoritermError): DoritermError =>
         `nothing was sent; install or start it: curl -fsSL ${INSTALLER_URL} | sh`,
       );
 
-// A preview writes nothing; every other request may change the mesh or void an open offer.
-const onlyReads = (request: Raw): boolean =>
-  request["op"] === "mesh-status" || request["preview"] === true;
+/** The requests the host only plans when they say `preview`. It carries out any other, whatever that field says. */
+const PREVIEWED: ReadonlySet<unknown> = new Set(["mesh-revoke", "mesh-leave"]);
+
+// Every other request may change the mesh or void an open offer.
+const onlyReads = ({ op, preview }: Raw): boolean =>
+  op === "mesh-status" || (preview === true && PREVIEWED.has(op));
 
 /** With `restart`, a request that only reads outlives a restart of the host (hc-retry.ts). */
 export const hostControl =
