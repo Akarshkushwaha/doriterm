@@ -67,9 +67,10 @@ export function registerBrowserIpc(
   ipcMain.handle(BrowserChannel.handOver, (event, page: unknown) => {
     assertAppFrame(event, origin);
     if (!isPageGiven(page)) throw new Error("a hand-over names its pane, itself, who asks and why");
-    turns.begin(page, views.contents(page.pane)?.getURL(), Date.now());
-    agents.close();
-    void views.renew(page.pane);
+    if (turns.begin(page, views.address(page.pane), Date.now())) {
+      agents.close();
+      void views.renew(page.pane);
+    }
     return turns.list;
   });
   ipcMain.handle(BrowserChannel.handedPage, (event, id: unknown) => {

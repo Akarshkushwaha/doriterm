@@ -18,6 +18,7 @@ import {
 const PAGES: Record<string, string> = {
   "/": '<!doctype html><title>Form</title><input aria-label="Name">',
   "/once": "<!doctype html><title>Once</title><p>served once</p>",
+  "/slow": "<!doctype html><title>Slow</title><p>answered at last</p>",
   "/signed-in": "<!doctype html><title>Signed in</title><p>only for the person</p>",
   "/other": "<!doctype html><title>Other pane</title><p>not the agent's</p>",
 };
@@ -81,8 +82,8 @@ const handover = (id: string, by = "t7") => ({ id, by, reason: "Sign in to the r
 /** The app with an agent at work in the first pane, and what this spec's agents do. */
 async function driven() {
   const heard: string[] = [];
-  /** Whether `/once` is served the next time it is asked for. */
-  const once = { serves: true };
+  /** Whether `/once` is served the next time it is asked for, and whether `/slow` answers yet. */
+  const once = { serves: true, answers: false };
   const rig = await openAgentPanes((request, response) => {
     const path = request.url ?? "/";
     if (/^\/(heard|still-here)/.test(path)) heard.push(path);
@@ -94,6 +95,7 @@ async function driven() {
       if (!once.serves) return void request.socket.destroy();
       once.serves = false;
     }
+    if (path === "/slow" && !once.answers) return;
     const page = PAGES[new URL(path, "http://x").pathname];
     response.writeHead(page === undefined ? 404 : 200, { "content-type": "text/html" }).end(page ?? "");
   });
@@ -231,9 +233,22 @@ test("a page that cannot be loaded anew is gone all the same, and the person can
   await opened(HOLD, "second");
 });
 
+test("a page whose site has not answered yet keeps its address", async () => {
+  test.setTimeout(120_000);
+  const { app, page, base, once, setHold, block, layout, agent } = await driven();
+  layout([block("p-s", "/slow"), block("p-c", "/other")]);
+  await agent.closed;
+  await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual(["", `${base}/other`]);
+  once.answers = true;
+  setHold("local/tb-b/p-s", { kind: "human", handover: handover("h1") });
+  await expect(stripOf(page)).toContainText(base, { timeout: 30_000 });
+  await expect.poll(() => paneText(app, "/slow", "document.title"), { timeout: 30_000 }).toBe("Slow");
+  await expect(stripOf(page).getByRole("button", GIVE)).toBeVisible();
+});
+
 test("however the pane goes, no pane opens to an agent until the person's press", async () => {
   test.setTimeout(150_000);
-  const { app, page, base, setDoc, block, elsewhere, layout, launch, shoot, ask, opened, refused, give, agent } =
+  const { app, page, base, setDoc, block, elsewhere, layout, launch, shoot, hold, ask, opened, refused, give, agent } =
     await driven();
   // Another agent works in another workspace of the window.
   layout([block("p-b", "/"), block("p-c", "/other")], elsewhere);
@@ -277,6 +292,15 @@ test("however the pane goes, no pane opens to an agent until the person's press"
   await offered.click();
   await opened(BESIDE, "started again");
   await expect(rowOf(again)).toHaveCount(0, { timeout: 30_000 });
+  // Given back is given back: the pane and its hold come back to a page that remembers nothing, and nobody is asked.
+  await again.reload();
+  give("h1");
+  layout([block("p-b", "/"), block("p-c", "/other")], elsewhere);
+  await again.getByRole("button", { name: /^web 1 tabs?$/ }).click({ timeout: 30_000 });
+  await expect.poll(() => typeof Object(hold()["handover"]).returned, { timeout: 30_000 }).toBe("number");
+  await expect(stripOf(again)).toHaveCount(0);
+  ask(BESIDE, "t8", "after all");
+  await opened(BESIDE, "after all");
 });
 
 test("two pages at once need a press each", async () => {

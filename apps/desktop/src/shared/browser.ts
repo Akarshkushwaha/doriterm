@@ -50,6 +50,8 @@ export interface PageGiven {
 export interface HandedTurn extends PageGiven {
   readonly since: number;
   readonly site: string | null;
+  /** Given back; only the app's own file has these. */
+  readonly over?: true;
 }
 
 export const isHandedTurn = (value: unknown): value is HandedTurn => {

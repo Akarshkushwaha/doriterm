@@ -168,7 +168,10 @@ test("a pane that is gone, and an app started again, leave every other pane clos
 
     person.giveBack("tb/p1");
     expect((await asked).port).toBeGreaterThan(0);
-    expect(person.saved()).toEqual([]);
+    // Nor is it asked for again, now or by an app started later, when its pane or its hold comes back.
+    const later = withTurns((id) => panes.get(id), person.saved());
+    later.handOver("tb/p1");
+    expect(later.turns.list).toEqual([]);
   } finally {
     await person.gateway.stop();
   }
@@ -194,7 +197,7 @@ test("each page handed over needs a press of its own", async () => {
 test("a hand-over that cannot be saved asks nobody", () => {
   const turns = new HandedTurns(undefined, () => false);
   const page = { pane: "tb/p1", id: "h1", by: "t7", reason: "Sign in" };
-  expect(() => turns.begin(page, undefined, 5)).toThrow("could not be saved");
+  expect(() => turns.begin(page, null, 5)).toThrow("could not be saved");
   expect(turns.list).toEqual([]);
 });
 

@@ -38,8 +38,13 @@ export function stripInView(pane: string, seen: boolean): void {
   change({ inView: new Set(seen ? [...others, pane] : others) });
 }
 
-export const handOver = async (browser: DesktopBrowser, page: PageGiven): Promise<void> => {
-  if (browser.handOver !== undefined) change({ turns: await browser.handOver(page) });
+/** Gives the page to the person; false when they gave it back already, as before the app started again. */
+export const handOver = async (browser: DesktopBrowser, page: PageGiven): Promise<boolean> => {
+  const turns = (await browser.handOver?.(page)) ?? [];
+  const theirs = turns.some(({ pane }) => pane === page.pane);
+  if (!theirs) ended.set(page.pane, page.id);
+  change({ turns });
+  return theirs;
 };
 
 /**

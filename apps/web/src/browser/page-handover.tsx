@@ -1,5 +1,5 @@
 import type { JsonObject } from "@doriface/protocol";
-import { readHandover, withCut, type UiDoc } from "@doriface/protocol/panels";
+import { readHandover, withCut, withReturn, type UiDoc } from "@doriface/protocol/panels";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowser } from "./browser-bridge.ts";
 import { giveBack, handOver, stripInView } from "./handed-turns.ts";
@@ -48,7 +48,11 @@ export default function PageHandover({
 
   const load = async (): Promise<void> => {
     if (handover === null) return;
-    await handOver(browser, { pane: id, ...handover });
+    if (!(await handOver(browser, { pane: id, ...handover }))) {
+      // The pane was gone when they gave it back, so its hold never heard of it.
+      await editHold((ui, at) => withReturn(ui, at, handover.id, Date.now()));
+      return;
+    }
     await editHold((ui, at) => withCut(ui, at, handover.id, APP_INSTANCE));
     setPhase((await browser.handedPage?.(id)) ?? "failed");
   };
