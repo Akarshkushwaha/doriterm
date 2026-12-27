@@ -116,7 +116,7 @@ export async function startRelayedHost(prefix: string, options: RelayedHostOptio
   let relayWorker: ReturnType<typeof startRelayWorker> | undefined;
   let session: HcSession | undefined;
   let host: Host | undefined;
-  // From the second device on this host asks, and its owner types the digits: these suites are about what comes after.
+  // This host asks about every device, and its owner types the digits: these suites are about what comes after.
   const ownerLeaves = options.asks === true ? (): void => undefined : typingOwner();
   // Every step runs, whatever an earlier one threw: a host that fails to stop still has its core and relay stopped.
   const teardown = [
@@ -291,7 +291,7 @@ async function relayedHost(started: Started): Promise<RelayedHost> {
       for (const device of devices.list()) devices.revoke(deviceIdOf(device));
       await requestControl(stateDir, { op: "devices-changed" });
     },
-    dialPairCode: (device, code, name) => open(device, { mode: "code", code, name }),
+    dialPairCode: (device, code, name) => open(device, { mode: "code", code, name, wait: true }),
     async pair(device, name) {
       const { linkSecret } = parsePairingUrl(await pairingLink());
       // The host answers hello on a pairing session only once it stored the device.
