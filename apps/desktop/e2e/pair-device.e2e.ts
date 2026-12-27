@@ -49,6 +49,11 @@ test.beforeAll(async ({}, testInfo) => {
   );
   app = await electron.launch(await launchOptions([`--user-data-dir=${profile}`], { env }));
   page = await app.firstWindow();
+  // The app's own page joins its host's mesh over the relay, and counts as connected then. Its line is cut here, so the
+  // browser below is the first of this computer, whoever is faster. add-this-computer.e2e.ts has the page as a member.
+  await page.routeWebSocket(/\/v1\/client\//, (socket) =>
+    socket.close({ code: 1001, reason: "no line for this page" }),
+  );
   const started = page.getByRole("button", { name: "Use this computer" });
   const workspace = page
     .getByRole("button", { name: "New tab" })
