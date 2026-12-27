@@ -46,6 +46,12 @@ test("the card names the asking agent, takes no key from the terminal, and one p
   // The card's code came with the question, not with the page.
   expect(loaded.filter((url) => url.includes("person-ask"))).not.toEqual([]);
   await expect(card(page)).toContainText("Agent question");
+  // A choice of two lines keeps space between its words and its edge.
+  const [edge, words] = await Promise.all([
+    choice(page, "Wait").boundingBox(),
+    choice(page, "Wait").locator("span", { hasText: "Until Monday" }).first().boundingBox(),
+  ]);
+  expect((words?.y ?? 0) - (edge?.y ?? 0)).toBeGreaterThanOrEqual(4);
 
   await page.keyboard.type("fore");
   await expect(terminal).toContainText("echo before");
