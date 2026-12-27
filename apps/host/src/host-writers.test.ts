@@ -78,9 +78,10 @@ describe("stopWriter (#441)", () => {
 });
 
 test("a client that arrives once the host is stopping starts no writer", async () => {
+  const logs: string[] = [];
   const writers = coreWriters({
     core: { hc: "hc-that-is-never-run" },
-    options: { listen: { hostname: "127.0.0.1", port: 0 }, token: "", hc: "", log: () => undefined },
+    options: { listen: { hostname: "127.0.0.1", port: 0 }, token: "", hc: "", log: (line) => logs.push(line) },
     e2ee: undefined,
     meshStatus: undefined,
     refreshMeshLines: () => Promise.resolve(),
@@ -89,7 +90,8 @@ test("a client that arrives once the host is stopping starts no writer", async (
   });
   await writers.stopMeshDoc();
   writers.start();
-  expect(writers.started()).toBe(false);
+  await writers.hostInfoSettled();
+  expect(logs).toEqual([]);
 });
 
 /** A pending offer as the host's pairing store writes it. */

@@ -1,4 +1,5 @@
 import type { HcConnection } from "@doriface/client";
+import { CloseCode } from "@doriface/crypto";
 import { RedialStreak } from "./redial-streak.ts";
 import { useSyncExternalStore } from "react";
 import type { HostStartFailure } from "../desktop/bridge.ts";
@@ -126,6 +127,8 @@ export class ConnectionStore {
   #wokeThisTick = false;
   /** Whether this store is the workspace's selected machine (true by default for standalone stores). */
   readonly #place = new DialPlace();
+  /** The last failure was a host's prepared answer that was out of date. */
+  #outdated = false;
   /** Unreachable-host streak and link stability between attempts (redial-streak.ts, doriterm#4095). */
   readonly #streak = new RedialStreak();
   /** Offline retry timer is paused because the page is hidden; wakes immediately (0 ms) on return. */
@@ -480,6 +483,12 @@ export class ConnectionStore {
   }
 
   #retry(error: Error, attempt: number, drop?: LinkDrop): void {
+    // The host's prepared answer was out of date (contract v1.16): it has the new one now, so the next dial goes at once and
+    // nothing is said. A second one in a row is treated as any lost link.
+    const outdated = closeCodeOf(error) === CloseCode.StaleHello;
+    const again = outdated && !this.#outdated;
+    this.#outdated = outdated;
+    if (again) return void this.#again(attempt);
     const dropped = drop === undefined ? {} : { drop };
     const settling =
       this.#settings.viewMember === true &&
