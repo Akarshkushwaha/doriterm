@@ -2,13 +2,13 @@ import { homedir, hostname as machineName } from "node:os";
 import { resolve } from "node:path";
 import { fingerprintOf } from "@doriface/crypto";
 import { controlIsLive } from "./control.ts";
+import { controlSocketPathProblem } from "./control-socket-path.ts";
 import { lanUrlsFor } from "./lan-urls.ts";
 import { coreWatches } from "./core-watches.ts";
 import { createGateway } from "./gateway.ts";
 import { HC_VERSION_FLOOR, meetsHcFloor } from "./hc-install.ts";
 import { keepHostCoreCurrent } from "./hc-keep-current.ts";
 import { watchRevocations } from "./e2ee/revocation-watch.ts";
-import { SpeculativeHello } from "./e2ee/speculative-hello.ts";
 import { HcPipe, readHcVersion } from "./hc-pipe.ts";
 import { openHostControl } from "./host-control.ts";
 import { e2eeDeps } from "./host-e2ee.ts";
@@ -38,6 +38,8 @@ export async function startHost(options: HostOptions): Promise<Host> {
   if (options.lanListen !== undefined && options.stateDir === undefined) {
     throw new Error("a LAN listener serves only /v1/e2ee, which needs a state dir");
   }
+  const socketProblem = options.stateDir === undefined ? undefined : controlSocketPathProblem(options.stateDir);
+  if (socketProblem !== undefined) options.log(socketProblem.message);
   if (options.stateDir !== undefined && (await controlIsLive(options.stateDir))) {
     const message = `another doriface-host is already running on ${options.stateDir}`;
     throw new StartupError("already-running", message, { path: options.stateDir });
@@ -155,15 +157,6 @@ async function serve(
   // Set from the first moment of a stop. A relay client can still come, or finish its handshake, until the uplink ends;
   // an hc connect started for it could bring the core back.
   let stopping: Promise<void> | undefined;
-  // An early hello is answered only once a client has been admitted and the host's own services run (#1271): before
-  // that, an `hc connect` could start the session's core, and nothing a replayed message 1 reaches may start anything.
-  const speculative = new SpeculativeHello({
-    spawn: () =>
-      !writers.started() || stopping !== undefined
-        ? undefined
-        : new HcPipe({ hc: options.hc, session: options.session, env: options.env, log: options.log }),
-  });
-  started("speculative hello", () => speculative.stop());
   // The skill reaches MCP sessions as their manual; it is loaded here, as the skill command loads it, not at import.
   // Only its Markdown is the manual: the SDK's sources under scripts/ are for agents that have the skill installed.
   const skill = (await import("./commands/skill.ts")).BUNDLED_SKILL.files.filter(isManualFile);
@@ -171,7 +164,7 @@ async function serve(
   const surfaces = ownerSurfaces({ options, e2ee, push, meshStatus, refreshMeshLines, skill, meshJoined, telemetry });
   const gateway = createGateway({
     e2ee,
-    speculative,
+    preparedHello: watches.hello,
     push: push?.serve,
     ...surfaces,
     token: options.token,
