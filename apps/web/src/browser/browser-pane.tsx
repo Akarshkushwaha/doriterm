@@ -46,12 +46,12 @@ interface Still {
 }
 
 /**
- * A dialog, menu or popover open over the page, or a pane, tab or agent dragged over the panes with its drop preview: a
- * native view would draw over it, so the view steps aside.
+ * A dialog, menu or popover open over the page, an agent's question (folded away it covers nothing), or a pane, tab or
+ * agent dragged over the panes with its drop preview: a native view would draw over it, so the view steps aside.
  */
 const overlayOpen = (): boolean =>
   document.querySelector(
-    'dialog[open][aria-modal="true"],[role="dialog"], [role="menu"], [role="listbox"], [data-slot="popover"], [data-pane-dragging]',
+    'dialog[open][aria-modal="true"],[role="dialog"], [role="menu"], [role="listbox"], [data-slot="popover"], [data-ask], [data-pane-dragging]',
   ) !== null;
 
 /**
@@ -194,7 +194,6 @@ export function BrowserPane({
   // older than the hand-over cannot take one: the agent then hears that nobody was asked.
   const asked =
     given !== null &&
-    given["returned"] === undefined &&
     (given["app"] === undefined || given["app"] === APP_INSTANCE) &&
     !isEnded(id, given["id"]) &&
     browser?.handOver !== undefined;
@@ -210,7 +209,9 @@ export function BrowserPane({
     if (browser === null) return undefined;
     return pageOpened(id, (change) => edit.current?.(change) ?? Promise.resolve());
   }, [browser, edit, id]);
-  const refused = grant !== null && grant.answeredBy === null && keptClosed(kept) ? grant.key : null;
+  // Told again where another program wrote over it.
+  const untold = grant !== null && grant.answeredBy === null && grant.waits !== true;
+  const refused = untold && keptClosed(kept) ? grant.key : null;
   useEffect(() => {
     if (refused !== null) void edit.current?.((ui, address) => withWaits(ui, address, refused));
   }, [edit, refused]);
@@ -349,6 +350,7 @@ export function BrowserPane({
             browser={browser}
             id={id}
             given={handed ?? strip}
+            asks={away}
             turn={yours}
             address={current}
             editHold={editHold}

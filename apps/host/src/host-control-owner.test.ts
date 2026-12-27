@@ -11,7 +11,6 @@ import { e2eeDeps } from "./host-e2ee.ts";
 import { McpSurface } from "./mcp-surface.ts";
 import { PairOffers } from "./pair-surface.ts";
 import { deviceIdOf } from "./state/devices.ts";
-import { passFor } from "./state/first-device.ts";
 import { dial, gatewayOn } from "./testing/gateway-harness.ts";
 import { machine } from "./testing/mesh-history.ts";
 
@@ -56,8 +55,7 @@ function rig() {
     identity: founder.identity,
     pairing: wired.pairing,
     devices: gateway.devices,
-    open: (agent, ttlMs, unasked) => wired.hostMesh.pairDevice({ agent, ttlMs, unasked }),
-    pass: () => passFor("app", gateway.devices, wired.mesh),
+    open: (agent, ttlMs) => wired.hostMesh.pairDevice({ agent, ttlMs }),
     relayUrl: DEFAULT_RELAY_URL,
   });
   const mcp = new McpSurface({

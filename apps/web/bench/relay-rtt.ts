@@ -40,7 +40,7 @@ import { firstOutput } from "./remote-ops-stream.ts";
 import { attachAhead, openingCallsOf, runWithAttach, takeOpeningAttach } from "../src/terminal/opening-attach.ts";
 import { docCalls } from "../src/workspace/use-layout-docs.ts";
 import { LAYOUT_DOC } from "@doriface/protocol/layout";
-import { appOffer } from "../../host/src/testing/app-offer.ts";
+import { scriptOffer } from "../../host/src/testing/app-offer.ts";
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
@@ -157,7 +157,7 @@ const note = (op: string, ms: number): void => {
 
 try {
   await relay.answers.next();
-  const parsed = await lookupCode((await appOffer(stateDir)).code, relayUrl);
+  const parsed = await lookupCode((await scriptOffer(stateDir)).code, relayUrl);
   if (!parsed.ok) throw new Error(`lookup: ${parsed.reason}`);
   const device = rawStaticKey(generateX25519());
   const deps: RelayDeps = { loadDeviceKey: async () => device, pins: new SuitePins(memoryStore()) };

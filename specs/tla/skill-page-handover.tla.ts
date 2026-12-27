@@ -6,6 +6,8 @@
 // that asked just then still refuses every agent until the person's press, whatever the document says: any program can
 // write it and take the pane out of it, and the app can end and start again. So the app keeps the turn itself, saved
 // before it asks, and offers the press also where the pane is gone.
+// After a start the pane's machine can still be away: a press then ends the turn in the app alone, which remembers it,
+// also over the next start, and the agent is told once that machine is here (`tellsLate`).
 // Left out: what the site itself keeps (cookies, stored data), which stays by design, and a load that fails: nobody is
 // asked to type then.
 type Conn = "own" | "other";
@@ -25,7 +27,11 @@ let returned = false;
 let heard = false;
 let waits = false;
 let restarts: 0 | 1 = 0;
-let appRestarts: 0 | 1 = 0;
+let appRestarts: 0 | 1 | 2 = 0;
+let away = false;
+// The hand-over the person ended while its machine was away, as the app saved it.
+let remembered = false;
+let pressedAway = false;
 let cancelled = false;
 
 export function sends(id: Conn) {
@@ -50,7 +56,7 @@ export function closesOwn() {
 
 // The app sees a hold without a grant: it closes what is left and takes no grant from here on.
 export function appCuts() {
-  if (hold !== "human" || blocked) return;
+  if (hold !== "human" || blocked || away || remembered) return;
   open = { own: false, other: false };
   blocked = true;
   saved = true;
@@ -63,8 +69,9 @@ export function paneGoes() {
 
 // Every connection ends with the app; what it saved is in force before it opens a pane to anyone.
 export function appStartsAgain() {
-  if (appRestarts === 1) return;
-  appRestarts = 1;
+  if (appRestarts === 2) return;
+  appRestarts = appRestarts === 0 ? 1 : 2;
+  away = true;
   open = { own: false, other: false };
   blocked = saved;
   asked = false;
@@ -72,8 +79,12 @@ export function appStartsAgain() {
   page = "old";
 }
 
+export function machineComes() {
+  away = false;
+}
+
 export function appLoadsAnew() {
-  if (blocked) page = "new";
+  if (blocked && !away) page = "new";
 }
 
 export function appWritesCut() {
@@ -102,13 +113,26 @@ export function personTypes() {
 // On the page's strip, or in the row above the window where that strip is not in view.
 export function personGivesBack() {
   if (!cut) return;
+  if (away && hold === "human") {
+    remembered = true;
+    pressedAway = true;
+  }
   typing = false;
   asked = false;
   blocked = false;
   saved = false;
   cut = false;
   page = "old";
-  if (hold !== "human") return;
+  if (away || hold !== "human") return;
+  returned = true;
+  hold = "given back";
+}
+
+// Asked of the app alone: neither which page of it handed the page over, nor whether the pane is drawn.
+const canTell = () => remembered;
+
+export function tellsLate() {
+  if (away || hold !== "human" || !canTell()) return;
   returned = true;
   hold = "given back";
 }
@@ -157,5 +181,8 @@ export const aConfirmedHandOverStands = () => !cut || hold !== "nobody";
 export const onlyThePressOpensAPane = () => !cut || (blocked && !open.own && !open.other);
 export const aReturnIsHeardOnlyAfterItHappened = () => !heard || returned;
 export const aLostPaneIsNeverHeardAsAReturn = () => !cancelled || !heard;
+// A press is never lost: while the hold still says that the person has the page, the app can tell its agent otherwise.
+export const aPressMadeWhileAwayCanStillBeTold = () => !pressedAway || hold !== "human" || canTell();
+export const aPageGivenBackIsNotAskedForAgain = () => !pressedAway || !asked;
 // Whatever was cut off, an agent that waits again can still hear of the return.
 export const aReturnStaysReadable = () => !returned || heard || hold === "given back";

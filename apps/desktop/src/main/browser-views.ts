@@ -69,6 +69,8 @@ export class BrowserViews {
   #keys: ReadonlySet<string> = new Set();
   /** Each pane's page zoom (#3272), kept here so a page that navigates, or a view made after it, still takes it. */
   readonly #zoom = new Map<string, number>();
+  /** The address each pane was last told to load: a page has none of its own until its site answers. */
+  readonly #told = new Map<string, string>();
   #locked = false;
   /** The panes whose page the person has: the address it was loaded from, and how that went. */
   readonly #handed = new Map<string, { readonly url: string | null; readonly page: Promise<HandedPage> }>();
@@ -100,6 +102,12 @@ export class BrowserViews {
     this.#keys = new Set(chords.map(chordKey));
   }
 
+  /** Where pane `id`'s page is, or, before its site has answered at all, where it was told to go. */
+  address(id: string): string | null {
+    const url = this.contents(id)?.getURL() ?? "";
+    return url === "" ? (this.#told.get(id) ?? null) : browsableUrl(url);
+  }
+
   /** Pane `id`'s page, for the agent gateway; never the app's own page. */
   contents(id: string): WebContents | undefined {
     const contents = this.#views.get(id)?.webContents;
@@ -114,6 +122,7 @@ export class BrowserViews {
       if (!this.#locked) lockBrowserSession();
       this.#locked = true;
       view = this.#create(id);
+      this.#told.set(id, url);
       void view.webContents.loadURL(url);
     } else {
       // A view can outlive the page that last listened to it: a show still in flight from the page a reload replaced
@@ -150,8 +159,7 @@ export class BrowserViews {
     const before = this.#handed.get(id);
     if (before !== undefined && (await before.page) !== "failed") return;
     if (this.#handed.get(id) !== before) return;
-    const contents = this.contents(id);
-    const url = before?.url ?? browsableUrl(contents?.getURL());
+    const url = before?.url ?? this.address(id);
     const view = this.#fresh(id);
     this.#handed.set(id, { url, page: this.#emptied().then(() => this.#load(view, url)) });
   }
@@ -217,6 +225,7 @@ export class BrowserViews {
     const contents = this.contents(id);
     this.#drop(id);
     this.#handed.delete(id);
+    this.#told.delete(id);
     this.#zoom.delete(id);
     contents?.close();
   }
@@ -226,8 +235,10 @@ export class BrowserViews {
     const contents = this.contents(id);
     if (contents === undefined) return;
     const history = contents.navigationHistory;
-    if (command.kind === "navigate") void contents.loadURL(command.url);
-    else if (command.kind === "back" && history.canGoBack()) history.goBack();
+    if (command.kind === "navigate") {
+      this.#told.set(id, command.url);
+      void contents.loadURL(command.url);
+    } else if (command.kind === "back" && history.canGoBack()) history.goBack();
     else if (command.kind === "forward" && history.canGoForward()) history.goForward();
     else if (command.kind === "reload") contents.reload();
     else if (command.kind === "hard-reload") contents.reloadIgnoringCache();

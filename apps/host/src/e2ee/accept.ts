@@ -104,20 +104,18 @@ export function spendMeshOffer(secure: SecureLink): boolean {
 
 const HELLO_LINE = new TextEncoder().encode(HELLO_REQUEST_LINE);
 
-/** The ways a device comes in without a question. Another one in the offer's file is no reason not to ask. */
-const DEVICE_WAYS: ReadonlySet<UnaskedWay> = new Set(["app", "script-device"]);
-
-/** The decision on a device that came on an offer opened without a question; undefined for an offer that asks. */
+/**
+ * The decision on a device that came on an offer opened without a question; undefined for an offer that asks. A script's is
+ * the one way a device comes in like that: another one in the offer's file is no reason not to ask.
+ */
 const unaskedOf = (
   { unasked: way }: PairingClaim,
   { devices, mesh }: Pick<E2eeDeps, "devices" | "mesh">,
 ): (() => UnaskedPass | undefined) | undefined =>
-  way === undefined || !DEVICE_WAYS.has(way) ? undefined : () => passFor(way, devices, mesh);
+  way === "script-device" ? () => passFor(way, devices, mesh) : undefined;
 
 /** Why no owner was asked, as the log says it beside the device. */
 const UNASKED_WORDS: Readonly<Record<UnaskedWay, string>> = {
-  app: " from this computer's app",
-  "one-line": " without asking: it is the first device of this host",
   "script-device": " without asking: its offer was opened with pair --auto",
   "script-machine": " without asking: its offer was opened with mesh pair --auto",
 };

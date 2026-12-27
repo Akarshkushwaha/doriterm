@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appOffer } from "./testing/app-offer.ts";
+import { scriptOffer } from "./testing/app-offer.ts";
 import { openE2eeClient } from "./testing/e2ee-client.ts";
 import { createHcSession } from "./testing/hc-session.ts";
 
@@ -35,7 +35,7 @@ test.skipIf(process.platform !== "linux")("the host program writes who came in t
       if (url !== undefined) break;
     }
     if (url === undefined) throw new Error(`the program did not start: ${said}`);
-    const offer = parsePairingUrl((await appOffer(stateDir)).url);
+    const offer = parsePairingUrl((await scriptOffer(stateDir)).url);
     const { link, reader } = await openE2eeClient(url, {
       hostId: offer.hostId,
       staticKey: rawStaticKey(generateX25519()),

@@ -12,7 +12,7 @@ import { installShellForwarder, type ShellForwarder } from "./direct-forward.tes
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { SuitePins } from "./suite-pins.ts";
 import { memoryStore } from "../storage/idb.ts";
-import { appOffer } from "../../../host/src/testing/app-offer.ts";
+import { scriptOffer } from "../../../host/src/testing/app-offer.ts";
 
 // The direct path is off (#2070): these are the mechanism's tests, run with the switch on for the test alone, so the
 // path a later decision may turn back on stays proven. relay-only.test.ts proves the default.
@@ -33,7 +33,7 @@ let lanUrl: string;
 let otherLanUrl: string;
 
 async function newOffer(): Promise<{ readonly link: PairingOffer; readonly code: string }> {
-  const { url, code } = await appOffer(stateDir);
+  const { url, code } = await scriptOffer(stateDir);
   const parsed = parsePairingFragment(new URL(url).hash);
   if (!parsed.ok) throw new Error(parsed.reason);
   return { link: { ...parsed.offer, relayUrl: bridge.url }, code };

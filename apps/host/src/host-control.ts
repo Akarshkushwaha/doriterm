@@ -113,7 +113,7 @@ export function openControl(
           // device offer is. It asks as a terminal's does, and the app answers for itself: it sends the digits of its own
           // handshake back over this socket (mesh-pending, mesh-approve), which binds the approval to that very device.
           // Each one is logged without its link or code.
-          const answer = await pair.open(false, APP_PAIR_OFFER_TTL_MS, true);
+          const answer = await pair.open(false, APP_PAIR_OFFER_TTL_MS);
           const expires = answer.state === "pending" ? new Date(answer.offer.expiresAt).toISOString() : answer.state;
           e2ee.log(`control: pair-offer opened a single-use device offer for the desktop app (expires ${expires})`);
           return answer;

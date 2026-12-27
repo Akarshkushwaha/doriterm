@@ -10,7 +10,7 @@ export const MESH_APPROVAL_DOC = "doriface-mesh-approve";
 
 /**
  * The document a client device writes `{request: <nonce>}` to for a one-line Add a machine (#668): the host answers in
- * the same document with `{request, link, expiresAt}` (a single-use mesh offer that admits without asking) or
+ * the same document with `{request, link, expiresAt, asks}` (a single-use mesh offer that asks the owner) or
  * `{request, error}`; once a machine joins on it, `{request, joined: {name, hostId}}` replaces the link, and an offer
  * that expires unused leaves `{request, expired: true}`.
  */
@@ -22,7 +22,8 @@ export type MeshOfferDoc =
    * device offer is open, so it never replaces the offer an owner is showing in Pair a device (#3520).
    */
   | { readonly request: string; readonly client?: boolean; readonly own?: boolean }
-  | { readonly request: string; readonly link: string; readonly expiresAt: number }
+  /** `asks`: whoever joins on it shows six digits the owner types; absent from a host too old to say so. */
+  | { readonly request: string; readonly link: string; readonly expiresAt: number; readonly asks?: true }
   | { readonly request: string; readonly error: string }
   | { readonly request: string; readonly expired: true }
   | { readonly request: string; readonly joined: { readonly name: string; readonly hostId: string } };
@@ -35,7 +36,8 @@ export function parseMeshOfferDoc(value: unknown): MeshOfferDoc | undefined {
   const link: unknown = Reflect.get(value, "link");
   const expiresAt: unknown = Reflect.get(value, "expiresAt");
   const error: unknown = Reflect.get(value, "error");
-  if (typeof link === "string" && typeof expiresAt === "number") return { request, link, expiresAt };
+  if (typeof link === "string" && typeof expiresAt === "number")
+    return { request, link, expiresAt, ...(Reflect.get(value, "asks") === true ? { asks: true } : {}) };
   if (typeof error === "string") return { request, error };
   if (Reflect.get(value, "expired") === true) return { request, expired: true };
   const joined: unknown = Reflect.get(value, "joined");

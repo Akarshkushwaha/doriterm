@@ -296,6 +296,18 @@
       "description": "Callers that restore one stopped terminal at once start its program once"
     },
     {
+      "id": "skill-task-report",
+      "spec": "specs/tla/skill-task-report.tla.ts",
+      "watch": [
+        "skills/doriterm/scripts/src/task-report.ts",
+        "skills/doriterm/scripts/src/task-report-doc.ts",
+        "skills/doriterm/scripts/src/task-report-send.ts",
+        "skills/doriterm/scripts/src/task-seal.ts",
+        "skills/doriterm/scripts/src/task-ticket.ts"
+      ],
+      "description": "Whatever is written into the document, no result is told that the task's ticket did not make or whose time is over, and nothing keeps a worker's report out"
+    },
+    {
       "id": "skill-show-once",
       "spec": "specs/tla/skill-show-once.tla.ts",
       "watch": ["skills/doriterm/scripts/src/workspace.ts"],
@@ -439,7 +451,9 @@
         "skills/doriterm/scripts/src/browser-handover.ts",
         "skills/doriterm/scripts/src/browser-pane.ts",
         "skills/doriterm/scripts/src/handed-pages.ts",
-        "skills/doriterm/scripts/src/pane-hold.ts"
+        "skills/doriterm/scripts/src/pane-hold.ts",
+        "apps/desktop/src/main/handed-turns.ts",
+        "apps/web/src/workspace/use-late-returns.ts"
       ],
       "description": "No agent's connection to a page is served while the person has it, only their press ends that, and its return is never missed"
     },

@@ -24,6 +24,7 @@ export default function PageHandover({
   browser,
   id,
   given,
+  asks,
   turn,
   address,
   editHold,
@@ -32,6 +33,8 @@ export default function PageHandover({
   readonly id: string;
   /** The hand-over: as the hold carries it, then as the desktop app keeps it. */
   readonly given: JsonObject;
+  /** The hold hands the page over, or the desktop app has the turn; again once a machine that was away is back. */
+  readonly asks: boolean;
   /** The desktop app has the turn: false before it took it and once it is over. */
   readonly turn: boolean;
   /** The address the page is at now. */
@@ -48,7 +51,8 @@ export default function PageHandover({
 
   const load = async (): Promise<void> => {
     if (handover === null) return;
-    await handOver(browser, { pane: id, ...handover });
+    // False when they gave it back already: its agent is told apart from this pane (workspace/use-late-returns.ts).
+    if (!(await handOver(browser, { pane: id, ...handover }))) return;
     await editHold((ui, at) => withCut(ui, at, handover.id, APP_INSTANCE));
     setPhase((await browser.handedPage?.(id)) ?? "failed");
   };
@@ -58,8 +62,8 @@ export default function PageHandover({
     );
   const begin = useEffectEvent(start);
   useEffect(() => {
-    if (key !== null) begin();
-  }, [id, key]);
+    if (key !== null && asks) begin();
+  }, [id, key, asks]);
 
   const drawn = handover !== null && (turn || pressed);
   useEffect(() => {

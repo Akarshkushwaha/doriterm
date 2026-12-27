@@ -34,6 +34,7 @@ export const browser: BrowserBridge = {
     return page === "ready" || page === "blank" ? page : "failed";
   },
   giveBack: (id) => turnsFrom(ipcRenderer.invoke(BrowserChannel.giveBack, id)),
+  wasGivenBack: async (handover) => (await ipcRenderer.invoke(BrowserChannel.wasGivenBack, handover)) === true,
   snapshot: async (id) => {
     const image: unknown = await ipcRenderer.invoke(BrowserChannel.snapshot, id);
     return typeof image === "string" && image.startsWith("data:image/png;base64,") ? image : null;

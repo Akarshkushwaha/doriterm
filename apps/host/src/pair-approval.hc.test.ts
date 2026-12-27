@@ -22,6 +22,7 @@ import { type Host, startHost } from "./host.ts";
 import { DEVICE_OFFER_OPEN } from "./host-writers.ts";
 import { spawnHcLink } from "./mesh/hc-machines.ts";
 import { DeviceStore } from "./state/devices.ts";
+import { SHORT_OFFER_TTL_MS } from "./state/first-device.ts";
 import { loadHostIdentity } from "./state/host-keys.ts";
 import { McpSwitch } from "./state/mcp-switch.ts";
 import { INVITES, PairingStore } from "./state/pairing.ts";
@@ -259,7 +260,11 @@ test("the app's own request to join this mesh leaves a device that waits for the
     expect(await phone.connected).toBe(true);
     // Nobody waits any more, so the app is asked in.
     await app.request("own again", true, true);
-    await app.until((value) => field(value, "request") === "own again" && field(value, "link") !== undefined);
+    const opened = await app.until(
+      (value) => field(value, "request") === "own again" && field(value, "link") !== undefined,
+    );
+    // Used at once, so one that a page loaded anew left behind soon stands in nobody's way.
+    expect(Number(field(opened, "expiresAt"))).toBeLessThanOrEqual(Date.now() + SHORT_OFFER_TTL_MS);
   } finally {
     await app.close();
   }

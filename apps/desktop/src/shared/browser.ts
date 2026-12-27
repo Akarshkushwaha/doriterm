@@ -29,6 +29,8 @@ export const BrowserChannel = {
   handedPage: "doriface:browser-handed-page",
   /** Renderer to main: the person gave pane `id`'s page back, also one whose pane is gone. */
   giveBack: "doriface:browser-give-back",
+  /** Renderer to main: whether the person ended the hand-over `id`, also before the app started again. */
+  wasGivenBack: "doriface:browser-was-given-back",
   /** Renderer to main: pane `id`'s page as a PNG data URL, shown in its place while a divider drag resizes it (#3395). */
   snapshot: "doriface:browser-snapshot",
   /** Main to renderer: pane `id`'s find in page found its `active` match (1-based) of `total` (#3449). */
@@ -39,14 +41,28 @@ export const BrowserChannel = {
 export type HandedPage = "ready" | "failed" | "blank";
 
 /** A page an agent gave to the person: the pane it was in, the hand-over's own id, who asks and why. */
-export interface HandedTurn {
+export interface PageGiven {
   readonly pane: string;
   readonly id: string;
   readonly by: string;
   readonly reason: string;
 }
 
-export const isHandedTurn = (value: unknown): value is HandedTurn =>
+/** The person's turn on it as the app keeps it: since when, and the page's scheme and host, null without a web address. */
+export interface HandedTurn extends PageGiven {
+  readonly since: number;
+  readonly site: string | null;
+  /** Given back; only the app's own file has these. */
+  readonly over?: true;
+}
+
+export const isHandedTurn = (value: unknown): value is HandedTurn => {
+  if (!isPageGiven(value)) return false;
+  const [since, site]: readonly unknown[] = [Reflect.get(value, "since"), Reflect.get(value, "site")];
+  return typeof since === "number" && (site === null || (typeof site === "string" && site.length <= 300));
+};
+
+export const isPageGiven = (value: unknown): value is PageGiven =>
   typeof value === "object" &&
   value !== null &&
   ["pane", "id", "by", "reason"].every((name) => {
@@ -236,8 +252,9 @@ export interface BrowserBridge {
   grant(id: string, key: string): Promise<BrowserGrant>;
   revoke(id: string): Promise<void>;
   turns(): Promise<readonly HandedTurn[]>;
-  handOver(turn: HandedTurn): Promise<readonly HandedTurn[]>;
+  handOver(page: PageGiven): Promise<readonly HandedTurn[]>;
   handedPage(id: string): Promise<HandedPage>;
   giveBack(id: string): Promise<readonly HandedTurn[]>;
+  wasGivenBack(handover: string): Promise<boolean>;
   snapshot(id: string): Promise<string | null>;
 }
