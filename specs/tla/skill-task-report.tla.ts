@@ -11,12 +11,12 @@ type Doc = "none" | "foreign" | Who;
 type Asker = "idle" | "readTerminal" | "sawTerminal" | "saysReport" | "saysDied" | "saysUnknown" | "saysExpired";
 
 let doc: Doc = "none";
-let version = 0;
 let writes = 0;
 let ticket = true;
 let expired = false;
 let pc: Record<Who, Pc> = { first: "idle", second: "idle" };
-let seenVersion: Record<Who, number> = { first: 0, second: 0 };
+// Whether the document was written since this one read it: doc.set names the version read, and only that is asked of it.
+let moved: Record<Who, boolean> = { first: false, second: false };
 let seenDoc: Record<Who, Doc> = { first: "none", second: "none" };
 let keptOut = false;
 let overwroteReport = false;
@@ -31,6 +31,18 @@ let diedOverReport = false;
 
 const other = (id: Who): Who => (id === "first" ? "second" : "first");
 const verifies = (record: Doc) => record === "first" || record === "second";
+const written = (record: Doc) => {
+  doc = record;
+  for (const id of ["first", "second"] as const) if (pc[id] === "read") moved[id] = true;
+};
+// What it had read is over with the call.
+const ends = (id: Who, as: Pc) => {
+  // A worker refused although the ticket was good and no report of this task stood there.
+  if (as === "refused" && ticket && !expired && !verifies(seenDoc[id])) keptOut = true;
+  pc[id] = as;
+  seenDoc[id] = "none";
+  moved[id] = false;
+};
 
 // report(): the ticket's file, then doc.get.
 export function read(id: Who) {
@@ -39,7 +51,6 @@ export function read(id: Who) {
     pc[id] = doc === id ? "told" : "refused";
     return;
   }
-  seenVersion[id] = version;
   seenDoc[id] = doc;
   pc[id] = "read";
 }
@@ -48,31 +59,24 @@ export function read(id: Who) {
 export function write(id: Who, reply: "arrives" | "is lost") {
   if (!coreUp || !workerRuns || pc[id] !== "read") return;
   if (verifies(seenDoc[id])) {
-    pc[id] = seenDoc[id] === id ? "told" : "refused";
-    if (pc[id] === "told") ticket = false;
+    if (seenDoc[id] === id) ticket = false;
+    ends(id, seenDoc[id] === id ? "told" : "refused");
     return;
   }
-  if (seenVersion[id] !== version) {
-    pc[id] = "idle";
+  if (moved[id]) {
+    ends(id, "idle");
     return;
   }
   if (doc === other(id)) overwroteReport = true;
-  doc = id;
-  version++;
-  pc[id] = reply === "arrives" ? "told" : "idle";
+  ends(id, reply === "arrives" ? "told" : "idle");
+  written(id);
   if (reply === "arrives") ticket = false;
-}
-
-// A worker that was refused although the ticket was good and no report of this task stood there.
-export function lookAtRefusal(id: Who) {
-  if (pc[id] === "refused" && ticket && !expired && seenDoc[id] === "foreign") keptOut = true;
 }
 
 export function writer(what: "a record" | "nothing") {
   if (!coreUp || writes === 2) return;
   writes++;
-  version++;
-  doc = what === "a record" ? "foreign" : "none";
+  written(what === "a record" ? "foreign" : "none");
 }
 
 export function thirtyDaysPass() {
@@ -87,7 +91,7 @@ export function workerCoreStops() {
   if (!coreUp || restarts === 1) return;
   coreUp = false;
   restarts++;
-  for (const id of ["first", "second"] as const) if (pc[id] === "read") pc[id] = "idle";
+  for (const id of ["first", "second"] as const) if (pc[id] === "read") ends(id, "idle");
   if (asker === "readTerminal" || asker === "sawTerminal") asker = "saysUnknown";
 }
 
