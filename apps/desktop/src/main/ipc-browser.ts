@@ -64,12 +64,13 @@ export function registerBrowserIpc(
     assertAppFrame(event, origin);
     return turns.list;
   });
-  ipcMain.handle(BrowserChannel.handOver, (event, page: unknown) => {
+  ipcMain.handle(BrowserChannel.handOver, async (event, page: unknown) => {
     assertAppFrame(event, origin);
     if (!isPageGiven(page)) throw new Error("a hand-over names its pane, itself, who asks and why");
     if (turns.begin(page, views.address(page.pane), Date.now())) {
       agents.close();
-      void views.renew(page.pane);
+      // Not the load itself: only until `handed` tells of this one, not of one that failed before.
+      await views.renew(page.pane);
     }
     return turns.list;
   });

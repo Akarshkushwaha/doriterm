@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { layoutsRead } from "../browser/handed-turns.ts";
 import { marksInView, panesInView, type Session, withAttention } from "./attention.ts";
 import { withHandovers } from "./handed-pages.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
@@ -19,6 +20,10 @@ export function useAttention(
 ): readonly Session[] {
   const { active, zoomed, seen, remember } = layout;
   const terminals = useMemo(() => withHandovers(listed, layouts), [listed, layouts]);
+  useEffect(() => {
+    layoutsRead(layouts.flatMap(({ loaded, machineId }) => (loaded ? [machineId] : [])));
+    return () => layoutsRead([]);
+  }, [layouts]);
   const inView = useMemo(() => (open === null ? panesInView(active, zoomed) : [open]), [open, active, zoomed]);
   const watched = useMemo(() => marksInView(terminals, inView), [terminals, inView]);
   useEffect(() => remember(watched), [remember, watched]);

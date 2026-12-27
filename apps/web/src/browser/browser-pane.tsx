@@ -350,6 +350,7 @@ export function BrowserPane({
             browser={browser}
             id={id}
             given={handed ?? strip}
+            asks={away}
             turn={yours}
             address={current}
             editHold={editHold}

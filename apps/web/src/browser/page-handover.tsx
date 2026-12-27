@@ -2,7 +2,7 @@ import type { JsonObject } from "@doriface/protocol";
 import { readHandover, withCut, withReturn, type UiDoc } from "@doriface/protocol/panels";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowser } from "./browser-bridge.ts";
-import { giveBack, handOver, stripInView } from "./handed-turns.ts";
+import { agentTold, giveBack, handOver, stripInView } from "./handed-turns.ts";
 import { PageHandoverStrip, type HandedPhase } from "./page-handover-strip.tsx";
 import { APP_INSTANCE } from "./use-agent-grant.ts";
 
@@ -24,6 +24,7 @@ export default function PageHandover({
   browser,
   id,
   given,
+  asks,
   turn,
   address,
   editHold,
@@ -32,6 +33,8 @@ export default function PageHandover({
   readonly id: string;
   /** The hand-over: as the hold carries it, then as the desktop app keeps it. */
   readonly given: JsonObject;
+  /** The hold hands the page over, or the desktop app has the turn; again once a machine that was away is back. */
+  readonly asks: boolean;
   /** The desktop app has the turn: false before it took it and once it is over. */
   readonly turn: boolean;
   /** The address the page is at now. */
@@ -49,8 +52,11 @@ export default function PageHandover({
   const load = async (): Promise<void> => {
     if (handover === null) return;
     if (!(await handOver(browser, { pane: id, ...handover }))) {
-      // The pane was gone when they gave it back, so its hold never heard of it.
-      await editHold((ui, at) => withReturn(ui, at, handover.id, Date.now()));
+      // The pane was not here when they gave it back, so its hold never heard of it.
+      await editHold((ui, at) => {
+        agentTold(id, handover.id);
+        return withReturn(ui, at, handover.id, Date.now());
+      });
       return;
     }
     await editHold((ui, at) => withCut(ui, at, handover.id, APP_INSTANCE));
@@ -62,8 +68,8 @@ export default function PageHandover({
     );
   const begin = useEffectEvent(start);
   useEffect(() => {
-    if (key !== null) begin();
-  }, [id, key]);
+    if (key !== null && asks) begin();
+  }, [id, key, asks]);
 
   const drawn = handover !== null && (turn || pressed);
   useEffect(() => {

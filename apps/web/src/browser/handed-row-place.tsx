@@ -2,7 +2,7 @@ import { useValue } from "../storage/value-store.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktopBrowser, type HandedTurn } from "./browser-bridge.ts";
 import { HandedRow } from "./handed-row.tsx";
-import { giveBack, handedTurns, loadTurns } from "./handed-turns.ts";
+import { giveBack, handedTurns, isGone, loadTurns } from "./handed-turns.ts";
 import styles from "./page-handover.module.css";
 
 /** A strip on its way into view, as on a tab change or at the start, needs no row for that moment. */
@@ -13,7 +13,8 @@ const SETTLE_MS = 600;
  * on screen, or its pane is gone. One press for each page, the oldest first. The desktop app says which there are.
  */
 export default function HandedRowPlace() {
-  const { turns, panes, inView } = useValue(handedTurns);
+  const handed = useValue(handedTurns);
+  const { turns, inView } = handed;
   const [leaving, setLeaving] = useState<HandedTurn | null>(null);
   const [failed, setFailed] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -69,7 +70,7 @@ export default function HandedRowPlace() {
         reason={turn.reason}
         site={turn.site}
         since={turn.since}
-        gone={!panes.has(turn.pane)}
+        gone={isGone(handed, turn.pane)}
         more={out.filter((each) => each.id !== turn.id).length}
         failed={failed}
         onGiveBack={onGiveBack}

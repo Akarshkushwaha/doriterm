@@ -37,6 +37,12 @@ test("a page given back, or none, leaves the list itself as it was", () => {
   expect(withHandovers(terminals, [layout(null, { kind: "human" })])).toBe(terminals);
 });
 
+test("a hand-over the person is not asked for marks nobody", () => {
+  const terminals = [session("t7")];
+  for (const unread of [{ by: "t7" }, { ...handover, returned: 2 }, { ...handover, id: "" }])
+    expect(withHandovers(terminals, [layout(null, { kind: "human", handover: unread })])).toBe(terminals);
+});
+
 test("a marked terminal stays the same object from render to render", () => {
   const terminals = [session("t7")];
   const out = layout(null, { kind: "human", handover });

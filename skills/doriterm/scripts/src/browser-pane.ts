@@ -46,6 +46,17 @@ const notShown = (parts: PaneParts, ms: number): DoritermError =>
     "unreachable",
   );
 
+/** Another agent's request, the person's Take back or a hand-over is there in place of the one with `key`. */
+const checkStillAsked = (parts: PaneParts, hold: Raw | undefined, key: string): void => {
+  if (hold?.["key"] === key) return;
+  throw new DoritermError(
+    "taken_back",
+    `${addressOf(parts)} was taken back`,
+    "ask the person, then connect again",
+    "wrong_state",
+  );
+};
+
 /** The port of the app that answered this grant, read again on each change of the pane's documents. */
 const answerOf = async (
   deps: PaneDeps,
@@ -58,14 +69,7 @@ const answerOf = async (
       const closed = await closedToAgents(deps.rpc, parts.on);
       if (closed !== undefined) throw closed;
       const hold = await holdOf(deps.rpc, parts);
-      if (hold?.["key"] !== grant.key) {
-        throw new DoritermError(
-          "taken_back",
-          `${addressOf(parts)} was taken back`,
-          "ask the person, then connect again",
-          "wrong_state",
-        );
-      }
+      checkStillAsked(parts, hold, grant.key);
       if (keptClosed(hold)) throw withThePerson(parts);
       return portIn(hold);
     },
@@ -198,13 +202,14 @@ export const browserPaneApi = (deps: PaneDeps) => {
   /** Asks as `connect` does, only to hear the app's answer: silence is none, and never means that the pane is open. */
   const opens: Opens = async (parts, ms) => {
     await checkBrowserPane(deps.rpc, parts);
-    const { drop } = await request(parts);
+    const { key, drop } = await request(parts);
     let told = false;
     try {
       const port = await watchPane(deps, parts, {
         ms: Math.max(ms, 0),
         at: async () => {
           const hold = await holdOf(deps.rpc, parts);
+          checkStillAsked(parts, hold, key);
           told ||= keptClosed(hold);
           return portIn(hold);
         },

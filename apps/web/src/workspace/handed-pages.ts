@@ -1,4 +1,4 @@
-import { isJsonObject } from "@doriface/protocol";
+import { handoverIn, readHandover } from "@doriface/protocol/panels";
 import { marking, type Session } from "./attention.ts";
 import { qualify } from "./layout-model.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
@@ -15,9 +15,9 @@ export function withHandovers(
 ): readonly Session[] {
   const waiting = new Set(
     layouts.flatMap(({ machine, ui }) =>
-      Object.values(Object(ui?.raw["holds"])).flatMap((hold) => {
-        const given = isJsonObject(hold) && hold["kind"] === "human" ? hold["handover"] : null;
-        return isJsonObject(given) && typeof given["by"] === "string" ? [qualify(given["by"], machine)] : [];
+      Object.keys(Object(ui?.raw["holds"])).flatMap((address) => {
+        const given = ui === undefined ? null : readHandover(handoverIn(ui, address));
+        return given === null ? [] : [qualify(given.by, machine)];
       }),
     ),
   );

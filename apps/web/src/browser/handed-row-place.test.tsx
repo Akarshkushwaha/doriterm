@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { HandedTurn } from "./browser-bridge.ts";
 import HandedRowPlace from "./handed-row-place.tsx";
-import { handedTurns, pageOpened, stripInView } from "./handed-turns.ts";
+import { handedTurns, isEnded, isGone, NOTHING_HANDED, pageOpened, stripInView } from "./handed-turns.ts";
 
 const first: HandedTurn = {
   pane: "tb/p1",
@@ -42,7 +42,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  handedTurns.set({ turns: [], giving: null, panes: new Map(), inView: new Set() });
+  handedTurns.set({ ...NOTHING_HANDED, read: new Set([""]) });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -78,6 +78,20 @@ test("it stays away while the page's own strip is in view, and names the request
   await act(async () => stripInView(first.pane, false));
   await act(async () => void jest.advanceTimersByTime(1_000));
   expect(row()).toContain("Agent “t7” asks: “Sign in”");
+});
+
+test("a pane whose machine's layout was not read yet is not said to be closed, and its agent is still to be told", async () => {
+  handedTurns.set(NOTHING_HANDED);
+  await start(first);
+  expect(row()).toContain("Agent “t7” asks: “Sign in”");
+  await press();
+  expect(turns).toEqual([]);
+  expect(isEnded(first.pane, first.id)).toBe(false);
+});
+
+test("a missing pane is gone only from the machine whose layout was read", () => {
+  const read = { ...NOTHING_HANDED, read: new Set(["m1"]) };
+  expect(["m1/tb/p1", "m2/tb/p1", "tb/p1"].map((pane) => isGone(read, pane))).toEqual([true, false, false]);
 });
 
 test.each([

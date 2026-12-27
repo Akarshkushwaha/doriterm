@@ -74,6 +74,24 @@ describe("waiting for the page", () => {
     expect(core.ui()["holds"]).toEqual({});
   });
 
+  test.each([
+    [
+      "another agent's",
+      { kind: "agent", terminal: "t5", key: "k5", endpoint: { port: 1, app: "a1" } },
+    ],
+    ["nobody's, as the person took it back", undefined],
+  ])("the pane that is %s meanwhile is no return to this one", async (_name, now) => {
+    const { core, wait } = beside((hold) =>
+      hold["waits"] === undefined && hold["key"] !== "k5" ? { ...hold, waits: "person" } : null,
+    );
+
+    const waiting = wait(5);
+    await core.written((holds) => rawOf(holds["local/tb2/p9"])["waits"] === "person");
+    core.setHolds(now === undefined ? {} : { "local/tb2/p9": now });
+
+    expect(await codeOf(waiting)).toBe("taken_back");
+  });
+
   test("a hand-over left behind by an agent that is gone keeps no other agent out", async () => {
     const { core, as } = setup();
     await as("t9").handOver(PANE, REASON);

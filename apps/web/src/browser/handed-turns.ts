@@ -12,20 +12,39 @@ interface Handed {
   readonly panes: ReadonlyMap<string, EditHold>;
   /** The panes whose strip is in view. */
   readonly inView: ReadonlySet<string>;
+  /** The machines whose layout was read (`tabKey`'s ids, "" for this core): only there a pane that is missing is gone. */
+  readonly read: ReadonlySet<string>;
 }
 
 /** The pages agents gave to the person (#5510), mirrored from the desktop app, which alone keeps and ends them. */
-export const handedTurns = new ValueStore<Handed>({ turns: [], giving: null, panes: new Map(), inView: new Set() });
+export const NOTHING_HANDED: Handed = {
+  turns: [],
+  giving: null,
+  panes: new Map(),
+  inView: new Set(),
+  read: new Set(),
+};
+export const handedTurns = new ValueStore<Handed>(NOTHING_HANDED);
 
 const change = (next: Partial<Handed>): void => handedTurns.set({ ...handedTurns.value, ...next });
 
-/** The last hand-over the person ended in each pane: its hold may still name it for a moment. */
+/** The last hand-over the person ended in each pane, once its agent was told: its hold may still name it for a moment. */
 const ended = new Map<string, string>();
+export const agentTold = (pane: string, id: string): void => void ended.set(pane, id);
 export const isEnded = (pane: string, id: unknown): boolean => ended.get(pane) === id;
 
 export const loadTurns = async (browser: DesktopBrowser): Promise<void> => {
   if (browser.turns !== undefined) change({ turns: await browser.turns() });
 };
+
+export function layoutsRead(machines: readonly (string | null)[]): void {
+  const read = new Set(machines.map((id) => id ?? ""));
+  if (read.symmetricDifference(handedTurns.value.read).size > 0) change({ read });
+}
+
+/** Whether pane `pane` is gone: its machine's layout was read and has it no more. */
+export const isGone = ({ panes, read }: Handed, pane: string): boolean =>
+  !panes.has(pane) && read.has(pane.split("/").slice(0, -2).join("/"));
 
 export function pageOpened(pane: string, editHold: EditHold): () => void {
   change({ panes: new Map(handedTurns.value.panes).set(pane, editHold) });
@@ -42,15 +61,15 @@ export function stripInView(pane: string, seen: boolean): void {
 export const handOver = async (browser: DesktopBrowser, page: PageGiven): Promise<boolean> => {
   const turns = (await browser.handOver?.(page)) ?? [];
   const theirs = turns.some(({ pane }) => pane === page.pane);
-  if (!theirs) ended.set(page.pane, page.id);
   change({ turns });
   return theirs;
 };
 
 /**
- * The person's press: the agent is told in the pane's hold, and the desktop app opens the panes again. A pane that is gone
- * has no hold; whoever asked has heard that its page went. While the pane's machine cannot be written to, nothing changes
- * and the page is still theirs: every agent there would go on reading that they have it.
+ * The person's press: the agent is told in the pane's hold, and the desktop app opens the panes again. A pane that is not
+ * here has none to write into; should it come, now or in an app started later, its agent is told then (page-handover.tsx).
+ * While the machine of a pane that is here cannot be written to, nothing changes and the page is still theirs: every
+ * agent there would go on reading that they have it.
  */
 export async function giveBack(browser: DesktopBrowser, { pane, id }: PageGiven): Promise<void> {
   change({ giving: pane });
@@ -63,7 +82,7 @@ export async function giveBack(browser: DesktopBrowser, { pane, id }: PageGiven)
     });
     if (!reached) throw new Error("the pane's machine is away, so its agents cannot be told");
     const turns = await browser.giveBack?.(pane);
-    ended.set(pane, id);
+    if (editHold !== undefined) agentTold(pane, id);
     change({ turns: turns ?? [] });
   } finally {
     change({ giving: null });
