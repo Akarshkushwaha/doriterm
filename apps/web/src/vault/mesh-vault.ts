@@ -286,7 +286,9 @@ export class MeshVault {
       // What a lost race brought in is settled at once, so that a key just saved shows. Only among the machines that hold
       // this round's result: what another one holds, perhaps a removed device's access, is not brought to them. And
       // without a new generation: one that not every machine has could lock this device out.
-      const second = first.raced ? await exchange(settle, first.stored) : first;
+      // The round is stored by now, so whatever stops the exchange does not make it fail: the next round reads the same
+      // copies, does this work and shows the error if there still is one.
+      const second = first.raced ? await exchange(settle, first.stored).catch(() => first) : first;
       const synced = second.stored.length > 0 ? second : first;
       // A round of this mesh, perhaps a save, ended while this sync ran: the sync may have read the machines before it,
       // so it adds to what is held and never takes it back. A save's own result stands as it is.

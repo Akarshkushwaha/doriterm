@@ -26,6 +26,7 @@ async function device(
   signer?: Awaited<ReturnType<typeof testDevice>>["signer"],
   replicas: readonly VaultReplica[] = [replica],
   removed: () => readonly string[] = () => [],
+  vouch: () => Promise<void> = async () => undefined,
 ) {
   const fresh = await testDevice();
   const me = signer === undefined ? fresh : { ...fresh, signer, signPub: signer.signPub };
@@ -44,6 +45,7 @@ async function device(
     key: async () => me.key,
     storage: memoryStore(),
     now: base.now,
+    vouch,
   };
   return { me, vault: new MeshVault(deps), startsAgain: () => new MeshVault(deps) };
 }
@@ -596,6 +598,90 @@ describe("a round that lost a race", () => {
       // oxlint-disable-next-line no-await-in-loop -- as above
       expect((await highest(at, gone.me)).gen).toBe(1);
     }
+  });
+
+  for (const count of [1, 2])
+    test(`is a saved key that shows although every connection drops right after it was stored, machines: ${count}`, async () => {
+      const inner = Array.from({ length: count }, () => machine());
+      const members: string[] = [];
+      let armed = false;
+      let races = 0;
+      let writes = 0;
+      const cut = inner.map((at, index): VaultReplica => ({
+        ...at,
+        get: async () => {
+          if (writes >= count) throw new Error("connection closed");
+          return at.get();
+        },
+        set: async (value, version) => {
+          if (armed && index === count - 1) {
+            armed = false;
+            races += 1;
+            await phone.vault.saveSoniox(keyNamed("sk-other"));
+          }
+          const stored = await at.set(value, version);
+          if (counting) writes += 1;
+          return stored;
+        },
+      }));
+      let counting = false;
+      const last = inner.at(-1) ?? machine();
+      const phone = await device(last, () => members);
+      const laptop = await device(last, () => members, undefined, cut);
+      members.push(laptop.me.signPub, phone.me.signPub);
+      await laptop.vault.saveSoniox(keyNamed("sk-first"));
+      await phone.vault.sync();
+      await laptop.vault.sync();
+      await phone.vault.sync();
+      [armed, counting] = [true, true];
+      await laptop.vault.saveSoniox(keyNamed("sk-next"));
+      expect(races).toBe(1);
+      expect(laptop.vault.snapshot.soniox.kind).toBe("saved");
+      expect(await laptop.vault.sonioxKey()).toBeDefined();
+      [counting, writes] = [false, 0];
+      await laptop.vault.sync();
+      expect(laptop.vault.snapshot.phase).toBe("ready");
+      expect(await laptop.vault.sonioxKey()).toBeDefined();
+    });
+
+  test("stays stored when the keyholder refuses what the race brought in, and the next round shows that error", async () => {
+    const shared = machine();
+    const members: string[] = [];
+    let armed = false;
+    let refuses = false;
+    const raced: VaultReplica = {
+      ...shared,
+      set: async (value, version) => {
+        if (armed) {
+          armed = false;
+          await phone.vault.saveSoniox(keyNamed("sk-other"));
+          refuses = true;
+        }
+        return shared.set(value, version);
+      },
+    };
+    const phone = await device(shared, () => members);
+    const laptop = await device(
+      raced,
+      () => members,
+      undefined,
+      [raced],
+      () => [],
+      async () => {
+        if (refuses) throw new Error("the keyholder refuses this document");
+      },
+    );
+    members.push(laptop.me.signPub, phone.me.signPub);
+    await laptop.vault.saveSoniox(keyNamed("sk-first"));
+    await phone.vault.sync();
+    await laptop.vault.sync();
+    await phone.vault.sync();
+    armed = true;
+    await laptop.vault.saveSoniox(keyNamed("sk-next"));
+    expect(refuses).toBe(true);
+    expect(laptop.vault.snapshot.soniox.kind).toBe("saved");
+    await laptop.vault.sync();
+    expect(laptop.vault.snapshot).toMatchObject({ phase: "failed", message: "the keyholder refuses this document" });
   });
 
   test("shows the first key it saved, whichever of two first vaults is in use", async () => {
