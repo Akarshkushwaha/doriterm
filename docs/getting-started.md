@@ -48,6 +48,12 @@ On the phone, choose **Open terminals**, then **New tab**. The terminal runs on 
 the way you would at the computer, for example `claude` or `codex`. Agents running on that computer are listed under
 **Agents**, and a prompt that waits for you shows as a card you can answer from the phone.
 
+## 5. Dictate with your own Soniox key
+
+Under **Settings > Voice input**, choose **Soniox** and save your key. It goes into your mesh vault, encrypted on this
+device; your other devices open it there. When you save another key later, it replaces the one before. Be sure to revoke
+the previous key with your provider.
+
 ## When something does not work
 
 - **Pair a device** says the host did not answer: choose **Try again**. The app restarts its host when it stops.
