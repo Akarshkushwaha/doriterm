@@ -77,6 +77,17 @@ test("its macOS jobs run on a Mac whatever the branch's last day changed", async
   expect(await before("refs/heads/dev")).toContain("before=yesterday");
 });
 
+const decided = (text: string | undefined): boolean => /\bneeds\./.test(text ?? "");
+
+// The gate takes a green job for one that did its work, so a job that is left out has to be skipped as a whole. One that
+// takes another runner, or drops its steps, because of what a job before it decided would be green without its work.
+test("no job of CI or From zero is green in place of its work: what another job decides only skips it whole", () => {
+  const stands = Object.entries(jobs).filter(
+    ([, job]) => decided(job["runs-on"]) || (job.steps ?? []).some((step) => decided(step.if)),
+  );
+  expect(stands.map(([id]) => id)).toEqual([]);
+});
+
 test("a push to a release branch starts nothing, so it deploys nothing", () => {
   const started = readdirSync(DIR).filter((file) => {
     const push = workflow(file).on.push;

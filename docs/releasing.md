@@ -9,11 +9,12 @@ stays the source of truth: the mirror copies a published release into a private 
 Tag a commit only once CI and From zero have both passed on that very commit: on the push to dev that brought the version
 bump, or by hand on a release branch (below). `release.yml` refuses any other tag before it builds
 (`.github/scripts/release-gate.ts`, which also runs by hand with a commit sha and the tag). Every job must have passed, a
-skipped one has not, and the commit must hold the last release. If a tag came too early, re-run its failed `Version` job when
-both are green.
+skipped one has not, and the commit must hold the last release, the highest version tag beside its own, published or
+not. An older line, a hotfix that leaves out the last release, is therefore refused. If a tag came too early, re-run its
+failed `Version` job when both are green.
 
 A release from dev: merge nothing else until its CI and From zero have ended. A push soon after makes the older run skip its
-later jobs, and running it again skips them again.
+later jobs, and running it again skips them again. The version bump changes `bun.lock`, so its push runs every macOS job.
 
 `release.yml` builds a `vX.Y.Z` tag into a draft, smoke-tests each platform's files on Linux, macOS and Windows as soon
 as they are built (the draft's `SHA256SUMS.txt` must then list the very bytes the smokes tested, #3846), signs the draft's
@@ -71,7 +72,7 @@ branch named after the tag, never over a run of dev that failed.
 2. Set the version and write the changelog, then push:
 
    ```sh
-   sed -i 's/"version": "LAST"/"version": "X.Y.Z"/' apps/desktop/package.json
+   (cd apps/desktop && bun pm pkg set version=X.Y.Z)
    bun install && bun .github/scripts/changelog-assemble.ts
    git add -A && git commit -m "release: vX.Y.Z" && git push origin release/vX.Y.Z
    ```
@@ -91,7 +92,7 @@ branch named after the tag, never over a run of dev that failed.
    git fetch origin --tags && git switch -c back/vX.Y.Z origin/dev && git merge --no-ff --no-commit vX.Y.Z
    # what this release told is not told again
    git log --diff-filter=D --no-renames --name-only --format= vLAST..vX.Y.Z -- changes/unreleased |
-     xargs git rm -q --ignore-unmatch --
+     while read -r note; do [ -z "$note" ] || git rm -q --ignore-unmatch -- "$note"; done
    git commit --no-edit
    ```
 

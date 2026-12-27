@@ -370,11 +370,15 @@ test("a dev push no longer at dev's head skips its late jobs; other events are u
     "desktop-macos": "macos-scope",
   } as const;
   const dev: Event = { github: { ...push.github, repository: "sisyphuslabs/doriterm" } };
+  // A push that changed what every macOS job builds; one that did not skips it whatever dev's head is.
+  const reached = { desktop: "true", ios: "true", install: "true" };
   for (const [id, dep] of Object.entries(late)) {
     const job = ciJobs[id] as CiJob & { if?: string; needs?: string };
     expect({ id, needs: job.needs }).toEqual({ id, needs: dep });
     const runs = (current: string, event: Event = dev): boolean =>
-      Boolean(evaluate(job.if ?? "", { contexts: { ...event, needs: { [dep]: { outputs: { current } } } } }));
+      Boolean(
+        evaluate(job.if ?? "", { contexts: { ...event, needs: { [dep]: { outputs: { ...reached, current } } } } }),
+      );
     expect({ id, current: runs("true"), superseded: runs("false"), unknown: runs("") }).toEqual({
       id,
       current: true,

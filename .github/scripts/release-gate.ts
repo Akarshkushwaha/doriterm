@@ -8,7 +8,8 @@
  * that very commit as runs started by hand on the branch named after its tag, release/vX.Y.Z (docs/releasing.md). Such a
  * run never replaces one of dev: a commit that failed there stays refused.
  *
- * The commit must also hold the last release, so what shipped from a release branch is never missing from a later one.
+ * The commit must also hold the last release, so what shipped from a release branch is never missing from a later one. The
+ * highest version tag other than its own names it: a release that is tagged and not published yet counts too.
  *
  * release.yml's Version job runs it on a tag push, before anything is built. Run it by hand before tagging:
  *   GITHUB_TOKEN=... GITHUB_REPOSITORY=sisyphuslabs/doriterm bun .github/scripts/release-gate.ts <full commit sha> [vX.Y.Z]
@@ -72,7 +73,11 @@ export async function refusals(
       return reasonOf(name, await newest(file, patch, "workflow_dispatch"));
     }),
   );
-  const { tag_name: last } = await read<{ tag_name: string }>("releases/latest");
+  const versions = (await read<{ ref: string }[]>("git/matching-refs/tags/v"))
+    .map(({ ref }) => ref.slice("refs/tags/".length))
+    .filter((name) => name !== tag && patchBranch(name) !== undefined);
+  const last = versions.toSorted((a, b) => Bun.semver.order(a.slice(1), b.slice(1))).at(-1);
+  if (last === undefined) throw new Error("no version tag to compare with");
   const { behind_by: missing } = await read<{ behind_by: number }>(`compare/${last}...${sha}`);
   return [...found, missing === 0 ? null : `${sha} does not hold ${last}: merge that tag first`].filter(
     (reason) => reason !== null,
