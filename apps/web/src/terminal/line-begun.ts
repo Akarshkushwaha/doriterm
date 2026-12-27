@@ -8,6 +8,8 @@ const LINE_ENDS = ["\r", "\n", "\u0003", "\u001b[13u", "\u001b[13;1u", "\u001b[1
 const INTERRUPT = /^(?:\[99(?::[\d:]*)?;(?:5|69|133|197)(?::[12])?(?:;[\d:]*)?u|\[27;5;99~)$/;
 export const isInterrupt = (text: string): boolean =>
   text === "\u0003" || (text.startsWith("\u001b") && INTERRUPT.test(text.slice(1)));
+/** Ctrl+C, Ctrl+Z and Ctrl+\\: a terminal turns them into a signal, and a shell can lose or join what arrives with them. */
+export const isSignal = (text: string): boolean => text === "\u001a" || text === "\u001c" || isInterrupt(text);
 /**
  * Whether a line is half-typed once `text` went out behind one that was (`begun`) or was not. Other keys that leave none
  * (Ctrl+U, Ctrl+D, Escape, an arrow into the shell's history) still count as begun: one line of the notice too many.
