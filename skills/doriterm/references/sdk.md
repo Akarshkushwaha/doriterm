@@ -13,6 +13,7 @@ Transport: JSON-RPC over unix sockets (hc: core socket; host: `host.sock` in its
 
 - Core socket order: `socket` option, `$HC_SOCKET`, `socket` key in `~/.config/herdr-core/config.toml`, hc's session default. `session` option: that session's own socket, skipping the middle two.
 - Second client (test core, other home, other host state dir): `connect({ hc: { socket, session }, rpc, events, caller, home, hostStateDir, skillStateDir })`.
+- Core or host restarts: a read, `dt.hc.doc.set` at a version and a keyed send's claim wait up to 10 s for the same socket and are sent again (`connect({ restartWaitSeconds })`; 0 = fail at once). Every other write goes out at most once: code `hc_unreachable` = nothing was sent, call again; kind `outcome_unknown` = the hint names the read that shows it.
 - Undo journal `journal.json`: in `skillStateDir`, else `$DORITERM_SKILL_STATE`, else `~/.local/state/doriterm`. Host state dir order: `mesh.md`.
 - Names: `box` = `await dt.machines.get(name)`; `term` = `dt.terminal(address)`; `m` = `await bunshin.machines.get(name)` (herdr-bunshin). `box` and `m` share one dialect: `exec`, `spawn`, `files.*`.
 - Other files: `window.md`, `browser.md` (browsers, ports), `references/bunshin.md`, `gui.md` (remote GUI apps).
@@ -208,7 +209,7 @@ Each SDK throws one class (`DoritermError`, `BunshinError`): `kind`, `code`, `me
 | `name_taken` | pick another name |
 | `not_ours` | exists, but this SDK did not create it: leave it alone |
 | `protected` | a person opened it: do not touch |
-| `auth` | credential missing or refused |
+| `auth` | credential missing or refused, or this process may not open the socket (`hc_denied`, `host_denied`): nothing was sent, starting a server does not help |
 | `quota` | a limit: reuse something or wait |
 | `busy` | another operation is running: wait and retry (`exec_slots_full`: meanwhile use a call that takes no exec slot) |
 | `wrong_state` | change the state first; the hint names the call |

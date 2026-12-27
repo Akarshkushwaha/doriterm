@@ -55,4 +55,6 @@ await term.wait({ timeoutSeconds: 300 });
 await term.send("Now src/y.ts.", { key: "review.2" });
 ```
 
+A core restart: reads wait and go again by themselves. A write that failed with code `hc_unreachable` was not sent; after kind `outcome_unknown`, do the read its hint names BEFORE you repeat it.
+
 `references/sdk.md`: signatures, returns, errors. Topics under `references/`: `browser`, `gui`, `mesh`, `host`, `window`, `recipes`, `orchestration`, `bunshin`, `omo`. Build NO workflow on raw CLI syntax.
