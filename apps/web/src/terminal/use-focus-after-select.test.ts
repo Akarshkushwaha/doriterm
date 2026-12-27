@@ -129,7 +129,7 @@ describe("useFocusAfterSelect copy handling", () => {
       }
       expect(written).toEqual(["selected text", "selected text"]);
 
-      // Synthetic event with empty code still falls back to key === "c".
+      // Synthetic event with empty code still matches logical key "c".
       const synthetic = new KeyboardEvent("keydown", {
         key: "c",
         code: "",
@@ -140,6 +140,63 @@ describe("useFocusAfterSelect copy handling", () => {
       termInput.dispatchEvent(synthetic);
       expect(synthetic.defaultPrevented).toBe(true);
       expect(written).toEqual(["selected text", "selected text", "selected text"]);
+    } finally {
+      if (realClipboard !== undefined) Object.defineProperty(navigator, "clipboard", realClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+      await cleanup();
+    }
+  });
+
+  test("Dvorak Cmd+C copies via logical key while Dvorak Cmd+J on physical KeyC does not copy", async () => {
+    const { termEl, termInput, cleanup } = await mountTerminal("dvorak text");
+    const written: string[] = [];
+    const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (value: string) => void written.push(value) },
+    });
+    try {
+      termInput.focus();
+
+      // Dvorak Cmd+C reports logical key "c" on physical code "KeyI".
+      const dvorakCopy = new KeyboardEvent("keydown", {
+        key: "c",
+        code: "KeyI",
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      let copyReachedTerminal = false;
+      const onCopyBubble = (): void => {
+        copyReachedTerminal = true;
+      };
+      termInput.addEventListener("keydown", onCopyBubble);
+      termInput.dispatchEvent(dvorakCopy);
+      termInput.removeEventListener("keydown", onCopyBubble);
+      expect(dvorakCopy.defaultPrevented).toBe(true);
+      expect(copyReachedTerminal).toBe(false);
+      expect(heldSelection(termEl)?.text).toBe("dvorak text");
+      expect(written).toEqual(["dvorak text"]);
+
+      // Dvorak Cmd+J sits on physical code "KeyC" with Latin key "j" and must not copy.
+      const dvorakJ = new KeyboardEvent("keydown", {
+        key: "j",
+        code: "KeyC",
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      let jReachedTerminal = false;
+      const onJBubble = (): void => {
+        jReachedTerminal = true;
+      };
+      termInput.addEventListener("keydown", onJBubble);
+      termInput.dispatchEvent(dvorakJ);
+      termInput.removeEventListener("keydown", onJBubble);
+      expect(dvorakJ.defaultPrevented).toBe(false);
+      expect(jReachedTerminal).toBe(true);
+      expect(written).toEqual(["dvorak text"]);
+      expect(heldSelection(termEl)).toBeNull();
     } finally {
       if (realClipboard !== undefined) Object.defineProperty(navigator, "clipboard", realClipboard);
       else Reflect.deleteProperty(navigator, "clipboard");

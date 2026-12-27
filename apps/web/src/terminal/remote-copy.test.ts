@@ -67,8 +67,8 @@ test("ignore read queries, clears, unknown targets, invalid data and oversized p
   expect(reader.read(bytes(osc(btoa("x".repeat(100000)))))?.text.length).toBe(100000);
 });
 
-describe("remoteCopy physical KeyC matching", () => {
-  test("authorizes OSC 52 on Korean IME Cmd/Ctrl+C via physical code KeyC and falls back for empty code", async () => {
+describe("remoteCopy copy key matching", () => {
+  test("authorizes OSC 52 on Dvorak Cmd+C and Korean IME KeyC while rejecting Dvorak Cmd+J", async () => {
     const elementListeners = new Map<string, ((event: unknown) => void)[]>();
     const input = {};
     const element = {
@@ -124,16 +124,20 @@ describe("remoteCopy physical KeyC matching", () => {
       fireKeyDown({ metaKey: true, key: "Process", code: "KeyC" });
       handle.read(bytes(osc(btoa("hangul-2"), "pc")));
 
-      // Synthetic event with empty code falls back to key === "c".
+      // Dvorak Cmd+C reports logical key "c" on physical code "KeyI".
+      fireKeyDown({ metaKey: true, key: "c", code: "KeyI" });
+      handle.read(bytes(osc(btoa("dvorak-c"))));
+
+      // Synthetic event with empty code still matches logical key "c".
       fireKeyDown({ metaKey: true, key: "c", code: "" });
       handle.read(bytes(osc(btoa("synthetic"))));
 
-      // Different physical key does not authorize even if key happens to be "c".
-      fireKeyDown({ metaKey: true, key: "c", code: "KeyX" });
-      handle.read(bytes(osc(btoa("blocked"))));
+      // Dvorak Cmd+J sits on physical code "KeyC" with Latin key "j" and must not authorize.
+      fireKeyDown({ metaKey: true, key: "j", code: "KeyC" });
+      handle.read(bytes(osc(btoa("dvorak-j-blocked"))));
 
       await Promise.resolve();
-      expect(written).toEqual(["hangul-1", "hangul-2", "synthetic"]);
+      expect(written).toEqual(["hangul-1", "hangul-2", "dvorak-c", "synthetic"]);
     } finally {
       handle.close();
       if (realWindow === undefined) Reflect.deleteProperty(globalThis, "window");
