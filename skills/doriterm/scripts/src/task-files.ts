@@ -2,7 +2,7 @@
 // folder is 0700 and a file 0600, both of this user; anything else found there is not read. A file counts for KEEP_MS
 // from the `atMs` in it, whether or not it was swept.
 import { constants, type Stats } from "node:fs";
-import { chmod, lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fail } from "./errors.ts";
 import { count, isRaw, parseJson, type Raw } from "./json.ts";
@@ -12,6 +12,7 @@ const MAX_BYTES = 16_384;
 const NEW = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
 // Without O_NONBLOCK a pipe that lies there would hold the read.
 const OLD = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+const FOLDER = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 
 export type TaskFile =
   | { readonly kind: "found"; readonly value: Raw }
@@ -53,28 +54,83 @@ const written = async (folder: string, work: () => Promise<void>): Promise<void>
   }
 };
 
-export const taskFiles = (folder: string) => {
+type Folder = {
+  readonly stat: () => Promise<Stats>;
+  readonly chmod: (mode: number) => Promise<void>;
+  readonly close: () => Promise<void>;
+};
+
+/** Windows opens no folder as a file, so there it is looked at by its name. */
+const byName = (folder: string): Folder => ({
+  stat: () => lstat(folder),
+  chmod: async () => undefined,
+  close: async () => undefined,
+});
+
+export const taskFiles = (folder: string, openFile: typeof open = open) => {
   const at = (id: string): string => {
     if (!isTaskId(id)) throw badTask();
     return join(folder, id);
   };
 
-  const ready = async (): Promise<void> => {
-    await mkdir(folder, { recursive: true, mode: 0o700 });
-    const stats = await lstat(folder);
-    if (!stats.isDirectory() || !ownedHere(stats)) {
-      throw fail(
-        "wrong_state",
-        "not_private",
-        `${folder} is not a folder of this user`,
-        "move it away, so that a private one can be made, then call again",
-      );
+  const held = async (): Promise<Folder | "none" | "not_private"> => {
+    if (process.getuid === undefined)
+      return (await orNone(lstat(folder))) === undefined ? "none" : byName(folder);
+    try {
+      return await openFile(folder, FOLDER);
+    } catch (error) {
+      if (hasErrno(error, "ENOENT")) return "none";
+      if (hasErrno(error, "ENOTDIR", "ELOOP", "EMLINK", "EACCES")) return "not_private";
+      throw error;
     }
-    if (!closedToOthers(stats)) await chmod(folder, 0o700);
+  };
+
+  /**
+   * Runs `work` while the folder is held open, and passes its result on only when that folder still has the name: what
+   * was checked is what was used.
+   */
+  const inFolder = async <T>(
+    others: "refuse" | "shut out",
+    work: () => Promise<T>,
+  ): Promise<T | "none" | "not_private"> => {
+    const around = await held();
+    if (typeof around === "string") return around;
+    try {
+      const stats = await around.stat();
+      if (!stats.isDirectory() || !ownedHere(stats)) return "not_private";
+      if (!closedToOthers(stats)) {
+        if (others === "refuse") return "not_private";
+        await around.chmod(0o700);
+      }
+      const done = await work();
+      const named = await orNone(lstat(folder));
+      return named?.ino === stats.ino && named.dev === stats.dev ? done : "not_private";
+    } finally {
+      await around.close();
+    }
+  };
+
+  /** Has `work` write `path`, which goes again when the folder turns out to be another by then. */
+  const keep = async (path: string, work: () => Promise<void>): Promise<void> => {
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    let made = false;
+    const kept = await inFolder("shut out", async () => {
+      await work();
+      made = true;
+      return "kept" as const;
+    });
+    if (kept === "kept") return;
+    if (made) await orNone(unlink(path));
+    throw fail(
+      "wrong_state",
+      "not_private",
+      `${folder} is not a folder of this user`,
+      "move it away, so that a private one can be made, then call again",
+    );
   };
 
   const create = async (path: string, value: Raw): Promise<void> => {
-    const file = await open(path, NEW, 0o600);
+    const file = await openFile(path, NEW, 0o600);
     try {
       await file.writeFile(JSON.stringify(value));
     } finally {
@@ -87,12 +143,8 @@ export const taskFiles = (folder: string) => {
   };
 
   const contents = async (path: string): Promise<Raw | "none" | "not_private"> => {
-    const around = await orNone(lstat(folder));
-    if (around === undefined) return "none";
-    if (!around.isDirectory() || !ownedHere(around) || !closedToOthers(around))
-      return "not_private";
     try {
-      const file = await open(path, OLD);
+      const file = await openFile(path, OLD);
       try {
         const stats = await file.stat();
         const safe = stats.isFile() && ownedHere(stats) && closedToOthers(stats);
@@ -110,7 +162,8 @@ export const taskFiles = (folder: string) => {
   };
 
   const read = async (id: string, nowMs: number): Promise<TaskFile> => {
-    const value = await contents(at(id));
+    const path = at(id);
+    const value = await inFolder("refuse", () => contents(path));
     if (value === "none" || value === "not_private") return { kind: value };
     if (stillKept(count(value, "atMs"), nowMs)) return { kind: "found", value };
     await drop(id);
@@ -127,27 +180,29 @@ export const taskFiles = (folder: string) => {
     /** Writes a new file, never over one that is there. */
     add: async (id: string, value: Raw, nowMs: number): Promise<void> => {
       const path = at(id);
-      await written(folder, async () => {
-        await ready();
-        // Reading drops the ones past their time, or those nobody asks for would stay.
-        for (const each of await ids()) await read(each, nowMs);
-        await create(path, value);
-      });
+      await written(folder, () =>
+        keep(path, async () => {
+          // Reading drops the ones past their time, or those nobody asks for would stay.
+          for (const each of await ids()) await read(each, nowMs);
+          await create(path, value);
+        }),
+      );
     },
     /** Puts `value` in place of the file in one step, so a reader sees the old one or the new one. */
     replace: async (id: string, value: Raw): Promise<void> => {
       const path = at(id);
       const next = `${path}.${crypto.randomUUID()}`;
-      await written(folder, async () => {
-        await ready();
-        await create(next, value);
-        try {
-          await rename(next, path);
-        } catch (error) {
-          await orNone(unlink(next));
-          throw error;
-        }
-      });
+      await written(folder, () =>
+        keep(path, async () => {
+          await create(next, value);
+          try {
+            await rename(next, path);
+          } catch (error) {
+            await orNone(unlink(next));
+            throw error;
+          }
+        }),
+      );
     },
   };
 };

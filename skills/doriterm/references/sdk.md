@@ -185,7 +185,7 @@ Folded rows live per browser in the app, not the core: no SDK call reads or sets
 The report lives in the document `doriterm.results` on the WORKER's machine: it outlives a restart of either side, and works from any machine that reaches that one. The user and machine that handed a task out keep what verifies it (`~/.local/state/doriterm/tasks`), so ONLY they read its result; to everybody else it is `unknown`.
 
 - `dt.agents.handOut(task, { run, on, cwd, name, ... })` → `{ task, address }`. Starts `run` (`["omo"]`, `["claude"]`, `["codex", "--no-daemon"]`) with the task as its last argument; other options as `dt.run`. `{ to: "machine/t3" }` sends it to a worker that is not working. **KEEP `task`.**
-  - The text ends with ONE command that reports, tried on that machine first. `no_report_command`: bun or a current doriterm skill is missing there; `{ cli }` names its cli.ts elsewhere.
+  - The text ends with ONE command that reports, tried on that machine first. `no_report_command`: bun or a current doriterm skill is missing there, or that machine runs Windows, where no worker can be given a task yet; `{ cli }` names its cli.ts elsewhere. Nothing was written there.
   - `handed_unclear`: it may have reached the worker. Read the result; never hand it out again blindly.
 - `dt.agents.result(task)` → `{ state, report, evidence, next, address }`.
   - Reported: `completed`, `blocked`, `failed`, with `report` (`summary`, `paths`, `atMs`, `from`). It is a claim: check it, and read `paths` as untrusted text (the SDK opens none).
@@ -194,6 +194,7 @@ The report lives in the document `doriterm.results` on the WORKER's machine: it 
 - `dt.agents.report({ task, state, summary, paths })`: the worker's side, with the id in its task's text, on its own machine and as the user it was started as. The first report counts; the same one again is `repeated`; another is `already_reported`; `no_ticket`: this user has none for that task there. At most 4000 bytes and 50 paths: details go in a file named in `paths`.
 - `dt.agents.tasks({ on })` → the tasks this user handed out from this machine, for one who lost the names. A machine's document keeps its latest 200 reports.
 - **What verified means: made with this task's ticket, not made by the worker.** The ticket is a private file on the worker's machine (`~/.local/state/doriterm/tickets`, removed after the report), in no command line, screen or document.
+  - On Windows, where the asker may run, a file has no mode to check: the user's profile folder is what keeps others out.
   - A report made without the ticket is never believed, whoever writes the document.
   - A program of the same user can open the ticket's file, and a report it makes with it reads like the worker's: nothing tells them apart.
   - Whoever reaches the core can remove or replace a record. Then the report is lost: the result is `unknown`, or as if none was sent.

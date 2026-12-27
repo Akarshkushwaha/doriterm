@@ -71,7 +71,7 @@ const workerPlace = async (
       "unsupported",
       "no_report_command",
       `a worker on ${name} could not report: ${path ?? "~/.agents/skills/doriterm/scripts/cli.ts"} does not run there with agents report --task (exit ${found.exitCode ?? "none"})`,
-      "install bun and update the doriterm skill on that machine, or name its cli.ts there with { cli }; nothing was handed out",
+      "nothing was handed out: install bun and update the doriterm skill on that machine, or name its cli.ts there with { cli }; a worker on Windows cannot be given a task yet",
     );
   }
   return { machine, bun, cli: script };

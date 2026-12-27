@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import {
   chmodSync,
+  constants,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -10,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { taskFiles } from "../src/task-files.ts";
 import { KEEP_MS, newSecret, newTaskId } from "../src/task-seal.ts";
@@ -137,6 +140,23 @@ describe("a folder with a private file per task", () => {
     expect(await files.read(id, NOW)).toEqual({ kind: "not_private" });
     await expect(files.add(newTaskId(), VALUE, NOW)).rejects.toMatchObject({ code: "not_private" });
     expect(readdirSync(`${folder}.elsewhere`)).toEqual([id]);
+  });
+
+  test("a folder exchanged between the look and the use is neither read nor kept in", async () => {
+    const { id, folder } = await kept();
+    const files = taskFiles(folder, async (path, flags, perm) => {
+      if (path !== folder && existsSync(folder)) {
+        renameSync(folder, `${folder}.${randomUUID()}`);
+        mkdirSync(folder, { mode: 0o700 });
+        if ((Number(flags) & constants.O_CREAT) === 0)
+          writeFileSync(path, JSON.stringify({ ...VALUE, secret: "other" }), { mode: 0o600 });
+      }
+      return open(path, flags, perm);
+    });
+
+    expect(await files.read(id, NOW)).toEqual({ kind: "not_private" });
+    await expect(files.add(newTaskId(), VALUE, NOW)).rejects.toMatchObject({ code: "not_private" });
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   test("a folder or file of another user is not read", async () => {
