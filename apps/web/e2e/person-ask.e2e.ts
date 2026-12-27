@@ -25,6 +25,12 @@ const answerOnCore = (): unknown => {
 };
 const card = (page: Page) => page.locator("[data-ask]");
 const choice = (page: Page, label: string) => card(page).getByRole("button", { name: label });
+/** Presses until it takes: a press right after a card comes up answers nothing. */
+const press = (page: Page, label: string, says: string): Promise<void> =>
+  expect(async () => {
+    await choice(page, label).click({ timeout: 1_000 });
+    await expect(card(page)).toContainText(says, { timeout: 500 });
+  }).toPass({ timeout: 30_000 });
 
 test.afterEach(() => setCoreDoc(DOC, null));
 
@@ -38,14 +44,14 @@ test("the card names the asking agent, takes no key from the terminal, and one p
   put(ask("r1", { by: { kind: "agent", terminal: (await terminal.getAttribute("data-terminal")) ?? "" } }));
   await expect(card(page)).toBeVisible({ timeout: 15_000 });
   // The card's code came with the question, not with the page.
-  expect(loaded.filter((url) => url.includes("person-ask-card"))).not.toEqual([]);
+  expect(loaded.filter((url) => url.includes("person-ask"))).not.toEqual([]);
   await expect(card(page)).toContainText("Agent question");
 
   await page.keyboard.type("fore");
   await expect(terminal).toContainText("echo before");
   expect(answerOnCore()).toBeUndefined();
 
-  await choice(page, "Wait").click();
+  await press(page, "Wait", "You answered Wait");
   await expect(card(page)).toHaveText("You answered Wait");
   await expect.poll(answerOnCore).toBe("Wait");
   await page.keyboard.type(" and after");
@@ -63,7 +69,7 @@ test("two devices show one question: the first press answers it and the other de
     put(ask("r1"));
     await expect(card(page)).toBeVisible({ timeout: 20_000 });
     await expect(card(other)).toBeVisible({ timeout: 20_000 });
-    await choice(other, "Ship").click();
+    await press(other, "Ship", "You answered Ship");
     await expect(card(other)).toHaveText("You answered Ship");
     await expect(card(page)).toContainText("answered Ship");
     expect(answerOnCore()).toBe("Ship");
@@ -84,7 +90,7 @@ test("a question taken back while its card is up says so and takes no press, and
 
   put(ask("r2", { question: "Ship it tomorrow?" }));
   await expect(card(page)).toContainText("Ship it tomorrow?", { timeout: 15_000 });
-  await choice(page, "Ship").click();
+  await press(page, "Ship", "You answered Ship");
   await expect.poll(answerOnCore).toBe("Ship");
 });
 
@@ -94,8 +100,7 @@ test("a press while the link is away is not lost silently, and one after it answ
   put(ask("r1"));
   await expect(card(page)).toBeVisible({ timeout: 20_000 });
   await link.drop(true);
-  await choice(page, "Ship").click();
-  await expect(card(page)).toContainText("did not get through", { timeout: 30_000 });
+  await press(page, "Ship", "did not get through");
   expect(answerOnCore()).toBeUndefined();
 
   link.restore();
@@ -121,6 +126,6 @@ test("text written past the SDK's rules hides no choice, on a phone too", async 
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
   await expect(card(page).locator("[data-ask-choice]")).toHaveCount(4);
-  await choice(page, "No").click();
+  await press(page, "No", "You answered No");
   await expect.poll(answerOnCore).toBe("No");
 });

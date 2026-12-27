@@ -229,4 +229,8 @@ over the workspace (`apps/web/src/ask/`), loaded only once a question is there.
   control, format (bidi, zero-width) and separator characters as `U+FFFD`, and scrolls long text so that no choice is
   out of reach.
 - The answer is not proof of a person, for the same reason: `dt.ask` is not an approval of something dangerous.
+- A press in the first 400 ms after a question comes up answers nothing: it was meant for what was there before.
+- In the desktop app a browser pane's page is drawn above everything, so its view steps aside while the card is open
+  (`overlayOpen`, `apps/web/src/browser/browser-pane.tsx`).
+- An assistant paired for MCP can neither read nor write this document (`OWNER_DOCUMENTS`, `apps/host/src/mcp/`).
 - A closed app gets no push notice of a question: notices come from terminals' status events only.

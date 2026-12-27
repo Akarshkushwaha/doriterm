@@ -60,7 +60,7 @@ export function Workspace({ connection }: WorkspaceProps) {
 }
 
 /** Loaded once an agent asks: a page nobody asks anything never fetches it. */
-const PersonAsk = lazy(() => import("../ask/person-ask-card.tsx"));
+const PersonAsk = lazy(() => import("./person-ask.tsx"));
 
 const openPalette = (): void => showPalette("all");
 

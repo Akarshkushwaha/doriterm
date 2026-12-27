@@ -1,11 +1,11 @@
-import type { JsonObject } from "@doriface/protocol";
+import type { JsonObject, Terminal } from "@doriface/protocol";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, jest, test } from "bun:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { FakeCore, machine, terminal } from "../roster/fake-core.test-support.ts";
 import { rosterFor } from "../roster/roster.ts";
-import PersonAskCard from "./person-ask-card.tsx";
+import { PersonAskCard } from "./person-ask-card.tsx";
 
 const DOC = "doriterm.asks";
 
@@ -28,29 +28,43 @@ const asked = (fields: JsonObject = {}): JsonObject => ({
   by: { kind: "agent", terminal: "t7" },
   ...fields,
 });
+const nameTerminal = ({ labels }: Terminal) => ({ name: labels["title"] ?? "a terminal", mark: "shell" });
 const answeredBy = (device: string, choice: string) => asked({ answer: { choice, device, client: device, at: 6 } });
 
 /** The card on a page of its own core, which holds `asks` before the page opens. */
-async function opened(asks: JsonObject[], on: string | null = null) {
+async function opened(asks: JsonObject[], on: string | null = null, upFor = 400) {
   const core = new FakeCore(crypto.randomUUID());
   core.machines = [machine("bee")];
-  core.terminals = [terminal("t7", { labels: { "herdr.name": "release lane" } }), terminal("bee/t7")];
+  core.terminals = [terminal("t7", { labels: { title: "release lane" } }), terminal("bee/t7")];
   core.setDoc(DOC, { asks }, on, true);
   const connection = core.connection();
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
+  let now = 0;
   // The fake answers the calls the roster makes, which is all the card asks of a connection.
-  await act(async () => root.render(<PersonAskCard connection={connection as never} />));
+  await act(async () =>
+    root.render(<PersonAskCard connection={connection as never} nameTerminal={nameTerminal} clock={() => now} />),
+  );
+  now += upFor;
   return {
     core,
     connection,
     roster: rosterFor(connection as never),
+    pass: (ms: number) => void (now += ms),
     card: () => host.querySelector("[data-ask]"),
     text: () => host.querySelector("[data-ask]")?.textContent ?? "",
-    answer: () => {
-      const { asks: now } = Object(core.doc(DOC, on).value) as { asks: { answer?: { choice: string } }[] };
-      return now[0]?.answer?.choice;
+    answer: (id = "r1") => {
+      const { asks: stored } = Object(core.doc(DOC, on).value) as {
+        asks: { id: string; answer?: { choice: string } }[];
+      };
+      return stored.find((each) => each.id === id)?.answer?.choice;
     },
+    click: (name: string) =>
+      act(async () => {
+        const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "isTrusted", { value: true });
+        [...host.querySelectorAll("button")].find((each) => each.textContent === name)?.dispatchEvent(event);
+      }),
     press: (choice: number, trusted = true) =>
       act(async () => {
         const event = new MouseEvent("click", { bubbles: true, cancelable: true });
@@ -129,4 +143,45 @@ test("the page learns that it was asked once a question may be open, and not fro
   expect(page.roster.asked).toBe(false);
   await page.write(asked());
   expect(page.roster.asked).toBe(true);
+});
+
+test("a press in a question's first 400 ms answers nothing, and the next one does", async () => {
+  await using page = await opened([asked()], null, 399);
+  await page.press(1);
+  expect(page.answer()).toBeUndefined();
+  expect(page.card()?.getAttribute("data-ask-state")).toBe("open");
+  page.pass(1);
+  await page.press(1);
+  expect(page.answer()).toBe("Ship");
+});
+
+test("a question unfolded from Later waits as one that just came up", async () => {
+  await using page = await opened([asked()]);
+  await page.click("Later");
+  expect(page.card()).toBeNull();
+  await page.click("Agent question");
+  await page.press(1);
+  expect(page.answer()).toBeUndefined();
+  page.pass(400);
+  await page.press(1);
+  expect(page.answer()).toBe("Ship");
+});
+
+test("a question that takes the place of another waits again", async () => {
+  jest.useFakeTimers();
+  try {
+    await using page = await opened([asked(), asked({ key: "k2", id: "r2", question: "And the docs?", at: 6 })]);
+    await page.press(1);
+    expect(page.text()).toBe("You answered Ship");
+    page.pass(10_000);
+    await act(async () => jest.advanceTimersByTime(1500));
+    expect(page.text()).toContain("And the docs?");
+    await page.press(2);
+    expect(page.answer("r2")).toBeUndefined();
+    page.pass(400);
+    await page.press(2);
+    expect(page.answer("r2")).toBe("Wait");
+  } finally {
+    jest.useRealTimers();
+  }
 });

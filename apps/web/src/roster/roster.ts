@@ -1,7 +1,7 @@
 import type { HcConnection } from "@doriface/client";
 import { type HcEvent, isJsonObject, type JsonValue } from "@doriface/protocol";
 import { type DocState, LAYOUT_DOC, ORDER_DOC, PINS_DOC, readPinsDocument } from "@doriface/protocol/layout";
-import { readUiDocument, UI_DOC } from "@doriface/protocol/panels";
+import { ASKS_DOC, readUiDocument, UI_DOC } from "@doriface/protocol/panels";
 import { machineKey } from "./machine-entries.ts";
 import type { RosterChange } from "./changes.ts";
 import { displaySubscription } from "./display-subscription.ts";
@@ -51,14 +51,11 @@ export interface RosterOptions {
   readonly now?: () => number;
 }
 
-/** The questions agents put to the person (dt.ask); only its card reads more of it (panels/asks-doc.ts). */
-const ASKS_DOC = "doriterm.asks";
-
 /** Whether a question in it may still want the person: cheap, as every page asks this before it loads the card. */
-const mayAsk = (value: JsonValue): boolean =>
-  isJsonObject(value) &&
-  Array.isArray(value["asks"]) &&
-  value["asks"].some((ask) => isJsonObject(ask) && ask["withdrawn"] === undefined && ask["received"] === undefined);
+const mayAsk = (value: JsonValue): boolean => {
+  const asks = isJsonObject(value) ? value["asks"] : null;
+  return Array.isArray(asks) && asks.some((ask) => isJsonObject(ask) && !ask["withdrawn"] && !ask["received"]);
+};
 
 const browser = {
   every: (run: () => void, ms: number): (() => void) => {

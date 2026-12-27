@@ -1,13 +1,17 @@
 import type { HcConnection } from "@doriface/client";
 import { AgentMark, Badge, Button, StatusIndicator } from "@doriface/ui";
-import { type SyntheticEvent, useEffect, useState } from "react";
-import { type PersonAsk, usePersonAsk } from "./use-person-ask.ts";
+import { type SyntheticEvent, useEffect, useRef, useState } from "react";
+import { type NameTerminal, type PersonAsk, usePersonAsk } from "./use-person-ask.ts";
 
 /** Every class here is one the app already ships: a new one would grow the stylesheet of the first load. */
 const SURFACE =
   "pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-lg border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-overlay";
 /** Long text scrolls in its own box, so no text pushes a choice out of reach. */
 const long = (maxHeight: string) => ({ maxHeight, overflowY: "auto", overflowWrap: "anywhere" }) as const;
+
+/** A press this soon after a question comes up was meant for what was there before it. */
+const SETTLE_MS = 400;
+const monotonic = (): number => performance.now();
 
 const endOf = ({ state }: PersonAsk): string | null => {
   if (state.kind === "answered")
@@ -65,7 +69,21 @@ function Choices({ ask, state, answer }: PersonAsk) {
   );
 }
 
-function OpenAsk({ card, onHide }: { readonly card: PersonAsk; readonly onHide: () => void }) {
+interface OpenAskProps {
+  readonly card: PersonAsk;
+  readonly onHide: () => void;
+  readonly clock: () => number;
+}
+
+/** Mounted once for each time a question comes up: a new one, the next one, or one unfolded from Later. */
+function OpenAsk({ card, onHide, clock }: OpenAskProps) {
+  const upAt = useRef(Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    upAt.current = clock();
+  }, [clock]);
+  const answer = (choice: string): void => {
+    if (clock() - upAt.current >= SETTLE_MS) card.answer(choice);
+  };
   const { ask, asker, more, state } = card;
   const press = state.kind === "open" ? state.press : undefined;
   return (
@@ -89,7 +107,7 @@ function OpenAsk({ card, onHide }: { readonly card: PersonAsk; readonly onHide: 
       <p className="m-0 font-semibold whitespace-pre-wrap text-foreground" style={long("25dvh")}>
         <bdi>{ask.question}</bdi>
       </p>
-      <Choices {...card} />
+      <Choices {...card} answer={answer} />
       <p className="m-0 text-xs text-muted-foreground">
         {press === undefined
           ? "One press answers the agent. It changes nothing in Doriterm."
@@ -105,8 +123,16 @@ function OpenAsk({ card, onHide }: { readonly card: PersonAsk; readonly onHide: 
  * An agent's question to the person (dt.ask), over the workspace of every device. It never takes the keyboard: it is
  * given no focus as it comes up, and a press leaves the focus in the terminal. Later folds it on this page alone.
  */
-export default function PersonAskCard({ connection }: { readonly connection: HcConnection }) {
-  const card = usePersonAsk(connection);
+export function PersonAskCard({
+  connection,
+  nameTerminal,
+  clock = monotonic,
+}: {
+  readonly connection: HcConnection;
+  readonly nameTerminal: NameTerminal;
+  readonly clock?: () => number;
+}) {
+  const card = usePersonAsk(connection, nameTerminal);
   const [later, setLater] = useState<string | null>(null);
   const [announced, setAnnounced] = useState("");
   const said = saidOf(card);
@@ -137,7 +163,11 @@ export default function PersonAskCard({ connection }: { readonly connection: HcC
               onClickCapture={onlyPeople}
               onMouseDown={(event) => event.preventDefault()}
             >
-              {end === null ? <OpenAsk card={card} onHide={() => setLater(card.ask.id)} /> : <bdi>{end}</bdi>}
+              {end === null ? (
+                <OpenAsk key={card.ask.id} card={card} onHide={() => setLater(card.ask.id)} clock={clock} />
+              ) : (
+                <bdi>{end}</bdi>
+              )}
             </section>
           )}
         </div>

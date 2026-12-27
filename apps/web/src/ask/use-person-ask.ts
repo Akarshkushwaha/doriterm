@@ -1,9 +1,9 @@
 import type { HcConnection } from "@doriface/client";
+import type { Terminal } from "@doriface/protocol";
 import { type Ask, drawable, readAsks, withAnswer } from "@doriface/protocol/panels";
 import { useEffect, useState } from "react";
 import { thisAnswerer } from "../approval/answerer.ts";
 import { useRoster } from "../roster/use-roster.ts";
-import { markKind, terminalTitle } from "../workspace/model.ts";
 
 /** How long the card says how a question ended before the next one may take its place, under the same finger. */
 const ENDED_MS = 4000;
@@ -21,6 +21,9 @@ interface Press {
   readonly choice: string;
   readonly phase: "sending" | "unsent";
 }
+
+/** What the app calls a terminal, and its agent's mark: the shell names them, so it passes this in. */
+export type NameTerminal = (terminal: Terminal) => { readonly name: string; readonly mark: string };
 
 export type AskCardState =
   | { readonly kind: "open"; readonly press?: Press }
@@ -50,7 +53,7 @@ function stateOf(ask: Ask | undefined, press: Press | null): AskCardState {
  * back, and a moment longer to say which. The page writes one answer per press, at the version it read, so the first of
  * two devices wins and the other reads whose answer stands.
  */
-export function usePersonAsk(connection: HcConnection): PersonAsk | null {
+export function usePersonAsk(connection: HcConnection, nameTerminal: NameTerminal): PersonAsk | null {
   const { roster, snapshot } = useRoster(connection);
   const [shown, setShown] = useState<Placed | null>(null);
   const [press, setPress] = useState<Press | null>(null);
@@ -82,14 +85,15 @@ export function usePersonAsk(connection: HcConnection): PersonAsk | null {
   const view = views.find((each) => each.id === machine);
   const address = ask.terminal === undefined || view === undefined ? ask.terminal : `${view.name}/${ask.terminal}`;
   const terminal = snapshot.terminals.terminals.find((each) => each.address === address);
+  const named = terminal === undefined ? undefined : nameTerminal(terminal);
   const where = view?.name ?? connection.hello.core.name;
   return {
     ask: now ?? ask,
     state,
     asker: {
-      name: terminal === undefined ? "A program" : drawable(terminalTitle(terminal)),
+      name: named === undefined ? "A program" : drawable(named.name),
       place: ask.terminal === undefined ? `outside a terminal, on ${where}` : `${drawable(ask.terminal)} on ${where}`,
-      mark: terminal === undefined ? undefined : markKind(terminal),
+      mark: named?.mark,
     },
     more: open.filter((each) => each.ask.id !== ask.id).length,
     answer: (choice) => {
