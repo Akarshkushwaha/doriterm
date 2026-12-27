@@ -1,9 +1,10 @@
 import type { HcConnection } from "@doriface/client";
 import { type AnswerNews, type HostWatch, InputAnswers, KEY_LATE_MS } from "./input-answers.ts";
 import { ageMs, type Moment } from "./moment.ts";
+import { NOT_KNOWN } from "./host-clock.ts";
 
 /** For a session whose hosts' clocks nobody watches. */
-const NO_CLOCK: HostWatch = { movesAgain: () => undefined, stoodStill: () => Promise.resolve(false) };
+const NO_CLOCK: HostWatch = { movesAgain: () => undefined, stoodFor: () => Promise.resolve(NOT_KNOWN) };
 /** More inputs than can be on their way: a session keeps 1 MiB of records, and one is never smaller than 50 bytes. */
 const KEPT = 20_000;
 

@@ -96,7 +96,7 @@ export function wireResume(opened: OpenConnection, hooks: ResumeWiringHooks): Re
     false,
     (machine) => ({
       movesAgain: (long) => hostClocks.movesAgain(connection, machine, long),
-      stoodStill: (since) => hostClocks.stoodStill(connection, machine, since),
+      stoodFor: (since) => hostClocks.stoodFor(connection, machine, since),
     }),
   );
   sessionInput.set(connection, input);
