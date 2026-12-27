@@ -17,7 +17,7 @@ import { joinedStore, meshFixture, withDevice } from "../mesh/mesh-fixture.test-
 import type { KeyValueStore } from "../storage/idb.ts";
 import { loadPushRoute, openPushLink, type PushRoute, routeOf, savePushRoute } from "./push-route.ts";
 import { SuitePins } from "../connection/suite-pins.ts";
-import { appOffer } from "../../../host/src/testing/app-offer.ts";
+import { scriptOffer } from "../../../host/src/testing/app-offer.ts";
 
 // #2070: the direct path is off, so the push stream is the relay's everywhere. #1381 §8: a browser's was already;
 // only the desktop shell could dial a saved direct address for it, and a service worker has no shell bridge at all. A
@@ -36,7 +36,7 @@ let saved: RememberedHost;
 let lanUrl: string;
 
 async function newOffer(): Promise<{ readonly link: PairingOffer; readonly code: string }> {
-  const { url, code } = await appOffer(stateDir);
+  const { url, code } = await scriptOffer(stateDir);
   const parsed = parsePairingFragment(new URL(url).hash);
   if (!parsed.ok) throw new Error(parsed.reason);
   return { link: { ...parsed.offer, relayUrl: bridge.url }, code };

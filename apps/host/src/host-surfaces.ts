@@ -20,7 +20,6 @@ import { PairOffers } from "./pair-surface.ts";
 import type { HostPush } from "./push/host-push.ts";
 import type { PushLink } from "./push/push-stream.ts";
 import type { SkillFile } from "./skill/bundle-macro.ts";
-import { passFor } from "./state/first-device.ts";
 import { DEFAULT_SCOPES, type Scope, SCOPES } from "./state/scopes.ts";
 import type { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 import { NO_USAGE } from "./telemetry/usage-counts.ts";
@@ -129,8 +128,7 @@ export function ownerSurfaces({
             identity: e2ee.identity,
             pairing: e2ee.pairing,
             devices: e2ee.devices,
-            open: (agent, ttlMs, unasked) => e2ee.hostMesh.pairDevice({ agent, ttlMs, unasked }),
-            pass: () => passFor("app", e2ee.devices, e2ee.mesh),
+            open: (agent, ttlMs) => e2ee.hostMesh.pairDevice({ agent, ttlMs }),
             agentWaiting: () => e2ee.hostMesh.pending.list().some((waiting) => waiting.kind === "agent"),
             deviceWaiting: () => e2ee.hostMesh.pending.list().some((waiting) => waiting.kind === "device"),
             relayUrl: options.relay?.url ?? DEFAULT_RELAY_URL,

@@ -12,7 +12,7 @@ import { installShellForwarder } from "./direct-forward.test-support.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { SuitePins } from "./suite-pins.ts";
 import { memoryStore } from "../storage/idb.ts";
-import { appOffer } from "../../../host/src/testing/app-offer.ts";
+import { scriptOffer } from "../../../host/src/testing/app-offer.ts";
 
 // #2070: the direct path is off. A saved direct address is a file an older build wrote (v0.1.0-v0.1.2 offered the
 // field, #458) or one edited by hand; it is kept, and never dialled, in a browser (#1381 §8) and in the desktop shell
@@ -30,7 +30,7 @@ let saved: RememberedHost;
 let lanUrl: string;
 
 async function newOffer(): Promise<{ readonly link: PairingOffer; readonly code: string }> {
-  const { url, code } = await appOffer(stateDir);
+  const { url, code } = await scriptOffer(stateDir);
   const parsed = parsePairingFragment(new URL(url).hash);
   if (!parsed.ok) throw new Error(parsed.reason);
   return { link: { ...parsed.offer, relayUrl: bridge.url }, code };

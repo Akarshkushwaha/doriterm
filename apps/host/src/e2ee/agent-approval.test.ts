@@ -88,7 +88,7 @@ describe("an agent offer's pairing waits for an owner (#2939)", () => {
           return mesh.store;
         },
       });
-      expect(host.pairing.read()?.unasked).toBe("app");
+      expect(host.pairing.read()?.unasked).toBe("script-device");
       if (what === "a device") host.deps.devices.add(generateX25519().publicKey, "first");
       else mesh?.admit(mesh.founder, machine("laptop"));
       const run = runSession(host, { kind: "lan" }, { ...linkOf(host, "second"), wait: true });
@@ -101,7 +101,7 @@ describe("an agent offer's pairing waits for an owner (#2939)", () => {
       // It was asked about, so the log does not say otherwise.
       expect(host.logs).toContain('asking the owner about "second": it is not certain to be the first device');
       expect(host.logs).toContain('paired device "second"');
-      expect(host.logs).not.toContain('nobody was asked about "second" (app)');
+      expect(host.logs).not.toContain('nobody was asked about "second" (script-device)');
     },
   );
 
@@ -137,11 +137,11 @@ describe("an agent offer's pairing waits for an owner (#2939)", () => {
     // Both claims stand before either device is stored: the second invite took the first one's place meanwhile.
     const claims = [0, 1].map(() => {
       const claim = two.pairing.claimLink();
-      two.pairing.offer(Date.now(), false, false, undefined, undefined, undefined, passOf("app"));
+      two.pairing.offer(Date.now(), false, false, undefined, undefined, undefined, passOf("script-device"));
       if ("refused" in claim) throw new Error(claim.reason);
       return claim;
     });
-    const decide = () => passFor("app", two.deps.devices, undefined);
+    const decide = () => passFor("script-device", two.deps.devices, undefined);
     const admitted = claims.map((claim, index) =>
       admitPairing(claim, two.deps.devices, generateX25519().publicKey, `phone ${index}`, decide),
     );
@@ -164,6 +164,6 @@ describe("an agent offer's pairing waits for an owner (#2939)", () => {
     expect(await run.host).toBeDefined();
     expect(host.approvals.list()).toEqual([]);
     expect(host.deps.devices.list().map((device) => device.name)).toEqual(["phone"]);
-    expect(host.logs).toContain('nobody was asked about "phone" (app)');
+    expect(host.logs).toContain('nobody was asked about "phone" (script-device)');
   });
 });

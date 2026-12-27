@@ -81,10 +81,15 @@ const callsOf = (connection: OfferConnection): OfferCalls => ({
   set: (value, version) => connection.call("doc.set", { name: MESH_OFFER_DOC, value, version }),
 });
 
-/** What the offer document says about this request, or undefined while the host has not answered it. */
-export function offerFor(value: unknown, request: string): JoinOffer | undefined {
+/**
+ * What the offer document says about this request, or undefined while the host has not answered it. An invite for a
+ * computer (`machine`) is not shown unless its host says that it asks for the six digits.
+ */
+export function offerFor(value: unknown, request: string, machine = false): JoinOffer | undefined {
   const doc = parseMeshOfferDoc(value);
   if (doc?.request !== request) return undefined;
+  if (machine && "link" in doc && doc.asks !== true)
+    return { phase: "failed", reason: "This host is too old to ask for the six digits. Update doriface-host first." };
   if ("link" in doc)
     return { phase: "ready", command: joinCommand(doc.link), link: doc.link, expiresAt: doc.expiresAt };
   if ("error" in doc) return { phase: "failed", reason: doc.error };
@@ -174,7 +179,7 @@ function watchOffer(
     setOffer(next);
   };
   const read = async (): Promise<boolean> => {
-    const answer = offerFor((await calls.get()).value, request);
+    const answer = offerFor((await calls.get()).value, request, !client);
     if (answer !== undefined) settle(answer);
     return answer !== undefined;
   };

@@ -1,7 +1,6 @@
 import { generateX25519 } from "@doriface/crypto";
 import { afterEach, describe, expect, test } from "bun:test";
 import { DeviceStore } from "../state/devices.ts";
-import { SHORT_OFFER_TTL_MS } from "../state/first-device.ts";
 import { failure, inviteDeps, joinerContext, removeSides, runJoin, type Side, side } from "../testing/join-harness.ts";
 import { hostMesh, removeHostMeshes } from "../testing/host-mesh-harness.ts";
 import { passOf } from "../testing/passes.ts";
@@ -14,7 +13,7 @@ afterEach(() => {
 
 function opened() {
   const pending = new PendingJoins();
-  pending.setAuto(passOf("one-line"), Date.now() + 60_000);
+  pending.setAuto(passOf("script-device"), Date.now() + 60_000);
   return pending;
 }
 const joinOn = (deps: ReturnType<typeof inviteDeps>, inviter: Side, joiner: Side) =>
@@ -56,15 +55,11 @@ describe("a machine's invite that asks nobody is decided on again as it is claim
     expect(a.logs).toContain("mesh: asking the owner about this machine: it is not certain to be the first");
   });
 
-  test("it asks nobody for two minutes, and then asks for as long as the invite lives; a script's never asks", async () => {
+  test("a script's invite never asks for as long as it lives, and one opened without a pass always does", async () => {
     const host = hostMesh().create();
-    const before = Date.now();
-    const offer = await host.pair(passOf("one-line"));
-    const at = (ms: number) => host.pending.auto(before + ms);
-    expect([at(SHORT_OFFER_TTL_MS - 1), at(SHORT_OFFER_TTL_MS + 5_000)]).toEqual(["one-line", undefined]);
-    expect(SHORT_OFFER_TTL_MS).toBe(120_000);
-    expect(offer.expiresAt - before).toBeGreaterThan(SHORT_OFFER_TTL_MS + 5_000);
     const script = await host.pair(passOf("script-machine"));
     expect(host.pending.auto(script.expiresAt - 1)).toBe("script-machine");
+    await host.pair();
+    expect(host.pending.auto()).toBeUndefined();
   });
 });

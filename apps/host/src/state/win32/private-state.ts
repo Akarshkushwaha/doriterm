@@ -52,6 +52,7 @@ export const PRIVATE_STATE_FILES = [
   "host-keys.json",
   "device-key.json",
   "known-hosts.json",
+  "app-uses-host.json",
   "devices.json",
   "pairing.json",
   "push-vapid.json",

@@ -31,7 +31,7 @@ import { pairCommand } from "./commands/pair.ts";
 import { requestControl } from "./control.ts";
 import { pendingFromWire } from "./state/pairing.ts";
 import { type Scope, SCOPES, scopesOf } from "./state/scopes.ts";
-import { appOffer } from "./testing/app-offer.ts";
+import { scriptOffer } from "./testing/app-offer.ts";
 import { type E2eeClient, openE2eeClient } from "./testing/e2ee-client.ts";
 import { createHcSession, HELLO, type HcSession, rpcFrame } from "./testing/hc-session.ts";
 import { signCard } from "@doriface/mesh";
@@ -70,7 +70,7 @@ afterEach(async () => {
 
 /** An ordinary offer as the app shows it, or one for `--mcp <scopes>` as the terminal's `pair` opens it. */
 async function offer(scopes?: string): Promise<{ readonly linkSecret: Uint8Array }> {
-  if (scopes === undefined) return parsePairingUrl((await appOffer(stateDir)).url);
+  if (scopes === undefined) return parsePairingUrl((await scriptOffer(stateDir)).url);
   return pendingFromWire(await requestControl(stateDir, { op: "pair", mcp: scopesOf(scopes.split(",")) }));
 }
 

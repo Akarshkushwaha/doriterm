@@ -15,7 +15,7 @@ import { ConnectionStore } from "./store.ts";
 import { DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "./settings.ts";
 import { SuitePins } from "./suite-pins.ts";
 import { memoryStore } from "../storage/idb.ts";
-import { appOffer } from "../../../host/src/testing/app-offer.ts";
+import { scriptOffer } from "../../../host/src/testing/app-offer.ts";
 
 const TOKEN = "web-relay-path-token-web-relay-path-token-web";
 const stateDir = mkdtempSync(join(tmpdir(), "dw-relay-path-"));
@@ -30,7 +30,7 @@ async function newOffer(): Promise<{ readonly link: PairingOffer; readonly code:
   // Only the first device comes in without its digits typed, which is not what these tests are about.
   const devices = new DeviceStore(stateDir);
   for (const { clientStaticPub } of devices.list()) devices.revoke(clientStaticPub);
-  const { url, code } = await appOffer(stateDir);
+  const { url, code } = await scriptOffer(stateDir);
   const parsed = parsePairingFragment(new URL(url).hash);
   if (!parsed.ok) throw new Error(parsed.reason);
   return { link: { ...parsed.offer, relayUrl: bridge.url }, code };

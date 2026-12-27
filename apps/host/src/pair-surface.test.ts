@@ -5,10 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PairOffers } from "./pair-surface.ts";
 import { DeviceStore } from "./state/devices.ts";
-import { passFor } from "./state/first-device.ts";
-import type { MeshStore } from "./state/mesh.ts";
 import { PairingStore } from "./state/pairing.ts";
-import { machine, MeshFixture } from "./testing/mesh-history.ts";
 
 const identity = generateHostIdentity();
 
@@ -16,20 +13,16 @@ interface Over {
   readonly now?: () => number;
   readonly agentWaiting?: () => boolean;
   readonly deviceWaiting?: () => boolean;
-  readonly mesh?: (dir: string) => MeshStore;
 }
-function surface({ mesh: meshIn, ...over }: Over = {}) {
+function surface(over: Over = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dh-pair-surface-"));
   const pairing = new PairingStore(dir);
   const devices = new DeviceStore(dir);
-  const mesh = meshIn?.(dir);
   const offers = new PairOffers({
     identity,
     pairing,
     devices,
-    open: async (agent, ttlMs, unasked) =>
-      pairing.offer(Date.now(), false, agent, ttlMs, undefined, undefined, unasked),
-    pass: () => passFor("app", devices, mesh),
+    open: async (agent, ttlMs) => pairing.offer(Date.now(), false, agent, ttlMs),
     relayUrl: "wss://relay.example",
     ...over,
   });
@@ -56,27 +49,17 @@ describe("this computer's pairing offer", () => {
     expect(state.offer.expiresAt).toBe(opened.offer.expiresAt);
   });
 
-  test("while nothing is connected the offer asks nobody; with a device or another member of the mesh it asks", async () => {
-    const alone = surface();
-    expect(await alone.offers.open()).toMatchObject({ offer: { asks: false } });
-    expect(alone.pairing.read()?.unasked).toBe("app");
-    alone.devices.add(generateX25519().publicKey, "phone");
-    expect(await alone.offers.open()).toMatchObject({ offer: { asks: true } });
-    expect(alone.pairing.read()?.unasked).toBeUndefined();
-
-    const inMesh = (joiner: boolean) =>
-      surface({
-        mesh: (dir) => {
-          const mesh = new MeshFixture(dir, machine("studio"));
-          if (joiner) mesh.admit(mesh.founder, machine("laptop"));
-          return mesh.store;
-        },
-      });
-    expect(await inMesh(false).offers.open()).toMatchObject({ offer: { asks: false } });
-    expect(await inMesh(true).offers.open()).toMatchObject({ offer: { asks: true } });
+  test("an offer asks whatever the records hold, and leaves the note that an app uses this host", async () => {
+    const { offers, pairing, devices } = surface();
+    expect(devices.appUses()).toBe(false);
+    expect(await offers.open()).toMatchObject({ offer: { asks: true } });
+    expect(pairing.read()?.unasked).toBeUndefined();
+    expect(devices.appUses()).toBe(true);
+    devices.add(generateX25519().publicKey, "phone");
+    expect(await offers.open()).toMatchObject({ offer: { asks: true } });
   });
 
-  test("a device's offer lives two minutes, whether it asks or not; an assistant's as long as any", async () => {
+  test("a device's offer lives two minutes; an assistant's as long as any", async () => {
     const { offers, devices } = surface();
     const lives = async (agent: boolean): Promise<number> => {
       const before = Date.now();
@@ -122,7 +105,7 @@ describe("this computer's pairing offer", () => {
   test("a device offer that asks reads as waiting until its device is let in, and as ended when it is not", async () => {
     let waiting = true;
     const { offers, pairing, devices } = surface({ deviceWaiting: () => waiting });
-    await offers.open(false, undefined, true);
+    await offers.open();
     const claim = pairing.claimLink();
     if ("refused" in claim) throw new Error(`claim refused: ${claim.reason}`);
     expect(claim.complete()).toBe(true);
@@ -179,14 +162,14 @@ describe("this computer's pairing offer", () => {
     expect(offers.state()).toEqual({ state: "expired" });
   });
 
-  test("an offer a device used before any device is recorded still reads as paired", async () => {
+  test("an offer that was used and brought no device reads as ended", async () => {
     const { offers, pairing } = surface();
     const opened = await offers.open();
     if (opened.state !== "pending") throw new Error(`opened ${opened.state}`);
     const claim = pairing.claimLink();
     if ("refused" in claim) throw new Error(`claim refused: ${claim.reason}`);
     claim.complete();
-    expect(offers.state()).toEqual({ state: "paired", device: null });
+    expect(offers.state()).toEqual({ state: "expired" });
   });
 
   test("an offer opened earlier and then gone is paired only while it had time left", async () => {
