@@ -93,6 +93,9 @@ function Notice({
         ) : lineBegun ? (
           <p>The start of your line did arrive. Check it before you type on.</p>
         ) : null}
+        {hold.why === "behind signal" ? (
+          <p>It would have arrived together with that key, and could have run joined to an older line.</p>
+        ) : null}
         <p>
           Nothing you type now is sent or kept. <Seen beat={hold.beat} />{" "}
           <Interrupt id={stillSent} is={lineBegun ? (hold.interrupt ?? "none") : "none"} />
