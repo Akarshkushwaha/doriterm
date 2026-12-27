@@ -32,7 +32,7 @@ const LIVE = [
     asks: "asks for permission",
     command: 'approve network access to "example.com"',
     keys: ["y", "a", "p", "esc"],
-    cell: "▸ Running curl -sS -m 20 https://example.com/fruit.csv",
+    cell: "    ▸ Running curl -sS -m 20 https://example.com/fruit.csv",
   },
 ] as const;
 
