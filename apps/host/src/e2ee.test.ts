@@ -2,8 +2,6 @@ import {
   CloseCode,
   generateX25519,
   type KeyPair,
-  formatPairingCode,
-  normalizePairingCode,
   type PairingSecret,
   rawStaticKey,
   pairingSlotOf,
@@ -20,6 +18,7 @@ import { type Host, startHost } from "./host.ts";
 import { DeviceStore } from "./state/devices.ts";
 import { openE2eeClient, type E2eeClient } from "./testing/e2ee-client.ts";
 import { createHcSession, HELLO, type HcSession, rpcFrame } from "./testing/hc-session.ts";
+import { appOffer } from "./testing/app-offer.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
 const device = generateX25519();
@@ -85,17 +84,11 @@ function lanEndpoint(): string {
 
 type Offer = ReturnType<typeof parsePairingUrl> & { readonly code: string };
 let pairing: Offer;
-let pairOutput = "";
 
-/** Runs `doriface-host pair` and reads back the link and the typed code it printed. */
+/** A fresh offer, as this computer's app shows it. */
 async function pair(): Promise<Offer> {
-  const paired = await cli("pair", "--no-qr", "--web-origin", "https://web.example");
-  const lines = paired.stdout.split("\n");
-  const url = lines.find((line) => line.startsWith("https://web.example/pair#"));
-  const typed = paired.stdout.match(/^code +(\S{4} \S{4})/m)?.[1];
-  if (paired.code !== 0 || url === undefined || typed === undefined) throw new Error(`pair failed: ${paired.stdout}`);
-  pairOutput = paired.stdout;
-  return { ...parsePairingUrl(url), code: normalizePairingCode(typed) };
+  const { url, code } = await appOffer(stateDir);
+  return { ...parsePairingUrl(url), code };
 }
 
 const viaLink = (name: string): PairingSecret => ({
@@ -154,20 +147,18 @@ afterEach(async () => {
 });
 
 describe("/v1/e2ee against a real hc", () => {
-  test("pair prints a link for this host and keeps its state owner-only", () => {
+  test("an offer's link names this host and keeps its state owner-only", () => {
     expect(pairing.hostId).toBe(endpoint().hostId);
     expect(pairing.relayUrl).toBe("wss://relay-doriface.omo.dev");
     expect(statSync(stateDir).mode & 0o777).toBe(0o700);
     expect(statSync(join(stateDir, "host-keys.json")).mode & 0o777).toBe(0o600);
     expect(statSync(join(stateDir, "pairing.json")).mode & 0o777).toBe(0o600);
-    expect(pairOutput).toContain(`\nfingerprint ${endpoint().fingerprint}\n`);
   });
 
-  test("a relay slot collision draws a new code before pair prints it", () => {
+  test("a relay slot collision draws a new code before the offer is shown", () => {
     expect(slots.asked).toHaveLength(2);
     expect(slots.asked[1]).toBe(pairingSlotOf(pairing.code));
     expect(slots.keys.every((key) => key.toHex() === pairing.noiseStaticPub.toHex())).toBe(true);
-    expect(pairOutput).toContain(`\ncode        ${formatPairingCode(pairing.code)}\n`);
   });
 
   test("fingerprint prints the host fingerprint in ten groups of four", async () => {
@@ -184,7 +175,7 @@ describe("/v1/e2ee against a real hc", () => {
 
   test("a device pairs once with the link secret; the offer then refuses anyone else with 4401", async () => {
     const used = released(pairingSlotOf(pairing.code));
-    const stored = nextLog(/^paired device "test phone"$/);
+    const stored = nextLog(/^paired device "test phone" from this/);
     const first = await dial(device, viaLink("test phone"));
     expect(first.link.kind).toBe(SessionKind.PairLink);
     expect(first.link.lanUrls).toEqual([lanEndpoint()]);
@@ -227,7 +218,7 @@ describe("/v1/e2ee against a real hc", () => {
 
   test("wrong link secrets leave the offer usable; the right one pairs and releases the relay slot", async () => {
     const used = released(pairingSlotOf(pairing.code));
-    const stored = nextLog(/^paired device "second phone"$/);
+    const stored = nextLog(/^paired device "second phone" from this/);
     const guesses = [1, 2, 3, 4].map((attempt) =>
       refusal(
         dial(generateX25519(), {

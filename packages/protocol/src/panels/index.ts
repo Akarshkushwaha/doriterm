@@ -29,6 +29,8 @@ export {
 } from "./ui-doc.ts";
 export type { Actor, FocusRequest, InspectorState, InspectorTab, UiDoc } from "./ui-doc.ts";
 export { ASKS_DOC, type Ask, type AskAnswer, type AskChoice, drawable, readAsks, withAnswer } from "./asks-doc.ts";
-export { grantOf, withEndpoint } from "./browser-grant.ts";
+export { grantOf, withEndpoint, withWaits } from "./browser-grant.ts";
+export { readHandover, withCut, withReturn } from "./browser-handover.ts";
+export type { PageHandover } from "./browser-handover.ts";
 export { BROWSER_ZOOM, readBrowserZoom } from "./browser-zoom.ts";
 export type { BrowserEndpoint, BrowserGrant } from "./browser-grant.ts";

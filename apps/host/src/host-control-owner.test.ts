@@ -11,6 +11,7 @@ import { e2eeDeps } from "./host-e2ee.ts";
 import { McpSurface } from "./mcp-surface.ts";
 import { PairOffers } from "./pair-surface.ts";
 import { deviceIdOf } from "./state/devices.ts";
+import { passFor } from "./state/first-device.ts";
 import { dial, gatewayOn } from "./testing/gateway-harness.ts";
 import { machine } from "./testing/mesh-history.ts";
 
@@ -55,7 +56,8 @@ function rig() {
     identity: founder.identity,
     pairing: wired.pairing,
     devices: gateway.devices,
-    open: (agent, ttlMs) => wired.hostMesh.pairDevice(agent, ttlMs),
+    open: (agent, ttlMs, unasked) => wired.hostMesh.pairDevice({ agent, ttlMs, unasked }),
+    pass: () => passFor("app", gateway.devices, wired.mesh),
     relayUrl: DEFAULT_RELAY_URL,
   });
   const mcp = new McpSurface({
@@ -129,6 +131,24 @@ describe("host.sock owner-surface control ops (#4668)", () => {
     expect(agentOpened).toMatchObject({ state: "pending" });
     expect(logs.some((line) => line.includes("control: pair-open opened a single-use device offer"))).toBe(true);
     expect(logs.some((line) => line.includes("control: pair-open opened a single-use agent offer"))).toBe(true);
+  });
+
+  test("the invite the desktop app fetches for itself lives 60 seconds, and the host lets nobody in on it after them", async () => {
+    const { e2ee, devices, pair, mcp } = rig();
+    const surfaces = { pair, devices, mcp };
+    listeners.push(
+      openControl(dir, e2ee, undefined, undefined, undefined, undefined, undefined, undefined, undefined, surfaces),
+    );
+    const before = Date.now();
+    const { offer } = Object(await requestControl(dir, { op: "pair-offer" }));
+    const after = Date.now();
+    expect(offer.expiresAt).toBeGreaterThanOrEqual(before + 60_000);
+    expect(offer.expiresAt).toBeLessThanOrEqual(after + 60_000);
+    // Judged by the host's own clock at the claim, not by what the app was told.
+    const claimed = e2ee.pairing.claimLink(before + 59_000);
+    if ("refused" in claimed) throw new Error(claimed.reason);
+    expect(claimed.complete(after + 60_000)).toBe(false);
+    expect(e2ee.pairing.claimLink(after + 60_000)).toMatchObject({ refused: 4401 });
   });
 
   test("mcp-state and mcp-set toggle MCP and close live MCP sessions when switched off", async () => {
