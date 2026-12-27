@@ -31,7 +31,7 @@ console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdou
 | Persistent work | `box.spawn(command, { name, labels, cwd })`, then `dt.terminal(address)` |
 | Read, wait, send, keys, label | `term.read(lines)`, `term.wait(options)`, `term.send(text, options)`, `term.keys("down", "enter")`, `term.label(labels)` |
 | Files | `box.files.read/write/edit/list/glob/grep/delete`; bytes: `readBytes` |
-| Browser, ports | `dt.browser.*`, `dt.net.forward()`, `dt.net.connect()` |
+| Browser, ports | `dt.browser.*`, `dt.net.forward()`, `dt.net.connect()`; a sign-in or a paying press is the person's: `dt.browser.handOver(pane, reason)`, then `dt.browser.waitForReturn(pane)` |
 | Mesh, host | `dt.host.status()`, `dt.mesh.status/enroll/invite/join/previewRevoke/revoke/leave/rename()` |
 | Window (not labels) | `dt.workspace.spaces({ on })`, `show(term, space, { name })`, `move(tabs, space)`, `hide(tab)`, `renameTab(tab, name)` (`open(folder)` = folder); `panes/panels/viewer/sessions.*` |
 | Agents, waiting questions | `dt.agents.start/wait/tree/children/stop/waiting/answer()` |
