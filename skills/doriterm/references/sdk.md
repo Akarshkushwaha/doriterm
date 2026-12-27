@@ -11,6 +11,7 @@ await using bunshin = connectFleet();
 
 Transport: JSON-RPC over unix sockets (hc: core socket; host: `host.sock` in its state dir). Starts NO `hc`, `doriface-host`, ssh or tar.
 
+- Runs on macOS and Linux. A Windows computer is reached only as a machine of the mesh, from one of those (sisyphuslabs/doriterm#5534).
 - Core socket order: `socket` option, `$HC_SOCKET`, `socket` key in `~/.config/herdr-core/config.toml`, hc's session default. `session` option: that session's own socket, skipping the middle two.
 - Second client (test core, other home, other host state dir): `connect({ hc: { socket, session }, rpc, events, caller, home, hostStateDir, skillStateDir })`.
 - Core or host restarts: a read, `dt.hc.doc.set` at a version and a keyed send's claim wait up to 10 s for the same socket and are sent again (`connect({ restartWaitSeconds })`; 0 = fail at once). Every other write goes out at most once: code `hc_unreachable` = nothing was sent, call again; kind `outcome_unknown` = the hint names the read that shows it.
@@ -194,7 +195,6 @@ The report lives in the document `doriterm.results` on the WORKER's machine: it 
 - `dt.agents.report({ task, state, summary, paths })`: the worker's side, with the id in its task's text, on its own machine and as the user it was started as. The first report counts; the same one again is `repeated`; another is `already_reported`; `no_ticket`: this user has none for that task there, its 30 days are over, or the report it made no longer stands. At most 4000 bytes and 50 paths: details go in a file named in `paths`.
 - `dt.agents.tasks({ on })` → the tasks this user handed out from this machine, for one who lost the names. A machine's document keeps its latest 200 reports.
 - **What verified means: made with this task's ticket, not made by the worker.** The ticket is a private file on the worker's machine (`~/.local/state/doriterm/tickets`; after the report a receipt takes its place, with which no other can be made), in no command line, screen or document.
-  - On Windows, where the asker may run, a file has no mode to check: the user's profile folder is what keeps others out.
   - A report made without the ticket is never believed, whoever writes the document.
   - A program of the same user can open the ticket's file, and a report it makes with it reads like the worker's: nothing tells them apart.
   - Whoever reaches the core can remove or replace a record. Then the report is lost: the result is `unknown`, or as if none was sent.
