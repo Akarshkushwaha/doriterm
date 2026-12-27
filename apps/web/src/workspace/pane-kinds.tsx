@@ -76,6 +76,8 @@ export interface PaneBodyContext {
   readonly grant: PaneGrant | null;
   /** An agent's hand-over of this browser pane to the person, as its hold carries it (#5510). */
   readonly given?: JsonObject | null;
+  /** The body says whether the person has its page now: only it knows, since a hold can be written over (#5510). */
+  readonly onTurn?: (yours: boolean) => void;
   /**
    * Focuses the pane, for a body whose clicks never reach the page (a browser pane's native view, #3331); absent where the
    * pane is the only one on screen.
@@ -203,6 +205,7 @@ const browser: PaneKind = {
       grant={ctx.grant}
       onGranted={(key, endpoint) => ctx.actions.answerGrant(ctx.tab, ctx.pane, key, endpoint)}
       given={ctx.given ?? null}
+      onTurn={ctx.onTurn}
       editHold={(edit) => ctx.actions.editHold(ctx.tab, ctx.pane, edit)}
     />
   ),

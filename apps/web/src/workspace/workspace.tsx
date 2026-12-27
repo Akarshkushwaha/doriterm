@@ -109,7 +109,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   usePushPresence(inView);
   useNoticeOpen(connectionStore.settings.mode === "relay" ? connectionStore.settings.hostId : undefined, opened);
   // What this screen reads for attention: a finish it has looked at reads idle here, and only here (#611).
-  const sessions = useAttention(terminals, layout, narrow ? phoneOpen : null);
+  const sessions = useAttention(terminals, layouts, layout, narrow ? phoneOpen : null);
   const spaces = useSteady(useMemo(() => layoutSpaces(layouts, sessions, gitOf), [layouts, sessions, gitOf]));
   const { newTerminal, newTabIn, split, splitBelow, newWaiting } = terminalCommands(workspace, launch, spaces);
   const onSession: SessionVerb = (verb) => {

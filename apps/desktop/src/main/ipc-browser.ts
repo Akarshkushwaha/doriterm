@@ -3,11 +3,13 @@ import {
   BrowserChannel,
   browsableUrl,
   isBrowserBounds,
+  isHandedTurn,
   parseBrowserCommand,
   parseKeyChords,
 } from "../shared/browser.ts";
 import { assertAppFrame } from "./app-frame.ts";
 import type { BrowserViews } from "./browser-views.ts";
+import type { HandedTurns } from "./handed-turns.ts";
 import type { PaneCdpGateway } from "./pane-cdp.ts";
 
 const paneId = (value: unknown): string => {
@@ -17,7 +19,12 @@ const paneId = (value: unknown): string => {
 };
 
 /** The browser pane's calls, from the app's own page only; a URL that is not a web page or bounds that are not a box are refused. */
-export function registerBrowserIpc(origin: string, views: BrowserViews, agents: PaneCdpGateway): void {
+export function registerBrowserIpc(
+  origin: string,
+  views: BrowserViews,
+  agents: PaneCdpGateway,
+  turns: HandedTurns,
+): void {
   ipcMain.handle(BrowserChannel.show, (event, id: unknown, url: unknown, bounds: unknown) => {
     assertAppFrame(event, origin);
     const page = browsableUrl(url);
@@ -31,7 +38,6 @@ export function registerBrowserIpc(origin: string, views: BrowserViews, agents: 
   ipcMain.handle(BrowserChannel.close, (event, id: unknown) => {
     assertAppFrame(event, origin);
     views.close(paneId(id));
-    agents.giveBack(paneId(id));
   });
   ipcMain.handle(BrowserChannel.command, (event, id: unknown, command: unknown) => {
     assertAppFrame(event, origin);
@@ -54,13 +60,28 @@ export function registerBrowserIpc(origin: string, views: BrowserViews, agents: 
     assertAppFrame(event, origin);
     agents.revoke(paneId(id));
   });
-  ipcMain.handle(BrowserChannel.handOver, (event, id: unknown) => {
+  ipcMain.handle(BrowserChannel.turns, (event) => {
     assertAppFrame(event, origin);
-    agents.handOver(paneId(id));
+    return turns.list;
+  });
+  ipcMain.handle(BrowserChannel.handOver, (event, turn: unknown) => {
+    assertAppFrame(event, origin);
+    if (!isHandedTurn(turn)) throw new Error("a hand-over names its pane, itself, who asks and why");
+    turns.begin(turn);
+    agents.close();
+    void views.renew(turn.pane);
+    return turns.list;
+  });
+  ipcMain.handle(BrowserChannel.handedPage, (event, id: unknown) => {
+    assertAppFrame(event, origin);
+    return views.handed(paneId(id));
   });
   ipcMain.handle(BrowserChannel.giveBack, (event, id: unknown) => {
     assertAppFrame(event, origin);
-    agents.giveBack(paneId(id));
+    turns.end(paneId(id));
+    views.givenBack(paneId(id));
+    agents.reopen();
+    return turns.list;
   });
   ipcMain.handle(BrowserChannel.snapshot, (event, id: unknown) => {
     assertAppFrame(event, origin);

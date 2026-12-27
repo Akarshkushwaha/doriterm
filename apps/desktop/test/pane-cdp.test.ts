@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { connect, type Socket } from "node:net";
+import { HandedTurns } from "../src/main/handed-turns.ts";
 import { keyOf, PaneCdpGateway, type PaneContents } from "../src/main/pane-cdp.ts";
 
 function fakeContents() {
@@ -86,29 +87,126 @@ test("taking the pane back closes the agent's connection, detaches the debugger 
   await new Promise<void>((resolve) => refused.once("error", () => resolve()));
 });
 
-test("a page the person has is closed to every agent until they give it back", async () => {
-  const pane = fakeContents();
-  const gateway = new PaneCdpGateway(() => pane.contents);
+/** An agent that reached the pane its grant is for. */
+async function driving(gateway: PaneCdpGateway, id: string) {
+  const { port } = await gateway.grant(id, keyOf(id));
+  const agent = await client(port);
+  agent.send({ secret: id });
+  const answer = agent.next();
+  agent.send({ id: 1, method: "Browser.getVersion" });
+  await answer;
+  return agent;
+}
+
+/** The person's turns, with the gateway that follows them. */
+function withTurns(contents: (id: string) => PaneContents | undefined, saved: unknown = undefined) {
+  let written = saved;
+  const turns = new HandedTurns(saved, (now) => {
+    written = JSON.parse(JSON.stringify(now));
+    return true;
+  });
+  const gateway = new PaneCdpGateway(contents, () => turns.list.length > 0);
+  return {
+    gateway,
+    turns,
+    saved: () => written,
+    handOver: (pane: string) => {
+      turns.begin({ pane, id: `h-${pane}`, by: "t7", reason: "Sign in" });
+      gateway.close();
+    },
+    giveBack: (pane: string) => {
+      turns.end(pane);
+      gateway.reopen();
+    },
+  };
+}
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("while the person has a page no pane is open to an agent, and a grant asked for then waits", async () => {
+  const panes = { "tb/p1": fakeContents(), "tb/p2": fakeContents() };
+  const person = withTurns((id) => (id === "tb/p1" || id === "tb/p2" ? panes[id].contents : undefined));
+  const { gateway } = person;
   try {
-    const { port } = await gateway.grant("tb/p1", keyOf("s"));
-    const agent = await client(port);
-    agent.send({ secret: "s" });
-    const answer = agent.next();
-    agent.send({ id: 1, method: "Browser.getVersion" });
-    await answer;
+    const [first, second] = [await driving(gateway, "tb/p1"), await driving(gateway, "tb/p2")];
 
-    gateway.handOver("tb/p1");
-    expect(pane.attached()).toBe(false);
-    await agent.closed;
-    await expect(gateway.grant("tb/p1", keyOf("t"))).rejects.toThrow("the person has this page");
-    // Taking a grant away gives nothing back.
-    gateway.revoke("tb/p1");
-    await expect(gateway.grant("tb/p1", keyOf("t"))).rejects.toThrow("the person has this page");
+    person.handOver("tb/p1");
+    await Promise.all([first.closed, second.closed]);
+    expect([panes["tb/p1"].attached(), panes["tb/p2"].attached()]).toEqual([false, false]);
 
-    gateway.giveBack("tb/p1");
-    expect((await gateway.grant("tb/p1", keyOf("t"))).port).toBeGreaterThan(0);
+    let opened = 0;
+    const waiting = ["tb/p1", "tb/p2"].map((id) => gateway.grant(id, keyOf("again")).then(() => (opened += 1)));
+    await settled();
+    expect([opened, gateway.granted("tb/p1"), gateway.granted("tb/p2")]).toEqual([0, false, false]);
+
+    person.giveBack("tb/p1");
+    await Promise.all(waiting);
+    expect([gateway.granted("tb/p1"), gateway.granted("tb/p2")]).toEqual([true, true]);
   } finally {
     await gateway.stop();
+  }
+});
+
+test("a pane that is gone, and an app started again, leave every other pane closed until the person's press", async () => {
+  const panes = new Map([
+    ["tb/p1", fakeContents().contents],
+    ["tb/p2", fakeContents().contents],
+  ]);
+  const before = withTurns((id) => panes.get(id));
+  before.handOver("tb/p1");
+  panes.delete("tb/p1");
+  before.gateway.revoke("tb/p1");
+  await before.gateway.stop();
+
+  const person = withTurns((id) => panes.get(id), before.saved());
+  try {
+    const asked = person.gateway.grant("tb/p2", keyOf("s"));
+    await settled();
+    expect(person.gateway.granted("tb/p2")).toBe(false);
+    expect(person.turns.list).toEqual([{ pane: "tb/p1", id: "h-tb/p1", by: "t7", reason: "Sign in" }]);
+
+    person.giveBack("tb/p1");
+    expect((await asked).port).toBeGreaterThan(0);
+    expect(person.saved()).toEqual([]);
+  } finally {
+    await person.gateway.stop();
+  }
+});
+
+test("each page handed over needs a press of its own", async () => {
+  const pane = fakeContents();
+  const person = withTurns(() => pane.contents);
+  try {
+    person.handOver("tb/p1");
+    person.handOver("tb/p2");
+    const asked = person.gateway.grant("tb/p3", keyOf("s"));
+    person.giveBack("tb/p1");
+    await settled();
+    expect(person.gateway.granted("tb/p3")).toBe(false);
+    person.giveBack("tb/p2");
+    expect((await asked).port).toBeGreaterThan(0);
+  } finally {
+    await person.gateway.stop();
+  }
+});
+
+test("a hand-over that cannot be saved asks nobody", () => {
+  const turns = new HandedTurns(undefined, () => false);
+  expect(() => turns.begin({ pane: "tb/p1", id: "h1", by: "t7", reason: "Sign in" })).toThrow("could not be saved");
+  expect(turns.list).toEqual([]);
+});
+
+test("a grant that waits for the person ends when it is taken away", async () => {
+  const pane = fakeContents();
+  const person = withTurns(() => pane.contents);
+  try {
+    person.handOver("tb/p1");
+    const asked = person.gateway.grant("tb/p2", keyOf("s"));
+    person.gateway.revoke("tb/p2");
+    await expect(asked).rejects.toThrow("the pane's grant ended");
+    person.giveBack("tb/p1");
+    expect(person.gateway.granted("tb/p2")).toBe(false);
+  } finally {
+    await person.gateway.stop();
   }
 });
 

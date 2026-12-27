@@ -1,95 +1,104 @@
-import { readHandover, withCut, withReturn, type UiDoc } from "@doriface/protocol/panels";
 import type { JsonObject } from "@doriface/protocol";
-import { Button, Notice } from "@doriface/ui";
-import { useEffect, useEffectEvent, useState } from "react";
+import { readHandover, withCut, type UiDoc } from "@doriface/protocol/panels";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowser } from "./browser-bridge.ts";
-import { guardedLocalStorage } from "../storage/guarded.ts";
-import { TURN_NOTE } from "./browser-kind.ts";
+import { giveBack, handOver, stripInView } from "./handed-turns.ts";
+import { PageHandoverStrip, type HandedPhase } from "./page-handover-strip.tsx";
 import { APP_INSTANCE } from "./use-agent-grant.ts";
-
-/**
- * The person's turn as this app keeps it for itself: the hold is in a document any program that reaches the core can
- * write over, and the desktop app's own block ends with its process. Read back when the pane is drawn again.
- */
-const noteOf = (id: string): string => `${TURN_NOTE}${id}`;
 
 /** Edits the pane's hold in its machine's `doriterm.ui`; settles once the write is saved or refused. */
 export type EditHold = (edit: (ui: UiDoc, address: string) => JsonObject | null) => Promise<unknown>;
 
+/** The site's scheme and host; null for a page without a web address. */
+const siteOf = (address: string): string | null => {
+  const page = URL.parse(address);
+  return page !== null && /^https?:$/.test(page.protocol) ? page.origin : null;
+};
+
 /**
- * A page an agent gave to the person (#5510): what to do there, and Give back. It is drawn only once the desktop app has
- * closed the page to every agent, so nobody is asked for a password while one still sees the page. Only the press here
- * opens the page again: whatever is written into the hold meanwhile, the app keeps it closed (pane-cdp.ts).
+ * A page an agent gave to the person (#5510). The desktop app keeps the turn, cuts every agent off and loads the page
+ * anew; the hold is then marked, which tells the agent that the person is asked. From here on only their press ends it,
+ * whatever becomes of the hold or the pane (handed-row-place.tsx asks where this strip is not in view).
  */
-export default function PageHandoverBar({
+export default function PageHandover({
   browser,
   id,
   given,
+  turn,
+  address,
   editHold,
-  onOver,
 }: {
   readonly browser: DesktopBrowser;
   readonly id: string;
-  /** The hand-over as the hold first carried it. */
+  /** The hand-over: as the hold carries it, then as the desktop app keeps it. */
   readonly given: JsonObject;
+  /** The desktop app has the turn: false before it took it and once it is over. */
+  readonly turn: boolean;
+  /** The address the page is at now. */
+  readonly address: string;
   readonly editHold: EditHold;
-  readonly onOver: () => void;
 }) {
-  const [closed, setClosed] = useState(false);
+  const [phase, setPhase] = useState<HandedPhase>("loading");
   const [failed, setFailed] = useState(false);
+  // The strip leaves by itself after the person's press in it, and then draws nothing.
+  const [pressed, setPressed] = useState(false);
+  const place = useRef<HTMLDivElement>(null);
   const handover = readHandover(given);
   const key = handover?.id ?? null;
-  const cut = useEffectEvent((hand: string) => editHold((ui, address) => withCut(ui, address, hand, APP_INSTANCE)));
 
-  useEffect(() => guardedLocalStorage().setItem(noteOf(id), JSON.stringify(given)), [given, id]);
-
+  const load = useEffectEvent(async (): Promise<void> => {
+    if (handover === null) return;
+    await handOver(browser, { pane: id, ...handover });
+    await editHold((ui, at) => withCut(ui, at, handover.id, APP_INSTANCE));
+    setPhase((await browser.handedPage?.(id)) ?? "failed");
+  });
+  const start = (): void =>
+    void load().catch((error: unknown) =>
+      console.error(`browser pane ${id}: the page was not handed over: ${String(error)}`),
+    );
+  const begin = useEffectEvent(start);
   useEffect(() => {
-    if (key === null) return;
-    let live = true;
-    void closeToAgents(browser, id)
-      .then(() => {
-        if (!live) return undefined;
-        setClosed(true);
-        return cut(key);
-      })
-      .catch((error: unknown) => console.error(`browser pane ${id}: the page was not handed over: ${String(error)}`));
-    return () => {
-      live = false;
-    };
-  }, [browser, id, key]);
+    if (key !== null) begin();
+  }, [id, key]);
 
-  if (handover === null || !closed) return null;
-  const giveBack = async (): Promise<void> => {
+  const drawn = handover !== null && (turn || pressed);
+  useEffect(() => {
+    if (!turn || place.current === null) return undefined;
+    const seen = new IntersectionObserver(([entry]) => stripInView(id, (entry?.intersectionRatio ?? 0) > 0.95), {
+      threshold: [0, 0.95, 1],
+    });
+    seen.observe(place.current);
+    return () => {
+      seen.disconnect();
+      stripInView(id, false);
+    };
+  }, [id, turn]);
+
+  if (!drawn) return null;
+  const onGiveBack = async (): Promise<void> => {
     setFailed(false);
-    // Opened before the hold says so: the agent connects as soon as it reads it.
-    await browser.giveBack?.(id);
+    setPressed(true);
     try {
-      await editHold((ui, address) => withReturn(ui, address, handover.id, Date.now()));
-      guardedLocalStorage().removeItem(noteOf(id));
-      onOver();
+      await giveBack(browser, { pane: id, ...handover });
     } catch {
-      await closeToAgents(browser, id);
+      setPressed(false);
       setFailed(true);
     }
   };
   return (
-    <Notice
-      title={`${handover.by} asks: “${handover.reason}”`}
-      actions={
-        <Button size="sm" variant="primary" onClick={() => void giveBack()}>
-          Give back
-        </Button>
-      }
-      // In a narrow pane the button goes under the words instead of squeezing them.
-      className="mx-1.5 my-1 shrink-0 flex-wrap [&>div:nth-child(2)]:min-w-40"
-    >
-      {failed
-        ? "This page could not be given back. Check the connection and try again."
-        : "It can't see this page now. After Give back it sees the page as you leave it, still signed in."}
-    </Notice>
+    <div ref={place} className="shrink-0">
+      <PageHandoverStrip
+        by={handover.by}
+        reason={handover.reason}
+        site={siteOf(address)}
+        phase={phase}
+        failed={failed}
+        onGiveBack={onGiveBack}
+        onRetry={() => {
+          setPhase("loading");
+          start();
+        }}
+      />
+    </div>
   );
 }
-
-/** An older desktop app has no `handOver`; it still closes the agent's connection. */
-const closeToAgents = async (browser: DesktopBrowser, id: string): Promise<void> =>
-  (browser.handOver ?? browser.revoke)?.(id);

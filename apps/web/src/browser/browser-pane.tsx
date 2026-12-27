@@ -1,5 +1,5 @@
-import { isJsonObject, type JsonObject } from "@doriface/protocol";
-import type { BrowserEndpoint } from "@doriface/protocol/panels";
+import type { JsonObject } from "@doriface/protocol";
+import { withWaits, type BrowserEndpoint } from "@doriface/protocol/panels";
 import { Button, EmptyState, useCommittedRef } from "@doriface/ui";
 import { Globe, Unplug } from "lucide-react";
 import {
@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,9 +19,9 @@ import { type ForwardSupport, openTerminalLink, remoteForwardBridge } from "../d
 import { BrowserBar } from "./browser-bar.tsx";
 import { addressToUrl, desktopBrowser, shownAddress, type PageState } from "./browser-bridge.ts";
 import { browserRoute, forwardedUrl, localhostOf, paneBody, type PaneBody } from "./browser-route.ts";
-import { useAgentGrant, type PaneGrant } from "./use-agent-grant.ts";
-import { guardedLocalStorage } from "../storage/guarded.ts";
-import { TURN_NOTE } from "./browser-kind.ts";
+import { APP_INSTANCE, useAgentGrant, type PaneGrant } from "./use-agent-grant.ts";
+import { handedTurns, isEnded, keptClosed, pageOpened } from "./handed-turns.ts";
+import { useValue } from "../storage/value-store.ts";
 import { isPaneResizing, onPaneResizing, usePaneResizing } from "../layout/pane-resizing.ts";
 import { placementOf, ViewPlacer } from "./view-placement.ts";
 import { usePageKeys } from "./use-page-keys.ts";
@@ -30,20 +31,13 @@ import type { EditHold } from "./page-handover.tsx";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { trackBrowserLoad } from "../telemetry/track.ts";
 
-interface Turn {
-  /** The hand-over as the pane's hold first carried it. */
-  readonly given: JsonObject;
-  readonly over: boolean;
-}
+/** A sign-in often ends on an address with a code in it, and the layout can be read by every agent. */
+const withoutQuery = (url: string): string => {
+  const page = URL.parse(url);
+  return page === null ? url : page.origin + page.pathname;
+};
 
-/** The person's turn as this app noted it before it closed or reloaded. */
-function keptTurn(id: string): Turn | null {
-  const note = guardedLocalStorage().getItem(TURN_NOTE + id);
-  const given: unknown = note === null ? null : JSON.parse(note);
-  return isJsonObject(given) ? { given, over: false } : null;
-}
-
-const PageHandoverBar = lazy(() => import("./page-handover.tsx"));
+const PageHandover = lazy(() => import("./page-handover.tsx"));
 
 /** The page as it looked when a drag began, at the box width it was captured at. */
 interface Still {
@@ -166,6 +160,7 @@ export function BrowserPane({
   onGranted = () => {},
   given = null,
   editHold,
+  onTurn,
 }: {
   readonly id: string;
   /** The permanent id of the core this page is connected to: the one that names `via`. */
@@ -188,22 +183,53 @@ export function BrowserPane({
   /** An agent's hand-over of this page to the person, as the pane's hold carries it (#5510). */
   readonly given?: JsonObject | null;
   readonly editHold?: EditHold;
+  /** Told whether the person has the page, for the pane's header. */
+  readonly onTurn?: ((yours: boolean) => void) | undefined;
 }) {
   const browser = useMemo(() => desktopBrowser(), []);
-  // Kept as it came: a hold written over meanwhile does not end the person's turn, only their press does.
-  const [turn, setTurn] = useState(() => keptTurn(id));
-  if (given !== null && given["returned"] === undefined && given["id"] !== turn?.given["id"] && turn?.over !== false)
-    setTurn({ given, over: false });
-  const theirs = browser !== null && turn?.over === false;
+  // The desktop app keeps the turn: a hold written over or gone meanwhile does not end it, only the person's press does.
+  const kept = useValue(handedTurns);
+  const turn = kept.turns.find((each) => each.pane === id) ?? null;
+  // Of several desktop apps that show this pane, only the one that served the agent has the page it hands over. An app
+  // older than the hand-over cannot take one: the agent then hears that nobody was asked.
+  const asked =
+    given !== null &&
+    given["returned"] === undefined &&
+    (given["app"] === undefined || given["app"] === APP_INSTANCE) &&
+    !isEnded(id, given["id"]) &&
+    browser?.handOver !== undefined;
+  const handed: JsonObject | null = turn !== null ? { ...turn } : asked ? given : null;
+  // Drawn on after Give back: the strip leaves by itself and then draws nothing.
+  const [strip, setStrip] = useState(handed);
+  if (handed !== null && handed["id"] !== strip?.["id"]) setStrip(handed);
+  const yours = turn !== null;
+  useLayoutEffect(() => onTurn?.(yours), [onTurn, yours]);
+  const edit = useCommittedRef(editHold);
+  useEffect(() => {
+    if (browser === null) return undefined;
+    return pageOpened(id, (change) => edit.current?.(change) ?? Promise.resolve());
+  }, [browser, edit, id]);
+  const refused = grant !== null && grant.answeredBy === null && keptClosed(kept) ? grant.key : null;
+  useEffect(() => {
+    if (refused !== null) void edit.current?.((ui, address) => withWaits(ui, address, refused));
+  }, [edit, refused]);
   // Any agent can read the layout, so where the person goes meanwhile is saved only once they give the page back.
   const unsaved = useRef<Parameters<typeof saveAddress> | null>(null);
   const onNavigated = useCallback(
     (...address: Parameters<typeof saveAddress>): void => {
-      if (theirs) unsaved.current = address;
-      else saveAddress(...address);
+      // The page the person ended on is told again whenever its view moves; the layout has it without its query.
+      if (handed === null && address[0] !== unsaved.current?.[0]) saveAddress(...address);
+      else if (address[0] !== "") unsaved.current = address;
     },
-    [saveAddress, theirs],
+    [saveAddress, handed],
   );
+  const saveNow = useEffectEvent(() => {
+    if (unsaved.current !== null) saveAddress(withoutQuery(unsaved.current[0]), unsaved.current[1]);
+  });
+  useEffect(() => {
+    if (!yours) return undefined;
+    return () => saveNow();
+  }, [yours]);
   const [page, setPage] = useState<PageState | null>(null);
   const [typed, setTyped] = useState(() => shownAddress(url));
   const [forwarded, setForwarded] = useState<{ readonly remote: string; readonly local: string } | null>(null);
@@ -217,8 +243,8 @@ export function BrowserPane({
   const waits = owner === null && browserRoute(current, "").kind === "remote-loopback";
   const loads = browser !== null && body.kind === "page" && !waits;
   const { box, placed, still } = useViewOverBox(id, loadUrl ?? current, shown && loads);
-  // The desktop app refuses this too, but one older than the hand-over does not.
-  useAgentGrant(browser, id, theirs ? null : grant, placed, onGranted);
+  // The desktop app refuses this too, once it knows of the turn again after a restart.
+  useAgentGrant(browser, id, handed === null ? grant : null, placed, onGranted);
   useEffect(() => {
     if (loads) void browser.command(id, { kind: "zoom", factor: zoom ?? 1 });
   }, [browser, id, loads, zoom]);
@@ -227,7 +253,8 @@ export function BrowserPane({
     // A load counts as it finishes (a count for the day, never its address).
     let loading = false;
     return browser.onState((state) => {
-      if (state.id !== id) return;
+      // The new view for the person has no address until its load begins; the pane keeps the one it is loading.
+      if (state.id !== id || (state.loading && state.url === "")) return;
       const remote = forwarded?.local === state.url ? forwarded.remote : state.url;
       setPage({ ...state, url: remote });
       setTyped(shownAddress(remote));
@@ -240,13 +267,7 @@ export function BrowserPane({
   useEffect(() => browser?.onFocus?.((focused) => (focused === id ? focus() : undefined)), [browser, id]);
   const keys = useBrowserKeys(browser, id, loads, zoom, onZoom);
   usePageKeys(loads ? browser : null, id, onFocus, keys.run);
-  useEffect(
-    () => () => {
-      void browser?.close(id);
-      guardedLocalStorage().removeItem(TURN_NOTE + id);
-    },
-    [browser, id],
-  );
+  useEffect(() => () => void browser?.close(id), [browser, id]);
   /** Counts what was submitted: an address that waited gives way to one submitted after it. */
   const submits = useRef(0);
   const go = async (event: FormEvent): Promise<void> => {
@@ -320,19 +341,16 @@ export function BrowserPane({
           onClose={keys.closeFind}
         />
       )}
-      {theirs && editHold !== undefined ? (
+      {browser !== null && strip !== null && placed && editHold !== undefined ? (
         <Suspense>
-          <PageHandoverBar
-            key={String(turn.given["id"])}
+          <PageHandover
+            key={String(strip["id"])}
             browser={browser}
             id={id}
-            given={turn.given}
+            given={handed ?? strip}
+            turn={yours}
+            address={current}
             editHold={editHold}
-            onOver={() => {
-              setTurn({ ...turn, over: true });
-              if (unsaved.current !== null) saveAddress(...unsaved.current);
-              unsaved.current = null;
-            }}
           />
         </Suspense>
       ) : null}

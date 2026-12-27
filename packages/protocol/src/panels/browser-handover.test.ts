@@ -34,6 +34,17 @@ describe("a page an agent gave to the person", () => {
     expect(withReturn(readUiDoc(written), PANE, "h2", 5)).toBeNull();
   });
 
+  test.each(["Doriterm", "doriterm", "System", "T9", "t9 ", " t9", "\u04429", "t9 (Doriterm)", ""])(
+    "%j is no address of an agent, so nobody is asked in its name",
+    (by) => {
+      expect(readHandover({ ...handover, by })).toBeNull();
+    },
+  );
+
+  test("an agent outside a terminal is named by its process", () => {
+    expect(readHandover({ ...handover, by: "pid-4123" })?.by).toBe("pid-4123");
+  });
+
   test("a reason is one line of plain text, whoever wrote it", () => {
     const reason = `Sign in\n\u202Enow${"!".repeat(300)}`;
     const read = readHandover({ ...handover, reason });

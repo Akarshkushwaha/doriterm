@@ -8,18 +8,22 @@ import type { UiDoc } from "./ui-doc.ts";
  */
 export type PageHandover = { readonly id: string; readonly by: string; readonly reason: string };
 
+/** An agent is named to the person by its terminal's address or its process, never by a name it chose for itself. */
+const SIGNER = /^(?:t[1-9][0-9bcdfghjkmnpqrstvwxyz]*|pid-[1-9][0-9]*)$/;
+
 const REASON_LENGTH = 200;
 // The line the person acts on, as any program may have written it: one line, nothing hidden in it or turning it around.
 const UNFIT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 
 const line = (text: string): string => text.replaceAll(UNFIT, " ").trim().slice(0, REASON_LENGTH);
 
-/** The hand-over a hold carries while the person has the page; null when there is none or it was given back. */
+/** The hand-over a hold carries while the person has the page; null for none, one given back or one nobody signed. */
 export function readHandover(value: JsonObject | null): PageHandover | null {
   if (value === null || value["returned"] !== undefined) return null;
   const { id, by, reason } = value;
   if (typeof id !== "string" || id === "" || typeof by !== "string" || typeof reason !== "string") return null;
-  return { id, by: line(by), reason: line(reason) };
+  if (!SIGNER.test(by)) return null;
+  return { id, by, reason: line(reason) };
 }
 
 function edited(

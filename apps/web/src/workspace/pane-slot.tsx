@@ -2,7 +2,7 @@ import type { HcConnection } from "@doriface/client";
 import type { Axis } from "@doriface/protocol/layout";
 import type { PaneGrant } from "../browser/use-agent-grant.ts";
 import type { JsonObject } from "@doriface/protocol";
-import { memo, useCallback, useRef, type ReactNode } from "react";
+import { memo, useCallback, useRef, useState, type ReactNode } from "react";
 import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import type { Session } from "./model.ts";
 import { Pane } from "./pane.tsx";
@@ -74,6 +74,7 @@ function PaneSlot(props: PaneSlotProps) {
     given = null,
     driver: driverName = null,
   } = props;
+  const [yours, onTurn] = useState(false);
   const onTakeBack = useCallback(() => actions.takeBack(tab, pane), [actions, tab, pane]);
   const driver = driverName === null ? null : { name: driverName, onTakeBack };
   const onFocus = useCallback(() => actions.focus(tab, pane), [actions, tab, pane]);
@@ -132,6 +133,7 @@ function PaneSlot(props: PaneSlotProps) {
     sends,
     grant,
     given,
+    onTurn,
     focus: take,
   };
   const kind = paneKindOf(mod, panel);
@@ -149,6 +151,7 @@ function PaneSlot(props: PaneSlotProps) {
       onClose={() => actions.closePanel(tab, pane)}
       onGrab={onGrab}
       driver={driver}
+      yours={yours}
       onFocusCapture={take}
       onPointerDownCapture={take}
     >
