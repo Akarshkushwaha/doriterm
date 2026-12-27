@@ -13,6 +13,9 @@ skipped one has not, and the commit must hold the last release, the highest vers
 not. An older line, a hotfix that leaves out the last release, is therefore refused. If a tag came too early, re-run its
 failed `Version` job when both are green.
 
+Tag the next version only when the one before is public. Once a newer version is tagged, the gate refuses an older release
+that is started again as a whole; "Re-run failed jobs" keeps its passed `Version` job.
+
 A release from dev: merge nothing else until its CI and From zero have ended. A push soon after makes the older run skip its
 later jobs, and running it again skips them again. The version bump changes `bun.lock`, so its push runs every macOS job.
 
