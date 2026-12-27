@@ -130,6 +130,9 @@ describe("a single write", () => {
     ["terminal.label", { terminal: "t1", labels: { owner: "a", [OWN]: "1" } }, "term.get()"],
     ["terminal.wait", { terminal: "t1", output: "ready" }, "term.read()"],
     ["terminal.wait", { children: "any" }, "dt.terminals.list()"],
+    // Without a version it replaces whatever is there, a newer value of somebody else's included.
+    ["doc.set", { name: "d", value: 1 }, "dt.hc.doc.get()"],
+    ["doc.set", { name: "d", value: 1, version: null }, "dt.hc.doc.get()"],
     ["thing.new", {}, "read the state"],
   ])("%s %j is sent once; a lost reply names what shows it", async (method, params, look) => {
     const core = restartingCore();

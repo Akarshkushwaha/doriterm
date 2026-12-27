@@ -66,7 +66,7 @@ const ROWS: { readonly [M in keyof HcMethods]: Row } = {
   "doc.get": READ,
   "events.subscribe": READ,
   "machine.list": READ,
-  // A compare-and-set at a version: `wrote` below tells a landed first try from another's write.
+  // A compare-and-set at a version (`repeatOf`): `wrote` below tells a landed first try from another's write.
   "doc.set": { repeat: "repeatable", look: "dt.hc.doc.get() shows the value and its version" },
   "server.stop": single(STATUS),
   "server.restart": single(STATUS),
@@ -116,6 +116,7 @@ const missesTheGap = (params: Raw): boolean =>
 export const repeatOf = (method: string, params: Raw): Repeat => {
   if (method === "terminal.label" && isOwnMark(params)) return "repeatable";
   if (method === "terminal.wait" && missesTheGap(params)) return "single";
+  if (method === "doc.set" && typeof params["version"] !== "number") return "single";
   return rowOf(method).repeat;
 };
 
