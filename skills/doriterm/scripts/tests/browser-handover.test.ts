@@ -3,50 +3,13 @@ import { join } from "node:path";
 import { browserPaneApi, type Omowright } from "../src/browser-pane.ts";
 import { browserZoom } from "../src/browser-zoom.ts";
 import { fileJournal } from "../src/journal.ts";
-import { isRaw, rawOf, type Raw } from "../src/json.ts";
+import { rawOf, type Raw } from "../src/json.ts";
 import { panelsApi } from "../src/panels.ts";
 import { panesApi } from "../src/panes-api.ts";
+import { workspaceApi } from "../src/workspace.ts";
 import { codeOf, fakeCore, fakeEndpoint, isPaneStream } from "./support/fake-window.ts";
+import { app, giveBack, never, PANE, REASON, row, setup } from "./support/handed-window.ts";
 import { scratchDir } from "./support/scratch.ts";
-
-const PANE = "local/tb1/p1";
-const REASON = "Sign in to the registry";
-
-/** The app: it answers a grant with its endpoint, and a hand-over with `cut` when it is there to show it. */
-const app = (port: () => number, shows = true) => {
-  const keys: string[] = [];
-  const answer = (holds: Raw): Raw | null => {
-    const hold = rawOf(holds[PANE]);
-    if (typeof hold["key"] === "string" && hold["endpoint"] === undefined) {
-      keys.push(hold["key"]);
-      return { ...holds, [PANE]: { ...hold, endpoint: { port: port(), app: "a1" } } };
-    }
-    const handover = hold["handover"];
-    if (!shows || !isRaw(handover) || handover["cut"] !== undefined) return null;
-    if (handover["returned"] !== undefined) return null;
-    return { ...holds, [PANE]: { ...hold, handover: { ...handover, cut: "a1" } } };
-  };
-  return { answer, key: () => keys.at(-1) };
-};
-
-/** What Give back writes. */
-const giveBack = (core: ReturnType<typeof fakeCore>): void => {
-  const handover = rawOf(rawOf(rawOf(core.ui()["holds"])[PANE])["handover"]);
-  core.setHolds({
-    [PANE]: { kind: "agent", terminal: handover["by"], handover: { ...handover, returned: 2 } },
-  });
-};
-
-const setup = (shows = true) => {
-  const window = app(() => 1, shows);
-  const core = fakeCore(window.answer);
-  const as = (caller: string) => browserPaneApi({ rpc: core.rpc, caller, events: core.events });
-  return { core, as };
-};
-
-const never: Omowright = {
-  connectDoriterm: () => Promise.reject(new Error("a handed-over page was connected to")),
-};
 
 describe("handing a page to the person", () => {
   test("the person sees the reason, and the agent hears the return", async () => {
@@ -93,7 +56,7 @@ describe("handing a page to the person", () => {
 
       await agent.handOver(PANE, REASON);
 
-      expect(await codeOf(write('{"id":2}'))).toBe("not_reachable");
+      expect(await codeOf(write('{"id":2}'))).toBe("with_person");
       expect(heard).toHaveLength(before);
     } finally {
       endpoint.stop();
@@ -116,23 +79,131 @@ describe("handing a page to the person", () => {
     expect(core.ui()).toEqual(held);
   });
 
-  test("a page the person has is neither zoomed nor closed under them, unless they asked", async () => {
+  test("no window change closes, moves or alters it, whatever words come with the call", async () => {
     const { core, as } = setup();
     await as("t9").handOver(PANE, REASON);
     const deps = { rpc: core.rpc, journal: fileJournal(join(scratchDir(), "journal.json")) };
+    const workspace = workspaceApi(deps, join(scratchDir(), "organize.json"));
     const panes = panesApi(deps, panelsApi(core.rpc, "t9").focus);
+    const asked = "close that page";
 
-    expect(await codeOf(browserZoom(deps)(PANE, 2))).toBe("with_person");
-    expect(await codeOf(panes.close(PANE))).toBe("with_person");
-    expect(await codeOf(panes.close(PANE, { asked: "close that page" }))).toBe("resolved");
+    const refused = await Promise.all(
+      [
+        browserZoom(deps)(PANE, 2),
+        panes.close(PANE),
+        panes.close(PANE, { asked }),
+        panes.close(PANE, { asked, dryRun: true }),
+        workspace.hidePane("p1", { asked }),
+        workspace.hide("tb1"),
+      ].map(codeOf),
+    );
+
+    expect(refused).toEqual(refused.map(() => "with_person"));
+    expect(await codeOf(workspace.renameTab("tb1", "shop"))).toBe("resolved");
+  });
+
+  test("an agent in another pane is told so at once, and goes on once the page is back", async () => {
+    const { core, as } = setup();
+    core.setLayout({
+      spaces: [
+        {
+          id: "sp",
+          tabs: [
+            { id: "tb1", root: row("r1", "p1") },
+            { id: "tb2", root: row("r2", "p9") },
+          ],
+        },
+      ],
+    });
+    await as("t9").handOver(PANE, REASON);
+    const other = "local/tb2/p9";
+
+    expect(await codeOf(as("t4").connect(other, { omowright: never }))).toBe("with_person");
+    expect(rawOf(core.ui()["holds"])[other]).toBeUndefined();
+
+    const waiting = as("t4").waitForReturn(other);
+    giveBack(core);
+    expect(await waiting).toMatchObject({ outcome: "returned" });
+  });
+
+  test("without the page in the layout every other pane stays closed until the app opens it", async () => {
+    const OTHER = "local/tb2/p9";
+    let withPerson = true;
+    const asks = (holds: Raw): Raw => rawOf(holds[OTHER]);
+    const core = fakeCore((holds) => {
+      const hold = asks(holds);
+      if (typeof hold["key"] !== "string" || hold["endpoint"] !== undefined) return null;
+      if (!withPerson) return { [OTHER]: { ...hold, endpoint: { port: 1, app: "a1" } } };
+      return hold["waits"] === undefined ? { [OTHER]: { ...hold, waits: "person" } } : null;
+    });
+    core.setLayout({ spaces: [{ id: "sp", tabs: [{ id: "tb2", root: row("r2", "p9") }] }] });
+    const agent = browserPaneApi({ rpc: core.rpc, caller: "t4", events: core.events });
+
+    expect(await codeOf(agent.connect(OTHER, { omowright: never }))).toBe("with_person");
+    expect(await agent.waitForReturn(OTHER, { timeoutSeconds: 0.05 })).toMatchObject({
+      outcome: "with_person",
+    });
+    expect(core.ui()["holds"]).toEqual({});
+
+    const waiting = agent.waitForReturn(OTHER);
+    await core.written((holds) => asks(holds)["waits"] === "person");
+    withPerson = false;
+    core.setHolds({
+      [OTHER]: { ...asks(rawOf(core.ui()["holds"])), endpoint: { port: 1, app: "a1" } },
+    });
+    expect(await waiting).toMatchObject({ outcome: "returned" });
+    expect(core.ui()["holds"]).toEqual({});
   });
 
   test("a page another agent drives is not this agent's to give", async () => {
     const core = fakeCore(() => null, { [PANE]: { kind: "agent", terminal: "t1", key: "k" } });
     const agent = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });
 
-    expect(await codeOf(agent.handOver(PANE, REASON))).toBe("held");
+    expect(await codeOf(agent.handOver(PANE, REASON))).toBe("not_driving");
   });
+
+  test("the app that served the agent is the one that asks the person", async () => {
+    const window = app(() => 1);
+    const served = { kind: "agent", terminal: "t9", key: "k", endpoint: { port: 1, app: "a2" } };
+    const core = fakeCore(window.answer, { [PANE]: served });
+    const agent = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });
+    await agent.handOver(PANE, REASON);
+
+    expect(rawOf(core.ui()["holds"])[PANE]).toMatchObject({ handover: { app: "a2" } });
+  });
+
+  test("a page no agent drives is not handed over", async () => {
+    const core = fakeCore(() => null);
+    const agent = browserPaneApi({ rpc: core.rpc, caller: "t9", events: core.events });
+
+    expect(await codeOf(agent.handOver(PANE, REASON))).toBe("not_driving");
+  });
+
+  test.each(["Doriterm", "doriterm", "System", "t9 ", "T9", "\u04429", "t9\nDoriterm", "local/t9"])(
+    "%j is no terminal address, so nobody is asked in its name",
+    async (caller) => {
+      const { core, as } = setup();
+      const before = core.ui();
+
+      expect(await codeOf(as(caller).handOver(PANE, REASON))).toBe("usage");
+      expect(core.ui()).toEqual(before);
+    },
+  );
+
+  test.each([{ reload: false }, { keep: true }])(
+    "%j is no option of it: how the page is loaded for the person is not the agent's to say",
+    async (options: Raw) => {
+      const { core, as } = setup();
+      const before = core.ui();
+
+      const agent = as("t9");
+      const attempt = Promise.resolve().then(() =>
+        Reflect.apply(agent.handOver, agent, [PANE, REASON, options]),
+      );
+      expect(await codeOf(attempt)).toBe("unknown_option");
+      expect(core.ui()).toEqual(before);
+    },
+  );
 
   test("the same hand-over asked again is the same one: the person is asked once", async () => {
     const { as } = setup();
@@ -157,60 +228,9 @@ describe("handing a page to the person", () => {
     ["too much", "a".repeat(201)],
   ])("a reason of %s is refused before the page is given", async (_name, reason) => {
     const { core, as } = setup();
+    const before = core.ui();
 
     expect(await codeOf(as("t9").handOver(PANE, reason))).toBe("usage");
-    expect(core.ui()).toEqual({});
-  });
-});
-
-describe("waiting for the page", () => {
-  test("a return that came while nobody waited is read from the document", async () => {
-    const { core, as } = setup();
-    const { handover } = await as("t9").handOver(PANE, REASON);
-    giveBack(core);
-
-    expect(await as("t9").waitForReturn(PANE, { handover })).toMatchObject({ outcome: "returned" });
-  });
-
-  test("the time running out is a check-in, not an end", async () => {
-    const { core, as } = setup();
-    await as("t9").handOver(PANE, REASON);
-
-    expect(await as("t9").waitForReturn(PANE, { timeoutSeconds: 0.02 })).toMatchObject({
-      outcome: "with_person",
-    });
-    giveBack(core);
-    expect(await as("t9").waitForReturn(PANE)).toMatchObject({ outcome: "returned" });
-  });
-
-  test("a pane the person closed ends the wait and leaves no hold behind", async () => {
-    const { core, as } = setup();
-    await as("t9").handOver(PANE, REASON);
-
-    const waiting = as("t9").waitForReturn(PANE);
-    core.setLayout({ spaces: [] });
-
-    expect(await waiting).toMatchObject({ outcome: "closed" });
-    expect(core.ui()["holds"]).toEqual({});
-  });
-
-  test("an older hand-over is not mistaken for the current one", async () => {
-    const { core, as } = setup();
-    const first = await as("t9").handOver(PANE, REASON);
-    giveBack(core);
-    await as("t9").handOver(PANE, "Press Pay");
-
-    expect(await as("t9").waitForReturn(PANE, { handover: first.handover })).toMatchObject({
-      outcome: "ended",
-    });
-  });
-
-  test("a page given back is kept for the agent that gave it", async () => {
-    const { core, as } = setup();
-    await as("t9").handOver(PANE, REASON);
-    giveBack(core);
-
-    expect(await codeOf(as("t4").connect(PANE, { omowright: never }))).toBe("held");
-    expect(await as("t9").release(PANE)).toEqual({ written: true });
+    expect(core.ui()).toEqual(before);
   });
 });

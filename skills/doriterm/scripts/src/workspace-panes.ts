@@ -1,7 +1,6 @@
 // dt.workspace's pane calls. A pane is the terminal it shows (`t3`, `build/t3` on that machine's
 // window) or its pane id; a tab id or name stands for a tab's only pane, and for the whole tab in
 // equalize and setAxis. split and hidePane are dt.panes' own planner, for a terminal pane.
-import { checkNotWithPerson } from "./browser-handover.ts";
 import type { Change, Plan, Snapshot } from "./commit.ts";
 import { checkChoice } from "./dialect/refusals.ts";
 import { fail } from "./errors.ts";
@@ -9,8 +8,6 @@ import { AXES, type Axis } from "./pane-tree.ts";
 import { planClose, planOpen } from "./pane-plan.ts";
 import { planEqualize, planMovePane, planResize, planSwap, planTurn, type Side } from "./panes.ts";
 import { localOf, wordsOf, type Target } from "./targets.ts";
-import type { Rpc } from "./rpc.ts";
-import { paneOf } from "./viewer-model.ts";
 import { checked, PANE } from "./workspace-options.ts";
 import type { At } from "./workspace.ts";
 
@@ -34,7 +31,7 @@ const named = (snap: Snapshot, targets: readonly Target[], given: readonly strin
     return target === undefined ? name : localOf(snap, target);
   });
 
-export const paneCalls = (rpc: Rpc, onTargets: OnTargets) => {
+export const paneCalls = (onTargets: OnTargets) => {
   const act = async (
     call: string,
     extra: readonly string[],
@@ -127,12 +124,9 @@ export const paneCalls = (rpc: Rpc, onTargets: OnTargets) => {
         (snap, [at = target], asked) => planTurn(snap, at, axis, asked),
       );
     },
-    hidePane: async (pane: string, given: At & Asked = {}) => {
-      const at = paneOf(pane, given.on);
-      if (given.asked === undefined) await checkNotWithPerson(rpc, at.machine, at.pane);
-      return act("hidePane", [], given, [pane], `hide pane ${pane}`, (snap, [id = pane], asked) =>
-        planClose(id, asked)(snap),
-      );
-    },
+    hidePane: (pane: string, given: At & Asked = {}) =>
+      act("hidePane", [], given, [pane], `hide pane ${pane}`, (snap, [at = pane], asked) =>
+        planClose(at, asked)(snap),
+      ),
   };
 };

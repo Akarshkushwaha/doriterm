@@ -38,9 +38,11 @@ export function fakeCore(answer: (holds: Raw) => Raw | null, held?: Raw) {
   const { events, push, live } = scriptedEvents();
   let unheard: Raw | undefined;
   let reads = 0;
+  let heard = (): void => {};
   const set = (name: string, value: unknown) => {
     const doc = docs.get(name) ?? { value: null, version: 0 };
     docs.set(name, { value, version: doc.version + 1 });
+    heard();
     push({ kind: "event", value: { type: "doc", data: { name, version: doc.version + 1 } } });
   };
   const rpc = async (method: string, params: Raw = {}): Promise<unknown> => {
@@ -74,6 +76,14 @@ export function fakeCore(answer: (holds: Raw) => Raw | null, held?: Raw) {
     live,
     answerUnheard,
     ui: (): Raw => rawOf(docs.get("doriterm.ui")?.value),
+    /** Resolves once the holds are as `when` wants them. */
+    written: async (when: (holds: Raw) => boolean): Promise<void> => {
+      const holds = (): Raw => rawOf(rawOf(docs.get("doriterm.ui")?.value)["holds"]);
+      if (when(holds())) return;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      heard = () => (when(holds()) ? resolve() : undefined);
+      await promise;
+    },
     /** The person's window writes the holds, or the whole layout. */
     setHolds: (holds: Raw): void => set("doriterm.ui", { holds }),
     setLayout: (value: unknown): void => set("herdr-app", value),

@@ -1,7 +1,6 @@
 // `dt.panes`: the one surface for a pane of any kind (terminal, file, image, PDF, diff, browser,
 // Devices, Sessions). Each write is a journaled window change like every dt.workspace call, so
 // dt.workspace.undo() takes it back, and each takes dryRun.
-import { checkNotWithPerson } from "./browser-handover.ts";
 import { commit, type Change, type Deps } from "./commit.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf } from "./doc.ts";
@@ -97,7 +96,6 @@ export const panesApi = (deps: Deps, focus: (pane: string) => Promise<FocusReque
       checkOptions(fail, "panes.close", given, ["on", "asked", "dryRun"]);
       const at = paneOf(pane, given.on ?? LOCAL);
       const asked = wordsOf(given.asked);
-      if (asked === undefined) await checkNotWithPerson(deps.rpc, at.machine, at.pane);
       return commit(deps, {
         machine: at.machine,
         label: `close pane ${at.pane}`,

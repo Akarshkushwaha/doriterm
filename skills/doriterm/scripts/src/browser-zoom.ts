@@ -1,12 +1,10 @@
 // `dt.browser.zoom`: a browser pane's page zoom, `props.zoom` on its `doriterm.browser` block
 // (sisyphuslabs/doriterm#3272). The desktop app shows the page at it on every device and keeps it
 // as the page navigates; undo takes it back like any pane change.
-import { checkNotWithPerson } from "./browser-handover.ts";
+import { BROWSER_MOD } from "./pane-kinds.ts";
 import type { Change, Deps } from "./commit.ts";
 import { DoritermError } from "./errors.ts";
-import { BROWSER_MOD } from "./pane-kinds.ts";
 import { patchPanelProps, type DryRun } from "./panel-props.ts";
-import { paneOf } from "./viewer-model.ts";
 
 /** The app's bounds (doriterm packages/protocol/src/panels/browser-zoom.ts, Chromium's page zoom). */
 export const BROWSER_ZOOM = { min: 0.25, max: 5 } as const;
@@ -32,8 +30,6 @@ export const browserZoom =
         `pass a factor from ${BROWSER_ZOOM.min} to ${BROWSER_ZOOM.max} (1 is 100%)`,
       );
     }
-    const at = paneOf(pane);
-    await checkNotWithPerson(deps.rpc, at.machine, at.pane);
     return patchPanelProps(
       deps,
       pane,

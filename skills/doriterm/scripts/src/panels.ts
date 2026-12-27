@@ -3,7 +3,7 @@
 // a pane while it drives it (dt.browser refuses another agent's stream then); a person takes it
 // back by releasing it.
 import { readDoc, viewOf } from "./doc.ts";
-import { refuseWithPerson } from "./browser-handover.ts";
+import { refuseWithPerson } from "./handed-pages.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail } from "./errors.ts";
 import { asNode, blocksOf } from "./pane-tree.ts";

@@ -44,7 +44,7 @@ export const browserOps = (dt: Doriterm) => ({
   }),
   waitForReturn: op({
     description:
-      "Wait until the person gives a handed-over page back. outcome: returned, closed, ended, or with_person when the time ran out first; a wait can be made again and misses nothing.",
+      "Wait until the person gives a handed-over page back. outcome: returned, cancelled, ended, or with_person when the time ran out first; a wait can be made again and misses nothing.",
     input: s.object({
       pane: s.string({ description: "The pane address given to browser_handOver." }),
       handover: s.optional(

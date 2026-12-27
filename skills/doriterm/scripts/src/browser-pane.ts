@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { handoverApi, refuseWithPerson } from "./browser-handover.ts";
+import { handoverApi, type Opens } from "./browser-handover.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail } from "./errors.ts";
-import { rawOf } from "./json.ts";
+import { closedToAgents, refuseWithPerson } from "./handed-pages.ts";
+import { count, rawOf, type Raw } from "./json.ts";
 import {
   addressOf,
   checkBrowserPane,
@@ -22,6 +23,24 @@ import {
 // framing. Nothing here goes through the relay; the app's endpoint is reachable only on the computer running it.
 const ANSWER_MS = 30_000;
 
+/** How long an app that shows the pane takes to say whether it opens it. */
+const SAYS_MS = 10_000;
+
+const portIn = (hold: Raw | undefined): number | undefined =>
+  count(rawOf(hold?.["endpoint"]), "port");
+
+/** The app read the request and opens no pane now: the person has a page, whether or not a document still says so. */
+const keptClosed = (hold: Raw | undefined): boolean =>
+  hold?.["waits"] === "person" && portIn(hold) === undefined;
+
+const withThePerson = (parts: PaneParts): DoritermError =>
+  new DoritermError(
+    "with_person",
+    `${addressOf(parts)} stays closed: the person has a page an agent gave them`,
+    "nothing was done; dt.browser.waitForReturn(pane) says when they gave it back, then make the call again",
+    "wrong_state",
+  );
+
 /** The port of the app that answered this grant, read again on each change of the pane's documents. */
 const answerOf = async (
   deps: PaneDeps,
@@ -31,6 +50,8 @@ const answerOf = async (
   const port = await watchPane(deps, parts, {
     ms: grant.ms,
     at: async () => {
+      const closed = await closedToAgents(deps.rpc, parts.on);
+      if (closed !== undefined) throw closed;
       const hold = await holdOf(deps.rpc, parts);
       if (hold?.["key"] !== grant.key) {
         throw new DoritermError(
@@ -40,15 +61,15 @@ const answerOf = async (
           "wrong_state",
         );
       }
-      const answered = rawOf(hold["endpoint"])["port"];
-      return typeof answered === "number" ? answered : undefined;
+      if (keptClosed(hold)) throw withThePerson(parts);
+      return portIn(hold);
     },
   });
   if (port !== undefined) return port;
   throw new DoritermError(
     "not_shown",
     `no Doriterm desktop app answered for ${addressOf(parts)} in ${grant.ms} ms`,
-    "show the pane's tab in the Doriterm desktop app (a browser tab cannot be driven), then connect again",
+    "show the pane's tab in the Doriterm desktop app (a browser tab cannot be driven), then connect again; the app also waits while the person has a page of another machine's window",
     "unreachable",
   );
 };
@@ -147,28 +168,64 @@ export const browserPaneApi = (deps: PaneDeps) => {
     const streams = driven.get(address) ?? new Set();
     driven.set(address, streams.add(stream.close));
     void stream.closed.then(() => streams.delete(stream.close));
-    return stream;
+    const write = (bytes: Uint8Array): Promise<void> =>
+      stream.write(bytes).catch(async (error: unknown) => {
+        throw (await closedToAgents(deps.rpc, parts.on)) ?? error;
+      });
+    return { ...stream, write };
+  };
+  /** Asks the app for the pane with a new secret; `drop` takes the request back while it is still this one. */
+  const request = async (parts: PaneParts) => {
+    const secret = randomBytes(32).toString("base64url");
+    const key = createHash("sha256").update(secret).digest("hex");
+    await editHold(deps.rpc, parts, (hold) => {
+      refuseWithPerson(addressOf(parts), hold);
+      const held = rawOf(hold);
+      if (held["kind"] === "agent" && held["terminal"] !== me) {
+        throw new DoritermError(
+          "held",
+          `${addressOf(parts)} is driven by ${String(held["terminal"])}`,
+          "wait until it is released, or ask that agent",
+          "wrong_state",
+        );
+      }
+      return { kind: "agent", terminal: me, key, at: Date.now() };
+    });
+    const drop = (): Promise<boolean> =>
+      editHold(deps.rpc, parts, (hold) => (hold?.["key"] === key ? undefined : null));
+    return { secret, key, drop };
+  };
+  /** Asks as `connect` does, only to hear the app's answer. With no app that answers, nothing keeps the pane closed. */
+  const opens: Opens = async (parts, ms) => {
+    await checkBrowserPane(deps.rpc, parts);
+    const started = performance.now();
+    const { drop } = await request(parts);
+    try {
+      const says = await watchPane(deps, parts, {
+        ms: Math.min(Math.max(ms, 0), SAYS_MS),
+        at: async () => {
+          const hold = await holdOf(deps.rpc, parts);
+          return keptClosed(hold) ? "closed" : portIn(hold);
+        },
+      });
+      if (says !== "closed") return true;
+      const port = await watchPane(deps, parts, {
+        ms: Math.max(ms - (performance.now() - started), 0),
+        at: async () => portIn(await holdOf(deps.rpc, parts)),
+      });
+      return port !== undefined;
+    } finally {
+      await drop();
+    }
   };
   return {
     connect: async (address: string, options: PaneConnectOptions): Promise<unknown> => {
       checkOptions(fail, "browser.connect", options, ["omowright", "answerMs", "commandTimeoutMs"]);
       const parts = partsOf(address);
       await checkBrowserPane(deps.rpc, parts);
-      const secret = randomBytes(32).toString("base64url");
-      const key = createHash("sha256").update(secret).digest("hex");
-      await editHold(deps.rpc, parts, (hold) => {
-        refuseWithPerson(address, hold);
-        const held = rawOf(hold);
-        if (held["kind"] === "agent" && held["terminal"] !== me) {
-          throw new DoritermError(
-            "held",
-            `${address} is driven by ${String(held["terminal"])}`,
-            "wait until it is released, or ask that agent",
-            "wrong_state",
-          );
-        }
-        return { kind: "agent", terminal: me, key, at: Date.now() };
-      });
+      const closed = await closedToAgents(deps.rpc, parts.on);
+      if (closed !== undefined) throw closed;
+      const { secret, key, drop } = await request(parts);
       try {
         const port = await answerOf(deps, parts, { key, ms: options.answerMs ?? ANSWER_MS });
         return await options.omowright.connectDoriterm({
@@ -184,9 +241,7 @@ export const browserPaneApi = (deps: PaneDeps) => {
       } catch (error) {
         // A pane nobody drives is not kept from other agents. Should this fail too, what stopped the
         // connect is still what the caller needs to hear.
-        await editHold(deps.rpc, parts, (hold) => (hold?.["key"] === key ? undefined : null)).catch(
-          () => undefined,
-        );
+        await drop().catch(() => undefined);
         throw error;
       }
     },
@@ -198,8 +253,11 @@ export const browserPaneApi = (deps: PaneDeps) => {
       );
       return { written };
     },
-    ...handoverApi(deps, (parts) => {
-      for (const close of driven.get(addressOf(parts)) ?? []) close();
+    ...handoverApi(deps, {
+      opens,
+      disconnect: (parts) => {
+        for (const close of driven.get(addressOf(parts)) ?? []) close();
+      },
     }),
   };
 };

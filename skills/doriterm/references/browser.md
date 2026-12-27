@@ -64,9 +64,10 @@ if (back.outcome === "returned") await dt.browser.connect("local/tb3/p7", { omow
 ```
 
 - **The reason** is one line of up to 200 characters, shown to the person as your words beside **Give back**. `not_shown` (`unreachable`): no desktop app showed it in 10 s (closed, the tab not shown, or older than this call), so the page was NOT handed over: tell the person yourself and stay off the page until they say they are done.
-- **While the person has the page** no agent acts on it or reads it. Open connections are closed before the person is asked, and `connect`, `zoom`, `dt.panes.close`, `dt.panels.hold` and `dt.panels.release` are refused (`wrong_state`, code `with_person`). An agent cannot take the page back; only the person ends it.
-- **`outcome`**: `returned`; `closed` (they closed the pane); `ended` (given back and used since, or another hand-over followed); `with_person` (`timeoutSeconds`, default 180, ran out: wait again, nothing is missed, also after a restart).
+- **The page is loaded anew** for the person, always: a half-filled form is gone, so hand over before you fill one in. Sign-ins stay.
+- **While the person has the page** no agent acts on it or reads it, and no browser pane of that window is open to any agent, since they share one session. Open connections are closed first; `connect` to any of them, and every window change that closes, moves or alters the page, is refused (`wrong_state`, code `with_person`), whatever `asked` says. In another pane: `dt.browser.waitForReturn(yourPane)`, then connect again. Only the person's **Give back** in the app ends it: not closing the pane, not a change of the layout, not a restart of the app.
+- Only the agent that drives the pane hands it over (`not_driving`): `connect` first.
+- **`outcome`**: `returned`; `cancelled` (the pane is gone and nothing was given back; every browser pane stays closed until the person presses **Give back**, which the app then shows above the window); `ended` (given back and used since, or another hand-over followed); `with_person` (`timeoutSeconds`, default 180, ran out: wait again, nothing is missed, also after a restart).
 - **What the return tells**: only that the page is back, not its address or what was typed. After `connect` the agent sees the page as the person left it, so ask for a hand-over that ends on a page without secrets.
-- A script the agent left in the page keeps running there. Hand over a page you ran no script in that listens to input.
 - Outside a terminal the agent is known by its process id, so another process cannot connect after the return: run it in an hc terminal.
 - CLI: `browser hand-over --pane ... --reason ...`, `browser wait-for-return --pane ...`. MCP: `browser_handOver`, `browser_waitForReturn`.

@@ -415,9 +415,10 @@
       "watch": [
         "skills/doriterm/scripts/src/browser-handover.ts",
         "skills/doriterm/scripts/src/browser-pane.ts",
+        "skills/doriterm/scripts/src/handed-pages.ts",
         "skills/doriterm/scripts/src/pane-hold.ts"
       ],
-      "description": "No agent's connection to a page is served while the person has it, and its return is never missed"
+      "description": "No agent's connection to a page is served while the person has it, only their press ends that, and its return is never missed"
     },
     {
       "id": "skill-recorded-output",

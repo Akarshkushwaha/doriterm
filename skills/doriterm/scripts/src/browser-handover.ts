@@ -1,13 +1,14 @@
 // An agent gives its browser pane to the person, for a sign-in or a last press that pays or publishes, and is told when
 // it is the agent's again. The hold says so (pane-hold.ts):
-//   with the person   { kind: "human", handover: { id, by, reason, at, cut? } }
+//   with the person   { kind: "human", handover: { id, by, reason, at, app?, cut? } }
 //   given back        { kind: "agent", terminal: <by>, handover: { ..., returned } }
 // A hold of kind "human" carries no grant, so the app closes every agent's connection to the page. The app writes `cut`
 // once they are closed, and only then asks the person; `returned` is written when the person presses Give back. A hold
 // given back carries no key: the agent connects again, with a new secret, before it sees the page.
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail } from "./errors.ts";
-import { count, isRaw, rawOf, text, type Raw } from "./json.ts";
+import { handedPages, handoverOf, refuseWithPerson } from "./handed-pages.ts";
+import { rawOf, text } from "./json.ts";
 import {
   addressOf,
   checkBrowserPane,
@@ -20,8 +21,6 @@ import {
   type PaneDeps,
   type PaneParts,
 } from "./pane-hold.ts";
-import type { Rpc } from "./rpc.ts";
-import { readUiDoc } from "./ui-doc.ts";
 
 const CUT_MS = 10_000;
 const WAIT_SECONDS = 180;
@@ -29,47 +28,8 @@ const REASON_LENGTH = 200;
 // The person acts on this line: nothing in it may break it, hide in it or turn it around.
 const UNFIT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
-type Handover = {
-  readonly id: string;
-  readonly by: string;
-  readonly reason: string;
-  readonly cut: boolean;
-  readonly returned: boolean;
-};
-
-const handoverOf = (hold: Raw | undefined): Handover | undefined => {
-  const raw = hold?.["handover"];
-  if (!isRaw(raw)) return undefined;
-  const [id, by] = [text(raw, "id"), text(raw, "by")];
-  if (id === undefined || by === undefined) return undefined;
-  return {
-    id,
-    by,
-    reason: text(raw, "reason") ?? "",
-    cut: raw["cut"] !== undefined,
-    returned: count(raw, "returned") !== undefined,
-  };
-};
-
-/** Refuses while the person has the page: no agent acts on it, reads it or takes it. */
-export const refuseWithPerson = (address: string, hold: Raw | undefined): void => {
-  const handover = handoverOf(hold);
-  if (handover === undefined || handover.returned) return;
-  throw new DoritermError(
-    "with_person",
-    `${address} is with the person: ${handover.reason}`,
-    "dt.browser.waitForReturn(pane) says when they give it back; nothing was done",
-    "wrong_state",
-  );
-};
-
-/** The same refusal for a call that names a pane by its id alone. */
-export const checkNotWithPerson = async (rpc: Rpc, on: string, pane: string): Promise<void> => {
-  const holds = Object.entries(rawOf((await readUiDoc(rpc, on)).value["holds"]));
-  for (const [key, hold] of holds) {
-    if (key.endsWith(`/${pane}`) && isRaw(hold)) refuseWithPerson(pane, hold);
-  }
-};
+// The strip in the window names the agent by this: an address, so that no agent takes the name of a product or of the app.
+const SIGNER = /^(?:t[1-9][0-9bcdfghjkmnpqrstvwxyz]*|pid-[1-9][0-9]*)$/;
 
 const checkReason = (reason: string): string => {
   const said = reason.trim();
@@ -91,24 +51,31 @@ export type HandedOver = {
 export type Return = {
   readonly pane: string;
   /**
-   * `returned`: the page is the agent's again. `closed`: the person closed the pane. `ended`: this
-   * hand-over is over and something else came after it. `with_person`: the time ran out first.
+   * `returned`: the page is the agent's again. `cancelled`: the pane is gone and nothing was given back. `ended`:
+   * this hand-over is over and something else came after it. `with_person`: the time ran out first.
    */
-  readonly outcome: "returned" | "closed" | "ended" | "with_person";
+  readonly outcome: "returned" | "cancelled" | "ended" | "with_person";
   readonly next: string;
 };
 
 const NEXT: Readonly<Record<Return["outcome"], string>> = {
   returned: "dt.browser.connect(pane) drives it again; read the page anew, the person changed it",
-  closed: "the page is gone: ask the person before you open it again",
+  cancelled:
+    "the page is gone and was not given back: no browser pane opens to an agent until the person presses Give back in the app",
   ended:
     "it was given back and used since, or its hold was removed: dt.panels.holds() says who has the pane",
   with_person:
     "the person still has the page: call waitForReturn again, nothing is lost in between",
 };
 
+/** Whether the app opens this pane to an agent again within `ms`: it says so itself, whatever the document says. */
+export type Opens = (parts: PaneParts, ms: number) => Promise<boolean>;
+
 /** `disconnect` ends this client's own connections to a pane. */
-export const handoverApi = (deps: PaneDeps, disconnect: (parts: PaneParts) => void) => {
+export const handoverApi = (
+  deps: PaneDeps,
+  { disconnect, opens }: { readonly disconnect: (parts: PaneParts) => void; readonly opens: Opens },
+) => {
   const me = signerOf(deps);
   const give = async (parts: PaneParts, reason: string): Promise<string> => {
     let id = "";
@@ -120,16 +87,22 @@ export const handoverApi = (deps: PaneDeps, disconnect: (parts: PaneParts) => vo
         return null;
       }
       refuseWithPerson(addressOf(parts), hold);
-      if (hold?.["kind"] === "agent" && hold["terminal"] !== me) {
+      if (hold?.["kind"] !== "agent" || hold["terminal"] !== me) {
+        const driver = hold?.["kind"] === "agent" ? String(hold["terminal"]) : "no agent";
         throw new DoritermError(
-          "held",
-          `${addressOf(parts)} is driven by ${String(hold["terminal"])}`,
-          "only the agent that drives a page hands it over",
+          "not_driving",
+          `${addressOf(parts)} is driven by ${driver}, not by ${me}`,
+          "only the agent that drives a page hands it over: dt.browser.connect(pane) first",
           "wrong_state",
         );
       }
       id = crypto.randomUUID();
-      return { kind: "human", handover: { id, by: me, reason, at: Date.now() } };
+      // Of several apps that show the pane, the one that served the agent has the page.
+      const app = text(rawOf(hold["endpoint"]), "app");
+      return {
+        kind: "human",
+        handover: { id, by: me, reason, at: Date.now(), ...(app === undefined ? {} : { app }) },
+      };
     });
     return id;
   };
@@ -145,6 +118,13 @@ export const handoverApi = (deps: PaneDeps, disconnect: (parts: PaneParts) => vo
     ): Promise<HandedOver> => {
       checkOptions(fail, "browser.handOver", options, ["answerMs"]);
       const said = checkReason(reason);
+      if (!SIGNER.test(me)) {
+        throw new DoritermError(
+          "usage",
+          `${me} is no terminal address, and the person is told who asks`,
+          "run inside an hc terminal, or outside one without the caller option",
+        );
+      }
       const parts = partsOf(pane);
       await checkBrowserPane(deps.rpc, parts);
       const id = await give(parts, said);
@@ -185,24 +165,37 @@ export const handoverApi = (deps: PaneDeps, disconnect: (parts: PaneParts) => vo
       checkOptions(fail, "browser.waitForReturn", options, ["handover", "timeoutSeconds"]);
       const parts = partsOf(pane);
       let wanted = options.handover;
+      const started = performance.now();
+      const ms = (options.timeoutSeconds ?? WAIT_SECONDS) * 1000;
+      const said = (outcome: Return["outcome"]): Return => ({
+        pane: addressOf(parts),
+        outcome,
+        next: NEXT[outcome],
+      });
       const outcome = await watchPane<Return["outcome"]>(deps, parts, {
-        ms: (options.timeoutSeconds ?? WAIT_SECONDS) * 1000,
+        ms,
         at: async () => {
           const now = handoverOf(await holdOf(deps.rpc, parts));
           wanted ??= now?.id;
-          if (now === undefined || now.id !== wanted) return "ended";
-          if (now.returned) return "returned";
-          return (await isBrowserPane(deps.rpc, parts)) ? undefined : "closed";
+          if (wanted === undefined) {
+            // This pane was only closed along with a page the person has in another one.
+            return (await handedPages(deps.rpc, parts.on)).length === 0 ? "returned" : undefined;
+          }
+          if (now?.id === wanted && now.returned) return "returned";
+          if (!(await isBrowserPane(deps.rpc, parts))) return "cancelled";
+          return now?.id === wanted ? undefined : "ended";
         },
       });
       // The hold of a pane that is gone would stay in the document for good.
-      if (outcome === "closed") {
+      if (outcome === "cancelled") {
         await editHold(deps.rpc, parts, (hold) =>
           handoverOf(hold)?.id === wanted ? undefined : null,
         );
       }
-      const said = outcome ?? "with_person";
-      return { pane: addressOf(parts), outcome: said, next: NEXT[said] };
+      if (outcome !== "returned" || wanted !== undefined) return said(outcome ?? "with_person");
+      // The page the person has can be gone from the document while the app still keeps every pane closed.
+      const left = ms - (performance.now() - started);
+      return said((await opens(parts, left)) ? "returned" : "with_person");
     },
   };
 };
