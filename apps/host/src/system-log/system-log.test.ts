@@ -1,7 +1,10 @@
 import { existsSync } from "node:fs";
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { type JoinMark, markIn, markLine } from "./join-mark.ts";
 import { systemLogOf } from "./system-log.ts";
+
+// Reading the unified log of a Mac takes longer than a test's usual time.
+setDefaultTimeout(60_000);
 
 const HOST = "4belvqxk2mja7ntd3r5c6wyezu";
 const mark = (name: string, at = new Date().toISOString()): JoinMark => ({
@@ -49,5 +52,4 @@ test.skipIf(!HAS_LOG)(
     };
     expect(await filed()).toEqual(own);
   },
-  120_000,
 );

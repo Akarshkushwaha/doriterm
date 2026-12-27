@@ -7,7 +7,7 @@ import {
   type PairOfferRequest,
 } from "../desktop/pair-bridge.ts";
 import { useConnection } from "../connection/store.ts";
-import { WaitingAnswer } from "../mesh/waiting-answer.tsx";
+import { WaitingAnswer } from "../workspace/waiting-answer.tsx";
 import { qrModules } from "../pair/qr.ts";
 import { usePairOffer } from "./use-pair-offer.ts";
 import { expiryLine, linkOpens, offerCode, qrLink, slotNote, type PairDeviceView } from "./pair-device.ts";

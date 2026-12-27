@@ -1,12 +1,12 @@
 import type { HcConnection } from "@doriface/client";
 import { useMachineName } from "../connection/attached-name.ts";
-import { useNow } from "../workspace/use-now.ts";
-import { asksForDigits, pendingAnswer, typedQuestion } from "./groups.ts";
-import { refusalText } from "./join-answer-text.ts";
-import { holderOf, type JoinRequest } from "./mesh-reader.ts";
-import { TypedRequest } from "./typed-request.tsx";
-import { useJoinAnswer } from "./use-join-answer.ts";
-import { type Mesh, useMesh } from "./use-mesh.ts";
+import { useNow } from "./use-now.ts";
+import { asksForDigits, pendingAnswer, typedQuestion } from "../mesh/groups.ts";
+import { refusalText } from "../mesh/join-answer-text.ts";
+import { holderOf, type JoinRequest } from "../mesh/mesh-reader.ts";
+import { TypedRequest } from "../mesh/typed-request.tsx";
+import { useJoinAnswer } from "../mesh/use-join-answer.ts";
+import { type Mesh, useMesh } from "../mesh/use-mesh.ts";
 
 function Asked({
   request,
