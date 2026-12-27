@@ -290,27 +290,31 @@ test("an agent drives the browser pane it asked for, only that pane, until the p
   await expect(page.getByText("Sign in to the registry")).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => typeof cutBy()).toBe("string");
   await shoot("4-with-the-person");
-  // Where the person goes is not in the layout, which every agent can read.
-  const layout = (): string => JSON.stringify(call("doc.get", { name: "herdr-app" }));
-  await paneText(app, "/form", "location.href = '/signed-in'; 1");
-  await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual([`${base}/other`, `${base}/signed-in`]);
-  await expect(page.getByRole("textbox", { name: "Address" }).first()).toHaveValue(/signed-in/);
-  expect(layout()).not.toContain("/signed-in");
   // A hold written over the person's turn opens nothing; only their press does.
   const secondSecret = randomBytes(32).toString("base64url");
   const ask = (): void => {
     const secondKey = createHash("sha256").update(secondSecret).digest("hex");
     setDoc("doriterm.ui", { holds: { [HOLD]: { kind: "agent", terminal: "review-agent", key: secondKey, at: 1 } } });
   };
-  const refusal = page.waitForEvent("console", (message) =>
-    message.text().includes("the agent's grant was not opened"),
-  );
   ask();
-  await refusal;
+  // The page has read the new hold once its frame names the agent again.
+  await expect(page.getByText("review-agent is driving this pane")).toBeVisible();
   expect(hold()["endpoint"]).toBeUndefined();
   await expect(page.getByRole("button", { name: "Give back" })).toBeVisible();
+  // Nor does it once the app's page starts anew: the app keeps its own note of the person's turn.
+  await page.reload();
+  await page.getByRole("button", { name: /^web 1 tabs?$/ }).click({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Give back" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("review-agent is driving this pane")).toBeVisible();
+  expect(hold()["endpoint"]).toBeUndefined();
   giveToPerson();
   await expect(page.getByText("is driving this pane")).toHaveCount(0);
+  // Where the person goes is not in the layout, which every agent can read.
+  const layout = (): string => JSON.stringify(call("doc.get", { name: "herdr-app" }));
+  await paneText(app, "/form", "location.href = '/signed-in'; 1");
+  await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual([`${base}/other`, `${base}/signed-in`]);
+  await expect(page.getByRole("textbox", { name: "Address" }).first()).toHaveValue(/signed-in/);
+  expect(layout()).not.toContain("/signed-in");
   await page.getByRole("button", { name: "Give back" }).click();
   await expect.poll(() => typeof Reflect.get(Object(hold()["handover"]), "returned")).toBe("number");
   expect(hold()).toMatchObject({ kind: "agent", terminal: "review-agent" });

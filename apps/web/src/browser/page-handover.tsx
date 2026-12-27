@@ -3,7 +3,15 @@ import type { JsonObject } from "@doriface/protocol";
 import { Button, Notice } from "@doriface/ui";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { DesktopBrowser } from "./browser-bridge.ts";
+import { guardedLocalStorage } from "../storage/guarded.ts";
+import { TURN_NOTE } from "./browser-kind.ts";
 import { APP_INSTANCE } from "./use-agent-grant.ts";
+
+/**
+ * The person's turn as this app keeps it for itself: the hold is in a document any program that reaches the core can
+ * write over, and the desktop app's own block ends with its process. Read back when the pane is drawn again.
+ */
+const noteOf = (id: string): string => `${TURN_NOTE}${id}`;
 
 /** Edits the pane's hold in its machine's `doriterm.ui`; settles once the write is saved or refused. */
 export type EditHold = (edit: (ui: UiDoc, address: string) => JsonObject | null) => Promise<unknown>;
@@ -33,6 +41,8 @@ export default function PageHandoverBar({
   const key = handover?.id ?? null;
   const cut = useEffectEvent((hand: string) => editHold((ui, address) => withCut(ui, address, hand, APP_INSTANCE)));
 
+  useEffect(() => guardedLocalStorage().setItem(noteOf(id), JSON.stringify(given)), [given, id]);
+
   useEffect(() => {
     if (key === null) return;
     let live = true;
@@ -55,6 +65,7 @@ export default function PageHandoverBar({
     await browser.giveBack?.(id);
     try {
       await editHold((ui, address) => withReturn(ui, address, handover.id, Date.now()));
+      guardedLocalStorage().removeItem(noteOf(id));
       onOver();
     } catch {
       await closeToAgents(browser, id);
@@ -63,17 +74,18 @@ export default function PageHandoverBar({
   };
   return (
     <Notice
-      title={handover.reason === "" ? "Your turn on this page" : handover.reason}
+      title={`${handover.by} asks: “${handover.reason}”`}
       actions={
         <Button size="sm" variant="primary" onClick={() => void giveBack()}>
           Give back
         </Button>
       }
-      className="mx-1.5 my-1 shrink-0"
+      // In a narrow pane the button goes under the words instead of squeezing them.
+      className="mx-1.5 my-1 shrink-0 flex-wrap [&>div:nth-child(2)]:min-w-40"
     >
       {failed
         ? "This page could not be given back. Check the connection and try again."
-        : `${handover.by} gave you this page and can't see it until you give it back.`}
+        : "It can't see this page now. After Give back it sees the page as you leave it, still signed in."}
     </Notice>
   );
 }

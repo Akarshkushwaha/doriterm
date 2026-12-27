@@ -1,4 +1,4 @@
-import type { JsonObject } from "@doriface/protocol";
+import { isJsonObject, type JsonObject } from "@doriface/protocol";
 import type { BrowserEndpoint } from "@doriface/protocol/panels";
 import { Button, EmptyState, useCommittedRef } from "@doriface/ui";
 import { Globe, Unplug } from "lucide-react";
@@ -19,6 +19,8 @@ import { BrowserBar } from "./browser-bar.tsx";
 import { addressToUrl, desktopBrowser, shownAddress, type PageState } from "./browser-bridge.ts";
 import { browserRoute, forwardedUrl, localhostOf, paneBody, type PaneBody } from "./browser-route.ts";
 import { useAgentGrant, type PaneGrant } from "./use-agent-grant.ts";
+import { guardedLocalStorage } from "../storage/guarded.ts";
+import { TURN_NOTE } from "./browser-kind.ts";
 import { isPaneResizing, onPaneResizing, usePaneResizing } from "../layout/pane-resizing.ts";
 import { placementOf, ViewPlacer } from "./view-placement.ts";
 import { usePageKeys } from "./use-page-keys.ts";
@@ -27,6 +29,19 @@ import { PageFindBar } from "./page-find-bar.tsx";
 import type { EditHold } from "./page-handover.tsx";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { trackBrowserLoad } from "../telemetry/track.ts";
+
+interface Turn {
+  /** The hand-over as the pane's hold first carried it. */
+  readonly given: JsonObject;
+  readonly over: boolean;
+}
+
+/** The person's turn as this app noted it before it closed or reloaded. */
+function keptTurn(id: string): Turn | null {
+  const note = guardedLocalStorage().getItem(TURN_NOTE + id);
+  const given: unknown = note === null ? null : JSON.parse(note);
+  return isJsonObject(given) ? { given, over: false } : null;
+}
 
 const PageHandoverBar = lazy(() => import("./page-handover.tsx"));
 
@@ -176,7 +191,7 @@ export function BrowserPane({
 }) {
   const browser = useMemo(() => desktopBrowser(), []);
   // Kept as it came: a hold written over meanwhile does not end the person's turn, only their press does.
-  const [turn, setTurn] = useState<{ readonly given: JsonObject; readonly over: boolean } | null>(null);
+  const [turn, setTurn] = useState(() => keptTurn(id));
   if (given !== null && given["returned"] === undefined && given["id"] !== turn?.given["id"] && turn?.over !== false)
     setTurn({ given, over: false });
   const theirs = browser !== null && turn?.over === false;
@@ -202,7 +217,8 @@ export function BrowserPane({
   const waits = owner === null && browserRoute(current, "").kind === "remote-loopback";
   const loads = browser !== null && body.kind === "page" && !waits;
   const { box, placed, still } = useViewOverBox(id, loadUrl ?? current, shown && loads);
-  useAgentGrant(browser, id, grant, placed, onGranted);
+  // The desktop app refuses this too, but one older than the hand-over does not.
+  useAgentGrant(browser, id, theirs ? null : grant, placed, onGranted);
   useEffect(() => {
     if (loads) void browser.command(id, { kind: "zoom", factor: zoom ?? 1 });
   }, [browser, id, loads, zoom]);
@@ -224,7 +240,13 @@ export function BrowserPane({
   useEffect(() => browser?.onFocus?.((focused) => (focused === id ? focus() : undefined)), [browser, id]);
   const keys = useBrowserKeys(browser, id, loads, zoom, onZoom);
   usePageKeys(loads ? browser : null, id, onFocus, keys.run);
-  useEffect(() => () => void browser?.close(id), [browser, id]);
+  useEffect(
+    () => () => {
+      void browser?.close(id);
+      guardedLocalStorage().removeItem(TURN_NOTE + id);
+    },
+    [browser, id],
+  );
   /** Counts what was submitted: an address that waited gives way to one submitted after it. */
   const submits = useRef(0);
   const go = async (event: FormEvent): Promise<void> => {
