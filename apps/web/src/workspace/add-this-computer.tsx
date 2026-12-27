@@ -12,6 +12,7 @@ import {
   type MeshJoinAnswer,
   meshJoinProblem,
 } from "../desktop/mesh-join.ts";
+import { JoinDigits } from "../mesh/join-digits.tsx";
 import { JoinAlready, JoinRefusal } from "../mesh/join-result.tsx";
 import { fingerprintOf } from "../pair/fragment.ts";
 import type { MachineEntry } from "../roster/machine-entries.ts";
@@ -19,7 +20,7 @@ import { trackMeshJoin } from "../telemetry/track.ts";
 
 type Step =
   | { readonly kind: "ready" }
-  | { readonly kind: "joining" }
+  | { readonly kind: "joining"; readonly digits?: string }
   | { readonly kind: "done"; readonly answer: MeshJoinAnswer };
 
 /**
@@ -90,6 +91,9 @@ export function AddThisComputerView({
           <JoinRefusal text={problem} leave={refusal.leave} />
         </Notice>
       )}
+      {step.kind === "joining" && step.digits !== undefined ? (
+        <JoinDigits digits={step.digits} inviter={name === "" ? "the computer you are connected to" : name} />
+      ) : null}
       <div>
         <Button variant="primary" loading={step.kind === "joining"} disabled={!ready} onClick={onAdd}>
           Add this computer
@@ -121,7 +125,7 @@ export function AddThisComputer({
   const add = (): void => {
     if (link === null || foreign) return;
     setStep({ kind: "joining" });
-    void join(link, from).then((answer) => {
+    void join(link, from, (digits) => setStep({ kind: "joining", digits })).then((answer) => {
       if ("joined" in answer) trackMeshJoin("success");
       else trackMeshJoin(answer.refused === "failed" ? "other" : "refused");
       setStep({ kind: "done", answer });

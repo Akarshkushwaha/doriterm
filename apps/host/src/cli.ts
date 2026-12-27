@@ -42,6 +42,7 @@ import { resolveRelayTraffic } from "./relay/traffic.ts";
 import { RESUME_EXEC, resumeExecCommand } from "./resume/resume-exec.ts";
 import { TOKEN_VAR } from "./resume/run-tokens.ts";
 import { hostProfile, serveDefaults } from "./state/profile.ts";
+import { systemLogOf } from "./system-log/system-log.ts";
 import { recordUpdate } from "./telemetry/host-events.ts";
 import { HostTelemetrySurface } from "./telemetry/host-telemetry.ts";
 import { USAGE } from "./cli-usage.ts";
@@ -211,6 +212,7 @@ async function serve(args: readonly string[]): Promise<void> {
     skillAtStart: installed ? "update" : "leave",
     resume: !values["no-resume"],
     requirePq: values["require-pq"],
+    systemLog: systemLogOf(),
     log,
   }).catch((error: unknown) => {
     throw asStartupError(error);
