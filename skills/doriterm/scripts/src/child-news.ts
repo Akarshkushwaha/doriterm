@@ -7,14 +7,7 @@
  * `unreadable`: its machine did not answer, so nothing is known. `working`: no news yet.
  */
 export type ChildHappened =
-  | "turn_ended"
-  | "blocked"
-  | "error"
-  | "exited"
-  | "lost"
-  | "removed"
-  | "unreadable"
-  | "working";
+  "turn_ended" | "blocked" | "error" | "exited" | "lost" | "removed" | "unreadable" | "working";
 
 export type ChildNews = {
   /** The address the caller uses: `t3`, or `machine/t3` for a child on another machine. */
