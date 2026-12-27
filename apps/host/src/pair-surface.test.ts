@@ -9,7 +9,13 @@ import { PairingStore } from "./state/pairing.ts";
 
 const identity = generateHostIdentity();
 
-function surface(over: { readonly now?: () => number; readonly agentWaiting?: () => boolean } = {}) {
+function surface(
+  over: {
+    readonly now?: () => number;
+    readonly agentWaiting?: () => boolean;
+    readonly deviceWaiting?: () => boolean;
+  } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), "dh-pair-surface-"));
   const pairing = new PairingStore(dir);
   const devices = new DeviceStore(dir);
@@ -72,6 +78,20 @@ describe("this computer's pairing offer", () => {
     // Denied, expired or hung up: the request is gone and no device came, so the offer reads as ended.
     waiting = false;
     expect(offers.state()).toEqual({ state: "expired" });
+  });
+
+  test("a device offer that asks reads as waiting until its device is let in, and as ended when it is not", async () => {
+    let waiting = true;
+    const { offers, pairing, devices } = surface({ deviceWaiting: () => waiting });
+    await offers.open(false, undefined, true);
+    const claim = pairing.claimLink();
+    if ("refused" in claim) throw new Error(`claim refused: ${claim.reason}`);
+    expect(claim.complete()).toBe(true);
+    expect(offers.state()).toEqual({ state: "approval" });
+    waiting = false;
+    expect(offers.state()).toEqual({ state: "expired" });
+    devices.add(generateX25519().publicKey, "Doriterm");
+    expect(offers.state()).toMatchObject({ state: "paired", device: { name: "Doriterm" } });
   });
 
   test("a mesh invite that took the offer's place is not shown as this computer's offer: its link pairs no device (#5180)", async () => {

@@ -16,7 +16,7 @@ export interface PairedDeviceView {
 export type PairState =
   | { readonly state: "pending"; readonly offer: PairingOfferView }
   | { readonly state: "paired"; readonly device: PairedDeviceView | null }
-  /** An agent redeemed this surface's agent offer and waits for an owner's approval (#2939); no device is stored yet. */
+  /** Who redeemed this surface's offer waits for an owner's approval (#2939); no device is stored yet. */
   | { readonly state: "approval" }
   | { readonly state: "expired" }
   | { readonly state: "none" };
@@ -30,6 +30,8 @@ export interface PairOffersOptions {
   readonly relayUrl: string;
   /** Whether an agent's pairing waits for an owner's approval now (the host's pending joins). */
   readonly agentWaiting?: (() => boolean) | undefined;
+  /** Whether a device waits for it, on an offer that asks. */
+  readonly deviceWaiting?: (() => boolean) | undefined;
   readonly webOrigin?: string | undefined;
   readonly now?: (() => number) | undefined;
 }
@@ -40,7 +42,8 @@ export interface PairOffersOptions {
  */
 export class PairOffers {
   readonly #options: PairOffersOptions;
-  #opened: { readonly expiresAt: number; readonly at: number; readonly agent: boolean } | undefined;
+  #opened:
+    { readonly expiresAt: number; readonly at: number; readonly agent: boolean; readonly asks: boolean } | undefined;
 
   constructor(options: PairOffersOptions) {
     this.#options = options;
@@ -48,7 +51,7 @@ export class PairOffers {
 
   async open(agent = false, ttlMs?: number, asks = false): Promise<PairState> {
     const offer = await this.#options.open(agent, ttlMs, asks ? undefined : "app");
-    this.#opened = { expiresAt: offer.expiresAt, at: this.#now(), agent };
+    this.#opened = { expiresAt: offer.expiresAt, at: this.#now(), agent, asks };
     return { state: "pending", offer: this.#view(offer) };
   }
 
@@ -63,9 +66,10 @@ export class PairOffers {
     // A device that paired with this offer is still named while the next invitation is open (#5394).
     const device = this.#pairedSince(opened.at);
     if (device !== null) return { state: "paired", device };
-    if (opened.agent) {
-      // An agent offer is spent when its handshake confirms; until an owner approves, no device is stored.
-      return this.#options.agentWaiting?.() === true ? { state: "approval" } : { state: "expired" };
+    if (opened.agent || opened.asks) {
+      // An offer that asks is spent when its handshake confirms; until an owner approves, no device is stored.
+      const { agentWaiting, deviceWaiting } = this.#options;
+      return (opened.agent ? agentWaiting : deviceWaiting)?.() === true ? { state: "approval" } : { state: "expired" };
     }
     // A mesh invite that took an unused offer's place ends it; an offer consumed before its device was recorded reads paired.
     return pending !== undefined ? { state: "expired" } : { state: "paired", device };
