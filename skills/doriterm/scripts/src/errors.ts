@@ -36,6 +36,8 @@ export type SdkCode =
   | "still_starting" // the program's first output has not settled; nothing was typed
   | "already_restored" // the program of a stopped session runs again, or another caller starts it
   | "occupant_mismatch" // the terminal no longer holds the occupant a send expected
+  | "conversation_changed" // its agent is in another conversation than a send expected
+  | "conversation_unknown" // a send expected a conversation, and which one it is cannot be known
   | "protected" // a person opened the terminal
   | "live" // the terminal still runs where only an ended one will do
   | "too_large" // a result did not fit and was not returned cut
@@ -98,6 +100,8 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   shared_host: "wrong_state",
   already_restored: "wrong_state",
   occupant_mismatch: "wrong_state",
+  conversation_changed: "wrong_state",
+  conversation_unknown: "wrong_state",
   blocked: "wrong_state",
   status_mismatch: "wrong_state",
   finished: "wrong_state",

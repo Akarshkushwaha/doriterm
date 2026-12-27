@@ -19,6 +19,7 @@ import { filesOps } from "./files-ops.ts";
 import { inspectorFilesOps, inspectorOps } from "./inspector-ops.ts";
 import { panelsOps } from "./panels-ops.ts";
 import { meshOps } from "./mesh-ops.ts";
+import { conversationOps } from "./conversation-ops.ts";
 
 const servedSurface = (dt: Doriterm) =>
   defineSurface({
@@ -47,6 +48,7 @@ const servedSurface = (dt: Doriterm) =>
       inspector: inspectorOps(dt),
       files: { ...filesOps(dt), ...inspectorFilesOps(dt) },
       panels: panelsOps(dt),
+      terminals: conversationOps(dt),
       mesh: meshOps(dt),
       join: meshOps(dt).join,
       hc: hcOps(dt.hc),

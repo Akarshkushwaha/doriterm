@@ -55,6 +55,7 @@ export {
   TASK_STATES,
 } from "./src/project.ts";
 export type { LaneTask, TaskState } from "./src/project.ts";
+export type { Conversation } from "./src/conversation.ts";
 export type { Occupant } from "./src/send-guard.ts";
 export { checkTerminalName, isProtected } from "./src/terminals.ts";
 export type { Change, Plan } from "./src/commit.ts";
