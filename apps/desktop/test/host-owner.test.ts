@@ -169,6 +169,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
         throw new Error("should not start a second host");
       },
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
     });
 
@@ -205,6 +206,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
     const owner = createHostOwner({
       startWithoutOffer: () => Promise.reject(new Error("should not start a second host")),
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
     });
     const refused = await owner.pairOffer("open-agent");
@@ -273,6 +275,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
         });
       },
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
     });
 
@@ -292,6 +295,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
         throw new Error("should not start a host with an unusable socket path");
       },
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => long.dir,
     });
     const problem = controlSocketPathProblem(long.dir);
@@ -319,6 +323,7 @@ const joining = async (failure: LocalHostStartError) => {
   const owner = createHostOwner(
     {
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
       startWithoutOffer: async () => {
         calls.push("start");
@@ -359,6 +364,7 @@ describe("adding this computer to a mesh (#5262)", () => {
     await listenStubControl(stateDir, () => ({ ok: true, result }));
     const owner = createHostOwner({
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
       startWithoutOffer: async () => {
         throw new Error("should not start a second host");
@@ -382,6 +388,7 @@ describe("adding this computer to a mesh (#5262)", () => {
     await listenStubControl(stateDir, () => reply);
     const owner = createHostOwner({
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
       startWithoutOffer: async () => {
         throw new Error("should not start a second host");
@@ -398,7 +405,12 @@ describe("adding this computer to a mesh (#5262)", () => {
 });
 
 const outside = (stateDir: string, start: () => Promise<never>) =>
-  createHostOwner({ startWithoutOffer: start, runningEndpoint: () => undefined, stateDir: () => stateDir });
+  createHostOwner({
+    startWithoutOffer: start,
+    runningEndpoint: () => undefined,
+    command: { file: "never-started", args: [] },
+    stateDir: () => stateDir,
+  });
 
 describe("Disconnect a machine on a computer outside the mesh shown (#5259)", () => {
   test("a computer that never joined a mesh starts no host to be refused by", async () => {

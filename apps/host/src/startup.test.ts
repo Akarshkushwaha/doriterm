@@ -7,7 +7,7 @@ import { generateToken } from "./auth.ts";
 import { controlSocketPathLimit, controlSocketPathProblem } from "./control-socket-path.ts";
 import { type HostOptions, startHost } from "./host.ts";
 import { LOOPBACK_OWNER, SubscriptionStore } from "./push/subscriptions.ts";
-import { parseStartupErrorLine } from "./startup-error.ts";
+import { parseStartupErrorLine, STARTUP_EXIT_CODES } from "./startup-error.ts";
 import { createHcSession } from "./testing/hc-session.ts";
 import { silentHc } from "./testing/silent-hc.ts";
 import { stateDirWithSocketLength } from "./testing/socket-path.ts";
@@ -474,6 +474,36 @@ describe("cli", () => {
       rmSync(stateDir, { recursive: true, force: true });
     }
   });
+
+  // Only Linux reads the parent's name, from /proc. The preload gives this process a parent whose name is under a file, so
+  // the read fails with ENOTDIR: not one of the errors that mean "no service manager".
+  test.skipIf(process.platform !== "linux")(
+    "a service check that fails is a startup error, not a refused command line",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "dh-service-check-"));
+      try {
+        const preload = join(dir, "parent.js");
+        writeFileSync(preload, 'Object.defineProperty(process, "ppid", { value: "self/status" });\n');
+        const args = ["--listen", "127.0.0.1:0", "--hc", join(dir, "no-hc"), "--state-dir", join(dir, "state")];
+        const proc = Bun.spawn([process.execPath, "--preload", preload, CLI, ...args, "--no-relay"], {
+          env: { ...process.env, INVOCATION_ID: "a1", SYSTEMD_EXEC_PID: undefined },
+          stdout: "ignore",
+          stderr: "pipe",
+        });
+        const stderr = await new Response(proc.stderr).text();
+        const report = stderr
+          .split("\n")
+          .map(parseStartupErrorLine)
+          .find((line) => line !== undefined);
+        expect(await proc.exited).toBe(STARTUP_EXIT_CODES["startup-failed"]);
+        expect(report?.code).toBe("startup-failed");
+        expect(report?.message).toContain("ENOTDIR");
+        expect(stderr).not.toContain("usage:");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("a malformed devices command fails without touching the state dir", async () => {
     const parent = mkdtempSync(join(tmpdir(), "dh-cli-"));

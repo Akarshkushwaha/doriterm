@@ -72,6 +72,11 @@ export class LocalHost {
     this.#options = options;
   }
 
+  /** The bundled host's program. */
+  get command(): HostCommand {
+    return this.#options.command;
+  }
+
   /** The running bundled host's loopback endpoint, or undefined when no host is currently up. */
   runningEndpoint(): LocalHostEndpoint | undefined {
     return this.#endpoint;
@@ -120,7 +125,7 @@ export class LocalHost {
     const dir = this.#options.stateDir?.();
     if (!(error instanceof LocalHostStartError) || error.failure.code !== "already-running" || dir === undefined)
       return error;
-    const offer = await runningHostOffer(dir);
+    const offer = await runningHostOffer(dir, this.command);
     if (offer === undefined) return error;
     this.#options.log(`doriface-host: a host already runs on ${dir}; offering to pair this app with it`);
     return new LocalHostStartError({ ...error.failure, offer });

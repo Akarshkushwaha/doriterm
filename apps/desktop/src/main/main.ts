@@ -379,7 +379,7 @@ function ready(): void {
   });
   app.on("will-quit", () => void crashes.stop());
   const hc = () => findHc(context, usualHcDirs(context), savedHc(savedFile("hc.json")));
-  const remoteForward = new RemoteForwardClient(hcSocketPath(context.env));
+  const remoteForward = new RemoteForwardClient(() => hcSocketPath(context.env));
   app.on("will-quit", () => remoteForward.close());
   const localHost = new LocalHost({
     command: hostCommand(context),

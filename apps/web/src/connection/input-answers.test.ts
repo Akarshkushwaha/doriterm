@@ -25,7 +25,10 @@ function rig() {
     },
     () => false,
     false,
-    (long) => void moved.push(long ? "long" : "short"),
+    {
+      movesAgain: (long) => void moved.push(long ? "long" : "short"),
+      stoodFor: () => Promise.resolve({ atMostMs: Number.POSITIVE_INFINITY, surely: false }),
+    },
     (what) => news.push(what),
   );
   return {

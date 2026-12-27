@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, setSystemTime, spyOn, test } from "bun:test";
 import type { HcConnection, StreamClose } from "@doriface/client";
 import { HcRpcError, HEADER_BYTES, INPUT_PIECE_BYTES, readInputMark } from "@doriface/protocol";
 import { HostClocks } from "../connection/host-clock.ts";
@@ -12,7 +12,10 @@ import { MarkedInput } from "./marked-input.ts";
 
 // Input marked for the host its terminal runs behind (contract v1.15), for a terminal on this machine and on another.
 beforeEach(() => void jest.useFakeTimers());
-afterEach(() => void jest.useRealTimers());
+afterEach(() => {
+  setSystemTime();
+  jest.useRealTimers();
+});
 
 const NEAR = "00d1f2a3b4c5d6e7";
 const FAR = "11d1f2a3b4c5d6e7";
@@ -70,7 +73,10 @@ function rig(machine: string | undefined) {
       (_, on) => put(false, on),
       () => false,
       false,
-      (on, long) => clocks.movesAgain(connection, on, long),
+      (on) => ({
+        movesAgain: (long) => clocks.movesAgain(connection, on, long),
+        stoodFor: (since) => clocks.stoodFor(connection, on, since),
+      }),
     ),
   );
   const took: string[] = [];
@@ -1105,3 +1111,177 @@ for (const [printsAfterMs, answersAfterMs] of [
     await it.answer(near, far);
     expect([it.held.held, it.took.at(-1)?.at(-1), it.renewed.length]).toEqual([false, "c", 0]);
   });
+
+const LAID_DOWN = 30 * 60 * S;
+for (const [what, { slept, setBy, hostWentOn, clock }, told] of [
+  ["page and host sleep together", { slept: LAID_DOWN, setBy: 0, hostWentOn: 0, clock: true }, true],
+  [
+    "the page's clock runs on through the sleep, the host's does not",
+    { slept: 0, setBy: 0, hostWentOn: 0, clock: true },
+    true,
+  ],
+  [
+    "only the page sleeps: the host judged the key",
+    { slept: LAID_DOWN, setBy: 0, hostWentOn: LAID_DOWN, clock: true },
+    false,
+  ],
+  [
+    "only the page sleeps, and its clock is set by an hour meanwhile",
+    { slept: LAID_DOWN, setBy: 60 * 60 * S, hostWentOn: LAID_DOWN, clock: true },
+    false,
+  ],
+  ["the page is held up for 25 s, the host is not", { slept: 0, setBy: 0, hostWentOn: 25 * S, clock: true }, false],
+  ["a nap of 5 s together", { slept: 5 * S, setBy: 0, hostWentOn: 0, clock: true }, false],
+  [
+    "a host without a clock sleeps with the page for 30 s",
+    { slept: 30 * S, setBy: 0, hostWentOn: 0, clock: false },
+    false,
+  ],
+  [
+    "a host without a clock sleeps with the page for long",
+    { slept: LAID_DOWN, setBy: 0, hostWentOn: 0, clock: false },
+    true,
+  ],
+] as const)
+  for (const machine of [undefined, "b"])
+    test(`a key is on its way to ${machine === undefined ? "this computer" : "another one"} as ${what}: ${told ? "it may have come late" : "not a word"}`, async () => {
+      const it = rig(machine);
+      let now = 100_000;
+      const goes = (ms: number): void => {
+        jest.advanceTimersByTime(ms);
+        now += ms;
+      };
+      const reads = (): unknown => (clock ? { v: 1, core: machine === undefined ? NEAR : FAR, now } : null);
+      const answer = (): Promise<void> => it.answer(machine === undefined ? reads() : near, reads());
+      it.held.send("a");
+      await answer();
+      goes(2 * S);
+      await answer();
+      it.held.send("b");
+      goes(20);
+      if (slept === 0) {
+        // A page whose timers did not run, though its clocks did: 25 s in one go.
+        const [ran, wall] = [performance.now(), Date.now()];
+        const running = spyOn(performance, "now");
+        running.mockImplementation(() => ran + Date.now() - wall);
+        setSystemTime(new Date(Date.now() + 25 * S));
+        now += hostWentOn;
+        goes(1_100);
+        await answer();
+        await answer();
+        await answer();
+        running.mockRestore();
+      } else {
+        setSystemTime(new Date(Date.now() + slept + setBy));
+        now += hostWentOn;
+        // The question behind the key goes out by now, if it had not.
+        goes(1_100);
+        await answer();
+        await answer();
+        await answer();
+      }
+      expect([it.cameLate, it.held.held]).toEqual([told ? ["late"] : [], false]);
+    });
+
+test("a key had its answer before page and host went to sleep: not a word after it", async () => {
+  const it = rig(undefined);
+  it.held.send("a");
+  await it.answer({ ...near, now: 100_000 });
+  jest.advanceTimersByTime(20);
+  await it.answer({ ...near, now: 100_020 });
+  setSystemTime(new Date(Date.now() + LAID_DOWN));
+  jest.advanceTimersByTime(300);
+  it.held.send("b");
+  await it.answer({ ...near, now: 100_320 });
+  jest.advanceTimersByTime(20);
+  await it.answer({ ...near, now: 100_340 });
+  await it.answer({ ...near, now: 100_340 });
+  expect([it.cameLate, it.took.length]).toEqual([[], 2]);
+});
+
+/**
+ * "b" typed `beforeMs` before the line stands still for `stoodMs`, or into it if that is below 0. The host takes it, so it
+ * ran, and the host's clock stands for `pausedMs` of the silence. Whether it is called late.
+ */
+async function typedAround(
+  machine: string | undefined,
+  beforeMs: number,
+  stoodMs: number,
+  pausedMs: number,
+): Promise<boolean> {
+  const it = rig(machine);
+  let now = 100_000;
+  const goes = (ms: number, hostMs = ms): void => void (jest.advanceTimersByTime(ms), (now += hostMs));
+  const answer = (): Promise<void> => {
+    const clock = { v: 1, core: machine === undefined ? NEAR : FAR, now };
+    return machine === undefined ? it.answer(clock) : it.answer(near, clock);
+  };
+  it.held.send("a");
+  await answer();
+  goes(20);
+  await answer();
+  // The next question goes out only a second after the last answer.
+  goes(10);
+  if (beforeMs < 0) goes(-beforeMs);
+  it.held.send("b");
+  if (beforeMs > 0) goes(beforeMs);
+  goes(stoodMs, stoodMs - pausedMs);
+  await answer();
+  goes(20);
+  await answer();
+  goes(1_100);
+  await answer();
+  return it.cameLate.length > 0;
+}
+
+for (const machine of [undefined, "b"]) {
+  const where = machine === undefined ? "this" : "another";
+  for (const [stoodMs, ageMs] of [
+    [12_700, 13_000],
+    [20_000, 20_500],
+    [39_000, 39_900],
+  ] as const)
+    test(`a key ran on ${where} computer just before a silence of ${stoodMs} ms, and the host's clock went on: not a word`, async () => {
+      expect(await typedAround(machine, ageMs - stoodMs, stoodMs, 0)).toBe(false);
+    });
+
+  // The host takes a key that is up to 10 s old by its clock, so a pause makes it that much older.
+  for (const [ageMs, pausedMs] of [
+    [10_100, 200],
+    [10_300, 600],
+    [10_600, 700],
+    [11_000, 1_100],
+    [11_600, 1_700],
+    [15_000, 5_100],
+    [40_000, 30_100],
+  ] as const)
+    for (const [asksAfterMs, answerTakesMs] of [
+      [0, 20],
+      [990, 20],
+      [0, 900],
+    ] as const)
+      test(`a key comes to ${where} computer ${ageMs} ms old, whose clock stood for ${pausedMs} ms of it, its question ${asksAfterMs} ms behind it, the answer ${answerTakesMs} ms later: it is told`, async () => {
+        const it = rig(machine);
+        let now = 100_000;
+        const goes = (ms: number, hostMs = ms): void => void (jest.advanceTimersByTime(ms), (now += hostMs));
+        const answer = (): Promise<void> => {
+          const clock = { v: 1, core: machine === undefined ? NEAR : FAR, now };
+          return machine === undefined ? it.answer(clock) : it.answer(near, clock);
+        };
+        it.held.send("a");
+        await answer();
+        goes(20);
+        await answer();
+        goes(1_000 - asksAfterMs);
+        it.held.send("b");
+        goes(ageMs, ageMs - pausedMs);
+        goes(answerTakesMs);
+        await answer();
+        goes(20);
+        await answer();
+        goes(1_100);
+        await answer();
+        // On another computer the doubt after 10 s is said first, and one word is enough.
+        expect(it.cameLate.length > 0 || it.held.held).toBe(true);
+      });
+}

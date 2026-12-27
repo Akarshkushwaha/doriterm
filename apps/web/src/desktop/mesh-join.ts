@@ -1,4 +1,22 @@
+import { base64urlEncode, parsePairingLink } from "@doriface/crypto";
 import { bridgeMethod } from "./bridge.ts";
+
+/** The computer an invite has to come from, mirrored from apps/desktop/src/shared/mesh-join.ts. */
+export interface InvitingHost {
+  readonly hostId: string;
+  readonly hostKey: string;
+}
+
+/** Whether `link` is `host`'s own invite, by its id and the key this page's session with it was opened with. */
+export function invitedBy(link: string, host: InvitingHost): boolean {
+  try {
+    const { hostId, noiseStaticPub } = parsePairingLink(link);
+    return host.hostId === hostId && host.hostKey === base64urlEncode(noiseStaticPub);
+  } catch {
+    // Not an invite at all.
+    return false;
+  }
+}
 
 /** What joining this computer's host did (#3416), mirrored from apps/desktop/src/shared/mesh-join.ts. */
 export type MeshJoinAnswer =
@@ -9,7 +27,11 @@ export type MeshJoinAnswer =
       /** The host's own command that leaves that mesh, when it sent one; older hosts send none. */
       readonly leave?: string;
     }
-  | { readonly refused: "invalid" | "gesture" | "failed"; readonly reason?: string; readonly leave?: string };
+  | {
+      readonly refused: "invalid" | "gesture" | "other-host" | "failed";
+      readonly reason?: string;
+      readonly leave?: string;
+    };
 
 const answerOf = (value: unknown): MeshJoinAnswer => {
   const field = (key: string): unknown =>
@@ -28,7 +50,7 @@ const answerOf = (value: unknown): MeshJoinAnswer => {
   const refused = field("refused");
   const reason = field("reason");
   const leave = field("leave");
-  if (refused === "invalid" || refused === "gesture") return { refused };
+  if (refused === "invalid" || refused === "gesture" || refused === "other-host") return { refused };
   return {
     refused: "failed",
     reason: typeof reason === "string" ? reason : "the desktop app returned no answer",
@@ -38,20 +60,27 @@ const answerOf = (value: unknown): MeshJoinAnswer => {
 
 /**
  * Join this computer: the desktop app's own host joins the invite's mesh as a machine, so the mesh reaches its
- * terminals (#3416); it takes its core's name in the mesh, as `install.sh` does. Null outside the desktop app or in a
- * shell that predates it.
+ * terminals (#3416); it takes its core's name in the mesh, as `install.sh` does. `from` is the computer the invite has to
+ * come from, for one the person did not give. Null outside the desktop app or in a shell that predates it.
  */
-export function desktopMeshJoin(scope: object = globalThis): ((link: string) => Promise<MeshJoinAnswer>) | null {
+export function desktopMeshJoin(
+  scope: object = globalThis,
+): ((link: string, from?: InvitingHost) => Promise<MeshJoinAnswer>) | null {
   const join = bridgeMethod("meshJoin", scope);
   if (join === null) return null;
-  return async (link) => answerOf(await join(link));
+  return async (link, from) => answerOf(await (from === undefined ? join(link) : join(link, undefined, from)));
 }
+
+/** Said when the invite is not from the computer this app is connected to: nothing was installed or joined. */
+export const OTHER_HOST =
+  "This invite is not from the computer you are connected to. Nothing was changed. Close this dialog and open it again.";
 
 /** Words for a refusal; null when this computer joined. `again` names the button that is really under the card. */
 export function meshJoinProblem(answer: MeshJoinAnswer, again = "Join this computer"): string | null {
   if (!("refused" in answer)) return null;
   if (answer.refused === "gesture") return `Click ${again} again.`;
   if (answer.refused === "invalid") return "This invite does not add a computer. Ask for one from the Computer tab.";
+  if (answer.refused === "other-host") return OTHER_HOST;
   return answer.reason ?? "This computer's host could not join.";
 }
 

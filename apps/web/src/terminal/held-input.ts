@@ -72,7 +72,7 @@ export interface MachineHold {
   /** Where the terminal's typing stands, kept beyond its view; absent, this input keeps its own. */
   readonly typing?: TypingStore;
   /** The marks typed input goes out with; absent, it goes without, and any host types it however late. */
-  readonly marks?: Pick<MarkedInput, "ready" | "judged">;
+  readonly marks?: Pick<MarkedInput, "ready">;
   /** Typed input went out, but the line stalled and may have delivered it too late; nothing was dropped. */
   readonly cameLate?: () => void;
 }
@@ -460,21 +460,14 @@ export class HeldInput {
   }
 
   /**
-   * The word for input that came late, about what is written until something else is said of it. A host that judges input
-   * takes a key for as old as its own clock says, which stands still while its computer is suspended: a key it took can
-   * have come late, too.
+   * The word for input that came late, about what is written until something else is said of it: a refusal is here first,
+   * since the clock of a host that judges input is asked before this word (InputAnswers).
    */
   #lateWord(): { before: number; readonly tell: InputNotices["late"] } {
     const word = {
       before: Number.POSITIVE_INFINITY,
       tell: (nth: number): void => {
-        const tell = (): void => {
-          if (nth < word.before) this.#hold?.cameLate?.();
-        };
-        const session = this.#hold?.marks?.judged === true ? sessionInput.get(this.#connection()) : undefined;
-        if (session === undefined) return tell();
-        // The host may have refused it, and the core's answer have come first: behind one more answer the refusal is here.
-        void session.askNow(this.#hold?.machine()).then(tell);
+        if (nth < word.before) this.#hold?.cameLate?.();
       },
     };
     return word;

@@ -1,5 +1,6 @@
 import { type DialMemory, pageDialMemory } from "./dial-memory.ts";
 import { raceFirstOpen } from "./first-open.ts";
+import { FIRST_QUERY, type FirstMessages } from "./first-message.ts";
 import { RelayCloseError } from "./link.ts";
 import type { RelayProofs } from "./pass-book.ts";
 import { type CreateSocket, defaultCreateSocket, relaySocketUrl, roomAdmits } from "./socket.ts";
@@ -48,6 +49,8 @@ export interface ClientConnectOptions {
   readonly traffic?: TrafficClass | undefined;
   /** Which socket won the last best-of-N dial on this network; default this page's or process's own (dial-memory.ts). */
   readonly dialMemory?: DialMemory | undefined;
+  /** Asks this relay whether it takes a first message with the dial, and remembers that it does (first-link.ts). */
+  readonly firstMessages?: FirstMessages | undefined;
 }
 
 export const RELAY_BEST_OF = 3;
@@ -63,7 +66,7 @@ export const RELAY_BEST_OF_GRACE_MS = 150;
  */
 export const RELAY_BEST_OF_PORTS: readonly string[] = ["8443", "2053"];
 /** How long an open socket may stay silent before it counts as let in (a host that serves no credit: `roomAdmits`). */
-const RELAY_ADMIT_WAIT_MS = 50;
+export const RELAY_ADMIT_WAIT_MS = 50;
 /** How long the last winner may take to open alone before the other sockets join it. */
 export const RELAY_HEDGE_MS = 1_500;
 
@@ -102,20 +105,25 @@ export function clientSocketCount(
  * limited) arrive afterwards as the link's close, with the code on the RelayCloseError.
  */
 export async function connectRelayClient(options: ClientConnectOptions): Promise<WebSocketLink> {
+  return dialRelay(options, (index) => entrant(options, index));
+}
+
+/** The dial of {@link connectRelayClient}, its sockets opened by `enter`: the first one with the last winner's index, or 0. */
+export async function dialRelay(options: ClientConnectOptions, enter: Enter): Promise<WebSocketLink> {
   const { hostId, pairSlot } = options;
   if (!HOST_ID_PATTERN.test(hostId)) throw new Error(`invalid hostId ${hostId}`);
   if (pairSlot !== undefined && !PAIR_SLOT_PATTERN.test(pairSlot)) throw new Error(`invalid pairing slot ${pairSlot}`);
   const { signal } = options;
   if (signal?.aborted === true) throw cancelledBy(signal);
   const count = clientSocketCount(options);
-  if (count === 1) return openSocket(options).opened;
+  if (count === 1) return enter(0).opened;
   const memory = options.dialMemory ?? (defaultMemory ??= pageDialMemory());
   const remembered = memory.winner(options.relayUrl);
-  if (remembered === undefined || remembered >= count) return race(options, count, memory, new Map());
+  if (remembered === undefined || remembered >= count) return race(options, count, memory, enter, new Map());
   // The last winner alone first (one socket instead of `count`). The others join it at once when it fails, and after
   // RELAY_HEDGE_MS when it is still not open, so a reconnect never waits longer than a full race plus that time. It is not
   // opened a second time: a dial never costs the relay's limit more than clientSocketCount says.
-  const first = entrant(options, remembered);
+  const first = enter(remembered);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const hedge = await Promise.race([
     first.opened.then(
@@ -129,7 +137,7 @@ export async function connectRelayClient(options: ClientConnectOptions): Promise
   clearTimeout(timer);
   if (hedge.kind === "open") return hedge.link;
   memory.fellBack();
-  return race(options, count, memory, new Map([[remembered, first]]));
+  return race(options, count, memory, enter, new Map([[remembered, first]]));
 }
 
 let defaultMemory: DialMemory | undefined;
@@ -139,11 +147,14 @@ export function takeDialFallbacks(): number {
   return defaultMemory?.takeFallbacks() ?? 0;
 }
 
-type Entrant = {
+export type Entrant = {
   readonly opened: Promise<WebSocketLink>;
   readonly admitted: () => Promise<boolean>;
   readonly discard: (link: WebSocketLink) => void;
 };
+
+/** Opens one of a dial's sockets. */
+type Enter = (index: number) => Entrant;
 
 function entrant(options: ClientConnectOptions, index: number): Entrant {
   const { ws, opened } = openSocket(options, index);
@@ -155,9 +166,10 @@ async function race(
   options: ClientConnectOptions,
   count: number,
   memory: DialMemory,
+  enter: Enter,
   started: ReadonlyMap<number, Entrant>,
 ): Promise<WebSocketLink> {
-  const entrants = Array.from({ length: count }, (_, index) => started.get(index) ?? entrant(options, index));
+  const entrants = Array.from({ length: count }, (_, index) => started.get(index) ?? enter(index));
   // Each socket names itself once open; the race keeps one of them, and that one's index is what the next dial tries.
   const indexOf = new Map<WebSocketLink, number>();
   entrants.forEach(
@@ -184,9 +196,10 @@ function socketRelayUrl(relayUrl: string, index: number): string {
 }
 
 /** One client socket: `opened` resolves with its link once it is open. */
-function openSocket(
+export function openSocket(
   options: ClientConnectOptions,
   index = 0,
+  protocols?: readonly string[],
 ): {
   readonly ws: WebSocket;
   readonly opened: Promise<WebSocketLink>;
@@ -199,11 +212,15 @@ function openSocket(
   const proof = options.proofs?.proof("client", hostId, relayOrigin);
   if (proof !== undefined) query.set(PROOF_QUERY, proof);
   if (options.traffic !== undefined) query.set(TRAFFIC_QUERY, options.traffic);
+  // Never for a pairing: its first message goes on the socket.
+  const asks = pairSlot === undefined ? options.firstMessages : undefined;
+  if (asks !== undefined) query.set(...FIRST_QUERY);
   const url = relaySocketUrl(relayUrl, `/v1/client/${hostId}?${query.toString()}`);
-  const ws = (options.createSocket ?? defaultCreateSocket)(url);
+  const ws = (options.createSocket ?? defaultCreateSocket)(url, protocols);
   const link = new WebSocketLink(ws, options.pingIntervalMs ?? PING_INTERVAL_MS, {
     credit: true,
     wakeClock: options.wakeClock,
+    announced: asks === undefined ? undefined : () => asks.learned(options.relayUrl),
   });
   if (proof !== undefined) {
     link.onClose((error) => {

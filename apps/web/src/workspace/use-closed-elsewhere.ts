@@ -1,6 +1,7 @@
 import { machineOf, type Terminal } from "@doriface/protocol";
 import { useToastManager } from "@doriface/ui";
 import { useLayoutEffect, useRef } from "react";
+import { endedNotices } from "./ended-notice.ts";
 import { findTerminal, TRANSIENT } from "./layout-model.ts";
 import { stays, whyGoing } from "./session-actions.ts";
 import type { Layout } from "./use-layout.ts";
@@ -58,6 +59,8 @@ export function useClosedElsewhere(
     const over = why === "ended" || (alone && !runs);
     // With its whole machine gone from this workspace, nobody closed the terminal: it runs on there.
     const left = layoutOf(machineOf(was.address) ?? null) === undefined;
+    // The workspace line already says which terminal ended and why, until dismissed: no short toast beside it.
+    if (!left && over && endedNotices.saysEnded(was.address)) return;
     const title = left
       ? "The device of the terminal in view left this workspace"
       : over

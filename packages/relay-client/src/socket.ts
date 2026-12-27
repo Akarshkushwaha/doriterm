@@ -1,7 +1,7 @@
 import { sendableCloseCode } from "./wire/index.ts";
 
 /** Creates the WebSocket for a relay URL; injectable so tests and other runtimes can supply their own. */
-export type CreateSocket = (url: string) => WebSocket;
+export type CreateSocket = (url: string, protocols?: readonly string[]) => WebSocket;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -41,9 +41,10 @@ export function proxyFor(socketUrl: string, env: Env): string | undefined {
  * Bun takes from NODE_EXTRA_CA_CERTS at start.
  */
 export function createRelaySocket(env: Env | undefined): CreateSocket {
-  return (url) => {
+  return (url, protocols = []) => {
     const proxy = env === undefined ? undefined : proxyFor(url, env);
-    return proxy === undefined ? new WebSocket(url) : new WebSocket(url, { proxy });
+    const names = [...protocols];
+    return proxy === undefined ? new WebSocket(url, names) : new WebSocket(url, { proxy, protocols: names });
   };
 }
 

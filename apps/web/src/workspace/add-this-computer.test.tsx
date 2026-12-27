@@ -2,10 +2,20 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { inMeshAlready } from "../../../host/src/mesh/join-dial.ts";
 import { admitMembers, ownOf, removeSides, side } from "../../../host/src/testing/join-harness.ts";
-import { AddThisComputerView } from "./add-this-computer.tsx";
+import { DEFAULT_SETTINGS } from "../connection/settings.ts";
+import { AddThisComputerView, connectedHost } from "./add-this-computer.tsx";
 
 const shown = (props: Partial<Parameters<typeof AddThisComputerView>[0]>): string =>
-  renderToStaticMarkup(<AddThisComputerView step={{ kind: "ready" }} ready onAdd={() => {}} {...props} />);
+  renderToStaticMarkup(
+    <AddThisComputerView
+      step={{ kind: "ready" }}
+      ready
+      name="studio"
+      fingerprint="AB5D27698730"
+      onAdd={() => {}}
+      {...props}
+    />,
+  );
 
 afterEach(removeSides);
 
@@ -45,6 +55,30 @@ describe("adding this computer from an app paired with another one (#5262)", () 
   test("the button waits for the invite it joins with", () => {
     expect(shown({ ready: false })).toContain('disabled=""');
     expect(shown({})).not.toContain('disabled=""');
+  });
+
+  test("it names the computer that invites and shows its key's fingerprint", () => {
+    const text = textOf(shown({}));
+    expect(text).toContain("Invited by studio. Its key:");
+    expect(text).toContain("AB5D27698730");
+    expect(textOf(shown({ name: "" }))).toContain("Invited by the computer you are connected to.");
+  });
+
+  test("an invite of another computer is refused in words, and the button cannot be pressed", () => {
+    const html = shown({ ready: false, step: { kind: "done", answer: { refused: "other-host" } } });
+    expect(html).toContain("not from the computer you are connected to");
+    expect(html).toContain('disabled=""');
+  });
+
+  test("only a session encrypted to a host names a computer that may invite", () => {
+    const own = { ...DEFAULT_SETTINGS, hostId: "h", hostKey: "k" };
+    expect(connectedHost(own)).toEqual({ hostId: "h", hostKey: "k" });
+    for (const none of [
+      { ...own, mode: "loopback" as const },
+      { ...own, hostKey: "" },
+      { ...own, hostId: "" },
+    ])
+      expect(connectedHost(none)).toBeNull();
   });
 
   test("a refusal keeps the button and says why; a join ends in what happened", () => {
