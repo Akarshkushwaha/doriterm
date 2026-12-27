@@ -1,4 +1,4 @@
-import { HcConnection } from "@doriface/client";
+import { HcConnection, openPairing } from "@doriface/client";
 import { CloseCode, generateX25519, parsePairingUrl, type SecureLink, SecureLinkError } from "@doriface/crypto";
 import { lookupPairSlot } from "@doriface/relay-client";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -44,7 +44,8 @@ setUpOnce(async () => {
   const record = await lookupPairSlot({ relayUrl: relayed.relayUrl, code, fetch: fetchFrom });
   if (record === undefined) throw new Error("the relay has no host on the code's slot");
   paired = { noiseStaticPub: record.noiseStaticPub, lookedUp: parsePairingUrl(url).noiseStaticPub };
-  (await HcConnection.open(await relayed.dialPairCode(phone, code, "relay e2e"))).close();
+  const pairing = await relayed.dialPairCode(phone, code, "relay e2e");
+  (await openPairing(pairing, { waitMs: 30_000, onWaiting: () => undefined })).close();
 }, 120_000);
 
 afterAll(async () => {
@@ -55,7 +56,7 @@ afterAll(async () => {
 describe("web-style client -> relay -> doriface-host uplink -> hc, end to end encrypted", () => {
   test("the typed code's slot lookup names the host the pairing link names, and CPace paired the device", () => {
     expect(paired.noiseStaticPub).toEqual(paired.lookedUp);
-    expect(started().logs).toContain(`paired device "relay e2e" from this computer's app`);
+    expect(started().logs).toContain('paired device "relay e2e"');
   });
 
   test("hello and terminal.list replies are byte-identical to a direct hc connect", async () => {

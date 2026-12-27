@@ -41,8 +41,8 @@ export async function scriptOffer(stateDir: string, form: Form = {}): Promise<Te
   return { url: linkOf(readFileSync(inviteFileFromWire(answer).file, "utf8").trim(), form), code };
 }
 
-// Run as a program it prints a script's offer, for a harness that must be able to interrupt a pairing that hangs.
+// Run as a program it prints the app's offer, for a harness that must be able to interrupt a pairing that hangs.
 if (import.meta.main) {
   const [stateDir = "", relayUrl = ""] = process.argv.slice(2);
-  process.stdout.write(JSON.stringify(await scriptOffer(stateDir, { relayUrl })));
+  process.stdout.write(JSON.stringify(await appOffer(stateDir, { relayUrl })));
 }
