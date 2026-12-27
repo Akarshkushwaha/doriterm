@@ -11,6 +11,8 @@ import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts"
 import type { LayoutPane, LayoutTab } from "./layout-model.ts";
 import { grantOf, paneAddress } from "@doriface/protocol/panels";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
+import { handedTurns, keptClosed } from "../browser/handed-turns.ts";
+import { useValue } from "../storage/value-store.ts";
 import type { PaneGrant } from "../browser/use-agent-grant.ts";
 import type { Session } from "./model.ts";
 import type { PaneSends } from "./pane-sends.ts";
@@ -96,10 +98,10 @@ function givenIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): JsonObject |
 
 /**
  * The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none, and
- * for one that waits while the person has a page (#5510).
+ * for a browser pane that this app or another one keeps closed while the person has a page (#5510).
  */
-function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): string | null {
-  if (tab.transient) return null;
+function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane, closed: boolean): string | null {
+  if (tab.transient || (closed && pane.mod === BROWSER_MOD)) return null;
   const ui = layout.layoutOf(tab.machine)?.ui;
   const address = paneAddress("local", tab.id, pane.id);
   const holder = ui?.holds[address];
@@ -110,6 +112,7 @@ function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): string | nu
 export function SplitPanes(props: SplitPanesProps) {
   const { connection, terminals, layout, titles, sends, dock } = props;
   const actions = usePaneActions(props);
+  const closed = keptClosed(useValue(handedTurns));
   // A medium screen in portrait stacks side-by-side panes; a two-pane split along a device's hinge puts its line there.
   const tier = useWidthTier();
   const portrait = usePortrait();
@@ -240,7 +243,7 @@ export function SplitPanes(props: SplitPanesProps) {
                     onGrab={movable ? grab(tab.key, pane.id) : undefined}
                     grant={grantIn(layout, tab, pane)}
                     given={givenIn(layout, tab, pane)}
-                    driver={driverIn(layout, tab, pane)}
+                    driver={driverIn(layout, tab, pane, closed)}
                   />
                 );
               })}

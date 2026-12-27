@@ -155,6 +155,8 @@ test("the person gets a page that started anew, and no pane is open to an agent 
   await beside.closed;
   await expect(stripOf(page).getByText("Sign in to the registry")).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => typeof cutBy()).toBe("string");
+  // Nobody drives the pane beside it either, though its hold still says where its agent was connected.
+  await expect(page.getByText("is driving this pane")).toHaveCount(0);
   await shoot("1-with-the-person");
   const after = await pageIds(app);
   const [gone = 0, ...others] = before.filter((each) => !after.includes(each));
