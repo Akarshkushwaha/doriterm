@@ -2,7 +2,7 @@ import type { JsonObject } from "@doriface/protocol";
 import { readHandover, withCut, type UiDoc } from "@doriface/protocol/panels";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesktopBrowser } from "./browser-bridge.ts";
-import { giveBack, handOver, stripInView, tellReturned } from "./handed-turns.ts";
+import { giveBack, handOver, stripInView } from "./handed-turns.ts";
 import { PageHandoverStrip, type HandedPhase } from "./page-handover-strip.tsx";
 import { APP_INSTANCE } from "./use-agent-grant.ts";
 
@@ -51,11 +51,8 @@ export default function PageHandover({
 
   const load = async (): Promise<void> => {
     if (handover === null) return;
-    if (!(await handOver(browser, { pane: id, ...handover }))) {
-      // The pane was not here when they gave it back, so its hold never heard of it.
-      await tellReturned(editHold, id, handover.id);
-      return;
-    }
+    // False when they gave it back already: its agent is told apart from this pane (workspace/use-late-returns.ts).
+    if (!(await handOver(browser, { pane: id, ...handover }))) return;
     await editHold((ui, at) => withCut(ui, at, handover.id, APP_INSTANCE));
     setPhase((await browser.handedPage?.(id)) ?? "failed");
   };

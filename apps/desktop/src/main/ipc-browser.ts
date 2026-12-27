@@ -85,6 +85,10 @@ export function registerBrowserIpc(
     agents.reopen();
     return turns.list;
   });
+  ipcMain.handle(BrowserChannel.wasGivenBack, (event, handover: unknown) => {
+    assertAppFrame(event, origin);
+    return typeof handover === "string" && turns.isOver(handover);
+  });
   ipcMain.handle(BrowserChannel.snapshot, (event, id: unknown) => {
     assertAppFrame(event, origin);
     return views.snapshot(paneId(id));

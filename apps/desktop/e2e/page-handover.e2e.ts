@@ -251,8 +251,24 @@ test("a page whose site has not answered yet keeps its address", async () => {
 
 test("however the pane goes, no pane opens to an agent until the person's press", async () => {
   test.setTimeout(150_000);
-  const { app, page, base, setDoc, block, elsewhere, layout, launch, shoot, hold, ask, opened, refused, give, agent } =
-    await driven();
+  const {
+    app,
+    page,
+    base,
+    setDoc,
+    block,
+    elsewhere,
+    layout,
+    launch,
+    shoot,
+    hold,
+    setHold,
+    ask,
+    opened,
+    refused,
+    give,
+    agent,
+  } = await driven();
   // Another agent works in another workspace of the window.
   layout([block("p-b", "/"), block("p-c", "/other")], elsewhere);
   await page.getByRole("button", { name: /^docs 1 tabs?$/ }).click({ timeout: 30_000 });
@@ -286,7 +302,7 @@ test("however the pane goes, no pane opens to an agent until the person's press"
   await expect(row.getByRole("button", GIVE)).toBeVisible({ timeout: 30_000 });
   await refused("closed");
   // The app ends and starts again.
-  const again = (await launch()).page;
+  const { app: started, page: again } = await launch();
   const offered = rowOf(again).getByRole("button", GIVE);
   await expect(offered).toBeVisible({ timeout: 60_000 });
   await again.getByRole("button", { name: /^web 1 tabs?$/ }).click({ timeout: 30_000 });
@@ -295,12 +311,15 @@ test("however the pane goes, no pane opens to an agent until the person's press"
   await offered.click();
   await opened(BESIDE, "started again");
   await expect(rowOf(again)).toHaveCount(0, { timeout: 30_000 });
-  // Given back is given back: the pane and its hold come back to a page that remembers nothing, and nobody is asked.
+  // Given back is given back: the pane and its hold, written before the app started again, come back to a page that
+  // remembers nothing. The agent is told while that pane is not on screen, and nobody is asked.
+  await again.getByRole("button", { name: /^docs 1 tabs?$/ }).click();
   await again.reload();
-  give("h1");
+  setHold(HOLD, { kind: "human", keep: true, handover: { ...handover("h1"), app: "before the app started again" } });
   layout([block("p-b", "/"), block("p-c", "/other")], elsewhere);
-  await again.getByRole("button", { name: /^web 1 tabs?$/ }).click({ timeout: 30_000 });
   await expect.poll(() => typeof Object(hold()["handover"]).returned, { timeout: 30_000 }).toBe("number");
+  expect(await viewUrls(started)).not.toContain(`${base}/`);
+  await again.getByRole("button", { name: /^web 1 tabs?$/ }).click({ timeout: 30_000 });
   await expect(stripOf(again)).toHaveCount(0);
   ask(BESIDE, "t8", "after all");
   await opened(BESIDE, "after all");

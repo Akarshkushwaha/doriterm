@@ -34,13 +34,18 @@ export class HandedTurns {
    */
   begin(page: PageGiven, address: string | null, since: number): boolean {
     if (this.#turns.has(page.pane)) return true;
-    if (this.#over.some(({ id }) => id === page.id)) return false;
+    if (this.isOver(page.id)) return false;
     const { pane, id, by, reason } = page;
     const turn = { pane, id, by, reason, since, site: siteOf(address) };
     if (!this.#save([...this.#over, ...this.list, turn]))
       throw new Error("the hand-over could not be saved, so nobody is asked");
     this.#turns.set(turn.pane, turn);
     return true;
+  }
+
+  /** Whether the person ended the hand-over `id`, one of the latest hundred. */
+  isOver(id: string): boolean {
+    return this.#over.some((turn) => turn.id === id);
   }
 
   /** The person gave pane `pane`'s page back; should that not be saved, the next start asks them once more. */

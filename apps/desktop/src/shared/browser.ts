@@ -29,6 +29,8 @@ export const BrowserChannel = {
   handedPage: "doriface:browser-handed-page",
   /** Renderer to main: the person gave pane `id`'s page back, also one whose pane is gone. */
   giveBack: "doriface:browser-give-back",
+  /** Renderer to main: whether the person ended the hand-over `id`, also before the app started again. */
+  wasGivenBack: "doriface:browser-was-given-back",
   /** Renderer to main: pane `id`'s page as a PNG data URL, shown in its place while a divider drag resizes it (#3395). */
   snapshot: "doriface:browser-snapshot",
   /** Main to renderer: pane `id`'s find in page found its `active` match (1-based) of `total` (#3449). */
@@ -253,5 +255,6 @@ export interface BrowserBridge {
   handOver(page: PageGiven): Promise<readonly HandedTurn[]>;
   handedPage(id: string): Promise<HandedPage>;
   giveBack(id: string): Promise<readonly HandedTurn[]>;
+  wasGivenBack(handover: string): Promise<boolean>;
   snapshot(id: string): Promise<string | null>;
 }

@@ -77,7 +77,8 @@ export const handOver = async (browser: DesktopBrowser, page: PageGiven): Promis
 
 /**
  * The person's press: the agent is told in the pane's hold, and the desktop app opens the panes again. A pane that is not
- * here has none to write into; should it come, now or in an app started later, its agent is told then (page-handover.tsx).
+ * here has none to write into; once its machine is here, now or in an app started later, its agent is told then
+ * (workspace/use-late-returns.ts).
  * While the machine of a pane that is here cannot be written to, nothing changes and the page is still theirs: every
  * agent there would go on reading that they have it.
  */
