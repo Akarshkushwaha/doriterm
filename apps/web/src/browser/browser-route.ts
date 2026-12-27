@@ -14,10 +14,37 @@ const loopbackPage = (url: string): URL | null => {
   return page !== null && LOOPBACK.has(page.hostname) ? page : null;
 };
 
-/** The machine a page opened from `on`'s terminal is reached through: set only for that machine's own localhost. */
-export function viaOf(url: string, on: string | null): string | null {
-  return on !== null && loopbackPage(url) !== null ? on : null;
+/**
+ * Whose localhost a link in a terminal means, as the pane's props keep it: an added machine by its name (`via`), and the
+ * connected core, whose terminals name no machine, by its permanent id (`core`). The layout is shared, so a pane of that
+ * core's own localhost is opened on other computers too, and only the id tells each whether the page is its own.
+ */
+export function homeOf(
+  url: string,
+  on: string | null,
+  core: string,
+): { readonly via?: string; readonly core?: string } {
+  if (loopbackPage(url) === null) return {};
+  return on === null ? { core } : { via: on };
 }
+
+/**
+ * What a pane with these props saves for an address typed into it: with `home`, whose localhost it is now (a core's id, or
+ * null for nobody's). Props merge into the block, so an owner that is gone is written empty; one the block never had is
+ * left out, since a window on an older version takes an empty name for a machine's.
+ */
+export function typedProps(
+  props: Readonly<Record<string, unknown>> | null,
+  url: string,
+  home?: string | null,
+): Record<string, string> {
+  if (home === undefined) return { url };
+  const gone = (key: "core" | "via") => (props?.[key] === undefined ? {} : { [key]: "" });
+  return { url, ...gone("via"), ...(home === null ? gone("core") : { core: home }) };
+}
+
+/** The host and port of a page on some machine's localhost; null for any other page. */
+export const localhostOf = (url: string): string | null => loopbackPage(url)?.host ?? null;
 
 export function browserRoute(url: string, via: string | null): BrowserRoute {
   const page = loopbackPage(url);
