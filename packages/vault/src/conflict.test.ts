@@ -1,71 +1,12 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import type { VaultContext } from "./context.ts";
 import { EMPTY_VAULT, mergeVaults, type VaultDoc } from "./doc.ts";
-import { readTier } from "./records.ts";
-import { asResolved, openTier } from "./resolve.ts";
-import { openEvery } from "./entries.ts";
-import { contextOf, MESH, type TestDevice, testDevice } from "./testing.ts";
-import { maintain, readEntry, writeEntry } from "./vault.ts";
+import { MESH, type TestDevice, testDevice } from "./testing.ts";
+import { type Act, often, read, save, settle, shared, upkeep, values, vaults } from "./testing-acts.ts";
 
-const START = Date.parse("2026-11-24T00:00:00.000Z");
 afterEach(() => {
   setSystemTime();
 });
 
-/** A device at so many hours after the start by its own clock, among these members. */
-interface Act {
-  readonly device: TestDevice;
-  readonly members: readonly TestDevice[];
-  readonly hours: number;
-  readonly gone?: TestDevice;
-}
-/** Sets the clock of the device that acts: the date in what it signs and the one it checks others against. */
-function contextAt({ device, members, hours, gone }: Act): VaultContext {
-  const now = new Date(START + hours * 3_600_000);
-  setSystemTime(now);
-  const removed = new Set(gone === undefined ? [] : [gone.signPub]);
-  return { ...contextOf(device, members), removed, now: () => now.toISOString() };
-}
-const upkeep = (doc: VaultDoc, act: Act): Promise<VaultDoc> => maintain(doc, contextAt(act));
-async function save(doc: VaultDoc, act: Act, value: string, name = "soniox"): Promise<VaultDoc> {
-  const ctx = contextAt(act);
-  return writeEntry(await maintain(doc, ctx), ctx, name, { $default: { type: "secret", value } });
-}
-async function read(doc: VaultDoc, act: Act, name = "soniox"): Promise<unknown> {
-  const entry = await readEntry(doc, contextAt(act), name);
-  return entry.kind === "open" ? entry.payload.fields["$default"]?.value : entry.kind;
-}
-async function settle(doc: VaultDoc, acts: readonly Act[]): Promise<VaultDoc> {
-  let next = doc;
-  for (let round = 0; round < 8; round += 1) {
-    const before = JSON.stringify(next);
-    // oxlint-disable-next-line no-await-in-loop -- one device after the other
-    for (const act of acts) next = await upkeep(next, act);
-    if (JSON.stringify(next) === before) return next;
-  }
-  throw new Error("the devices never agree");
-}
-/** Each case draws new record ids, so that none of them settles it by luck. */
-async function often(once: () => Promise<void>): Promise<void> {
-  // oxlint-disable-next-line no-await-in-loop -- as above
-  for (let attempt = 0; attempt < 3; attempt += 1) await once();
-}
-
-/** Every value under the name that this device can open in any vault, a retired one not. */
-async function values(doc: VaultDoc, act: Act): Promise<readonly unknown[]> {
-  const ctx = contextAt(act);
-  const found = await Promise.all(
-    Object.entries(doc.tiers).map(async ([id, record]) => {
-      const body = readTier(record, MESH);
-      if (body === undefined) return [];
-      const tier = asResolved({ ...body, id });
-      const handle = await openTier(doc, ctx, tier);
-      return handle === undefined ? [] : openEvery(doc, tier, handle);
-    }),
-  );
-  const kept = found.flat().filter(({ payload }) => payload.name === "soniox" && payload.tags.length === 0);
-  return [...new Set(kept.map(({ payload }) => payload.fields["$default"]?.value))].toSorted();
-}
 const BOTH = ["sk-here", "sk-there"];
 
 /** Three devices, and two keys saved for the same item on two machines that were apart. */
@@ -113,6 +54,7 @@ for (const where of ["one vault", "two vaults"] as const)
         const { laptop, phone, doc: start, act } = await conflict(where);
         const acts = [act(phone, 2), act(laptop, 2)];
         const doc = await settle(start, acts);
+        if (where === "one vault") expect(vaults(doc)).toBe(1);
         for (const each of acts)
           // oxlint-disable-next-line no-await-in-loop -- one device after the other
           expect(await values(doc, each)).toEqual(BOTH);
@@ -154,3 +96,21 @@ for (const where of ["one vault", "two vaults"] as const)
         }
       }));
   });
+
+test("of two keys saved apart in one vault the one saved over more often is shown", () =>
+  often(async () => {
+    const { laptop, phone, doc: start, among } = await shared();
+    const twice = await save(await save(start, among(laptop, 1), "sk-1"), among(laptop, 2), "sk-2");
+    const once = await save(start, among(phone, 3), "sk-3");
+    const acts = [among(laptop, 4), among(phone, 4)];
+    const doc = await settle(mergeVaults(twice, once, MESH), acts);
+    expect(await values(doc, among(phone, 4))).toEqual(["sk-2", "sk-3"]);
+    for (const each of acts)
+      // oxlint-disable-next-line no-await-in-loop -- one device after the other
+      expect(await read(doc, each)).toBe("sk-2");
+  }));
+
+test("a save leaves only the new key although the clock of the device that saves is behind", async () => {
+  const { laptop, phone, doc: start, among } = await shared(2);
+  expect(await values(await save(start, among(phone, 0), "sk-next"), among(laptop, 3))).toEqual(["sk-next"]);
+});

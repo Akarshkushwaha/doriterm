@@ -1,107 +1,30 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { RevisionLedger } from "typevault/core";
 import { MOST_PER_SIGNER } from "./clean.ts";
-import type { VaultContext } from "./context.ts";
-import { EMPTY_VAULT, mergeVaults, type VaultDoc } from "./doc.ts";
-import { localKeyholder } from "./keyholder.ts";
-import { contextOf, MESH, type TestDevice, testDevice } from "./testing.ts";
-import { maintain, readEntry, resolveVault, writeEntry } from "./vault.ts";
+import { EMPTY_VAULT, mergeVaults } from "./doc.ts";
+import { MESH, type TestDevice, testDevice } from "./testing.ts";
+import {
+  type Act,
+  blind,
+  contextAt,
+  damaged,
+  heldIn,
+  often,
+  read,
+  readAll,
+  save,
+  sealedAgain,
+  settle,
+  shared,
+  startedAnew,
+  upkeep,
+  values,
+  vaults,
+} from "./testing-acts.ts";
+import { readEntry, resolveVault } from "./vault.ts";
 
-const START = Date.parse("2026-11-24T00:00:00.000Z");
 afterEach(() => {
   setSystemTime();
-});
-
-/** A device at so many hours after the start by its own clock, among these members. */
-interface Act {
-  readonly device: TestDevice;
-  readonly members: readonly TestDevice[];
-  readonly hours: number;
-  readonly gone?: TestDevice;
-}
-/** Sets the clock of the device that acts: the date in what it signs and the one it checks others against. */
-function contextAt({ device, members, hours, gone }: Act): VaultContext {
-  const now = new Date(START + hours * 3_600_000);
-  setSystemTime(now);
-  const removed = new Set(gone === undefined ? [] : [gone.signPub]);
-  return { ...contextOf(device, members), removed, now: () => now.toISOString() };
-}
-const upkeep = (doc: VaultDoc, act: Act): Promise<VaultDoc> => maintain(doc, contextAt(act));
-async function save(doc: VaultDoc, act: Act, value: string, name = "soniox"): Promise<VaultDoc> {
-  const ctx = contextAt(act);
-  return writeEntry(await maintain(doc, ctx), ctx, name, { $default: { type: "secret", value } });
-}
-async function read(doc: VaultDoc, act: Act, name = "soniox"): Promise<unknown> {
-  const entry = await readEntry(doc, contextAt(act), name);
-  return entry.kind === "open" ? entry.payload.fields["$default"]?.value : entry.kind;
-}
-async function settle(doc: VaultDoc, acts: readonly Act[]): Promise<VaultDoc> {
-  let next = doc;
-  for (let round = 0; round < 8; round += 1) {
-    const before = JSON.stringify(next);
-    // oxlint-disable-next-line no-await-in-loop -- one device after the other
-    for (const act of acts) next = await upkeep(next, act);
-    if (JSON.stringify(next) === before) return next;
-  }
-  throw new Error("the devices never agree");
-}
-async function readAll(doc: VaultDoc, acts: readonly Act[]): Promise<readonly unknown[]> {
-  const out: unknown[] = [];
-  // oxlint-disable-next-line no-await-in-loop -- each reads by its own clock
-  for (const act of acts) out.push(await read(doc, act));
-  return out;
-}
-/** Each case draws new record ids, so that none of them settles it by luck. */
-async function often(once: () => Promise<void>): Promise<void> {
-  // oxlint-disable-next-line no-await-in-loop -- as above
-  for (let attempt = 0; attempt < 4; attempt += 1) await once();
-}
-const vaults = (doc: VaultDoc): number => Object.keys(doc.tiers).length;
-
-/** A vault that three devices open, saved at the given hour, and what each of the two that stay does later. */
-async function shared(savedAt = 0) {
-  const [laptop, phone, third] = [await testDevice(), await testDevice(), await testDevice()];
-  const all = [laptop, phone, third];
-  let doc = await save(EMPTY_VAULT, { device: laptop, members: all, hours: savedAt }, "sk-live");
-  for (const device of [phone, third, laptop, phone])
-    // oxlint-disable-next-line no-await-in-loop -- one device after the other
-    doc = await upkeep(doc, { device, members: all, hours: savedAt });
-  for (const device of all)
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    expect(await read(doc, { device, members: all, hours: savedAt })).toBe("sk-live");
-  /** While all three are members. */
-  const among = (device: TestDevice, hours: number): Act => ({ device, members: all, hours });
-  /** Once the third one was removed. */
-  const act = (device: TestDevice, hours: number): Act => ({ device, members: [laptop, phone], hours, gone: third });
-  return { laptop, phone, third, doc, among, act };
-}
-
-/** The same device, except that it opens nothing sealed inside a generation. */
-function blind(device: TestDevice): TestDevice {
-  const inner = localKeyholder(device.deviceKey);
-  return {
-    ...device,
-    key: {
-      ...inner,
-      unwrap: async (wrap, gen, publicKey) => {
-        const handle = await inner.unwrap(wrap, gen, publicKey);
-        return handle === undefined ? undefined : { ...handle, open: async () => undefined };
-      },
-    },
-  };
-}
-const changed = (payload: string): string => (payload.startsWith("A") ? "B" : "A") + payload.slice(1);
-/** The same copy with every entry's sealed bytes changed and their signatures left as they were. */
-const damaged = (doc: VaultDoc): VaultDoc => ({
-  ...doc,
-  entries: Object.fromEntries(
-    Object.entries(doc.entries).map(([id, byTier]) => [
-      id,
-      Object.fromEntries(
-        Object.entries(byTier).map(([tier, item]) => [tier, { ...item, payload: changed(item.payload) }]),
-      ),
-    ]),
-  ),
 });
 
 describe("a new generation leaves no key behind", () => {
@@ -113,6 +36,7 @@ describe("a new generation leaves no key behind", () => {
       const { laptop, phone, doc: start, act } = await shared(savedAt);
       const sealed = await upkeep(start, act(phone, sealedAt));
       expect(resolveVault(sealed, contextAt(act(phone, sealedAt))).tier?.gen).toBe(2);
+      expect(heldIn(sealed, act(phone, sealedAt))).toBe(1);
       const acts = [act(laptop, 25), act(phone, 25)];
       const doc = await settle(sealed, acts);
       expect(await readAll(doc, acts)).toEqual(["sk-live", "sk-live"]);
@@ -156,6 +80,7 @@ describe("a new generation leaves no key behind", () => {
     const { laptop, phone, doc: start, act, among } = await shared();
     const twice = await save(await save(start, among(phone, 1), "sk-second"), among(laptop, 2), "sk-third");
     const acts = [act(phone, 3), act(laptop, 3)];
+    expect(heldIn(await upkeep(twice, act(phone, 3)), act(phone, 3))).toBe(3);
     const doc = await settle(twice, acts);
     expect(vaults(doc)).toBe(1);
     expect(await readAll(doc, acts)).toEqual(["sk-third", "sk-third"]);
@@ -182,12 +107,7 @@ describe("a vault started while the one with the key was out of reach", () => {
         among(third, 1),
         "sk-removed",
       );
-      let opened = await upkeep(EMPTY_VAULT, among(laptop, 1));
-      for (const device of [third, laptop, third])
-        // oxlint-disable-next-line no-await-in-loop -- one device after the other
-        opened = await upkeep(opened, among(device, 1));
-      opened = await save(await upkeep(opened, act(laptop, 1)), act(laptop, 1), "sk-current");
-      expect(resolveVault(opened, contextAt(act(laptop, 1))).tier?.gen).toBe(2);
+      const opened = await save(await startedAnew(laptop, third, among, act), act(laptop, 1), "sk-current");
       const doc = await settle(mergeVaults(written, opened, MESH), [act(laptop, 2)]);
       expect(await read(doc, act(laptop, 2))).toBe("sk-current");
       const other = await readEntry(doc, contextAt(act(laptop, 2)), "other");
@@ -236,5 +156,76 @@ describe("a key saved over another one", () => {
     for (const copy of copies.slice(0, -1))
       // oxlint-disable-next-line no-await-in-loop -- each copy in turn
       expect(await read(copy, among(phone, 5))).toBe("rolled-back");
+  });
+});
+
+const as = (device: TestDevice, members: readonly TestDevice[], hours: number): Act => ({ device, members, hours });
+
+describe("what a later vault does not carry", () => {
+  test("comes over, with what was replaced there, and the older vault goes", async () => {
+    const { laptop, phone, third, doc: start, among, act } = await shared();
+    const twice = await save(await save(start, among(laptop, 1), "sk-second"), among(laptop, 1), "sk-third");
+    const opened = await startedAnew(phone, third, among, act);
+    const acts = [act(phone, 2), act(laptop, 2)];
+    const doc = await settle(mergeVaults(twice, opened, MESH), acts);
+    expect(await readAll(doc, acts)).toEqual(["sk-third", "sk-third"]);
+    expect(vaults(doc)).toBe(1);
+  });
+
+  test("comes over although the clock of the device that brings it is behind the one that saved it", async () => {
+    const { laptop, phone, third, doc: start, among, act } = await shared(5);
+    const opened = await startedAnew(phone, third, among, act);
+    const doc = await settle(mergeVaults(start, opened, MESH), [act(phone, 2)]);
+    expect(await read(doc, act(laptop, 6))).toBe("sk-live");
+  });
+
+  test("does not come over when this device knows that it was replaced", async () => {
+    const { laptop, phone, third, doc: start, among, act } = await shared();
+    const next = await save(start, among(laptop, 1), "sk-next");
+    expect(await read(next, among(phone, 1))).toBe("sk-next");
+    const opened = await startedAnew(phone, third, among, act);
+    const doc = await settle(mergeVaults(start, opened, MESH), [act(phone, 2)]);
+    expect(await read(doc, act(phone, 2))).toBe("missing");
+  });
+
+  test("does not come over from a vault whose signer this device does not know; it stays", async () => {
+    const { laptop, phone, third } = await shared();
+    const all = [laptop, phone, third];
+    let other = await save(EMPTY_VAULT, as(third, all, 1), "sk-unknown");
+    for (const device of [laptop, phone, third, laptop, phone])
+      // oxlint-disable-next-line no-await-in-loop -- one device after the other
+      other = await upkeep(other, as(device, all, 1));
+    // The laptop's own wrap for the phone, as after the phone's key was sealed by both.
+    const tier = Object.keys(other.tiers)[0] ?? "";
+    const { [phone.signPub]: _sealed, ...rest } = other.wraps[tier] ?? {};
+    other = await upkeep({ ...other, wraps: { [tier]: rest } }, as(laptop, all, 1));
+    const known = [laptop, phone];
+    const opened = await upkeep(await upkeep(EMPTY_VAULT, as(phone, known, 2)), as(laptop, known, 2));
+    const doc = await upkeep(mergeVaults(other, opened, MESH), as(phone, known, 3));
+    expect(await read(doc, as(phone, known, 3))).toBe("missing");
+    expect(vaults(doc)).toBe(2);
+  });
+
+  test("stays where the same entry was saved again in the older vault", async () => {
+    const { laptop, phone, doc: start, among, act } = await shared();
+    const sealed = await upkeep(start, act(phone, 1));
+    const [tier] = Object.keys(start.tiers);
+    const again = await sealedAgain(start, among(laptop, 2), 3, "sk-again");
+    const doc = await settle(mergeVaults(again, sealed, MESH), [act(phone, 3), act(laptop, 3)]);
+    expect(Object.keys(doc.tiers)).toContain(tier ?? "none");
+    expect(await values(doc, act(laptop, 3))).toEqual(["sk-again", "sk-live"]);
+  });
+
+  test("stays although somebody files the same entry under the later vault without its signature", async () => {
+    const { laptop, third, doc: start, among, act } = await shared();
+    const opened = await startedAnew(laptop, third, among, act);
+    const later = resolveVault(opened, contextAt(act(laptop, 1))).tier?.id ?? "";
+    const [id, byTier] = Object.entries(start.entries)[0] ?? ["", {}];
+    const [envelope] = Object.values(byTier);
+    if (envelope === undefined) throw new Error("no entry");
+    const both = { ...start, tiers: { ...start.tiers, ...opened.tiers }, wraps: { ...start.wraps, ...opened.wraps } };
+    const filed = { ...both, entries: { [id]: { ...byTier, [later]: { ...envelope, gen: 2, rev: 9 } } } };
+    const doc = await settle(mergeVaults(filed, EMPTY_VAULT, MESH), [act(laptop, 2)]);
+    expect(await read(doc, act(laptop, 2))).toBe("sk-live");
   });
 });
