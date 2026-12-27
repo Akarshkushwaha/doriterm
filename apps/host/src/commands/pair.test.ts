@@ -6,11 +6,12 @@ import {
   formatPairingCode,
 } from "@doriface/crypto";
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderUnicodeCompact } from "uqr";
 import { listenControl } from "../control.ts";
+import { PAIRED_ALREADY } from "../state/first-device.ts";
 import { loadHostIdentity } from "../state/host-keys.ts";
 import { INVITES, PairingStore, pendingToWire } from "../state/pairing.ts";
 import { meshJoinCommand } from "./mesh-join.ts";
@@ -140,6 +141,23 @@ test("a running host too old to ask, or to make the invite's file, gets no link 
       control.stop();
     }
     expect(text).not.toContain("pair#");
+  });
+});
+
+test("without a running host, pair opens no offer and says that the host asks there", async () => {
+  await withStateDir("dh-pair-no-host-", async (dir) => {
+    let text = "";
+    const run = inTerminal(() => pairCommand(["--no-qr", "--state-dir", dir], (chunk) => void (text += chunk)));
+    await expect(run).rejects.toThrow("doriface-host is not running on this state dir: it asks here");
+    expect([new PairingStore(dir).read(), text]).toEqual([undefined, ""]);
+  });
+});
+
+test("--auto is refused while the record of this host's mesh cannot be read, as a machine may be connected", async () => {
+  await withStateDir("dh-pair-unreadable-", async (dir) => {
+    writeFileSync(join(dir, "mesh.json"), "{ not json", { mode: 0o600 });
+    await expect(pairCommand(["--auto", "--state-dir", dir], () => {})).rejects.toThrow(PAIRED_ALREADY);
+    expect(new PairingStore(dir).read()).toBeUndefined();
   });
 });
 
