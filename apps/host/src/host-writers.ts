@@ -80,7 +80,10 @@ export function coreWriters({
   let git: GitFactsPublisher | undefined;
   let meshDoc: MeshStatusPublisher | undefined;
   let offers: MeshOfferService | undefined;
-  const skill = options.skill === undefined ? undefined : skillHooks(options.skill, () => info?.refresh(), options.log);
+  const skill =
+    options.skill === undefined
+      ? undefined
+      : skillHooks(options.skill, () => info?.refresh(), options.log, options.skillTimer);
   if (options.skillAtStart === "update") void skill?.refreshOutdated();
   // A one-line join command (Connect a device > Computer, #668, #2949): a client asks for a mesh offer through a core document, and the host answers it.
   const meshOffer = async ({ client, own }: { readonly client: boolean; readonly own: boolean }) => {
@@ -177,7 +180,6 @@ export function coreWriters({
       startIfInMesh();
       void meshDoc?.tick();
     },
-    started: (): boolean => info !== undefined,
     skillChanged: skill?.changed,
     meshOffersReady: () => offers?.ready ?? Promise.resolve(),
     hostInfoSettled: () => info?.settled ?? Promise.resolve(),
@@ -189,6 +191,6 @@ export function coreWriters({
       stopping = true;
       return stopWriter(meshDoc);
     },
-    stopOthers: () => Promise.all([stopWriter(info), stopWriter(git), stopWriter(offers)]),
+    stopOthers: () => Promise.all([stopWriter(info), stopWriter(git), stopWriter(offers), skill?.stop()]),
   };
 }
