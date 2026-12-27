@@ -3,7 +3,7 @@ import {
   BrowserChannel,
   browsableUrl,
   isBrowserBounds,
-  isHandedTurn,
+  isPageGiven,
   parseBrowserCommand,
   parseKeyChords,
 } from "../shared/browser.ts";
@@ -64,12 +64,12 @@ export function registerBrowserIpc(
     assertAppFrame(event, origin);
     return turns.list;
   });
-  ipcMain.handle(BrowserChannel.handOver, (event, turn: unknown) => {
+  ipcMain.handle(BrowserChannel.handOver, (event, page: unknown) => {
     assertAppFrame(event, origin);
-    if (!isHandedTurn(turn)) throw new Error("a hand-over names its pane, itself, who asks and why");
-    turns.begin(turn);
+    if (!isPageGiven(page)) throw new Error("a hand-over names its pane, itself, who asks and why");
+    turns.begin(page, views.contents(page.pane)?.getURL(), Date.now());
     agents.close();
-    void views.renew(turn.pane);
+    void views.renew(page.pane);
     return turns.list;
   });
   ipcMain.handle(BrowserChannel.handedPage, (event, id: unknown) => {

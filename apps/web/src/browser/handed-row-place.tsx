@@ -67,6 +67,8 @@ export default function HandedRowPlace() {
         key={turn.id}
         by={turn.by}
         reason={turn.reason}
+        site={turn.site}
+        since={turn.since}
         gone={!panes.has(turn.pane)}
         more={out.filter((each) => each.id !== turn.id).length}
         failed={failed}

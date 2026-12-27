@@ -12,9 +12,10 @@ import { join } from "node:path";
 import { scratchHcSession } from "./hc-session.ts";
 import { launchOptions, pressNewTab } from "./launch.ts";
 
-/** The first pane, and the one beside it. */
+/** The first pane, the one beside it, and one in another workspace, which a spec adds with `elsewhere`. */
 export const HOLD = "local/tb-b/p-b";
 export const BESIDE = "local/tb-b/p-c";
+export const ELSEWHERE = "local/tb-d/p-d";
 
 export const keyOf = (secret: string): string => createHash("sha256").update(secret).digest("hex");
 
@@ -190,7 +191,14 @@ export async function openAgentPanes(serve: RequestListener) {
     type: "block",
     content: { mod: "doriterm.browser", props: { url: `${base}${path}` } },
   });
-  const layout = (...children: object[]): void =>
+  const elsewhere = {
+    id: "spc-d",
+    name: "docs",
+    folder: "",
+    tabs: [{ id: "tb-d", name: "guide", root: { id: "s-d", type: "row", children: [block("p-d", "/other")] } }],
+  };
+  /** The first workspace's tab with these panes, and whatever workspaces come after it. */
+  const layout = (children: readonly object[], ...others: readonly object[]): void =>
     setDoc("herdr-app", {
       spaces: [
         {
@@ -199,6 +207,7 @@ export async function openAgentPanes(serve: RequestListener) {
           folder: "",
           tabs: [{ id: "tb-b", name: "page", root: { id: "s-b", type: "row", children } }],
         },
+        ...others,
       ],
     });
   /** Starts the app on this rig's profile; again, it ends the one before and starts it anew. */
@@ -211,10 +220,10 @@ export async function openAgentPanes(serve: RequestListener) {
   const { app, page } = await launch();
   await page.getByRole("button", { name: "Use this computer" }).click({ timeout: 60_000 });
   await pressNewTab(page, { timeout: 60_000 });
-  layout(block("p-b", "/"), block("p-c", "/other"));
+  layout([block("p-b", "/"), block("p-c", "/other")]);
   await page.getByRole("button", { name: /^web 1 tabs?$/ }).click({ timeout: 30_000 });
   await expect.poll(() => viewUrls(app), { timeout: 30_000 }).toEqual([`${base}/`, `${base}/other`]);
   const shoot = async (name: string, at = page): Promise<void> =>
     writeFileSync(test.info().outputPath(`${name}.png`), await at.screenshot());
-  return { app, page, base, call, setDoc, hold, setHold, portOf, block, layout, launch, shoot };
+  return { app, page, base, call, setDoc, hold, setHold, portOf, block, elsewhere, layout, launch, shoot };
 }

@@ -31,6 +31,8 @@ const draw = (props: Partial<ComponentProps<typeof HandedRow>>): Promise<void> =
       <HandedRow
         by="t7"
         reason="Sign in"
+        site="https://github.com"
+        since={new Date(2026, 11, 27, 23, 14).getTime()}
         gone={false}
         more={0}
         failed={false}
@@ -48,6 +50,9 @@ test("the row names the agent and its request while the pane is there, and neith
   expect(told()).toContain("Sign in");
   expect(told()).not.toMatch(/\d+ more/);
   await draw({ gone: true, more: 2 });
+  // Somebody who comes back the next morning reads which page it was, and since when.
+  expect(told()).toContain("https://github.com");
+  expect(told()).toMatch(/27.*(11|23):14/);
   expect(told()).not.toContain("t7");
   expect(told()).not.toContain("Sign in");
   expect(told()).toMatch(/\b2 more/);

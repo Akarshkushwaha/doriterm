@@ -111,7 +111,7 @@ function withTurns(contents: (id: string) => PaneContents | undefined, saved: un
     turns,
     saved: () => written,
     handOver: (pane: string) => {
-      turns.begin({ pane, id: `h-${pane}`, by: "t7", reason: "Sign in" });
+      turns.begin({ pane, id: `h-${pane}`, by: "t7", reason: "Sign in" }, "https://x.example/in?code=1", 5);
       gateway.close();
     },
     giveBack: (pane: string) => {
@@ -162,7 +162,9 @@ test("a pane that is gone, and an app started again, leave every other pane clos
     const asked = person.gateway.grant("tb/p2", keyOf("s"));
     await settled();
     expect(person.gateway.granted("tb/p2")).toBe(false);
-    expect(person.turns.list).toEqual([{ pane: "tb/p1", id: "h-tb/p1", by: "t7", reason: "Sign in" }]);
+    expect(person.turns.list).toEqual([
+      { pane: "tb/p1", id: "h-tb/p1", by: "t7", reason: "Sign in", since: 5, site: "https://x.example" },
+    ]);
 
     person.giveBack("tb/p1");
     expect((await asked).port).toBeGreaterThan(0);
@@ -191,7 +193,8 @@ test("each page handed over needs a press of its own", async () => {
 
 test("a hand-over that cannot be saved asks nobody", () => {
   const turns = new HandedTurns(undefined, () => false);
-  expect(() => turns.begin({ pane: "tb/p1", id: "h1", by: "t7", reason: "Sign in" })).toThrow("could not be saved");
+  const page = { pane: "tb/p1", id: "h1", by: "t7", reason: "Sign in" };
+  expect(() => turns.begin(page, undefined, 5)).toThrow("could not be saved");
   expect(turns.list).toEqual([]);
 });
 

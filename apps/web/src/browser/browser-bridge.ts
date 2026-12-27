@@ -33,11 +33,17 @@ export interface PageState {
 export type HandedPage = "ready" | "failed" | "blank";
 
 /** A page an agent gave to the person: the pane it was in, the hand-over's own id, who asks and why. */
-export interface HandedTurn {
+export interface PageGiven {
   readonly pane: string;
   readonly id: string;
   readonly by: string;
   readonly reason: string;
+}
+
+/** The person's turn on it as the desktop app keeps it: since when, and the page's scheme and host. */
+export interface HandedTurn extends PageGiven {
+  readonly since: number;
+  readonly site: string | null;
 }
 
 export interface DesktopBrowser {
@@ -63,7 +69,7 @@ export interface DesktopBrowser {
    * Gives a page to the person until `giveBack`: the app keeps the turn, cuts every agent off, closes the page and loads
    * its address in a new one. Asked again it loads anew only a page that did not load. Answers with `turns`.
    */
-  handOver?(turn: HandedTurn): Promise<readonly HandedTurn[]>;
+  handOver?(page: PageGiven): Promise<readonly HandedTurn[]>;
   /** How that load went, once it is known. */
   handedPage?(id: string): Promise<HandedPage>;
   giveBack?(id: string): Promise<readonly HandedTurn[]>;
@@ -132,7 +138,7 @@ export function desktopBrowser(scope: object = globalThis): DesktopBrowser | nul
     ...(typeof Reflect.get(browser, "turns") === "function"
       ? {
           turns: () => Reflect.apply(Reflect.get(browser, "turns"), browser, []),
-          handOver: (turn: HandedTurn) => Reflect.apply(Reflect.get(browser, "handOver"), browser, [turn]),
+          handOver: (page: PageGiven) => Reflect.apply(Reflect.get(browser, "handOver"), browser, [page]),
           handedPage: async (id: string) => {
             const page: unknown = await Reflect.apply(Reflect.get(browser, "handedPage"), browser, [id]);
             return page === "ready" || page === "blank" ? page : "failed";

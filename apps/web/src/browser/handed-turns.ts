@@ -1,6 +1,6 @@
 import { withReturn } from "@doriface/protocol/panels";
 import { ValueStore } from "../storage/value-store.ts";
-import type { DesktopBrowser, HandedTurn } from "./browser-bridge.ts";
+import type { DesktopBrowser, HandedTurn, PageGiven } from "./browser-bridge.ts";
 import type { EditHold } from "./page-handover.tsx";
 
 interface Handed {
@@ -38,15 +38,15 @@ export function stripInView(pane: string, seen: boolean): void {
   change({ inView: new Set(seen ? [...others, pane] : others) });
 }
 
-export const handOver = async (browser: DesktopBrowser, turn: HandedTurn): Promise<void> => {
-  if (browser.handOver !== undefined) change({ turns: await browser.handOver(turn) });
+export const handOver = async (browser: DesktopBrowser, page: PageGiven): Promise<void> => {
+  if (browser.handOver !== undefined) change({ turns: await browser.handOver(page) });
 };
 
 /**
  * The person's press: the agent is told in the pane's hold, and the desktop app opens the panes again. A pane that is gone
  * has no hold; whoever asked has heard that its page went. Not written, nothing changes and the page is still theirs.
  */
-export async function giveBack(browser: DesktopBrowser, { pane, id }: HandedTurn): Promise<void> {
+export async function giveBack(browser: DesktopBrowser, { pane, id }: PageGiven): Promise<void> {
   change({ giving: pane });
   try {
     await handedTurns.value.panes.get(pane)?.((ui, address) => withReturn(ui, address, id, Date.now()));

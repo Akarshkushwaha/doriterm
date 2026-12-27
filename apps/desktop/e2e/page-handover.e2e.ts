@@ -6,6 +6,7 @@ import {
   BESIDE,
   cdpClient,
   closeAgentPanes,
+  ELSEWHERE,
   HOLD,
   keyOf,
   openAgentPanes,
@@ -109,11 +110,11 @@ async function driven() {
     const send = (method: string, params: object) => agent.send(method, params, String(attached["sessionId"]));
     return { send, closed: agent.closed, end: agent.end, url: String(Reflect.get(Object(target), "url")) };
   };
-  /** An agent that asks for the pane beside the person's page is told that it stays closed. */
-  const refused = async (secret: string): Promise<void> => {
-    ask(BESIDE, "t8", secret);
-    await expect.poll(() => hold(BESIDE)["waits"], { timeout: 30_000 }).toBe("person");
-    expect(portOf(BESIDE)).toBeUndefined();
+  /** An agent that asks for another pane than the person's is told that it stays closed. */
+  const refused = async (secret: string, pane = BESIDE): Promise<void> => {
+    ask(pane, "t8", secret);
+    await expect.poll(() => hold(pane)["waits"], { timeout: 30_000 }).toBe("person");
+    expect(portOf(pane)).toBeUndefined();
   };
   const give = (id: string): void => setHold(HOLD, { kind: "human", handover: handover(id) });
   ask(HOLD, "t7", "first");
@@ -229,20 +230,30 @@ test("a page that cannot be loaded anew is gone all the same, and the person can
 
 test("however the pane goes, no pane opens to an agent until the person's press", async () => {
   test.setTimeout(150_000);
-  const { app, page, base, setDoc, block, layout, launch, shoot, opened, refused, give, agent } = await driven();
+  const { app, page, base, setDoc, block, elsewhere, layout, launch, shoot, ask, opened, refused, give, agent } =
+    await driven();
+  // Another agent works in another workspace of the window.
+  layout([block("p-b", "/"), block("p-c", "/other")], elsewhere);
+  await page.getByRole("button", { name: /^docs 1 tabs?$/ }).click({ timeout: 30_000 });
+  ask(ELSEWHERE, "t9", "elsewhere");
+  const far = await opened(ELSEWHERE, "elsewhere");
+  await page.getByRole("button", { name: /^web 1 tabs?$/ }).click();
   give("h1");
-  await agent.closed;
+  await Promise.all([agent.closed, far.closed]);
+  await refused("elsewhere again", ELSEWHERE);
   await expect(stripOf(page).getByRole("button", GIVE)).toBeVisible({ timeout: 30_000 });
   // A program takes the pane out of the layout and its hold out of the document.
-  layout(block("p-c", "/other"));
+  layout([block("p-c", "/other")], elsewhere);
   setDoc("doriterm.ui", { holds: {} });
   const row = rowOf(page);
   await expect(row).toContainText("The page is closed. Give the browser back to agents?", { timeout: 30_000 });
+  await expect(row).toContainText(`${base} was handed to you`);
   await expect.poll(() => viewUrls(app)).toEqual([`${base}/other`]);
   await shoot("1-pane-gone");
   await refused("gone");
+  await refused("gone, elsewhere", ELSEWHERE);
   // It puts the pane back: the page is the person's again.
-  layout(block("p-b", "/"), block("p-c", "/other"));
+  layout([block("p-b", "/"), block("p-c", "/other")], elsewhere);
   await expect(stripOf(page)).toBeVisible({ timeout: 30_000 });
   await expect(row).toHaveCount(0);
   await refused("put back");

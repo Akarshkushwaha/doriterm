@@ -1,4 +1,10 @@
-import { isHandedTurn, type HandedTurn } from "../shared/browser.ts";
+import { browsableUrl, isHandedTurn, type HandedTurn, type PageGiven } from "../shared/browser.ts";
+
+/** A page's scheme and host, all the app keeps of its address; null when it has no web address. */
+const siteOf = (address: string | undefined): string | null => {
+  const url = browsableUrl(address);
+  return url === null ? null : new URL(url).origin;
+};
 
 /**
  * The pages agents gave to the person that they have not given back (#5510), one for each pane. The app keeps them itself
@@ -18,9 +24,11 @@ export class HandedTurns {
     return [...this.#turns.values()];
   }
 
-  /** Begins the person's turn; one under way on that pane goes on as it is. */
-  begin(turn: HandedTurn): void {
-    if (this.#turns.has(turn.pane)) return;
+  /** Begins the person's turn on a page at `address`; one under way on that pane goes on as it is. */
+  begin(page: PageGiven, address: string | undefined, since: number): void {
+    if (this.#turns.has(page.pane)) return;
+    const { pane, id, by, reason } = page;
+    const turn = { pane, id, by, reason, since, site: siteOf(address) };
     if (!this.#save([...this.list, turn])) throw new Error("the hand-over could not be saved, so nobody is asked");
     this.#turns.set(turn.pane, turn);
   }

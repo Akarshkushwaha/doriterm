@@ -6,8 +6,15 @@ import type { HandedTurn } from "./browser-bridge.ts";
 import HandedRowPlace from "./handed-row-place.tsx";
 import { handedTurns, pageOpened, stripInView } from "./handed-turns.ts";
 
-const first: HandedTurn = { pane: "tb/p1", id: "h1", by: "t7", reason: "Sign in" };
-const second: HandedTurn = { pane: "tb/p2", id: "h2", by: "t8", reason: "Press Pay" };
+const first: HandedTurn = {
+  pane: "tb/p1",
+  id: "h1",
+  by: "t7",
+  reason: "Sign in",
+  since: 1,
+  site: "https://github.com",
+};
+const second: HandedTurn = { pane: "tb/p2", id: "h2", by: "t8", reason: "Press Pay", since: 2, site: null };
 /** The desktop app, as the page sees it: it alone keeps the turns. */
 let turns: readonly HandedTurn[] = [];
 let host: HTMLElement;
