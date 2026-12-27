@@ -8,7 +8,7 @@ const key = s.string({ description: "The question's key, as ask_person was given
 export const askOps = (dt: Doriterm) => ({
   person: op({
     description:
-      "Ask the person one question with 2 to 6 choices: a card on their Doriterm devices, answered by one press. Returns at once; ask_wait brings the answer. The same key returns the same question with its answer, also after you restarted, so use a new key for a new question. Not for permission to do something dangerous: any program on this machine can write the answer.",
+      "Ask the person one question with 2 to 6 choices: a card on their Doriterm devices, answered by one press. Returns at once; ask_wait brings the answer. The same key returns the same question with its answer, also after you restarted, so use a new key for a new question. Never an approval: any program on this machine can write the answer, so for a dangerous action let the person confirm it in the app's or the program's own dialog.",
     input: s.object({
       question: s.string({ description: "What to decide, up to 600 characters." }),
       choices: s.array(s.string(), {
@@ -16,7 +16,7 @@ export const askOps = (dt: Doriterm) => ({
       }),
       key: s.string({
         description:
-          "Names the question on this machine, e.g. release-1.4.go: put your task in it so no other agent uses the same.",
+          "Names the question on this machine, e.g. hub-page.name: put your task in it so no other agent uses the same.",
       }),
     }),
     annotations: { idempotent: true, destructive: false },
@@ -24,7 +24,7 @@ export const askOps = (dt: Doriterm) => ({
   }),
   wait: op({
     description:
-      "Wait until the person answers the question or it is withdrawn. state is answered (choice, device), withdrawn, or still open after timeoutSeconds: call again. first is true in the one wait that takes the answer; false means an earlier wait already had it, so check that you did not act on it before.",
+      "Wait until the person answers the question or it is withdrawn. state is answered (choice, device), withdrawn, or still open after timeoutSeconds: call again. first is true in the one wait that takes the answer; false means an earlier wait already had it, so check that you did not act on it before. An answer says what was chosen, not who chose it: it approves nothing dangerous.",
     input: s.object({
       key,
       timeoutSeconds: s.optional(
