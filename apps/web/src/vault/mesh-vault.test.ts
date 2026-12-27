@@ -44,7 +44,7 @@ async function device(
     storage: memoryStore(),
     now: base.now,
   };
-  return { me, vault: new MeshVault(deps) };
+  return { me, vault: new MeshVault(deps), startsAgain: () => new MeshVault(deps) };
 }
 
 describe("the Soniox entry through the mesh vault", () => {
@@ -326,6 +326,46 @@ describe("a round that loses a race on one of two machines and then the connecti
     expect((await laptop.vault.sonioxKey())?.apiKey).toBe("sk-next");
     await laptop.vault.saveSoniox(keyNamed("sk-last"));
     expect((await laptop.vault.sonioxKey())?.apiKey).toBe("sk-last");
+  });
+
+  test("refuses the older vault once its page starts again, when the new one was stored there", async () => {
+    const [one, two] = [machine(), machine()];
+    const [members, before]: [string[], string[]] = [[], []];
+    const phone = await device(two, () => before);
+    const gone = await device(two, () => before);
+    const tablet = await device(one, () => members);
+    let armed = false;
+    const raced: VaultReplica = {
+      ...two,
+      set: async (value, version) => {
+        if (armed) {
+          armed = false;
+          await gone.vault.sync();
+          await phone.vault.sync();
+        }
+        return two.set(value, version);
+      },
+    };
+    const laptop = await device(one, () => members, undefined, [one, raced]);
+    members.push(laptop.me.signPub, phone.me.signPub, tablet.me.signPub);
+    before.push(laptop.me.signPub, phone.me.signPub, gone.me.signPub);
+    await laptop.vault.saveSoniox(keyNamed("sk-first"));
+    await phone.vault.sync();
+    await laptop.vault.sync();
+    const older = (await one.get()).value;
+
+    // The laptop seals the vault to the tablet, which only the first machine knows, and so writes to both.
+    await tablet.vault.sync();
+    armed = true;
+    await laptop.vault.sync();
+    const sealed = Object.values(parseVaultDoc((await two.get()).value).tiers);
+    expect(Math.max(...sealed.map(({ body }) => JSON.parse(body).gen))).toBe(2);
+
+    await one.set(older, (await one.get()).version);
+    await two.set(older, (await two.get()).version);
+    const page = laptop.startsAgain();
+    await page.sync();
+    expect(await page.sonioxKey()).toBeUndefined();
   });
 });
 
