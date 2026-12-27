@@ -69,6 +69,7 @@ test.each(["the host the app runs", "a host running as a service"])(
   "an assistant paired from the app reads terminals over MCP and does nothing else: %s",
   async (route) => {
     const owner = createHostOwner({
+      command: { file: "never-started", args: [] },
       runningEndpoint: () => (route === "the host the app runs" ? { url: host.url, token } : undefined),
       stateDir: () => stateDir,
       startWithoutOffer: () => Promise.reject(new Error("a host is running already")),
