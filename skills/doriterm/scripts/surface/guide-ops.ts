@@ -26,13 +26,18 @@ const dotted = ({ path }: Entry): string => path.join(".");
 const callList = (calls: readonly Entry[]): string =>
   calls.map((each) => `  ${dotted(each)}: ${each.op.description.split("\n")[0] ?? ""}`).join("\n");
 
+/** The names a call's first word can have: workspace, browser, hc, ... */
+const groupsOf = (calls: readonly Entry[]): readonly string[] => [
+  ...new Set(calls.flatMap(({ path: [group = "", ...rest] }) => (rest.length > 0 ? [group] : []))),
+];
+
 const index = (guides: readonly Guide[], calls: readonly Entry[]): string =>
   [
     "guides:",
     ...guides.map(({ topic, title }) => `  ${topic}: ${title}`),
     "",
     "groups of calls:",
-    `  ${[...new Set(calls.flatMap(({ path }) => (path.length > 1 ? [path[0]] : [])))].join(", ")}`,
+    `  ${groupsOf(calls).join(", ")}`,
     "",
     `${CLI} guide <topic> prints a guide, guide <group> its calls, guide <group>.<call> one call.`,
   ].join("\n");
@@ -72,7 +77,11 @@ const answer = (guides: readonly Guide[], calls: readonly Entry[], about: string
   // A call only the SDK has is described where the guides name it.
   const said = naming(guides, about.trim().replace(/^dt\./, "").replace(/\(.*$/s, ""));
   if (said !== "") return said;
-  const near = nearest(asked, [...guides.map(({ topic }) => topic), ...calls.map(dotted)]);
+  const near = nearest(asked, [
+    ...guides.map(({ topic }) => topic),
+    ...groupsOf(calls),
+    ...calls.map(dotted),
+  ]);
   throw fail(
     "not_found",
     "no_guide",

@@ -54,11 +54,15 @@ describe("guide", () => {
     expect(await guide("dt.browser.connect()")).toContain("[browser]");
   });
 
-  test("a misspelled name is refused with the nearest one", async () => {
-    await expect(guide("brwoser")).rejects.toMatchObject({
+  test.each([
+    ["a topic", "brwoser", "browser"],
+    ["a group", "workspce", "workspace"],
+    ["a call", "mesh.staus", "mesh.status"],
+  ])("a misspelled name of %s is refused with the nearest one", async (_kind, typed, meant) => {
+    await expect(guide(typed)).rejects.toMatchObject({
       kind: "not_found",
       code: "no_guide",
-      hint: expect.stringContaining("did you mean browser?"),
+      hint: expect.stringContaining(`did you mean ${meant}?`),
     });
   });
 
@@ -80,6 +84,18 @@ describe("guide on the command line", () => {
     expect(guideArgv(["guide", "browser", "open"])).toEqual(["guide", "--about", "browser open"]);
     expect(guideArgv(["guide", "--help"])).toEqual(["guide", "--help"]);
     expect(guideArgv(["mesh", "status"])).toEqual(["mesh", "status"]);
+  });
+
+  test("prints the reference file and not a byte more", async () => {
+    const cli = join(import.meta.dir, "..", "cli.ts");
+    const run = Bun.spawn([process.execPath, cli, "guide", "mesh"], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [printed, code] = await Promise.all([new Response(run.stdout).text(), run.exited]);
+
+    expect(code).toBe(0);
+    expect(printed).toBe(await reference("references/mesh.md"));
   });
 
   test("the text is shown, not the JSON around it", () => {

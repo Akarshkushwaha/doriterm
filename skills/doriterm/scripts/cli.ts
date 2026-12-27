@@ -10,7 +10,10 @@ import { runCli } from "./vendor/surface/cli.ts";
 await using dt = connect();
 const argv = guideArgv(Bun.argv.slice(2));
 process.exitCode = await runCli(doritermSurface(dt), argv, {
-  out: (text) => void process.stdout.write(`${guideShown(argv, text)}\n`),
+  out: (text) => {
+    const shown = guideShown(argv, text);
+    process.stdout.write(shown.endsWith("\n") ? shown : `${shown}\n`);
+  },
   // Usage lines and hints print the command that runs this file; no binary by this skill's name exists.
   cli: `bun ${import.meta.path.startsWith(homedir()) ? `~${import.meta.path.slice(homedir().length)}` : import.meta.path}`,
 });
