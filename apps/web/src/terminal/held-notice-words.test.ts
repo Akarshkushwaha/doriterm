@@ -1,6 +1,6 @@
 import type { MachineView } from "@doriface/protocol";
 import { expect, test } from "bun:test";
-import { checkFirst, unknownNotice } from "./held-notice.tsx";
+import { checkFirst, unknownNotice } from "./held-notice-words.ts";
 import type { Hold } from "./typing-state.ts";
 
 const hold = (why: Hold["why"], longer = false): Hold => ({
