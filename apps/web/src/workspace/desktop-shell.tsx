@@ -43,7 +43,6 @@ import { QuietBusy } from "../terminal/quiet-busy.tsx";
 import { usePaneSends } from "./pane-sends.ts";
 import { SplitPanes } from "./split-panes.tsx";
 import { useTabRename } from "./tab-rename.tsx";
-import { useRenameMigration } from "./rename-migration.ts";
 import { DesktopStatusBar } from "./desktop-status-bar.tsx";
 import { resolveMediumPanels } from "./medium-drawers.ts";
 import { TabletKeys } from "./tablet-keys.tsx";
@@ -306,7 +305,6 @@ export function DesktopShell(props: DesktopShellProps) {
     openTerminal(address);
     closeDrawer();
   };
-  useRenameMigration(loaded && layout.restored, layout.tabs, terminals, connection);
   useArrivalReady(
     workspaceSettled(loaded, { open: layout.tabs.map((tab) => tab.key), restored: layout.restored }, live.length),
   );

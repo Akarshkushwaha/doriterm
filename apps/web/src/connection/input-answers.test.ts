@@ -25,7 +25,10 @@ function rig() {
     },
     () => false,
     false,
-    { movesAgain: (long) => void moved.push(long ? "long" : "short"), stoodStill: () => Promise.resolve(false) },
+    {
+      movesAgain: (long) => void moved.push(long ? "long" : "short"),
+      stoodFor: () => Promise.resolve({ atMostMs: Number.POSITIVE_INFINITY, surely: false }),
+    },
     (what) => news.push(what),
   );
   return {
@@ -33,7 +36,7 @@ function rig() {
     questions,
     news,
     moved,
-    key: (nth: number) => answers.wrote(nth, { kind: "key", last: nth, late: () => undefined }),
+    key: (nth: number) => answers.wrote(nth, { kind: "key", large: false, last: nth, late: () => undefined }),
     answer: async (nth = questions.length - 1) => {
       questions[nth]?.resolve(null);
       await settled();

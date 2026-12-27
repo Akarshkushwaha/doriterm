@@ -83,14 +83,16 @@ test("a silence of 5 s: the session is carried on with every key", () => {
   expect([input.endsAt(0), notices]).toEqual([null, []]);
 });
 
-test("a key the host has is not told as not sent, however old it is", () => {
+test("a key the host has is not told as not sent, however old it is", async () => {
   const { input, terminal, other } = session();
   const { held, notices } = terminal();
   held.send("l");
   jest.advanceTimersByTime(5 * KEY_LATE_MS);
   other();
+  expect(input.endsAt(1)).toBeNull();
+  await Promise.resolve();
   // Late it may well be: the line kept its question for 50 s.
-  expect([input.endsAt(1), notices]).toEqual([null, ["late"]]);
+  expect(notices).toEqual(["late"]);
 });
 
 test("what stands before the old key still goes, and every terminal with input from there on is told once", () => {

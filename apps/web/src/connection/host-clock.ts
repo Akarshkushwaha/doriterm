@@ -20,6 +20,10 @@ const ASK_AGAIN_MS = 10_000;
 const AGAIN_AFTER_MS = 1_000;
 /** The host's clock may move in steps of a second (contract v1.15). */
 const STEP_MS = 1_000;
+/** For rounding on both sides. The two ways and the drift are counted by themselves. */
+const ROUNDING_MS = 50;
+/** Readings kept to compare with, oldest first: one a minute while the person types. */
+const READINGS = 20;
 /** From this age on the page has always warned about a key it slept with, whatever the host. */
 const WARNED_FROM_MS = 45_000;
 /** A line silent for longer is given up long before. */
@@ -32,6 +36,13 @@ interface Answer {
   /** How far `ahead` can be too small. */
   readonly wayMs: number;
   readonly at: Moment;
+}
+
+/** How long a host's clock has stood still since a moment, as it does while its computer is suspended. */
+export interface Stood {
+  readonly atMostMs: number;
+  /** It surely did, and longer than its steps. */
+  readonly surely: boolean;
 }
 
 /** What a mark needs from the clock of the host its terminal runs behind. */
@@ -60,10 +71,8 @@ export class HostClock {
   #better: Answer | undefined;
   #usedAt = Number.NEGATIVE_INFINITY;
   #askedAt = Number.NEGATIVE_INFINITY;
-  /** The last answer that came, used or not. */
-  #heard: Answer | undefined;
-  /** When it was last heard that this clock had stood still while the page did not run either. */
-  #stoodUntil: Moment | undefined;
+  /** The answers that came, used or not. */
+  readonly #readings: Answer[] = [];
   #waiting: (() => void)[] = [];
   /** The question asked last, while it is out. */
   #question: { readonly at: Moment; readonly again: ReturnType<typeof setTimeout> } | undefined;
@@ -113,7 +122,10 @@ export class HostClock {
       (error) => {
         if (over()) return;
         // Whoever waits asks again. Nothing else would make them: the line may have come back within milliseconds.
-        if (saysNoLine(error)) return void setTimeout(this.#answered, AGAIN_AFTER_MS);
+        if (saysNoLine(error)) {
+          this.#heardOf();
+          return void setTimeout(this.#answered, AGAIN_AFTER_MS);
+        }
         this.#set(null);
         return this.#tell();
       },
@@ -139,32 +151,42 @@ export class HostClock {
   }
 
   /**
-   * Whether this clock and the page both stood still for a while since a moment, as on one laptop that sleeps with the
-   * host in a virtual machine: then neither knows how old input is that was on its way. Asks, and answers with that. A host
-   * without a clock (before contract v1.15) cannot say: only old input counts there.
+   * How long this clock has stood still since a moment: by what a new reading lags behind the last one from before, and by
+   * all that the two can be wrong. Without such a pair, nobody knows. A host without a clock (before contract v1.15) cannot
+   * say either: there old input alone counts as sure.
    */
-  async stoodStill(since: Moment): Promise<boolean> {
-    if (this.#answer === null) return ageMs(since) >= WARNED_FROM_MS;
-    if (this.#heard === undefined) return false;
+  async stoodFor(since: Moment): Promise<Stood> {
+    const unknown = (): Stood => ({
+      atMostMs: Number.POSITIVE_INFINITY,
+      surely: this.#answer === null && ageMs(since) >= WARNED_FROM_MS,
+    });
+    if (this.#answer === null) return unknown();
+    const before = this.#readings.findLast(({ at }) => at.ticks <= since.ticks);
+    const last = this.#readings.at(-1);
+    const out = this.#question !== undefined;
+    await this.#nextReading();
+    // One that stood on the line says too little.
+    if (out && (this.#readings.at(-1)?.wayMs ?? 0) > 2 * SLOW_WAY_MS) await this.#nextReading();
+    const now = this.#readings.at(-1);
+    if (before === undefined || now === undefined || now === last || now.core !== before.core) return unknown();
+    const ranMs = now.at.ticks - before.at.ticks;
+    const passedMs = Math.max(ranMs, now.at.wall - before.at.wall);
+    const wentOnMs = ranMs + now.ahead - before.ahead;
+    const wrongMs = before.wayMs + now.wayMs + passedMs * DRIFT;
+    const slackMs = STEP_MS + wrongMs;
+    return {
+      atMostMs: Math.max(0, passedMs - wentOnMs) + ROUNDING_MS + wrongMs,
+      // A clock that went on for longer than the page's running one was awake while the page slept, and has judged input
+      // rightly, whatever the wall clock was set to.
+      surely: passedMs - wentOnMs > slackMs && wentOnMs <= ranMs + slackMs,
+    };
+  }
+
+  async #nextReading(): Promise<void> {
     const next = Promise.withResolvers<void>();
     this.#waiting.push(next.resolve);
     this.ask();
     await next.promise;
-    return this.#stoodUntil !== undefined && this.#stoodUntil.ticks >= since.ticks;
-  }
-
-  /**
-   * Compares with the answer before. A clock that went on for longer than the page's running one was awake while the page
-   * slept, and has judged input rightly, whatever the wall clock was set to.
-   */
-  #hear(answer: Answer): void {
-    const before = this.#heard;
-    this.#heard = answer;
-    if (before === undefined || before.core !== answer.core) return;
-    const [ranMs, passedMs] = [answer.at.ticks - before.at.ticks, ageMs(before.at)];
-    const wentOnMs = ranMs + answer.ahead - before.ahead;
-    const slackMs = STEP_MS + before.wayMs + answer.wayMs + passedMs * DRIFT;
-    if (passedMs - wentOnMs > slackMs && wentOnMs <= ranMs + slackMs) this.#stoodUntil = answer.at;
   }
 
   /** The host may have been started anew: its time is not known until it answers again. */
@@ -173,8 +195,13 @@ export class HostClock {
   }
 
   #tell(): void {
-    for (const heard of this.#waiting.splice(0)) heard();
+    this.#heardOf();
     this.#answered();
+  }
+
+  /** Whoever waits for a reading ({@link stoodFor}) goes by what there is now. */
+  #heardOf(): void {
+    for (const heard of this.#waiting.splice(0)) heard();
   }
 
   #set(answer: Answer | null | undefined): void {
@@ -182,7 +209,13 @@ export class HostClock {
     this.#better = undefined;
   }
 
-  /** Gives up the question that is out; for the end of the connection. */
+  /** The connection has ended. */
+  end(): void {
+    this.stop();
+    this.#heardOf();
+  }
+
+  /** Gives up the question that is out. */
   stop(): void {
     clearTimeout(this.#question?.again);
     this.#question = undefined;
@@ -197,7 +230,8 @@ export class HostClock {
     if (clock === null) return this.#set(null);
     const at = momentNow();
     const answer = { core: clock.core, ahead: clock.now - at.ticks, wayMs: at.ticks - asked.ticks, at };
-    this.#hear(answer);
+    this.#readings.push(answer);
+    if (this.#readings.length > READINGS) this.#readings.shift();
     const old = this.#better ?? this.#answer;
     if (!old || !this.time || old.core !== clock.core) return this.#set(answer);
     // Even with its whole way on top the new one is behind: the host's clock has stood still, as with a suspended VM.
@@ -208,6 +242,9 @@ export class HostClock {
     this.#better = { ...answer, ahead, wayMs: Math.min(answer.wayMs, old.wayMs + drift) };
   }
 }
+
+/** For a clock that nobody has asked for. */
+export const NOT_KNOWN: Stood = { atMostMs: Number.POSITIVE_INFINITY, surely: false };
 
 type Listener = (connection: HcConnection, machine: string | undefined) => void;
 
@@ -223,7 +260,7 @@ export class HostClocks {
       clocks = made;
       this.#clocks.set(connection, made);
       connection.onClose(() => {
-        for (const clock of made.values()) clock.stop();
+        for (const clock of made.values()) clock.end();
       });
     }
     const known = clocks.get(machine);
@@ -254,9 +291,10 @@ export class HostClocks {
     this.#clocks.get(connection)?.get(machine)?.recheck(!long);
   }
 
-  /** Whether that machine's clock and the page both stood still since a moment ({@link HostClock.stoodStill}). */
-  async stoodStill(connection: HcConnection, machine: string | undefined, since: Moment): Promise<boolean> {
-    return (await this.#clocks.get(connection)?.get(machine)?.stoodStill(since)) === true;
+  /** How long that machine's clock has stood still since a moment ({@link HostClock.stoodFor}). */
+  async stoodFor(connection: HcConnection, machine: string | undefined, since: Moment): Promise<Stood> {
+    const clock = this.#clocks.get(connection)?.get(machine);
+    return (await clock?.stoodFor(since)) ?? NOT_KNOWN;
   }
 
   /** The connection goes on over a new line. What was typed meanwhile waits for an answer there anyway. */

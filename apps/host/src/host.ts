@@ -8,7 +8,6 @@ import { createGateway } from "./gateway.ts";
 import { HC_VERSION_FLOOR, meetsHcFloor } from "./hc-install.ts";
 import { keepHostCoreCurrent } from "./hc-keep-current.ts";
 import { watchRevocations } from "./e2ee/revocation-watch.ts";
-import { SpeculativeHello } from "./e2ee/speculative-hello.ts";
 import { HcPipe, readHcVersion } from "./hc-pipe.ts";
 import { openHostControl } from "./host-control.ts";
 import { e2eeDeps } from "./host-e2ee.ts";
@@ -156,15 +155,6 @@ async function serve(
   // Set from the first moment of a stop. A relay client can still come, or finish its handshake, until the uplink ends;
   // an hc connect started for it could bring the core back.
   let stopping: Promise<void> | undefined;
-  // An early hello is answered only once a client has been admitted and the host's own services run (#1271): before
-  // that, an `hc connect` could start the session's core, and nothing a replayed message 1 reaches may start anything.
-  const speculative = new SpeculativeHello({
-    spawn: () =>
-      !writers.started() || stopping !== undefined
-        ? undefined
-        : new HcPipe({ hc: options.hc, session: options.session, env: options.env, log: options.log }),
-  });
-  started("speculative hello", () => speculative.stop());
   // The skill reaches MCP sessions as their manual; it is loaded here, as the skill command loads it, not at import.
   // Only its Markdown is the manual: the SDK's sources under scripts/ are for agents that have the skill installed.
   const skill = (await import("./commands/skill.ts")).BUNDLED_SKILL.files.filter(isManualFile);
@@ -172,7 +162,7 @@ async function serve(
   const surfaces = ownerSurfaces({ options, e2ee, push, meshStatus, refreshMeshLines, skill, meshJoined, telemetry });
   const gateway = createGateway({
     e2ee,
-    speculative,
+    preparedHello: watches.hello,
     push: push?.serve,
     ...surfaces,
     token: options.token,

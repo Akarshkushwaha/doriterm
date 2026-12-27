@@ -75,7 +75,7 @@ function rig(machine: string | undefined) {
       false,
       (on) => ({
         movesAgain: (long) => clocks.movesAgain(connection, on, long),
-        stoodStill: (since) => clocks.stoodStill(connection, on, since),
+        stoodFor: (since) => clocks.stoodFor(connection, on, since),
       }),
     ),
   );
@@ -897,6 +897,10 @@ for (const machine of [undefined, "b"])
     await it.answer(near, far);
     expect([it.took.slice(before).map((each) => each.split(" ").at(-1)), it.held.held]).toEqual([["\u0003"], false]);
     it.held.send("b");
+    // It waits for the answer behind the Ctrl+C, and 100 ms more (#5328).
+    expect(it.took.at(-1)).toEndWith("\u0003");
+    await it.answer(near, far);
+    jest.advanceTimersByTime(100);
     expect(it.took.at(-1)).toEndWith(" b");
   });
 
@@ -1198,3 +1202,90 @@ test("a key had its answer before page and host went to sleep: not a word after 
   await it.answer({ ...near, now: 100_340 });
   expect([it.cameLate, it.took.length]).toEqual([[], 2]);
 });
+
+/**
+ * "b" typed `beforeMs` before the line stands still for `stoodMs`, or into it if that is below 0. The host takes it, so it
+ * ran, and the host's clock stands for `pausedMs` of the silence. Whether it is called late.
+ */
+async function typedAround(
+  machine: string | undefined,
+  beforeMs: number,
+  stoodMs: number,
+  pausedMs: number,
+): Promise<boolean> {
+  const it = rig(machine);
+  let now = 100_000;
+  const goes = (ms: number, hostMs = ms): void => void (jest.advanceTimersByTime(ms), (now += hostMs));
+  const answer = (): Promise<void> => {
+    const clock = { v: 1, core: machine === undefined ? NEAR : FAR, now };
+    return machine === undefined ? it.answer(clock) : it.answer(near, clock);
+  };
+  it.held.send("a");
+  await answer();
+  goes(20);
+  await answer();
+  // The next question goes out only a second after the last answer.
+  goes(10);
+  if (beforeMs < 0) goes(-beforeMs);
+  it.held.send("b");
+  if (beforeMs > 0) goes(beforeMs);
+  goes(stoodMs, stoodMs - pausedMs);
+  await answer();
+  goes(20);
+  await answer();
+  goes(1_100);
+  await answer();
+  return it.cameLate.length > 0;
+}
+
+for (const machine of [undefined, "b"]) {
+  const where = machine === undefined ? "this" : "another";
+  for (const [stoodMs, ageMs] of [
+    [12_700, 13_000],
+    [20_000, 20_500],
+    [39_000, 39_900],
+  ] as const)
+    test(`a key ran on ${where} computer just before a silence of ${stoodMs} ms, and the host's clock went on: not a word`, async () => {
+      expect(await typedAround(machine, ageMs - stoodMs, stoodMs, 0)).toBe(false);
+    });
+
+  // The host takes a key that is up to 10 s old by its clock, so a pause makes it that much older.
+  for (const [ageMs, pausedMs] of [
+    [10_100, 200],
+    [10_300, 600],
+    [10_600, 700],
+    [11_000, 1_100],
+    [11_600, 1_700],
+    [15_000, 5_100],
+    [40_000, 30_100],
+  ] as const)
+    for (const [asksAfterMs, answerTakesMs] of [
+      [0, 20],
+      [990, 20],
+      [0, 900],
+    ] as const)
+      test(`a key comes to ${where} computer ${ageMs} ms old, whose clock stood for ${pausedMs} ms of it, its question ${asksAfterMs} ms behind it, the answer ${answerTakesMs} ms later: it is told`, async () => {
+        const it = rig(machine);
+        let now = 100_000;
+        const goes = (ms: number, hostMs = ms): void => void (jest.advanceTimersByTime(ms), (now += hostMs));
+        const answer = (): Promise<void> => {
+          const clock = { v: 1, core: machine === undefined ? NEAR : FAR, now };
+          return machine === undefined ? it.answer(clock) : it.answer(near, clock);
+        };
+        it.held.send("a");
+        await answer();
+        goes(20);
+        await answer();
+        goes(1_000 - asksAfterMs);
+        it.held.send("b");
+        goes(ageMs, ageMs - pausedMs);
+        goes(answerTakesMs);
+        await answer();
+        goes(20);
+        await answer();
+        goes(1_100);
+        await answer();
+        // On another computer the doubt after 10 s is said first, and one word is enough.
+        expect(it.cameLate.length > 0 || it.held.held).toBe(true);
+      });
+}
