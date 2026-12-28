@@ -394,6 +394,12 @@ export function useLayout(
   // Panes focused per tab, oldest first, as herdr-app's `before`: moving focus prefers the pane left last.
   const history = useRef(new Map<string, string[]>());
   const picked = useCommittedRef({ tabs, focused: view.focused });
+  // How often a tab, a pane or a space was picked: focus that waits for a write goes only where nothing was picked since.
+  const picks = useRef(0);
+  const nextPick = useCallback((): (() => boolean) => {
+    const mine = (picks.current += 1);
+    return () => picks.current === mine;
+  }, []);
   const show = useCallback(
     (key: string, pane: string | null, select = true, into?: string): void => {
       // Picking a tab claims the pane it focuses, so that terminal takes the keyboard from the tab left behind (#1704).
@@ -402,6 +408,7 @@ export function useLayout(
       const landing = pane ?? landingPane(picked.current.tabs, picked.current.focused, key);
       const tab = select ? picked.current.tabs.find((each) => each.key === key) : undefined;
       const selected = tab === undefined ? key : selectionOf(tab);
+      if (select) nextPick();
       if (select) setSpacePicked(tab?.spaceKey ?? into ?? null);
       if (select && landing !== null && !placingQuietly) setClaimed(landing);
       if (pane !== null) {
@@ -420,7 +427,7 @@ export function useLayout(
         };
       });
     },
-    [picked],
+    [nextPick, picked],
   );
 
   /**
@@ -481,10 +488,11 @@ export function useLayout(
         show(target.key, null, true, key);
         return;
       }
+      nextPick();
       setSpacePicked(key);
       setView((prev) => (prev.active === null ? prev : { ...prev, active: null }));
     },
-    [show, tabs, view.spaces],
+    [nextPick, show, tabs, view.spaces],
   );
 
   const split = useCallback(
@@ -605,6 +613,7 @@ export function useLayout(
     focused: view.focused,
     layoutOf,
     show,
+    nextPick,
     active: active?.key ?? null,
     told,
   });
