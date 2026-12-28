@@ -28,6 +28,8 @@ export type SessionQuestions = {
   /** The holds and human waits the session's latest lifecycle record names (unattended, goal_paused, ...). */
   readonly holds: readonly string[];
   readonly open: readonly OpenQuestion[];
+  /** It waits on a question's own answer: the next message it gets is that answer, whatever request it names. */
+  readonly blocked: boolean;
 };
 
 /**
@@ -68,6 +70,13 @@ export const openQuestions = (records: string): SessionQuestions => {
   let holds: string[] = [];
   const calls = new Map<string, Question[]>();
   const open = new Map<string, OpenQuestion>();
+  // Question calls of the latest turn with no result yet.
+  const blocking = new Set<string>();
+  const close = (id: string | undefined): void => {
+    if (id === undefined) return;
+    open.delete(id);
+    blocking.delete(id);
+  };
   for (const line of records.split("\n")) {
     if (line.trim() === "") continue;
     let entry: Obj;
@@ -88,21 +97,23 @@ export const openQuestions = (records: string): SessionQuestions => {
     } else if (type === "session_info") {
       name = str(entry["name"]) ?? name;
     } else if (type === "custom_message") {
-      const id = FRAME.exec(firstText(entry["content"]) ?? "")?.[1];
-      if (id !== undefined) open.delete(id);
+      close(FRAME.exec(firstText(entry["content"]) ?? "")?.[1]);
     } else if (type === "message") {
       const message = obj(entry["message"]);
       const role = message["role"];
       if (role === "assistant") {
+        blocking.clear();
         for (const block of arr(message["content"]).map(obj)) {
           const id = str(block["id"]);
-          if (block["type"] === "toolCall" && id !== undefined)
+          if (block["type"] === "toolCall" && id !== undefined) {
             calls.set(id, questionsOf(obj(block["arguments"])));
+            if (QUESTION_TOOLS.includes(str(block["name"]) ?? "")) blocking.add(id);
+          }
         }
       } else if (role === "user") {
-        const id = FRAME.exec(firstText(message["content"]) ?? "")?.[1];
-        if (id !== undefined) open.delete(id);
+        close(FRAME.exec(firstText(message["content"]) ?? "")?.[1]);
       } else if (role === "toolResult") {
+        blocking.delete(str(message["toolCallId"]) ?? "");
         const details = obj(message["details"]);
         const requestId = str(details["requestId"]);
         if (details["accepted"] !== true || details["status"] !== "pending") continue;
@@ -118,7 +129,7 @@ export const openQuestions = (records: string): SessionQuestions => {
       }
     }
   }
-  return { thread, name, cwd, holds, open: [...open.values()] };
+  return { thread, name, cwd, holds, open: [...open.values()], blocked: blocking.size > 0 };
 };
 
 /** An option label, several labels, free text; with several questions, one of those per header. */

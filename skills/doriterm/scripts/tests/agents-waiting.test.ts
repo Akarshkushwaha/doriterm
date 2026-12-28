@@ -140,6 +140,48 @@ describe("dt.agents.answer on a session", () => {
     expect((await box.api.waiting()).rows).toEqual([]);
   });
 
+  const later = line({
+    type: "message",
+    message: {
+      role: "assistant",
+      content: [
+        {
+          type: "toolCall",
+          id: "later",
+          name: "ask_user_question",
+          arguments: { waitForAnswer: true },
+        },
+      ],
+    },
+  });
+  const settled = line({
+    type: "message",
+    message: { role: "toolResult", toolCallId: "later", toolName: "ask_user_question" },
+  });
+
+  test("while the session blocks on a later question, an answer to the earlier one is refused and nothing is sent", async () => {
+    using box = waitingMachine();
+    const row = await box.firstRow();
+    appendFileSync(box.record, later);
+
+    expect(await codeOf(box.api.answer(row, "Retire it"))).toBe("not_open");
+    expect(box.sdkSends()).toBe("");
+
+    appendFileSync(box.record, settled);
+    expect(await box.api.answer(row, "Retire it")).toMatchObject({ closed: true });
+  });
+
+  test.each([
+    ["answered as a message", { role: "user", content: "[Answer to question later]\nok" }],
+    ["left behind by a new turn", { role: "assistant", content: [{ type: "text", text: "On." }] }],
+  ])("a later question %s blocks no more", async (_, message) => {
+    using box = waitingMachine();
+    const row = await box.firstRow();
+    appendFileSync(box.record, later + line({ type: "message", message }));
+
+    expect(await box.api.answer(row, "Retire it")).toMatchObject({ closed: true });
+  });
+
   test("a request answered meanwhile is refused and nothing is sent", async () => {
     using box = waitingMachine();
     const row = await box.firstRow();

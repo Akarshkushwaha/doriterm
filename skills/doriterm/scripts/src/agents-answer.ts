@@ -8,7 +8,7 @@ import { agentTree, answeredByCall } from "./agents.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, hasCode } from "./errors.ts";
 import { count, rawOf } from "./json.ts";
-import { answerMessage, type Answer, type OpenQuestion } from "./question-records.ts";
+import { answerMessage, type Answer } from "./question-records.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
 import { readSessions } from "./session-records.ts";
 import { wordsOf } from "./targets.ts";
@@ -92,9 +92,10 @@ export const answerApi = (
     return row;
   };
 
-  const stillOpen = async (row: WaitingRow): Promise<OpenQuestion | undefined> => {
+  const sessionOf = async (row: WaitingRow) => {
     const [read] = await readSessions(rpc, caller, row.machine, { record: row.record });
-    return read?.open.find((each) => each.requestId === row.requestId);
+    const open = read?.open.find((each) => each.requestId === row.requestId);
+    return { open, blocked: read?.blocked ?? true };
   };
 
   /** Since when the terminal asks the row's question; undefined once it asks another or none. */
@@ -182,12 +183,19 @@ export const answerApi = (
         message,
       };
     }
-    const open = await stillOpen(row);
+    const { open, blocked } = await sessionOf(row);
     if (open === undefined || row.thread === undefined) {
       throw refusal(
         "not_open",
         `request ${row.requestId ?? "?"} of ${where} is no longer open; nothing was sent`,
         "list again with dt.agents.waiting()",
+      );
+    }
+    if (blocked) {
+      throw refusal(
+        "not_open",
+        `${where} now waits on a later question, which would take this answer; nothing was sent`,
+        "the later question is answered first, then answer this one",
       );
     }
     const message = answerMessage(open.requestId, open.questions, given, options.comment);
@@ -204,7 +212,10 @@ export const answerApi = (
         "leave it: the person releases the session, then it reads the answer; never resend",
       );
     }
-    const closed = await readBack(row.thread, async () => (await stillOpen(row)) !== undefined);
+    const closed = await readBack(
+      row.thread,
+      async () => (await sessionOf(row)).open !== undefined,
+    );
     return {
       delivered: true,
       closed,
