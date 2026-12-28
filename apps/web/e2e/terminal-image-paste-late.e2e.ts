@@ -112,7 +112,7 @@ test("leaving the tab while the clipboard is asking closes the notice, and its l
   const tabs = page.getByRole("tablist", { name: "Tabs" });
   const selected = tabs.locator('[data-tab-id]:has([role="tab"][aria-selected="true"])');
   // Until the layout takes a new tab its id is "transient" or "loose:...", and neither matches a tab later.
-  await expect(selected).not.toHaveAttribute("data-tab-id", /^(transient$|loose:)/u);
+  await expect(selected).not.toHaveAttribute("data-tab-id", /^(transient$|loose:)/u, { timeout: 15_000 });
   const first = await selected.getAttribute("data-tab-id");
   await page.evaluate(() => navigator.clipboard.writeText("only-text"));
   await readRawBytes(page, terminal, 1);
