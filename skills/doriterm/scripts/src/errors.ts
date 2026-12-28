@@ -42,6 +42,7 @@ export type SdkCode =
   | "conversation_changed" // its agent is in another conversation than a send expected
   | "conversation_unknown" // a send expected a conversation, and which one it is cannot be known
   | "protected" // a person opened the terminal
+  | "person_only" // a person answers it in the app
   | "live" // the terminal still runs where only an ended one will do
   | "too_large" // a result did not fit and was not returned cut
   | "file_unreadable" // a file on this machine exists and cannot be read
@@ -112,6 +113,7 @@ const KIND_OF_CODE: Readonly<Record<string, Kind>> = {
   status_mismatch: "wrong_state",
   finished: "wrong_state",
   not_open: "wrong_state",
+  person_only: "wrong_state",
   not_closed: "outcome_unknown",
   held: "wrong_state",
   unknown_target: "not_found",

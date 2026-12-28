@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { SIGN_IN } from "../src/agents.ts";
 import { childWait, type ChildWaitOptions } from "../src/child-wait.ts";
 import { hasCode, isKind } from "../src/errors.ts";
 import type { Raw } from "../src/json.ts";
@@ -45,6 +46,28 @@ describe("what a wait on children answers", () => {
     await rig.nextRead();
     rig.timeOut();
     expect((await next).children.filter((each) => each.happened !== "working")).toEqual([]);
+  });
+
+  test.each([
+    ["question", true],
+    ["auth", false],
+    ["permission", false],
+    ["a reason of its own", false],
+    [undefined, false],
+  ])("a child that waits for %p is one to answer with the call: %p", async (kind, byCall) => {
+    const status = { state: "blocked", ...(kind === undefined ? {} : { kind }) };
+    const rig = childRig({ rows: [child("t2", { status, status_ms: 20, turn: 1 })] });
+    const { children } = await waitOn(rig, { for: "any" });
+    expect(children[0]?.next.includes("dt.agents.answer(")).toBe(byCall);
+  });
+
+  test("a child that waits for a sign-in is told as that, without its words and without a look at it", async () => {
+    const status = { state: "blocked", kind: "auth", msg: "enter code 4821" };
+    const rig = childRig({ rows: [child("t2", { status, status_ms: 20, turn: 1 })] });
+    const answer = await waitOn(rig, { for: "any" });
+    expect(answer.children[0]).toMatchObject({ happened: "blocked", message: SIGN_IN });
+    expect(answer.children[0]?.next).not.toContain(".read(");
+    expect(JSON.stringify(answer)).not.toContain("4821");
   });
 
   test("without a cursor, what already happened is news", async () => {

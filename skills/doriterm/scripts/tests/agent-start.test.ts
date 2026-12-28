@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { agentStart, type AgentStartOptions } from "../src/agent-start.ts";
+import { SIGN_IN } from "../src/agents.ts";
 import { isKind } from "../src/errors.ts";
 import type { Raw } from "../src/json.ts";
 import { child, childRig } from "./support/child-rig.ts";
@@ -91,6 +92,15 @@ describe("whether the task was delivered", () => {
     expect(outcome).toMatchObject({ delivered: false, reason });
     expect(outcome.message).toContain(message);
     expect(outcome.next).toContain('dt.terminal("t5")');
+  });
+
+  test("an agent that waits for a sign-in is told as that, without its words and without a look at it", async () => {
+    const status = { state: "blocked", kind: "auth", msg: "enter code 4821" };
+    const { start } = starting({ status });
+    const { terminal: _, ...outcome } = await start("reviewer", "look");
+    expect(outcome).toMatchObject({ delivered: false, reason: "blocked", message: SIGN_IN });
+    expect(outcome.next).not.toContain(".read(");
+    expect(JSON.stringify(outcome)).not.toContain("4821");
   });
 
   test("an agent never seen to begin is not_seen, and keeps running", async () => {

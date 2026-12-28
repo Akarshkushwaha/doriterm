@@ -1,9 +1,10 @@
 // Answering one agent that waits on a person (#93): exactly the request it names, after a fresh
 // read shows it is still open, then read back closed. A session gets the engine's own later-answer
 // message through omo's thread SDK; a terminal gets the words typed. An agent a person opened takes
-// an answer only under their words (`asked`).
+// an answer only under their words (`asked`). A terminal that waits for a permission or a sign-in, or
+// names no reason, takes none here: a person answers it in the app, whatever `asked` says.
 import type { WaitingList, WaitingOptions, WaitingRow } from "./agents-waiting.ts";
-import { agentTree } from "./agents.ts";
+import { agentTree, answeredByCall } from "./agents.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, hasCode } from "./errors.ts";
 import { count, rawOf } from "./json.ts";
@@ -131,11 +132,17 @@ export const answerApi = (
     const row = await resolve(target);
     const where = row.terminal ?? row.thread ?? "";
     const asked = wordsOf(options.asked);
+    if (row.terminal !== undefined && !answeredByCall(row.why))
+      throw new DoritermError(
+        "person_only",
+        `${where} waits for a person (${row.why === "blocked" ? "no reason named" : row.why}); nothing was sent`,
+        "a permission question or a sign-in must be answered by a person, in the app or its terminal",
+      );
     if (row.opener === "person" && asked === undefined) {
       throw new DoritermError(
         "protected",
         `${where} (${row.name ?? "unnamed"}) was opened by a person; refusing to answer for them`,
-        "answer only when the person asked: pass their words in { asked }",
+        "answer its question only when the person asked: pass their words in { asked }",
       );
     }
     if (row.terminal !== undefined) {
