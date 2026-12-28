@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { HcRpcError, type JsonValue } from "@doriface/protocol";
 import { parseVaultDoc } from "@doriface/vault";
-import { contextOf, testDevice } from "../../../../packages/vault/src/testing.ts";
+import { openEvery, SUPERSEDED } from "../../../../packages/vault/src/entries.ts";
+import { openTier, resolveVault } from "../../../../packages/vault/src/resolve.ts";
+import { contextOf, type TestDevice, testDevice } from "../../../../packages/vault/src/testing.ts";
 import { memoryStore } from "../storage/idb.ts";
 import { MeshVault, type MeshVaultDeps, SONIOX_ENTRY } from "./mesh-vault.ts";
 import type { VaultReplica } from "./vault-sync.ts";
@@ -576,6 +578,26 @@ async function savedOverThree(secondTakesIt: boolean) {
   return { laptop, gone, inner };
 }
 
+/** Every entry a machine holds, as its members open it: the key, or that it was replaced, and its revision. */
+async function heldBy(
+  at: VaultReplica,
+  reader: TestDevice,
+  members: readonly TestDevice[],
+): Promise<readonly string[]> {
+  const doc = parseVaultDoc((await at.get()).value);
+  const ctx = contextOf(reader, members);
+  const { tier } = resolveVault(doc, ctx);
+  const handle = tier === undefined ? undefined : await openTier(doc, ctx, tier);
+  if (tier === undefined || handle === undefined) throw new Error("this machine holds no vault the device can open");
+  const opened = await openEvery(doc, tier, handle);
+  return opened
+    .map(({ envelope, payload }) => {
+      const key = payload.tags.includes(SUPERSEDED) ? "replaced" : String(payload.fields["$default"]?.value);
+      return `${key} rev ${envelope.rev}`;
+    })
+    .toSorted();
+}
+
 describe("a round that lost a race", () => {
   test("brings a removed device's access to no machine when the one that holds it did not store the save", async () => {
     const { laptop, gone, inner } = await savedOverThree(false);
@@ -636,12 +658,21 @@ describe("a round that lost a race", () => {
       [armed, counting] = [true, true];
       await laptop.vault.saveSoniox(keyNamed("sk-next"));
       expect(races).toBe(1);
-      expect(laptop.vault.snapshot.soniox.kind).toBe("saved");
-      expect(await laptop.vault.sonioxKey()).toBeDefined();
+      // The last machine holds both saves; one before it holds this one, until the next round.
+      const devices = [laptop.me, phone.me];
+      const both = ["replaced rev 2", "sk-next rev 2", "sk-other rev 2"];
+      expect(await heldBy(last, laptop.me, devices)).toEqual(both);
+      const [firstMachine = last] = inner;
+      const own = ["replaced rev 2", "sk-next rev 2"];
+      expect(await heldBy(firstMachine, laptop.me, devices)).toEqual(count === 1 ? both : own);
+      expect(laptop.vault.snapshot.soniox).toMatchObject({ kind: "saved", rev: 2 });
+      const shown = (await laptop.vault.sonioxKey())?.apiKey ?? "none";
+      expect(["sk-next", "sk-other"]).toContain(shown);
       [counting, writes] = [false, 0];
       await laptop.vault.sync();
-      expect(laptop.vault.snapshot.phase).toBe("ready");
-      expect(await laptop.vault.sonioxKey()).toBeDefined();
+      expect(laptop.vault.snapshot).toMatchObject({ phase: "ready", soniox: { kind: "saved", rev: 2 } });
+      expect((await laptop.vault.sonioxKey())?.apiKey).toBe(shown);
+      expect(await Promise.all(inner.map((at) => heldBy(at, laptop.me, devices)))).toEqual(inner.map(() => both));
     });
 
   test("stays stored when the keyholder refuses what the race brought in, and the next round shows that error", async () => {
@@ -679,9 +710,16 @@ describe("a round that lost a race", () => {
     armed = true;
     await laptop.vault.saveSoniox(keyNamed("sk-next"));
     expect(refuses).toBe(true);
-    expect(laptop.vault.snapshot.soniox.kind).toBe("saved");
+    const both = ["replaced rev 2", "sk-next rev 2", "sk-other rev 2"];
+    expect(await heldBy(shared, laptop.me, [laptop.me, phone.me])).toEqual(both);
+    expect(laptop.vault.snapshot.soniox).toMatchObject({ kind: "saved", rev: 2 });
+    const shown = (await laptop.vault.sonioxKey())?.apiKey ?? "none";
+    expect(["sk-next", "sk-other"]).toContain(shown);
     await laptop.vault.sync();
     expect(laptop.vault.snapshot).toMatchObject({ phase: "failed", message: "the keyholder refuses this document" });
+    expect(laptop.vault.snapshot.soniox).toMatchObject({ kind: "saved", rev: 2 });
+    expect((await laptop.vault.sonioxKey())?.apiKey).toBe(shown);
+    expect(await heldBy(shared, laptop.me, [laptop.me, phone.me])).toEqual(both);
   });
 
   test("shows the first key it saved, whichever of two first vaults is in use", async () => {
