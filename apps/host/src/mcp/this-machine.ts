@@ -17,7 +17,9 @@ const ADDRESS = /^[a-z0-9][^/\s]*\/[^/]+$/i;
 const VALUED: ReadonlySet<string> = new Set("--if --timeout --cwd --name --on --label --env --parent".split(" "));
 
 /** The words before a command's own first argument, with it: its flags, their values and that argument. */
-function head(words: readonly string[]): readonly string[] {
+export function head(given: readonly string[]): readonly string[] {
+  const end = given.indexOf("--");
+  const words = end === -1 ? given : given.slice(0, end + 2);
   const first = words.findIndex((word, index) => !word.startsWith("-") && !VALUED.has(words[index - 1] ?? ""));
   return first === -1 ? words : words.slice(0, first + 1);
 }
