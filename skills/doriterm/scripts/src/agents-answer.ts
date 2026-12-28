@@ -1,8 +1,8 @@
 // Answering one agent that waits on a person (#93): exactly the request it names, after a fresh
 // read shows it is still open, then read back closed. A session gets the engine's own later-answer
 // message through omo's thread SDK; a terminal gets the words typed. An agent a person opened takes
-// an answer only under their words (`asked`). A terminal that waits for a permission or a sign-in, or names no reason, takes none here:
-// a person answers it in the app, whatever `asked` says.
+// an answer only under their words (`asked`). A terminal that waits for a permission or a sign-in, or
+// names no reason, takes none here: a person answers it in the app, whatever `asked` says.
 import type { WaitingList, WaitingOptions, WaitingRow } from "./agents-waiting.ts";
 import { agentTree, answeredByCall } from "./agents.ts";
 import { checkOptions } from "./dialect/refusals.ts";
