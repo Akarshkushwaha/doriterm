@@ -68,13 +68,15 @@ export function JoinCommandBlock({
   );
   const [copied, setCopied] = useState(false);
   const [system, setSystem] = useState<JoinSystem>("unix");
+  const [digits, setDigits] = useState<string | undefined>(undefined);
   const copy = (text: string): void => {
     void navigator.clipboard.writeText(text).then(() => setCopied(true));
   };
   const shown = offer.phase === "ready" ? joinShown(system, offer) : null;
   return (
     <div className="flex flex-col gap-4">
-      <AddThisComputer link={offer.phase === "ready" ? offer.link : null} machines={machines} />
+      <AddThisComputer link={offer.phase === "ready" ? offer.link : null} machines={machines} onDigits={setDigits} />
+      <WaitingAnswer connection={connection} kind="machine" besides={digits} />
       <p className="max-w-measure text-prose text-muted-foreground">
         One command installs doriface-host and herdr-core if they are missing, runs the host as a service, and joins
         this mesh through the relay, end to end encrypted, with no ssh or open port.
@@ -106,7 +108,6 @@ export function JoinCommandBlock({
           <p role="status" className="flex items-center gap-2 text-prose text-muted-foreground">
             <Spinner /> Waiting for the machine to join…
           </p>
-          <WaitingAnswer connection={connection} kind="machine" />
         </div>
       ) : (
         <JoinStatus offer={offer} added={added} />

@@ -62,7 +62,8 @@ test.afterAll(async () => {
   await rig.stop();
 });
 
-test("Add this computer shows six digits, and the computer joins once they are typed on the inviting one", async () => {
+/** The first app invites the second, which then adds its own computer: its dialog is open and shows this computer's digits. */
+async function adding() {
   const studio = await computer("studio");
   await studio.page.getByRole("button", { name: "Use this computer" }).click({ timeout: 60_000 });
   await expect(studio.page.getByRole("button", { name: "New terminal" }).first()).toBeVisible({ timeout: 60_000 });
@@ -92,7 +93,11 @@ test("Add this computer shows six digits, and the computer joins once they are t
   const shown = dialog.getByLabel("Digits of this computer");
   await expect(shown).toHaveText(/^\d{3} \d{3}$/, { timeout: 60_000 });
   const digits = await shown.innerText();
+  return { studio, laptop, dialog, shown, digits };
+}
 
+test("Add this computer shows six digits, and the computer joins once they are typed on the inviting one", async () => {
+  const { studio, dialog, digits } = await adding();
   await studio.page.goto(`${originOf(studio.page)}/`);
   const card = studio.page.locator("[data-join-request]");
   await expect(card.getByRole("heading")).toHaveText("A machine wants to join your mesh", { timeout: 30_000 });
@@ -107,4 +112,17 @@ test("Add this computer shows six digits, and the computer joins once they are t
   await studio.page.goto(`${originOf(studio.page)}/settings`);
   await studio.page.getByRole("button", { name: "Machines", exact: true }).first().click();
   await expect(studio.page.getByText('"laptop" joined the mesh')).toBeVisible({ timeout: 30_000 });
+});
+
+test("Add this computer asks for the digits inside the open dialog, both in view, and Let it in there adds it", async () => {
+  const { laptop, dialog, shown, digits } = await adding();
+  const field = dialog.getByRole("textbox", { name: "Six digits shown on your new machine" });
+  const letIn = dialog.getByRole("button", { name: "Let it in" });
+  await expect(field).toBeInViewport({ ratio: 1, timeout: 30_000 });
+  await expect(shown).toBeInViewport({ ratio: 1 });
+  await expect(letIn).toBeInViewport({ ratio: 1 });
+  await expect(laptop.page.locator("[data-join-request]")).toHaveCount(0);
+  await field.fill(digits);
+  await letIn.click();
+  await expect(dialog.getByText("This computer was added")).toBeVisible({ timeout: 60_000 });
 });
