@@ -4,6 +4,8 @@ export const textOf = (data: TerminalInput): string =>
   typeof data === "string" ? data : new TextDecoder().decode(data);
 /** What leaves nothing half-typed at a prompt: Enter and Ctrl+C, in the legacy encoding and the kitty one. */
 const LINE_ENDS = ["\r", "\n", "\u0003", "\u001b[13u", "\u001b[13;1u", "\u001b[13;1:1u"];
+/** Whether `text` holds an Enter, with which a line runs. */
+export const runsLine = (text: string): boolean => LINE_ENDS.some((end) => end !== "\u0003" && text.includes(end));
 /** Ctrl+C behind its escape, as the kitty protocol (Caps Lock and Num Lock too, not its release) and xterm write it. */
 const INTERRUPT = /^(?:\[99(?::[\d:]*)?;(?:5|69|133|197)(?::[12])?(?:;[\d:]*)?u|\[27;5;99~)$/;
 export const isInterrupt = (text: string): boolean =>

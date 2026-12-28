@@ -68,3 +68,35 @@ for (const [size, viewport] of [
     }
   });
 }
+
+test("a command that has run as its machine goes away is in no doubt, and typing goes on once it is back (#5539)", async ({
+  page,
+}) => {
+  const id = startIdleShell("machine", "ran");
+  const terminal = page.locator(`[data-terminal="${MACHINE_NAME}/${id}"]`);
+  try {
+    await page.goto("/");
+    await agentRow(page, "ran", true).click({ timeout: 40_000 });
+    await expect(terminal).toContainText("$", { timeout: 15_000 });
+    await terminal.getByRole("textbox").focus();
+    await page.keyboard.type("echo before-$((40+2))");
+    await page.keyboard.press("Enter");
+    await expect(terminal).toContainText("before-42", { timeout: 15_000 });
+    // Within the second that the page leaves between two questions behind typed keys.
+    switchTo("drop");
+    await expect(away(page).first()).toBeVisible({ timeout: OFFLINE_BOUND_MS });
+    await expect(page.locator("[data-held-input]")).toHaveCount(0);
+
+    reconnect();
+    await expect.poll(machineState, { timeout: STATE_BOUND_MS }).toBe("connected");
+    await expect(away(page)).toHaveCount(0, { timeout: OFFLINE_BOUND_MS });
+    await expect(page.locator("[data-held-input]")).toHaveCount(0);
+    await terminal.getByRole("textbox").focus();
+    await page.keyboard.type("echo after-$((40+2))");
+    await page.keyboard.press("Enter");
+    await expect(terminal).toContainText("after-42", { timeout: 20_000 });
+  } finally {
+    reconnect();
+    endAgent("machine", id);
+  }
+});
