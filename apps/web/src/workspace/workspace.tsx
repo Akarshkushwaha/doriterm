@@ -32,6 +32,7 @@ import { useAttention } from "./use-attention.ts";
 import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { LinesContext } from "../roster/line-wait.ts";
 import { rosterFor } from "../roster/roster.ts";
+import { usePrunedSpaceColors } from "./sidebar-prefs.ts";
 import { useSteady } from "./steady.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";
 import { usePushPresence } from "../push/use-push-presence.ts";
@@ -113,6 +114,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
   // What this screen reads for attention: a finish it has looked at reads idle here, and only here (#611).
   const sessions = useAttention(terminals, layouts, layout, narrow ? phoneOpen : null);
   useLateReturns(layouts);
+  usePrunedSpaceColors(layouts);
   const spaces = useSteady(useMemo(() => layoutSpaces(layouts, sessions, gitOf), [layouts, sessions, gitOf]));
   const { newTerminal, newTabIn, split, splitBelow, newWaiting } = terminalCommands(workspace, launch, spaces);
   const onSession: SessionVerb = (verb) => {
