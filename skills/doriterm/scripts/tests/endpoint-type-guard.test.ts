@@ -7,6 +7,16 @@ import { ptyPaths, resolveRoots } from "../endpoint/pty/paths.ts";
 import { SOCKETS_ENV } from "../src/bunshin/wire.ts";
 import { text, type Raw } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
+import {
+  blocked,
+  CHOICE,
+  CODEX_KEY,
+  idle,
+  OWN_WORDS,
+  PASTE_CODE,
+  PERMISSION,
+  SIGN_IN_MENU,
+} from "./support/asked-screens.ts";
 import { terminalRow } from "./support/hc-shapes.ts";
 import { frameReply } from "./support/terminal-ops-fakes.ts";
 import { onCleanUp, scratchDir, socketDir } from "./support/scratch.ts";
@@ -81,21 +91,37 @@ describe("write_stdin on the executor", () => {
     },
   );
 
-  test("a program the executor started gets nothing while a person is asked, or once it ended", async () => {
-    const asked = executorOn(SIGN_IN);
-    const refused = asked.record("t3");
-    expect(await codeOf(asked.write("t3", "123456\n"))).toBe("person_only");
-    expect(refused).toEqual([]);
+  test.each<[string, Raw, string]>([
+    ["a permission", blocked("claude-code", "permission"), PERMISSION],
+    ["a permission called a question", blocked("claude-code", "question"), PERMISSION],
+    ["a permission, idle", idle("claude-code"), PERMISSION],
+    ["a question of a program no reader knows", blocked("other", "question"), "Continue? [Y/n]"],
+    ["Claude's sign-in menu, idle", idle("claude-code"), SIGN_IN_MENU],
+    ["Claude's place for a code, idle", idle("claude-code"), PASTE_CODE],
+    ["Codex's place for a key, idle", idle("codex"), CODEX_KEY],
+    ["own words in the answer", blocked("claude-code", "question"), OWN_WORDS],
+  ])("a program the executor started gets nothing at %s", async (_, status, screen) => {
+    const { record, write } = executorOn(screen, { status });
+    const taken = record("t3");
+    expect(await codeOf(write("t3", "yes\n"))).toBe("person_only");
+    expect(taken).toEqual([]);
+  });
 
+  test.each<[string, Raw, string]>([
+    ["a whole question to choose from", blocked("claude-code", "question"), CHOICE],
+    ["a prompt", idle("claude-code"), "~/work $ "],
+  ])("a program the executor started is typed into at %s", async (_, status, screen) => {
+    const { record, write } = executorOn(screen, { status });
+    const taken = record("t3");
+    await write("t3", "yes\n");
+    expect(taken.join("")).toContain("yes");
+  });
+
+  test("a program the executor started gets nothing once it ended", async () => {
     const ended = executorOn("~/work $ ", { state: "finished" });
     const late = ended.record("t3");
     await ended.write("t3", "make\n");
     expect(late).toEqual([]);
-
-    const free = executorOn("~/work $ ");
-    const taken = free.record("t3");
-    await free.write("t3", "make\n");
-    expect(taken.join("")).toContain("make");
   });
 
   test("types where nobody is asked, and answers an empty write without a look", async () => {
