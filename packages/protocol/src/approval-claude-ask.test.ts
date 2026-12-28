@@ -58,6 +58,13 @@ describe("a question to choose from", () => {
     ]);
   });
 
+  test.each(names.filter((name) => name.includes("-ask-own-")))(
+    "%s: with own words in it, it is answered there",
+    (name) => {
+      expect(read(screen(name.replace(/\.txt$/, "")))).toBeUndefined();
+    },
+  );
+
   test.each(BOTH)("at %s: several questions, one step each, then the answers under review", (size) => {
     const titles = ["Runtime", "Checks", "Submit"];
     expect(read(screen(`2.1.356-${size}-ask-steps-first`))).toMatchObject({
@@ -176,6 +183,8 @@ describe("answering boxes that have no review", () => {
     ["a box missed its key", screen(BOXES).replace("[✔] Lint", "[ ] Lint")],
     ["another box is checked", screen(BOXES).replace("[ ] Types", "[✔] Types")],
     ["the cursor is not on Submit", screen(BOXES).replace("  ❯    Submit", "       Submit")],
+    ["the row for own words is checked", screen(BOXES).replace("[ ] Type something else", "[✔] Type something else")],
+    ["own words are typed", screen(BOXES).replace("[ ] Type something else", "[✔]  my own words")],
     ["another question stands there", screen(BOXES).replace("Which checks", "Which files")],
   ])("%s: no Enter", async (_, text) => {
     const core = shows(text);

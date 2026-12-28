@@ -29,7 +29,9 @@ const WORDS: readonly (Status | null)[] = [
 ];
 
 describe("a permission or a plan on the screen", () => {
-  const files = recorded.filter((name) => !/-question-(single|multiple)|-ask-(steps|boxes|submit|typed)/.test(name));
+  const files = recorded.filter(
+    (name) => !/-question-(single|multiple)|-ask-(steps|boxes|submit|typed|own)/.test(name),
+  );
 
   test.each(files)("%s is for a person, whatever the agent says of itself", (name) => {
     expect(WORDS.map((status) => asked(status, screen(name)))).toEqual(WORDS.map(() => true));
@@ -54,6 +56,31 @@ describe("a permission or a plan on the screen", () => {
   });
 });
 
+const signIns = readdirSync(`${import.meta.dir}/testing/sign-in-screens`);
+
+describe("a sign-in on the screen", () => {
+  test.each(signIns)("%s is for a person, whatever the agent says of itself", (name) => {
+    const text = readFileSync(`${import.meta.dir}/testing/sign-in-screens/${name}`, "utf8");
+    expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
+    // Too small for its title, and with no cursor drawn.
+    if (/claude.*(menu|code|console)/.test(name)) {
+      const cut = text.slice(text.lastIndexOf("  Login\n") + 8).replaceAll("❯", " ");
+      expect(WORDS.map((status) => asked(status, cut))).toEqual(WORDS.map(() => true));
+    }
+  });
+
+  test("is one on any page of it, by its title", () => {
+    const page = "▔".repeat(36) + "\n  Login\n\n  Creating an API key\n\n  esc to cancel";
+    expect(WORDS.map((status) => asked(status, page))).toEqual(WORDS.map(() => true));
+  });
+
+  test("is over once Codex shows its input line, and words about one in an answer are none", () => {
+    const idle: Status = { app: "codex", state: "idle" };
+    expect(asked(idle, "  Welcome to Codex, OpenAI's command-line coding agent\n\n› ")).toBe(false);
+    expect(asked(idle, "• It then says: Paste code here if prompted\n\n› ")).toBe(false);
+  });
+});
+
 describe("a question to choose from", () => {
   const whole = [
     ...recorded.filter((name) => /-question-single|-ask-(steps|boxes|typed)/.test(name)).map(screen),
@@ -69,6 +96,10 @@ describe("a question to choose from", () => {
   test("the agent's word for something else stands against it", () => {
     for (const kind of ["permission", "auth", "leave"])
       for (const text of whole) expect(asked(claude({ kind }), text)).toBe(true);
+  });
+
+  test.each(recorded.filter((name) => name.includes("-ask-own-")))("%s: not read whole, it is for a person", (name) => {
+    expect(WORDS.map((status) => asked(status, screen(name)))).toEqual(WORDS.map(() => true));
   });
 
   test("another agent showing it is not read by its own reader", () => {
@@ -89,6 +120,17 @@ describe("an agent that waits with nothing readable on its screen", () => {
     ["Claude Code's word alone", claude()],
   ] as const)("%s is for a person", (_, status) => {
     expect(asked(status, "Continue? [Y/n] ")).toBe(true);
+  });
+});
+
+describe("a word for the state that is not known", () => {
+  test.each(["waiting", "paused", "BLOCKED", ""])("%j counts as waiting", (state) => {
+    expect(asked({ app: "omo", state }, "Continue? [Y/n] ")).toBe(true);
+    expect(asked({ app: "claude-code", state, kind: "permission" }, "")).toBe(true);
+  });
+
+  test.each(["idle", "working", "done", "error"])("%j does not", (state) => {
+    expect(asked({ app: "omo", state }, "~/work $ ")).toBe(false);
   });
 });
 

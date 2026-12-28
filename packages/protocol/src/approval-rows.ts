@@ -85,7 +85,7 @@ export interface Found {
 export const indent = (line: string) => line.length - line.trimStart().length;
 
 /** A rule of `char` drawn at exactly `column`: a dialog box's own border, never the text inside its padding. */
-export const ruleAt = (line: string, column: number, char: "─" | "╌") =>
+export const ruleAt = (line: string, column: number, char: "─" | "╌" | "▔") =>
   indent(line) === column && line.trim().length >= 10 && [...line.trim()].every((each) => each === char);
 
 /**

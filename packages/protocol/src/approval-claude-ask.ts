@@ -77,6 +77,11 @@ export function askInPart(lines: readonly string[]): boolean {
   return dialog !== undefined && lines.slice(dialog.title.end, dialog.footerAt).some((line) => MORE.test(line));
 }
 
+/** Whether a question stands at the bottom of the screen that is not read whole. */
+export function askUnread(lines: readonly string[]): boolean {
+  return dialogOf(lines) !== undefined && readAsk(lines) === undefined;
+}
+
 /**
  * Claude Code's question dialog (AskUserQuestion), as 2.1.340 and 2.1.356 draw it:
  *
@@ -127,6 +132,8 @@ export function readAsk(lines: readonly string[]): Found | undefined {
   // Every question ends in the row for the person's own words: without it, rows are missing.
   if (above.length === 0 || (!review && labels.at(-1) !== TYPED)) return undefined;
   if (multi !== drawn.some((line) => CLOSES.test(line)) || (multi && boxes.includes(null))) return undefined;
+  // Own words already in the answer are not on the card, so such a question is answered in the terminal.
+  if (!review && (boxes.at(-1)?.[1] ?? " ") !== " ") return undefined;
   const options = rows.flatMap((row, index): PromptOption[] => {
     const label = labels[index] ?? row.label;
     const typed = !review && index === rows.length - 1;
