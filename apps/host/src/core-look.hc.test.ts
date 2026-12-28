@@ -43,10 +43,10 @@ test("a terminal of the real core is looked at as it stands, over one line that 
   await shows("shell", "ready");
   const look = coreLook({ hc: session.hc, session: session.name, env: session.env });
   expect(await Promise.all([look.asksPerson("asks"), look.asksPerson("shell")])).toEqual([true, false]);
-  expect(look.asksPerson("nobody")).rejects.toThrow();
+  await expect(look.asksPerson("nobody")).rejects.toThrow();
   await look.stop();
   expect(look.kill()).toEqual([]);
-  expect(look.asksPerson("shell")).rejects.toThrow("stopping");
+  await expect(look.asksPerson("shell")).rejects.toThrow("stopping");
 });
 
 /** The host's end of a line, as the client library takes one. */

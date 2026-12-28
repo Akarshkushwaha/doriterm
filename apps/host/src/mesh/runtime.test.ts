@@ -31,6 +31,7 @@ function runtime(): { clock: FakeClock; machines: FakeMachines; mesh: MeshRuntim
     program: PROGRAM,
     stateDir: STATE,
     log: () => undefined,
+    look: { asksPerson: async () => false, press: async () => undefined },
   });
   return { clock, machines, mesh, store };
 }

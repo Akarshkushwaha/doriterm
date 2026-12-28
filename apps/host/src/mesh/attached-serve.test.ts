@@ -51,7 +51,8 @@ function endpoint(): ByteLink & {
   };
 }
 
-function served() {
+function served(asks: readonly string[] = []) {
+  const looked: string[] = [];
   const secure = endpoint();
   const reach = endpoint();
   const spawned: (readonly string[])[] = [];
@@ -59,12 +60,40 @@ function served() {
     list: () => Promise.resolve(list),
     shareable: (entry) => shareable(entry, view, forms),
     spawn: (argv) => (spawned.push(argv), reach),
+    look: {
+      asksPerson: async (terminal) => (looked.push(terminal), asks.includes(terminal)),
+      press: async (params) => void looked.push(JSON.stringify(params)),
+    },
     log: () => undefined,
   });
-  return { secure, reach, spawned };
+  return { secure, reach, spawned, looked };
 }
 
+const keys = (id: number, terminal: string, ...pressed: readonly string[]) => {
+  const call = { jsonrpc: "2.0", id, method: "terminal.keys", params: { terminal, keys: pressed } };
+  return encodeFrame(0, FrameKind.Data, new TextEncoder().encode(JSON.stringify(call)));
+};
+
 describe("a member's line to a machine attached here (#2997)", () => {
+  test("holds keys for a terminal there to a look through this core", async () => {
+    const { secure, reach, looked } = served(["box1/t3"]);
+    secure.deliver('{"v":1,"name":"box1"}\n{"jsonrpc":"2.0","id":0,"method":"hello","params":{"framed":true}}\n');
+    await settle();
+    reach.deliver('{"jsonrpc":"2.0","id":0,"result":{"framed":true}}\n');
+    reach.sent.length = 0;
+    secure.deliver(keys(1, "t3", "enter"));
+    await settle();
+    expect(reach.sent).toEqual([]);
+    expect(secure.sent.at(-1)).toContain('"kind":"person_only"');
+    secure.deliver(keys(2, "t4", "enter"));
+    await settle();
+    expect(reach.sent.join("")).toContain('"id":2');
+    expect(looked).toEqual(["box1/t3", "box1/t4"]);
+    secure.deliver(keys(3, "t4", "up", "enter"));
+    await settle();
+    expect(looked.slice(2)).toEqual(["box1/t4", JSON.stringify({ terminal: "box1/t4", keys: ["up"] })]);
+  });
+
   test("runs herdr's own ssh reach to the machine and pipes its bytes both ways", async () => {
     const { secure, reach, spawned } = served();
     secure.deliver('{"v":1,"name":"box1"}\n{"jsonrpc":"2.0","id":0,"method":"hello"}\n');

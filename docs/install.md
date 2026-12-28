@@ -85,6 +85,8 @@ This prints a QR code, a link and an 8-character code, valid once for 10 minutes
 
 Pair each device once with one machine; through the mesh it reaches all of them.
 
+A permission question, a plan or a sign-in in a terminal is answered by a person. Each machine's own host sees to that for keys and text that other machines send to its terminals by a command (`hc keys`, `hc send`), so keep the host of every member up to date: one from before this rule takes them as they come. An agent that starts a terminal on another machine gets no note when it ends; it waits for it with `hc wait <machine>/<terminal>`.
+
 ## Update, remove
 
 - Update: run `install` again.

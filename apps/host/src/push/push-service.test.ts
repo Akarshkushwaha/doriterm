@@ -51,7 +51,7 @@ describe("a notice's payload", () => {
     const r = await subscribed();
     r.core.terminals.set(`${MACHINE}/${TERMINAL}`, terminal(`${MACHINE}/${TERMINAL}`, SECRET));
     await r.service.event(statusEvent(TERMINAL, SECRET, MACHINE));
-    expect(await r.notices()).toEqual([{ v: 1, n: expect.stringMatching(/^[\w-]{22}$/), k: "permission", h: HOST_ID }]);
+    expect(await r.notices()).toEqual([{ v: 1, n: expect.stringMatching(/^[\w-]{22}$/), k: "input", h: HOST_ID }]);
     const posted = r.posted[0];
     expect(Object.keys(posted?.headers ?? {}).toSorted()).toEqual([
       "authorization",
@@ -333,6 +333,23 @@ describe("a notice's own rows (#669)", () => {
     expect(await r.service.choose(id, "1", "device-a")).toEqual({ t: "stale", terminal: "t3" });
     expect(r.core.sent).toEqual([]);
     expect(await r.service.answer(id, "deny", "device-a")).toEqual({ t: "answered", terminal: "t3" });
+  });
+
+  test("a permission on another machine is a notice without answers of its own: the app answers it", async () => {
+    const r = await subscribed();
+    r.core.terminals.set("box/t3", terminal("box/t3", PERMISSION));
+    r.core.screens.set("box/t3", CLAUDE_PROMPT_SCREEN);
+    await r.service.event(statusEvent("t3", PERMISSION, "box"));
+    const [notice] = await r.notices();
+    expect(notice).toMatchObject({ k: "input" });
+    const id = String(Reflect.get(Object(notice), "n"));
+    expect(r.service.resolve(id)).toMatchObject({ kind: "input", terminal: "box/t3" });
+    expect(r.service.prompt(r.service.resolve(id))).toBeUndefined();
+    const failed = { t: "failed" as const, terminal: "box/t3", reason: expect.stringContaining("in the app") };
+    expect(await r.service.answer(id, "allow", "device-a")).toEqual(failed);
+    expect(await r.service.answer(id, "deny", "device-a")).toEqual(failed);
+    expect(await r.service.choose(id, "1", "device-a")).toEqual(failed);
+    expect(r.core.sent).toEqual([]);
   });
 
   test("a question drawn only in part names no rows, and an Allow presses nothing", async () => {

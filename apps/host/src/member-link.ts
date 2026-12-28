@@ -64,23 +64,45 @@ const TYPES: Readonly<Record<HcMethod, boolean>> = {
   "rpc.discover": false,
 };
 
+/** Whether this host knows the call to type or not; undefined for one it does not know. */
+const typesBy = (method: string): boolean | undefined =>
+  Object.hasOwn(TYPES, method) ? TYPES[method as HcMethod] : undefined;
+
 /**
  * The terminal a call would type into: a core newer than this host may have a call it does not know, which counts as
- * typing when it names a terminal. A core refuses a call whose `terminal` is no text, so such a one passes.
+ * typing when it names a terminal.
  */
 export function typedBy({ method, params }: Rpc): string | undefined {
   const terminal = field(params, "terminal");
-  const known = typeof method === "string" && Object.hasOwn(TYPES, method) ? TYPES[method as HcMethod] : undefined;
-  return typeof terminal === "string" && (known ?? method !== undefined) ? terminal : undefined;
+  return typeof method === "string" && typeof terminal === "string" && (typesBy(method) ?? true) ? terminal : undefined;
 }
 
-/** A terminal started here under a parent the call names starts with no notes into it; one that names none keeps its own. */
-export function withoutNotes(call: Rpc): Rpc | undefined {
-  const { method, params } = call;
-  if (method !== "terminal.run" || typeof field(params, "parent") !== "string") return undefined;
-  return { ...call, params: { ...Object(params), no_notify: true } };
+/**
+ * Whether a call is one this host cannot judge: its params are no object by name, or it types, or may type, without a
+ * plain terminal. An answer has no method and is no call.
+ */
+export function isUnclear({ method, params }: Rpc): boolean {
+  if (method === undefined) return false;
+  if (typeof method !== "string" || (params != null && (typeof params !== "object" || Array.isArray(params))))
+    return true;
+  const terminal = field(params, "terminal");
+  if (typeof terminal === "string") return false;
+  return typesBy(method) ?? (method.startsWith("terminal.") || terminal != null);
 }
 
+/** A terminal another machine starts here gets no notes typed about it into any terminal. */
+export const withoutNotes = (call: Rpc): Rpc | undefined =>
+  call.method === "terminal.run" ? { ...call, params: { ...Object(call.params), no_notify: true } } : undefined;
+
+/** A value of another machine as a log line holds it: on one line, cut to a length. */
+const MAX_LOGGED = 80;
+const logged = (value: unknown): string => JSON.stringify(String(value).slice(0, MAX_LOGGED));
+
+const UNCLEAR = {
+  code: -32600,
+  message: "a call from another machine names its params, and a call that types names its terminal",
+  data: { kind: "invalid_request" },
+};
 const FILE_CALLS: ReadonlySet<unknown> = new Set(["file.read", "file.write", "file.edit"]);
 const EMPTY = new Uint8Array(0);
 const encoder = new TextEncoder();
@@ -140,7 +162,7 @@ export function judgeCall(call: Rpc, { dirs, place }: OwnState): "refused" | Rpc
 
 /**
  * Wraps another machine's link to a core: a file command for this host's own state, and keys or text for a terminal that
- * waits for a person, are answered here, and the core never sees them. A person's app
+ * waits for a person, are answered here, and so is a frame of calls this host cannot read; the core never sees them. A person's app
  * types into the terminal it has open instead. Several keys of one call go in one by one, each after a look. Everything
  * else passes as it came, in the order it came.
  */
@@ -152,7 +174,7 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
   let downLines: Uint8Array = EMPTY;
   let deliver: DataHandler | undefined;
   const answers: Uint8Array[] = [];
-  /** The frames that would type, each held until its terminal was looked at. */
+  /** The frames that would type, each held until its terminal was looked at; what goes out is the call as it was read. */
   const looks = new Map<Uint8Array, Typing>();
   /** The rest of a call with several keys, and the calls that type and came after it. */
   let typing: Promise<void> | undefined;
@@ -174,11 +196,11 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
   const isRefused = async (typed: Typing, done = 0): Promise<boolean> => {
     const { terminal, keys } = typed;
     const refused = await asksPerson(terminal).catch((error: unknown) => {
-      log(`could not look at ${terminal} for a call from another machine: ${String(error)}`);
+      log(`could not look at ${logged(terminal)} for a call from another machine: ${logged(error)}`);
       return true;
     });
     if (!refused) return false;
-    log(`refused keys from another machine: ${terminal} waits for a person`);
+    log(`refused keys from another machine: ${logged(terminal)} waits for a person`);
     const before = `${done} of ${keys.length} keys went in; the rest was not pressed. ${PERSON_RULE}`;
     refuse(typed, errorOf(PERSON_ONLY.kind, done === 0 ? PERSON_ONLY.message : before));
     return true;
@@ -215,16 +237,17 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
     looks.delete(part);
     const several = typed !== undefined && typed.keys.length > 1;
     if (typed === undefined || (typing === undefined && !several)) {
-      if (typed === undefined || !(await isRefused(typed))) await core.send(part);
+      if (typed === undefined) await core.send(part);
+      else if (!(await isRefused(typed))) await core.send(frame(typed.call));
       return;
     }
     const turn = async (before: Promise<void> | undefined): Promise<void> => {
       await before;
       try {
         if (several) await pressEach(typed);
-        else if (!isClosed() && !(await isRefused(typed))) await goUp(part);
+        else if (!isClosed() && !(await isRefused(typed))) await goUp(frame(typed.call));
       } catch (error) {
-        log(`keys from another machine did not go in: ${String(error)}`);
+        log(`keys from another machine did not go in: ${logged(error)}`);
       }
     };
     const mine = turn(typing).finally(() => {
@@ -236,15 +259,20 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
     ({ channel, kind }) => (channel === RPC_CHANNEL && kind === FrameKind.Data ? "whole" : "pass"),
     (_, bytes) => {
       const call = rpcOf(bytes.subarray(HEADER_BYTES));
-      const judged = call === undefined || own === undefined ? undefined : judgeCall(call, own);
-      const typed = call === undefined ? undefined : typingOf(call);
+      if (call === undefined || isUnclear(call)) {
+        log("refused a call from another machine that this host cannot read");
+        answers.push(frame({ jsonrpc: "2.0", id: call?.id ?? null, error: UNCLEAR }));
+        return EMPTY;
+      }
+      const judged = own === undefined ? undefined : judgeCall(call, own);
+      const typed = typingOf(call);
       if (typed !== undefined) looks.set(bytes, typed);
-      const quiet = call === undefined ? undefined : withoutNotes(call);
+      const quiet = withoutNotes(call);
       if (quiet !== undefined) return frame(quiet);
       if (judged === undefined) return bytes;
       if (judged !== "refused") return frame(judged);
       log("refused a file command from another machine: the path is in this host's state");
-      answers.push(frame({ jsonrpc: "2.0", id: call?.id ?? null, error: PRIVATE }));
+      answers.push(frame({ jsonrpc: "2.0", id: call.id ?? null, error: PRIVATE }));
       return EMPTY;
     },
   );
@@ -282,9 +310,13 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
       up = scan.mode;
       upLines = scan.rest;
       const end = scan.framedAt ?? lines.lastIndexOf(LF) + 1;
-      // A core asks for frames before it makes a call: a file command on a plain line is no core's.
+      // A core asks for frames before it makes a call: a line that cannot be read, or such a call on it, is no core's.
+      if (up === "off") return core.close();
       const isJudged = (call: Rpc): boolean =>
-        typedBy(call) !== undefined || (own !== undefined && judgeCall(call, own) !== undefined);
+        isUnclear(call) ||
+        typedBy(call) !== undefined ||
+        withoutNotes(call) !== undefined ||
+        (own !== undefined && judgeCall(call, own) !== undefined);
       if (plainCalls(lines.subarray(0, end)).some(isJudged)) return core.close();
       if (scan.framedAt !== undefined)
         parts = [bytes.subarray(0, end - before), ...toCore.push(bytes.subarray(end - before))];

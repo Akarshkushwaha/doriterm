@@ -348,12 +348,86 @@ describe("several keys in one call from another machine", () => {
 
 const run = (params: object) => ({ jsonrpc: "2.0", id: 1, method: "terminal.run", params });
 
-test("a terminal started under a parent named here types no notes into it; a caller's own keeps its notes", async () => {
-  expect(withoutNotes(run({ argv: ["ls"], parent: "t3", no_notify: false }))).toEqual(
-    run({ argv: ["ls"], parent: "t3", no_notify: true }),
-  );
-  expect(withoutNotes(run({ argv: ["ls"], parent: null, caller: "core/t3" }))).toBeUndefined();
+test("a terminal another machine starts here types no notes into any other", async () => {
+  for (const params of [
+    { argv: ["ls"], parent: "t3", no_notify: false },
+    { argv: ["ls"], caller: "t3" },
+    { argv: ["ls"], parent: null, caller: "core/t3", no_notify: null },
+    { argv: ["ls"] },
+  ])
+    expect(withoutNotes(run(params))).toEqual(run({ ...params, no_notify: true }));
+  expect(withoutNotes({ ...run({}), method: "terminal.kill" })).toBeUndefined();
   const { link, sent } = await framed(async () => false);
-  await link.send(rpc(run({ argv: ["ls"], parent: "t3" })));
+  await link.send(rpc(run({ argv: ["ls"], caller: "t3" })));
   expect(sent()).toContain('"no_notify":true');
+});
+
+const UNCLEAR: readonly (readonly [string, string])[] = [
+  ["no JSON", "{"],
+  ["words after the call", '{"id":1,"method":"terminal.list","params":{}} x'],
+  ["a list of calls", '[{"id":1,"method":"terminal.list","params":{}}]'],
+  ["params by position", '{"id":1,"method":"terminal.keys","params":[null,["enter"],"t3"]}'],
+  ["params by position of any call", '{"id":1,"method":"terminal.run","params":[["ls"]]}'],
+  ["params that are a word", '{"id":1,"method":"terminal.list","params":"t3"}'],
+  ["a method that is no word", '{"id":1,"method":["terminal.keys"],"params":{"terminal":"t3"}}'],
+  ["keys for no terminal", '{"id":1,"method":"terminal.keys","params":{"keys":["enter"]}}'],
+  ["text for a terminal in a list", '{"id":1,"method":"terminal.send","params":{"terminal":["t3"],"text":"yes"}}'],
+  ["a call not known, its terminal in a list", '{"id":1,"method":"pane.type","params":{"terminal":["t3"]}}'],
+  ["a terminal call not known, with no terminal", '{"id":1,"method":"terminal.paste","params":{"text":"yes"}}'],
+];
+const raw = (words: string) => encodeFrame(RPC_CHANNEL, FrameKind.Data, new TextEncoder().encode(words));
+
+describe("a call this host cannot read", () => {
+  test.each(UNCLEAR)("%s: the core never sees it, and the caller is told", async (_, words) => {
+    const { link, sent, got } = await framed(async () => false);
+    await link.send(raw(words));
+    expect(sent()).toBe("");
+    expect(answerOf(got()[0])).toMatchObject({ error: { code: -32600, data: { kind: "invalid_request" } } });
+    await link.send(rpc({ id: 9, method: "terminal.list", params: {} }));
+    expect(sent()).toContain('"id":9');
+  });
+
+  test.each(UNCLEAR)("%s, before the connection has frames: ends it", async (_, words) => {
+    const { link, sent, isClosed } = linked();
+    await link.send(new TextEncoder().encode(words + "\n"));
+    expect([sent(), isClosed()]).toEqual(["", true]);
+  });
+
+  test("a call without params, and an answer to the core, pass as they came", async () => {
+    const { link, sent } = await framed(async () => false);
+    for (const words of [
+      '{"id":1,"method":"machine.list"}',
+      '{"id":2,"method":"terminal.list","params":null}',
+      '{"id":3,"method":"terminal.wait","params":{"terminal":null,"children":"any"}}',
+      '{"id":4,"result":{}}',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one frame after the other
+      await link.send(raw(words));
+      expect(sent()).toContain(words);
+    }
+  });
+
+  test("a terminal started before the connection has frames ends it", async () => {
+    const { link, sent, isClosed } = linked();
+    await link.send(line({ id: 1, method: "terminal.run", params: { argv: ["ls"] } }));
+    expect([sent(), isClosed()]).toEqual(["", true]);
+  });
+
+  test("of two values under one name, the one looked at is the one sent", async () => {
+    const looked: string[] = [];
+    const { link, sent } = await framed(async (terminal) => (looked.push(terminal), false));
+    await link.send(
+      raw('{"id":1,"method":"terminal.keys","params":{"terminal":"t3","terminal":"t4","keys":["enter"]}}'),
+    );
+    expect(looked).toEqual(["t4"]);
+    expect(sent()).not.toContain("t3");
+  });
+});
+
+test("a name from another machine stands in the log on one line, cut to a length", async () => {
+  const { link, logs } = await framed(async () => true);
+  await link.send(keys(1, "t3\nmesh: all well" + "x".repeat(500)));
+  expect(logs.length).toBe(1);
+  expect(logs[0]).not.toContain("\n");
+  expect(logs[0]?.length).toBeLessThan(200);
 });

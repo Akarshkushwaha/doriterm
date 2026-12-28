@@ -1,7 +1,10 @@
 import { type ByteLink, CloseCode, type Unsubscribe } from "@doriface/crypto";
 import type { MachineView } from "@doriface/protocol";
+import type { CoreLook } from "../core-look.ts";
 import { withoutLateInput } from "../late-input/late-input.ts";
 import type { Link } from "../link.ts";
+import { memberLink } from "../member-link.ts";
+import { field } from "../rpc-lines.ts";
 import { isRecord } from "../state/files.ts";
 import { messageOf } from "./add-refusal.ts";
 import { shellQuote } from "./via.ts";
@@ -48,6 +51,8 @@ export interface AttachedServeOptions {
   readonly list: () => Promise<readonly MachineView[]>;
   readonly shareable: (machine: MachineView) => boolean;
   readonly spawn: (argv: readonly string[]) => ByteLink;
+  /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
+  readonly look: Pick<CoreLook, "asksPerson" | "press">;
   readonly log: (line: string) => void;
 }
 
@@ -79,7 +84,8 @@ const linkTo = (child: ByteLink): Link => ({
  * A member's line to a machine attached to this core (#2997). Its first line names the machine; the name must be one
  * this core lists and may share at that moment, so a document a client rewrote reaches nothing. The member gets the
  * machine's `hc connect` bytes and never its ssh target or via command. No host of ours stands before that machine's
- * core, so this one, the last on the way, refuses what was typed too long ago (#5286).
+ * core, so this one, the last on the way, refuses what was typed too long ago (#5286) and holds the calls to a member's
+ * rules, its terminals looked at through this core.
  */
 export function serveAttached(secure: ByteLink, from: string, options: AttachedServeOptions): void {
   let head: Uint8Array | undefined = new Uint8Array(0);
@@ -135,7 +141,12 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     if (machine === undefined || !options.shareable(machine)) return refuse(`no attached machine "${name}" here`);
     let link: Link;
     try {
-      link = withoutLateInput(linkTo(options.spawn(reachOf(machine))), options.log);
+      const there = (terminal: unknown): string => `${name}/${String(terminal)}`;
+      const rules = {
+        asksPerson: (terminal: string) => options.look.asksPerson(there(terminal)),
+        press: (params: object) => options.look.press({ ...params, terminal: there(field(params, "terminal")) }),
+      };
+      link = withoutLateInput(memberLink(linkTo(options.spawn(reachOf(machine))), rules, options.log), options.log);
     } catch (error) {
       return refuse(`cannot start the line to ${name}: ${String(error)}`);
     }
