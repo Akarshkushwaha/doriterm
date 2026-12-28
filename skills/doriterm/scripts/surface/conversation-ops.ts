@@ -32,7 +32,7 @@ export const conversationOps = (dt: Doriterm) => ({
   }),
   send: op({
     description:
-      "Type a message into a terminal and press enter, only if it still holds what expect names. conversation_changed and conversation_unknown (kind wrong_state) and occupant_mismatch mean nothing was typed. A switch made after the check, before the text lands, is not seen. Refused on a terminal a person opened.",
+      "Type a message into a terminal and press enter, only if it still holds what expect names. conversation_changed and conversation_unknown (kind wrong_state) and occupant_mismatch mean nothing was typed, and so does person_only: the terminal waits for a person (a permission question, a plan, a sign-in). A switch made after the check, before the text lands, is not seen. Refused on a terminal a person opened.",
     input: s.object({
       address: ADDRESS,
       text: s.string({ description: "The message." }),
