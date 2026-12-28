@@ -1,5 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, expect, jest, test } from "bun:test";
+import { ToastProvider } from "@doriface/ui";
 import { act, Profiler } from "react";
 import { createRoot } from "react-dom/client";
 import { ImageView } from "./image-view.tsx";
@@ -23,15 +24,17 @@ test("acknowledging image zoom and rotation preserves the frame without a second
   const render = (state: ViewerPatch) =>
     act(async () =>
       root.render(
-        <Profiler id="image" onRender={(_id, phase) => commits.push(phase)}>
-          <ImageView
-            path="sample.png"
-            url="blob:sample"
-            where="sample.png"
-            size={320}
-            control={{ state: { path: "sample.png", ...state }, onChange: (patch) => patches.push(patch) }}
-          />
-        </Profiler>,
+        <ToastProvider>
+          <Profiler id="image" onRender={(_id, phase) => commits.push(phase)}>
+            <ImageView
+              path="sample.png"
+              url="blob:sample"
+              where="sample.png"
+              size={320}
+              control={{ state: { path: "sample.png", ...state }, onChange: (patch) => patches.push(patch) }}
+            />
+          </Profiler>
+        </ToastProvider>,
       ),
     );
   try {
@@ -64,13 +67,15 @@ test("a zoom chosen right after a pinch is kept once the pinch would have settle
   try {
     await act(async () =>
       root.render(
-        <ImageView
-          path="sample.png"
-          url="blob:sample"
-          where="sample.png"
-          size={320}
-          control={{ state: { path: "sample.png", zoom: "actual" }, onChange: (patch) => patches.push(patch) }}
-        />,
+        <ToastProvider>
+          <ImageView
+            path="sample.png"
+            url="blob:sample"
+            where="sample.png"
+            size={320}
+            control={{ state: { path: "sample.png", zoom: "actual" }, onChange: (patch) => patches.push(patch) }}
+          />
+        </ToastProvider>,
       ),
     );
     const box = container.querySelector('[data-slot="viewer-image"]');
