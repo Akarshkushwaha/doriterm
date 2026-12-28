@@ -16,6 +16,7 @@ import {
   type LocalHostEndpoint,
   type LocalHostStartFailed,
   type NoticeAnswer,
+  type OwnHostEndpoint,
   type NoticeAuthorization,
   type McpAnswer,
   type McpRequest,
@@ -37,7 +38,7 @@ import { pasteInvite, type PasteInviteDeps, pasteText } from "./paste-invite.ts"
 export interface IpcSender {
   readonly senderFrame: { readonly url: string } | null;
   /** The page that sent it: a forward capability is bound to it, so another window cannot use one (#449). */
-  readonly sender?: { readonly id: number } | undefined;
+  readonly sender?: { readonly id: number; send?(channel: string, value: unknown): void } | undefined;
 }
 
 /** A page that may own a dictation session: its events are sent to it until it goes (#726). */
@@ -53,8 +54,12 @@ export interface IpcReplySender extends IpcSender {
 export interface IpcDeps extends PasteInviteDeps {
   readonly origin: string;
   readonly startLocalHost: () => Promise<LocalHostEndpoint>;
+  /** Starts this computer's own host when it is one of these and does not run (`own-host.ts`). */
+  readonly startOwnHost: (hostIds: readonly string[]) => Promise<OwnHostEndpoint | undefined>;
   /** Ends the local host; the page's retry starts the next one. */
   readonly restartLocalHost: () => Promise<void>;
+  /** Answers the host that already runs here with the digits of this app's own pairing. */
+  readonly admitThisApp: (digits: string) => Promise<boolean>;
   /** This computer's pairing offer: `open` replaces a pending one, `state` reads what stands. */
   readonly pairOffer: (request: PairOfferRequest) => Promise<PairOfferAnswer>;
   /** Every device this computer has stored, and revoking one of them from here. */
@@ -97,12 +102,24 @@ export interface IpcDeps extends PasteInviteDeps {
   readonly dictation?: DictationHost | undefined;
 }
 
+/** A start's answer for the page: a host that did not start is a value, any other error still rejects. */
+async function started<T>(start: Promise<T>): Promise<T | LocalHostStartFailed> {
+  try {
+    return await start;
+  } catch (error) {
+    if (error instanceof LocalHostStartError) return { failure: error.failure };
+    throw error;
+  }
+}
+
 export interface IpcHandlers {
   openExternal(event: IpcSender, candidate: unknown): Promise<boolean>;
   /** A link a terminal printed: any host, but only http, https and mailto (`terminalLinkTarget`). */
   openLink(event: IpcSender, candidate: unknown): Promise<boolean>;
   startLocalHost(event: IpcSender): Promise<LocalHostEndpoint | LocalHostStartFailed>;
+  startOwnHost(event: IpcSender, hostIds: unknown): Promise<OwnHostEndpoint | LocalHostStartFailed | null>;
   restartLocalHost(event: IpcSender): Promise<void>;
+  admitThisApp(event: IpcSender, digits: unknown): Promise<boolean>;
   /**
    * This computer's pairing offer; anything but the two known requests is refused rather than guessed at. `open`
    * replaces a pending offer and `state` reads it.
@@ -192,16 +209,20 @@ export function ipcHandlers(deps: IpcDeps): IpcHandlers {
     },
     async startLocalHost(event) {
       assertAppFrame(event, deps.origin);
-      try {
-        return await deps.startLocalHost();
-      } catch (error) {
-        if (error instanceof LocalHostStartError) return { failure: error.failure };
-        throw error;
-      }
+      return started(deps.startLocalHost());
+    },
+    async startOwnHost(event, hostIds) {
+      assertAppFrame(event, deps.origin);
+      if (!Array.isArray(hostIds) || !hostIds.every((id): id is string => typeof id === "string")) return null;
+      return started(deps.startOwnHost(hostIds).then((endpoint) => endpoint ?? null));
     },
     async restartLocalHost(event) {
       assertAppFrame(event, deps.origin);
       await deps.restartLocalHost();
+    },
+    async admitThisApp(event, digits) {
+      assertAppFrame(event, deps.origin);
+      return typeof digits === "string" && (await deps.admitThisApp(digits));
     },
     async pairOffer(event, candidate) {
       assertAppFrame(event, deps.origin);
