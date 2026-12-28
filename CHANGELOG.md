@@ -2,6 +2,77 @@
 
 ## Unreleased
 
+## v0.1.162 - 2026-12-28
+
+### Terminal
+
+- With **Draw omo natively** on, Enter now answers omo's question with the choice marked on the card, or sends nothing and says why; before, it could send the first choice instead of the one picked. The arrow keys mark a choice on the card, an own answer shows while it is typed, and a page opened after omo asked shows the question. This applies to newly opened omo sessions. (#5503)
+- Holding Enter, or pressing it twice, answers the question once; a half-typed message in the composer is not sent with it. (#5503)
+- A natively drawn card with several questions or several choices still cannot be sent as one; the card now says how to send the picks. (#5503)
+
+### Web app
+
+- A page opened just as a new version is deployed no longer shows the error screen while the new version is still being served: it says it is loading the new version, keeps trying for about a minute and a half, and opens when the files arrive. (#4995)
+
+### Reliability
+
+- The host starts again after a power loss that left its state lock file full of zero bytes, instead of restarting over and over. (#5556)
+- The host also starts again when a power loss damaged its state lock file in another way than with zero bytes: a lock that names no process is taken over after five seconds. (#5557)
+- The host writes its state lock to disk before using it, so a power loss no longer leaves a damaged one. (#5557)
+
+### Machine mesh
+
+- A permission question, a plan or a sign-in in a terminal is answered by a person, also when keys or text come from another machine by a command; several keys go in one by one. The app's card answers an agent on another machine through the terminal it has open. This holds on machines whose host is up to date: update every machine of the mesh. (#5532)
+- A notification about an agent on another machine opens its card in the app, where you answer it. (#5532)
+- A terminal started on another machine types no notes into the terminal that started it: wait for it with `hc wait`. (#5532)
+
+### Agent SDK and skill
+
+- A permission question, a plan or a sign-in in a terminal is answered by you: `send`, `keys`, `dt.agents.answer()` and the fleet client's writes, also to a program it started, look at the terminal first and say `person_only` there. A whole question to choose from still takes keys. (#5532, #5546)
+- Several keys or lines given at once go in one by one, each after its own look. If a question comes up in between, the error says how many went in. Long input takes about 0.1 s more for each line. (#5546)
+- A password, passphrase or code that another program asks for, such as `sudo`, `ssh` or `gh auth login`, is not recognized. (#5546)
+- `dt.agents.answer()` reaches the question of an omo session only while an omo from 18 December 2026 or later has that session loaded and no later question waits in it. Otherwise the question waits for you. (#5510)
+
+### Known issues
+
+- After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
+- In fish, the button Send Ctrl+C, then type on does not always clear the old line. Check the line before you type. (#5328)
+- On Windows, after the notice, the next command you type can still be cut off. Check the line before you press Enter. (#5328)
+- On Windows over the relay, and on a real Windows 10 or 11 PC, this was not checked in the app: after a break, the new command can still join the old line. Check the line before you type on. (#5328)
+- After such a break, "Type on" (F8) sends nothing: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
+- An assistant or a script that sends Ctrl+C and a command itself is not covered, and neither is a command typed while a paste of more than 16 KB or a file is still on its way: it can run joined to an older line. (#5328)
+- In PowerShell on Windows, the start of a command typed right behind Ctrl+C can get lost while a program prints. (#5328)
+- If you paste several lines while the connection is away, they can still run by themselves when it comes back, even much later (and without a notice on an older Doriterm host). After a break, check the terminal before you type on. (#5183)
+- If the connection breaks in the middle of a large paste, its beginning can stand at the prompt, and the next Enter runs it. Doriterm tells you. Press "Send Ctrl+C, then type on", then check that the line is empty before you type the next command. If that computer still runs an older Doriterm, the whole paste can arrive late without a notice. (#5183)
+- On a machine you added by hand, what you typed, Enter included, can still run later after the connection to it stalls. That holds for a machine added over SSH on this computer, over SSH on another of your computers, and with a command. Doriterm tells you, but cannot stop it there. Check the terminal before you type it again. (#5322)
+- On a computer added by hand, a large paste may arrive only in part or not at all if the connection stalls for 45 seconds or more. Doriterm tells you. Commands that did arrive have run. The last one may be cut and wait at the prompt: clear it before you press Enter. (#5286)
+- On another computer, Doriterm may say input may not have arrived although it ran late. Check the terminal before you type it again. (#5286)
+- After a large paste, Doriterm can say it may not have arrived although all of it did. Check the terminal before you paste again. (#5286)
+- If the connection stalls for about 9 to 11 seconds just after you typed, Doriterm can say "Typed input may have arrived late" although it arrived in time. (#5286)
+- After a long break the notice can say that input may have arrived late although it was not sent. Look at the terminal. (#5286)
+- After a break of about 7 seconds or more, what you typed at its start may not be sent. Doriterm tells you. (#5286)
+- After a long stall, the notice can say that the start of your line arrived when nothing did. Look at the terminal. (#5286)
+- If another of your computers is a virtual machine that gets paused, or runs its host in WSL on a laptop that sleeps, what you typed just before, Enter included, can still run late. Doriterm then says so. Check the terminal before you type on. (#5371)
+- If the computer goes to sleep within about a second of Enter, the notice that typed input may have arrived late can appear although the command ran in time. (#5375)
+- On your own computer, if the network stalls without breaking, Doriterm can keep showing Connected for up to about 45 seconds. It can take longer, sometimes over a minute, to tell you that your last input was not sent. (#5149)
+- In Firefox, the status bar can show nothing during an outage. Settings, Machines shows Reconnecting. (#5402)
+- If you have six or more computers and reload the page twice in a few seconds, the others can take up to about a minute to connect again. The one you look at is back at once. (#5414)
+- If the connection between your computers drops right after you have joined several of them, it can take up to a minute before they reach each other again. (#5404)
+- Joining a computer can fail with "handshake failed" when Doriterm was opened on the inviting computer after the link was made. Create a new link with the app already open there, and use that one. (#5398)
+- A computer whose name is longer than 64 characters can't be connected as an AI assistant. The message speaks of a wrong key. Give the computer a shorter name first. (#5344)
+- The very first terminal after "Use this computer" can stay empty or close by itself. This is rare and older than this version. Quit Doriterm and open it again. (#5210)
+- On a computer without a graphics card, such as most virtual machines, dragging over text while the terminal is printing or updating usually copies nothing, and can copy more than you dragged over. Hold Shift while you drag. (#5153)
+- On a computer without a graphics card, scrolling is slower while text is selected: about 400 ms between two frames instead of 200. (#5483)
+- If an update is interrupted, the app can be missing afterwards. Download it again from this page and install it. Your settings and open terminals are kept when you install it again. (#5077)
+- With Draw omo natively on, if the connection drops twice in a row without a page signal, pressing Enter after picking a choice can still send the first choice. (#5503)
+- With Draw omo natively on, a card with multiple questions or multiple selections cannot be sent in one press. (#5504)
+- The Enter fix for Draw omo natively applies only to newly opened omo sessions; existing open sessions keep the old behavior until reopened. (#5503)
+- On a Mac, after a brew upgrade while Doriterm is open, Restart to update does not restart the app. Quit Doriterm and open it again. (#5525)
+- On Windows, an agent cannot use the Doriterm agent skill's SDK, command line or MCP tools for the computer it runs on. (#5534)
+- If your bash prompt is wider than the phone screen, the last line of output can be erased when the phone disconnects. Reloading does not bring it back. (#5551)
+
+Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
+
 ## v0.1.161 - 2026-12-28
 
 ### Voice input
