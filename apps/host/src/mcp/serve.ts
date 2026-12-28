@@ -4,11 +4,12 @@ import type { McpAudit } from "../audit/mcp-audit.ts";
 import type { PushLink } from "../push/push-stream.ts";
 import { FileToolRefused } from "./file-tools.ts";
 import { questionsRefusal } from "./questions-refusal.ts";
-import { fitReply, type RunHcCli } from "./hc-cli.ts";
+import { type CliResult, fitReply, type RunHcCli } from "./hc-cli.ts";
+import { drawPause, keyByKey, runLooked } from "./key-by-key.ts";
 import { type MeshToolDeps, MeshToolRefused } from "./mesh-tools.ts";
 import { endedBy, type PlanContext, planCall, scopesFor, typesInto } from "./one-tool.ts";
 import { elsewhere, shownFeed, shownTo } from "./this-machine.ts";
-import { asksPerson, parentAsksPerson, PERSON_ONLY } from "../person-only.ts";
+import { asksPerson, parentAsksPerson } from "../person-only.ts";
 import { DEFAULT_SCOPES, type Scope } from "../state/scopes.ts";
 import { OWNERS_DOCUMENT, ownersDocument } from "./owner-documents.ts";
 import {
@@ -53,6 +54,8 @@ export interface McpServeDeps {
   readonly mesh?: MeshToolDeps | undefined;
   /** Runs an hc CLI command on this host's core; without it, hc commands are refused. */
   readonly runHc?: RunHcCli | undefined;
+  /** Waits for a program to draw what a key did; a test passes its own. */
+  readonly drawPause?: (() => Promise<void>) | undefined;
   /** Where file paths resolve and which state they must not reach. */
   readonly plan?: PlanContext | undefined;
   /** The Doriterm skill this host carries: served as resources and a prompt, and answered by ["skill"]. */
@@ -162,20 +165,25 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
           );
         }
         const ending = endedBy(plan.argv);
-        if (typed !== undefined || ending !== undefined) {
+        const { runHc } = deps;
+        const signal = abort.signal;
+        const options = { stdin: line.stdin, timeoutMs: line.timeoutMs, signal };
+        const run = (argv: readonly string[]) => runHc(argv, options);
+        let ran: CliResult;
+        if (typed === undefined && ending === undefined) ran = await run(plan.argv);
+        else {
           const connection = await openHc();
-          const signal = abort.signal;
           const call = (method: HcMethod, params: object) => connection.callByName(method, params, { signal });
-          if (
+          const isAsked = async (): Promise<boolean> =>
             (typed !== undefined && (await asksPerson(call, typed.terminal))) ||
-            (ending !== undefined && (await parentAsksPerson(call, ending)))
-          ) {
+            (ending !== undefined && (await parentAsksPerson(call, ending)));
+          const looked = await runLooked(keyByKey(plan.argv), { isAsked, run, pause: deps.drawPause ?? drawPause });
+          if ("refused" in looked) {
             deps.refused?.("a person");
-            return answer(PERSON_ONLY, true);
+            return answer(looked.refused, true);
           }
+          ({ ran } = looked);
         }
-        const options = { stdin: line.stdin, timeoutMs: line.timeoutMs, signal: abort.signal };
-        const ran = await deps.runHc(plan.argv, options);
         const result = fitReply(shownTo(held, plan.argv, ran));
         if (abort.signal.aborted) return;
         return answer(result, result.exitCode !== 0);

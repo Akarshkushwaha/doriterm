@@ -1,12 +1,14 @@
 import { type HcMethod, HcRpcError, type Terminal, terminalAsksPerson } from "@doriface/protocol";
 import { field } from "./rpc-lines.ts";
 
+export const PERSON_RULE =
+  "a permission question, a plan or a sign-in is answered by a person, in the app or its terminal; do not retry it with " +
+  "exec, run, a script or hc";
+
 /** What a call that would type into a question for a person is answered with, as the skill's SDK says it too. */
 export const PERSON_ONLY = {
   kind: "person_only",
-  message:
-    "a permission question, a plan or a sign-in is answered by a person, in the app or its terminal; nothing was sent. " +
-    "Do not retry it with exec, run, a script or hc",
+  message: `nothing was sent: ${PERSON_RULE}`,
 } as const;
 
 type CoreCall = (method: HcMethod, params: object) => Promise<unknown>;

@@ -82,10 +82,11 @@ Without `act` a terminal is shown with its program's name, not its arguments.
 `send` and `keys` type nothing while a person is asked in that terminal: a permission question, a plan, a sign-in, or
 a question the host cannot read whole on the screen. A sign-in is known by its screen, and a state the host does not
 know counts as waiting. They answer `person_only`, and the person answers in the app or its terminal. The host looks
-at the terminal's status and its screen before each such call; what a program says of itself never lets keys through.
-A whole question to choose from (Claude Code, Codex) takes keys, and `interrupt` always works. `exec` and `run` do not
-take `hc send` or `hc keys`: those are commands of the tool. A terminal started over MCP types no notes into another
-one, and `kill` answers `person_only` while a person is asked in the parent that gets notes about the terminal.
+at the terminal's status and its screen before each such call, and before each key of one; what a program says of
+itself never lets keys through. A whole question to choose from (Claude Code, Codex) takes keys, and `interrupt`
+always works. `exec` and `run` do not take `hc send` or `hc keys`: those are commands of the tool. A terminal started
+over MCP types no notes into another one, and `kill` answers `person_only` while a person is asked in the parent that
+gets notes about the terminal.
 
 `read` is always held, and alone for a device no pairing gave more to. A device paired with `--mcp` opens the MCP stream
 only. A mesh client (`mcp join`) may do what a member may. A refused call names the scope it needs and how to pair again,

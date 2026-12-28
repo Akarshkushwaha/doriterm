@@ -74,6 +74,15 @@ describe("a sign-in on the screen", () => {
     expect(WORDS.map((status) => asked(status, page))).toEqual(WORDS.map(() => true));
   });
 
+  test.each([
+    "Paste code here if prompted >",
+    "Paste code here if prompted > abc123",
+    "  Paste code here if prompted >\n\n  esc to cancel",
+    "  Paste code here if prompted\n\n  >\n\n  esc to cancel",
+  ])("is one while it asks for a code: %j", (text) => {
+    expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
+  });
+
   test("is over once Codex shows its input line, and words about one in an answer are none", () => {
     const idle: Status = { app: "codex", state: "idle" };
     expect(asked(idle, "  Welcome to Codex, OpenAI's command-line coding agent\n\n› ")).toBe(false);
