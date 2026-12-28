@@ -52,6 +52,8 @@ export interface PanelActions {
   readonly openPanel: Panels["openPanel"];
   /** Answers an agent's grant on a browser pane with where this app listens for it (#3207). */
   readonly answerGrant: (tab: string, pane: string, key: string, endpoint: BrowserEndpoint) => void;
+  /** Writes into a browser pane's hold, as the person's side of a hand-over does (#5510). */
+  readonly editHold: Panels["editHold"];
   /** The person takes a browser pane back from the agent driving it. */
   readonly takeBack: (tab: string, pane: string) => void;
 }
@@ -72,6 +74,10 @@ export interface PaneBodyContext {
   /** Types into a terminal once a view shows it (a restored command from Sessions). */
   readonly sends: Pick<PaneSends, "typeWhenShown">;
   readonly grant: PaneGrant | null;
+  /** An agent's hand-over of this browser pane to the person, as its hold carries it (#5510). */
+  readonly given?: JsonObject | null;
+  /** The body says whether the person has its page now: only it knows, since a hold can be written over (#5510). */
+  readonly onTurn?: (yours: boolean) => void;
   /**
    * Focuses the pane, for a body whose clicks never reach the page (a browser pane's native view, #3331); absent where the
    * pane is the only one on screen.
@@ -198,6 +204,9 @@ const browser: PaneKind = {
       {...(ctx.focus === undefined ? {} : { onFocus: ctx.focus })}
       grant={ctx.grant}
       onGranted={(key, endpoint) => ctx.actions.answerGrant(ctx.tab, ctx.pane, key, endpoint)}
+      given={ctx.given ?? null}
+      onTurn={ctx.onTurn}
+      editHold={(edit) => ctx.actions.editHold(ctx.tab, ctx.pane, edit)}
     />
   ),
 };
