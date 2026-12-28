@@ -1,7 +1,8 @@
 import { base64urlEncode, type ByteLink, type SecureLink } from "@doriface/crypto";
+import { firstLineRefusal } from "../e2ee/first-line.ts";
 import { AttachedMirror } from "./attached-mirror.ts";
 import { shareable } from "./attached-doc.ts";
-import { serveAttached } from "./attached-serve.ts";
+import { type AttachedServeOptions, serveAttached } from "./attached-serve.ts";
 import { spawnChildLink } from "./hc-machines.ts";
 import type { DocStore } from "./status-doc.ts";
 import { DialPolicy, type DialLimits, type DueReason } from "./dial-policy.ts";
@@ -25,6 +26,8 @@ export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   /** This core's documents: with them, machines attached to one member's core are listed on every member's (#2997). */
   readonly docs?: DocStore;
   /** Runs the reach to a machine attached here, for a member's line to it; a child process by default. */
+  /** This core's own look at a terminal: what a member types into a machine attached here is held to it. */
+  readonly look: AttachedServeOptions["look"];
   readonly spawnReach?: (argv: readonly string[]) => ByteLink;
   readonly limits?: DialLimits;
 }
@@ -106,11 +109,20 @@ export class MeshRuntime {
 
   /** A member's line to a machine attached to this core (#2997); the session's key is a current machine member's. */
   serveAttached(secure: SecureLink): void {
-    const { machines, program, stateDir, log } = this.#options;
-    serveAttached(secure, base64urlEncode(secure.remoteStatic), {
+    const { machines, program, stateDir, store, look, log } = this.#options;
+    const from = base64urlEncode(secure.remoteStatic);
+    serveAttached(secure, from, {
       list: () => machines.list(),
       shareable: (machine) => shareable(machine, this.gossip.view, { program, stateDir }),
       spawn: this.#options.spawnReach ?? ((argv) => spawnChildLink(argv)),
+      look,
+      refusal: (coreId) => {
+        const index = store.authorizeIndex();
+        const member = index?.member(from);
+        return member === undefined
+          ? "not a member of this mesh"
+          : firstLineRefusal({ kind: "member", member }, coreId, index);
+      },
       log,
     });
   }
