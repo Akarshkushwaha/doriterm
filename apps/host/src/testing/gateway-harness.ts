@@ -51,7 +51,7 @@ export interface GatewaySetup {
   readonly push?: GatewayOptions["push"];
   readonly audit?: GatewayOptions["audit"];
   readonly preparedHello?: GatewayOptions["preparedHello"];
-  readonly ownState?: GatewayOptions["ownState"];
+  readonly memberRules?: GatewayOptions["memberRules"];
   /** The mesh's round after a start or a return, which members' sessions wait for. */
   readonly round?: NonNullable<GatewayOptions["e2ee"]>["meshRound"];
 }
@@ -78,7 +78,7 @@ export function gatewayOn(founder: Machine, member: Machine, setup: GatewaySetup
     push: setup.push,
     audit: setup.audit,
     preparedHello: setup.preparedHello,
-    ownState: setup.ownState,
+    memberRules: setup.memberRules,
     openPipe: () => {
       opened++;
       return setup.openPipe?.() ?? pipe.child;

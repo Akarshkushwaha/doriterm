@@ -1,4 +1,5 @@
 import { HcConnectionClosedError } from "@doriface/client";
+import { coreLook } from "../core-look.ts";
 import type { ByteLink, HostIdentity } from "@doriface/crypto";
 import type { Signed } from "@doriface/mesh";
 import { join } from "node:path";
@@ -109,6 +110,7 @@ export function lazyMachines(
 export function startHostRuntime(options: HostRuntimeOptions): HostRuntime {
   const { log } = options;
   const core = lazyMachines(options.hc);
+  const look = coreLook(options.hc);
   const runtime = new MeshRuntime({
     store: options.mesh,
     identity: options.identity,
@@ -120,6 +122,7 @@ export function startHostRuntime(options: HostRuntimeOptions): HostRuntime {
     dialLine: options.dialLine,
     machines: core.machines,
     docs: core.docs,
+    look,
     program: options.program,
     stateDir: options.stateDir,
     onView: (_view, result) => options.merged(result.added),
@@ -143,7 +146,7 @@ export function startHostRuntime(options: HostRuntimeOptions): HostRuntime {
     stop: async () => {
       runtime.stop();
       (await socket)?.stop();
-      await core.close();
+      await Promise.all([core.close(), look.stop()]);
     },
   };
 }

@@ -174,6 +174,7 @@ test("a streaming prompt samples at most three rows per window and cancels pendi
         writes.add(listener);
         return () => writes.delete(listener);
       },
+      type: () => false,
     },
     (run) => {
       scheduled.add(run);
