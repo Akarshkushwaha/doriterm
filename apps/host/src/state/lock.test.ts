@@ -69,6 +69,19 @@ describe("state lock, a dead holder whose pid was reused (#276)", () => {
   });
 });
 
+describe("state lock, a generation whose data a power loss left as NUL bytes (#5555)", () => {
+  test("an old one is abandoned: it is taken, not waited for", () => {
+    generation("\0\0\0\0");
+    fs.utimesSync(join(dir, "state.lock", "1"), 0, 0);
+    expect(withStateLock(dir, () => "taken", 500)).toBe("taken");
+  });
+
+  test("a fresh one is still waited for", () => {
+    generation("\0\0\0\0");
+    expect(() => withStateLock(dir, () => "taken", 50)).toThrow("locked by another process");
+  });
+});
+
 describe("state lock, from a v0.1.0 lock file", () => {
   test("a lock whose holder has not written its pid yet is held, not broken", () => {
     const devices = new DeviceStore(dir, { lockTimeoutMs: 50 });

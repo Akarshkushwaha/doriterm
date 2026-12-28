@@ -14,7 +14,10 @@ import { dirname, join } from "node:path";
 
 export const DEFAULT_LOCK_TIMEOUT_MS = 2000;
 const RETRY_MS = 5;
-/** An empty lock can only be left by a writer from before locks were published whole; past this age it is abandoned. */
+/**
+ * An empty lock is left by a writer from before locks were published whole, and one of only NUL bytes by a power loss
+ * that kept the file's size but not its data (#5555); past this age it is abandoned.
+ */
 const EMPTY_LOCK_STALE_MS = 5000;
 /** What a release publishes as the next generation: no holder. */
 const FREE = "free";
@@ -185,7 +188,7 @@ export function pidIsLive(pid: number): boolean {
  * (#276); a holder that wrote no start time (an older host, or a platform without one) is known by its pid alone.
  */
 function isHeld(path: string, content: string): boolean {
-  if (content.trim() === "") return emptyLockIsFresh(path);
+  if (content.replaceAll("\0", "").trim() === "") return emptyLockIsFresh(path);
   const [pidText, , start] = content.trim().split(" ");
   const pid = Number(pidText);
   if (!pidIsLive(pid)) return false;
