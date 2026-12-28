@@ -11,6 +11,7 @@ import { useNow } from "../workspace/use-now.ts";
 import { refusalText, settledText } from "./join-answer-text.ts";
 import { actMeans, agentGrant, asksForDigits, pendingAnswer, typedQuestion } from "./groups.ts";
 import { holderOf, type JoinRequest } from "./mesh-reader.ts";
+import { useAskedInDialog } from "./asked-in-dialog.ts";
 import { useOpenNotices } from "./dismissed-notices.ts";
 import { JoinedNotice, joinedTitle } from "./joined-notice.tsx";
 import { OwnName } from "./own-name.tsx";
@@ -216,13 +217,15 @@ export function JoinRequestCard({
     if (keyboard.room !== undefined && sheet.current?.contains(active) === true)
       active?.closest("form")?.scrollIntoView({ block: "end" });
   }, [keyboard.room]);
+  const inDialog = useAskedInDialog();
   const [later, setLater] = useState<ReadonlySet<string>>(new Set());
   // The workspace stays mounted under Settings, whose Machines section lists the same joins: the card is the workspace's.
   const onWorkspace = useRouterState({ select: (state) => state.location.pathname }) === "/";
   const waiting =
     read.phase === "ready" || read.phase === "none"
       ? read.requests.filter(
-          (request) => !later.has(request.join.nonce) && pendingAnswer(request.join, now, undefined) !== "expired",
+          ({ join }) =>
+            !later.has(join.nonce) && !inDialog.has(join.nonce) && pendingAnswer(join, now, undefined) !== "expired",
         )
       : [];
   const first = waiting[0];

@@ -110,9 +110,12 @@ export function AddThisComputerView({
 export function AddThisComputer({
   link,
   machines,
+  onDigits,
 }: {
   readonly link: string | null;
   readonly machines: readonly MachineEntry[];
+  /** Hears the digits this computer shows, once they stand here. */
+  readonly onDigits: (digits: string) => void;
 }) {
   const [join] = useState(() => desktopMeshJoin());
   const [step, setStep] = useState<Step>({ kind: "ready" });
@@ -125,7 +128,10 @@ export function AddThisComputer({
   const add = (): void => {
     if (link === null || foreign) return;
     setStep({ kind: "joining" });
-    void join(link, from, (digits) => setStep({ kind: "joining", digits })).then((answer) => {
+    void join(link, from, (digits) => {
+      setStep({ kind: "joining", digits });
+      onDigits(digits);
+    }).then((answer) => {
       if ("joined" in answer) trackMeshJoin("success");
       else trackMeshJoin(answer.refused === "failed" ? "other" : "refused");
       setStep({ kind: "done", answer });
