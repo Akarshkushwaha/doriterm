@@ -1,5 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import { type ApprovalCore, HcRpcError } from "@doriface/protocol";
+import { pasteLine, pressKeys } from "./press-keys.ts";
 
 /** The approval's hc calls over this client's connection; a version conflict on `doc.set` is an answer, not an error. */
 const where = (on: string | undefined) => (on === undefined ? {} : { on });
@@ -9,12 +10,8 @@ export function approvalCore(connection: HcConnection): ApprovalCore {
     terminal: (address) => connection.call("terminal.get", { terminal: address }),
     screen: async (address, history = 0) =>
       (await connection.call("terminal.read", { terminal: address, lines: history })).text,
-    keys: async (address, keys) => {
-      await connection.call("terminal.keys", { terminal: address, keys });
-    },
-    send: async (address, text) => {
-      await connection.call("terminal.send", { terminal: address, text, force: true });
-    },
+    keys: (address, keys) => pressKeys(connection, address, keys),
+    send: (address, text) => pasteLine(connection, address, text),
     doc: (name, on) => connection.call("doc.get", { name, ...where(on) }),
     setDoc: async (name, on, value, version) => {
       try {

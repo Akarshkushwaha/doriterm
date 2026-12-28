@@ -51,7 +51,7 @@ function Choices({ ask, state, answer }: PersonAsk) {
           size="sm"
           disabled={sending}
           onClick={() => answer(each.label)}
-          className="h-auto min-h-(--control-sm) justify-start gap-2.5 text-left whitespace-normal coarse:py-2.5"
+          className="h-auto min-h-(--control-sm) justify-start gap-2.5 py-1 text-left whitespace-normal coarse:py-2.5"
         >
           <span aria-hidden className="shrink-0 font-mono text-xs text-muted-foreground">
             {index + 1}

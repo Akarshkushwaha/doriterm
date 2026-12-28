@@ -10,6 +10,8 @@ import {
   replyShown,
   typedAnswer,
 } from "./approval-reply.ts";
+import { isJsonObject } from "./json.ts";
+import { HcRpcError } from "./jsonrpc.ts";
 import {
   type Answerer,
   type ApprovalOutcome,
@@ -35,6 +37,9 @@ export type AnswerResult =
   | { readonly kind: "unknown"; readonly reason: string }
   /** Another answer holds this prompt; its record says who and what. */
   | { readonly kind: "lost"; readonly record: ApprovalRecord };
+
+/** The kind a host answers a key with that it did not press, since a person is asked there. */
+const PERSON_ONLY = "person_only";
 
 const failure = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -212,6 +217,19 @@ export async function answerApproval(
   }
   try {
     await core.keys(mark.terminal, keys);
+  } catch (error) {
+    // The host there takes no keys by a call while a person is asked. Where it says that none went in, the prompt is let go.
+    const refused =
+      error instanceof HcRpcError &&
+      error.kind === PERSON_ONLY &&
+      isJsonObject(error.data) &&
+      error.data["pressed"] === 0;
+    await settle(core, mark, claim, refused ? "failed" : "unknown").catch(() => undefined);
+    return refused
+      ? { kind: "failed", reason: failure(error), attempt: claim.attempt ?? "" }
+      : { kind: "unknown", reason: failure(error) };
+  }
+  try {
     if (reply.kind === "text" && text !== undefined) {
       const opened = (now: ScreenPrompt) => now.typing === true && now.cursor === reply.option;
       const open = await screenReady(core, mark.terminal, opened, options.pause ?? wait);
