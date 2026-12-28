@@ -42,6 +42,11 @@ export type RecordedDeps = {
   readonly main: string;
   readonly clock: Clock;
   readonly dial: Dial;
+  /**
+   * Called before a recording is typed into, which is a terminal of the core as well: throws while a person is asked
+   * there, and answers whether its program still runs.
+   */
+  readonly mayType: (session: string) => Promise<boolean>;
   readonly fallback: Pick<TerminalOps, HandleOp>;
 };
 
@@ -60,13 +65,14 @@ type Route = {
 };
 
 export const recordedTerminalOps = (deps: RecordedDeps): TerminalOps => {
-  const { roots, dial, fallback } = deps;
+  const { roots, dial, fallback, mayType } = deps;
   const answer = async (op: HandleOp, args: unknown, route: (record: Raw) => Route) => {
     const record = inputRecord(args);
     const session = sessionOf(handleFrom(record));
     if (session === undefined) return fallback[op](args);
     const { request, final } = route(record);
-    const reply = await dial(session, request);
+    const types = request.kind === "write" && request.data !== "";
+    const reply = types && !(await mayType(session)) ? undefined : await dial(session, request);
     if (reply !== undefined) return settleReply(session, reply);
     return final(session) ?? fallback[op](args);
   };

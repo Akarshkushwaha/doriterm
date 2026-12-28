@@ -4,7 +4,7 @@
 // an answer only under their words (`asked`). A terminal that waits for a permission or a sign-in, or
 // names no reason, takes none here: a person answers it in the app, whatever `asked` says.
 import type { WaitingList, WaitingOptions, WaitingRow } from "./agents-waiting.ts";
-import { agentTree, answeredByCall } from "./agents.ts";
+import { agentTree, answeredByCall, answeredInTerminal } from "./agents.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, hasCode } from "./errors.ts";
 import { count, rawOf } from "./json.ts";
@@ -106,7 +106,9 @@ export const answerApi = (
       const [now] = agentTree({ terminals: [reply] });
       const same =
         now?.status === "blocked" && (now.why ?? "blocked") === row.why && now.message === row.text;
-      return same ? { since: count(rawOf(reply), "status_ms") } : undefined;
+      return same
+        ? { since: count(rawOf(reply), "status_ms"), read: answeredInTerminal(rawOf(reply)) }
+        : undefined;
     } catch (error) {
       if (hasCode(error, "not_found")) return undefined;
       throw error;
@@ -138,7 +140,7 @@ export const answerApi = (
       throw new DoritermError(
         "person_only",
         `${where} waits for a person (${row.why === "blocked" ? "no reason named" : row.why}); nothing was sent`,
-        "a permission question or a sign-in must be answered by a person, in the app or its terminal",
+        "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
       );
     if (row.opener === "person" && asked === undefined) {
       throw new DoritermError(
@@ -155,6 +157,12 @@ export const answerApi = (
           "not_open",
           `${row.terminal} no longer waits; nothing was sent`,
           "list again with dt.agents.waiting()",
+        );
+      if (!question.read)
+        throw new DoritermError(
+          "person_only",
+          `${row.terminal} asks a question of an agent whose screen cannot be read; nothing was sent`,
+          "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
         );
       const words =
         typeof given === "string" ? given : Array.isArray(given) ? given.join(", ") : undefined;

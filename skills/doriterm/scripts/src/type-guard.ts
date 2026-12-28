@@ -28,6 +28,37 @@ const unread = (terminal: string, error: unknown): unknown =>
     : error;
 
 /**
+ * Looks at the terminal as the core shows it now, and throws when a person is asked there or when it cannot be looked at.
+ * Whoever types into a terminal without the rpc below calls this first.
+ */
+export const refuseForPerson = async (
+  rpc: Rpc,
+  address: string,
+  signal?: AbortSignal,
+): Promise<void> => {
+  const core = {
+    terminal: (terminal: string) => rpc("terminal.get", { terminal }, signal),
+    screen: async (terminal: string, lines = 0) => {
+      const shown = text(
+        rawOf(await rpc("terminal.read", compact({ terminal, lines }), signal)),
+        "text",
+      );
+      if (shown === undefined)
+        throw new DoritermError(
+          "bad_reply",
+          `hc terminal.read: no screen of ${terminal}`,
+          "nothing was typed",
+        );
+      return shown;
+    },
+  };
+  const asked: unknown = await terminalAsksPerson(core, address).catch((error: unknown) => {
+    throw unread(address, error);
+  });
+  if (asked !== false) throw forAPerson(address);
+};
+
+/**
  * The rpc behind every connection: each call that types looks at the terminal first, and one that
  * cannot be looked at gets nothing. Interrupt always goes through: it only declines.
  */
@@ -35,27 +66,6 @@ export const lookBeforeTyping =
   (rpc: Rpc): Rpc =>
   async (method, params = {}, signal) => {
     const address = TYPES.has(method) ? text(params, "terminal") : undefined;
-    if (address !== undefined) {
-      const core = {
-        terminal: (terminal: string) => rpc("terminal.get", { terminal }, signal),
-        screen: async (terminal: string, lines = 0) => {
-          const shown = text(
-            rawOf(await rpc("terminal.read", compact({ terminal, lines }), signal)),
-            "text",
-          );
-          if (shown === undefined)
-            throw new DoritermError(
-              "bad_reply",
-              `hc terminal.read: no screen of ${terminal}`,
-              "nothing was typed",
-            );
-          return shown;
-        },
-      };
-      const asked: unknown = await terminalAsksPerson(core, address).catch((error: unknown) => {
-        throw unread(address, error);
-      });
-      if (asked !== false) throw forAPerson(address);
-    }
+    if (address !== undefined) await refuseForPerson(rpc, address, signal);
     return rpc(method, params, signal);
   };

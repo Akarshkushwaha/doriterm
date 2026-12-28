@@ -31,6 +31,54 @@ const CHOICE = [
   "  enter to select · esc to cancel",
 ].join("\n");
 
+const TITLE = ["▔".repeat(36), "  Login"];
+/** Claude Code's place for the code of a sign-in, at 36 columns. */
+const PASTE_CODE = [
+  ...TITLE,
+  "  Browser didn't open? Use the URL",
+  "  below to sign in (c to copy)",
+  "",
+  "https://claude.ai/xxxxx/xxxxxxxxx",
+  "",
+  "  Paste code here if prompted",
+  "  >",
+  "",
+  "  esc to cancel",
+].join("\n");
+const SIGN_IN_MENU = [
+  ...TITLE,
+  "",
+  "  Select login method:",
+  "",
+  "  ❯ 1. Claude account with subscription",
+  "    2. Anthropic Console account",
+  "",
+  "  esc to cancel",
+].join("\n");
+const CODEX_KEY = [
+  "  Welcome to Codex, OpenAI's",
+  "command-line coding agent",
+  "",
+  "> Use your own OpenAI API key for",
+  "usage-based billing",
+  "",
+  "  Paste or type your API key below.",
+  "  Press enter to save",
+].join("\n");
+/** A question whose answer already holds words the person typed. */
+const OWN_WORDS = [
+  RULE,
+  "  Ask · Checks",
+  "",
+  "  Which checks should run?",
+  "    1. [ ] Lint",
+  "    2. [ ] Types",
+  "    3. [✔]  my own words",
+  "  ❯    Submit",
+  "",
+  "  enter to confirm · esc to cancel",
+].join("\n");
+
 const core = (status: Raw | undefined, screen: string | undefined) => {
   const calls: string[] = [];
   const rpc: Rpc = async (method, params = {}) => {
@@ -71,6 +119,13 @@ describe("a terminal where a person is asked gets nothing", () => {
     ["a sign-in", blocked("codex", "auth"), "Paste code here"],
     ["a question of a program no reader knows", blocked("omo", "question"), "Continue? [Y/n]"],
     ["no reason named", blocked("omo"), "Continue? [Y/n]"],
+    ["Claude's place for a code, idle", { app: "claude-code", state: "idle" }, PASTE_CODE],
+    ["Claude's sign-in menu, idle", { app: "claude-code", state: "idle" }, SIGN_IN_MENU],
+    ["Claude's place for a code, no status", undefined, PASTE_CODE],
+    ["Codex's place for a key, idle", { app: "codex", state: "idle" }, CODEX_KEY],
+    ["a state nobody knows", { app: "claude-code", state: "asking" }, "❯ "],
+    ["own words in the answer, idle", { app: "claude-code", state: "idle" }, OWN_WORDS],
+    ["own words in the answer", blocked("claude-code", "question"), OWN_WORDS],
   ])("%s", async (_, status, screen) => {
     for (const [method, params] of TYPED) {
       const { rpc, calls } = core(status, screen);

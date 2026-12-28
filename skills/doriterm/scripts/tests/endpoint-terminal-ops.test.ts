@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { TerminalInvokeError } from "../endpoint/pty/frame.ts";
 import { recordedTerminalOps } from "../endpoint/terminal-ops.ts";
 import { rawOf } from "../src/json.ts";
@@ -18,7 +18,9 @@ const setup = () => {
   const roots = freshRoots();
   const script = scriptedDial();
   const fallback = fallbackOps();
+  const mayType = mock(async (_session: string) => true);
   const ops = recordedTerminalOps({
+    mayType,
     hc: fakeCore().hc,
     roots,
     bun: BUN,
@@ -27,7 +29,7 @@ const setup = () => {
     dial: script.dial,
     fallback: fallback.ops,
   });
-  return { roots, script, fallback, ops };
+  return { roots, script, fallback, ops, mayType };
 };
 
 const failure = async (work: Promise<unknown>): Promise<TerminalInvokeError> => {
@@ -39,6 +41,30 @@ const failure = async (work: Promise<unknown>): Promise<TerminalInvokeError> => 
   }
   throw new Error("the operation did not fail");
 };
+
+describe("a recording is typed into only after a look at its terminal", () => {
+  test("nothing goes to its recorder while a person is asked there, or once its program ended", async () => {
+    const { script, ops, mayType } = setup();
+    script.recorders.set("t5", () => frameReply("t5", ""));
+    mayType.mockRejectedValueOnce(new TerminalInvokeError("person_only", "a person is asked"));
+    expect((await failure(ops.write_stdin({ handle_id: "t5", data: "yes\n" }))).code).toBe(
+      "person_only",
+    );
+    mayType.mockResolvedValueOnce(false);
+    expect(await ops.write_stdin({ handle_id: "t5", data: "yes\n" })).toEqual({
+      fellBackTo: "write_stdin",
+    });
+    expect(script.asked).toEqual([]);
+  });
+
+  test("an empty write only reads, so it needs no look", async () => {
+    const { script, ops, mayType } = setup();
+    script.recorders.set("t5", () => frameReply("t5", ""));
+    await ops.write_stdin({ handle_id: "t5", data: "" });
+    expect(script.asked).toHaveLength(1);
+    expect(mayType).not.toHaveBeenCalled();
+  });
+});
 
 describe("a live recording is asked through its socket", () => {
   test("write_stdin sends data, cursor, yield and expectActivityMs as given and answers the reply", async () => {
