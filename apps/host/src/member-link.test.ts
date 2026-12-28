@@ -1,4 +1,4 @@
-import { encodeFrame, FrameKind, HEADER_BYTES, RPC_CHANNEL } from "@doriface/protocol";
+import { encodeFrame, FrameKind, HcRpcError, HEADER_BYTES, RPC_CHANNEL } from "@doriface/protocol";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,7 +71,10 @@ test.skipIf(process.platform === "win32")(
 const text = (parts: readonly Uint8Array[]): string => parts.map((part) => new TextDecoder().decode(part)).join("");
 
 /** A core that keeps what it is sent, and a link in front of it. */
-function linked(asksPerson: (terminal: string) => Promise<boolean> = async () => false) {
+function linked(
+  asksPerson: (terminal: string) => Promise<boolean> = async () => false,
+  press: (params: object) => Promise<void> = async () => {},
+) {
   const sent: Uint8Array[] = [];
   let toClient: ((bytes: Uint8Array) => unknown) | undefined;
   let closed = false;
@@ -84,7 +87,11 @@ function linked(asksPerson: (terminal: string) => Promise<boolean> = async () =>
     close: () => void (closed = true),
   };
   const logs: string[] = [];
-  const link = memberLink(core, { own: state, asksPerson }, (said) => void logs.push(said));
+  const link = memberLink(
+    core,
+    { own: state, asksPerson, press, pause: async () => {} },
+    (said) => void logs.push(said),
+  );
   const got: Uint8Array[] = [];
   link.onData((bytes) => void got.push(bytes.slice()));
   return {
@@ -135,8 +142,8 @@ const keys = (id: number, terminal: string) =>
   rpc({ id, method: "terminal.keys", params: { terminal, keys: ["enter"] } });
 const answerOf = (bytes: Uint8Array | undefined): unknown =>
   JSON.parse(new TextDecoder().decode((bytes ?? new Uint8Array(HEADER_BYTES)).subarray(HEADER_BYTES)));
-async function framed(asksPerson: (terminal: string) => Promise<boolean>) {
-  const made = linked(asksPerson);
+async function framed(asksPerson: (terminal: string) => Promise<boolean>, press?: (params: object) => Promise<void>) {
+  const made = linked(asksPerson, press);
   await made.link.send(line({ id: 0, method: "hello", params: { framed: true } }));
   made.fromCore(line({ id: 0, result: { framed: true } }));
   made.sent();
@@ -210,6 +217,132 @@ describe("keys and text for a terminal, from another machine", () => {
     expect(by("toString", { terminal: "t3" })).toBe("t3");
     expect(by("machine.reboot", { machine: "box" })).toBeUndefined();
     expect(by(undefined, { terminal: "t3" })).toBeUndefined();
+  });
+});
+
+const several = (id: number, ...pressed: readonly string[]) =>
+  rpc({ id, method: "terminal.keys", params: { terminal: "t3", caller: "box/t1", keys: pressed } });
+/** Lets everything that can go on without the outside go on. */
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+const pressed = (key: string) => JSON.stringify({ terminal: "t3", caller: "box/t1", keys: [key] });
+
+describe("several keys in one call from another machine", () => {
+  test("go in one by one, each after a look, and the last as the call itself", async () => {
+    const steps: string[] = [];
+    const { link, sent, got } = await framed(
+      async () => (steps.push("look"), false),
+      async (params) => void steps.push(JSON.stringify(params)),
+    );
+    await link.send(several(4, "up", "enter", "1"));
+    await settled();
+    expect(steps).toEqual(["look", pressed("up"), "look", pressed("enter"), "look"]);
+    expect(sent()).toContain(`"id":4,"method":"terminal.keys","params":${pressed("1")}`);
+    expect(got()).toEqual([]);
+  });
+
+  test("end where a person is asked, and the caller is told how many went in", async () => {
+    const went: unknown[] = [];
+    const { link, sent, got } = await framed(
+      async () => went.length > 0,
+      async (params) => void went.push(params),
+    );
+    await link.send(several(4, "enter", "1", "enter"));
+    await settled();
+    expect([sent(), went.length]).toEqual(["", 1]);
+    expect(got().map(answerOf)).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: 4,
+        error: { code: -32000, message: expect.stringMatching(/^1 of 3 keys went in/), data: { kind: "person_only" } },
+      },
+    ]);
+  });
+
+  test("end at a key the core does not take, with the core's own kind", async () => {
+    const { link, sent, got } = await framed(
+      async () => false,
+      async (params) => {
+        if (JSON.stringify(params).includes("nokey"))
+          throw new HcRpcError({
+            code: -32000,
+            message: "no such key",
+            data: { kind: "bad_key", hint: "see hc keys" },
+          });
+      },
+    );
+    await link.send(several(4, "up", "nokey", "enter"));
+    await settled();
+    expect(sent()).toBe("");
+    expect(answerOf(got()[0])).toMatchObject({
+      id: 4,
+      error: {
+        message: expect.stringContaining("1 of 3 keys went in before"),
+        data: { kind: "bad_key", hint: "see hc keys" },
+      },
+    });
+  });
+
+  test("hold back what types after them, and nothing else on the line", async () => {
+    const drawn = Promise.withResolvers<void>();
+    const { link, sent } = await framed(
+      async () => false,
+      () => drawn.promise,
+    );
+    await link.send(several(4, "up", "enter"));
+    await link.send(keys(5, "t9"));
+    await link.send(rpc({ id: 6, method: "terminal.list", params: {} }));
+    await settled();
+    const early = sent();
+    expect([early.includes('"id":6'), early.includes('"id":4'), early.includes('"id":5')]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    drawn.resolve();
+    await settled();
+    const later = sent();
+    expect(later.indexOf('"id":4')).toBeGreaterThan(-1);
+    expect(later.indexOf('"id":5')).toBeGreaterThan(later.indexOf('"id":4'));
+    await link.send(keys(7, "t9"));
+    expect(sent()).toContain('"id":7');
+  });
+
+  test("join the line only between two frames", async () => {
+    const drawn = Promise.withResolvers<void>();
+    const { link, sent } = await framed(
+      async () => false,
+      () => drawn.promise,
+    );
+    await link.send(several(4, "up", "enter"));
+    const typed = encodeFrame(7, FrameKind.Data, new Uint8Array(40).fill(65));
+    await link.send(typed.subarray(0, 20));
+    drawn.resolve();
+    await settled();
+    expect(sent()).not.toContain('"id":4');
+    await link.send(typed.subarray(20));
+    const rest = sent();
+    expect(rest.indexOf("A".repeat(HEADER_BYTES + 40 - 20))).toBe(0);
+    expect(rest).toContain('"id":4');
+  });
+
+  test("stop when the line closes", async () => {
+    const drawn = Promise.withResolvers<void>();
+    let count = 0;
+    const { link, sent } = await framed(
+      async () => false,
+      async () => {
+        count += 1;
+        await drawn.promise;
+      },
+    );
+    await link.send(several(4, "up", "up", "enter"));
+    await link.send(keys(5, "t3"));
+    await settled();
+    link.close();
+    drawn.resolve();
+    await settled();
+    expect([count, sent()]).toEqual([1, ""]);
   });
 });
 

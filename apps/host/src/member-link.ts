@@ -1,10 +1,11 @@
-import { encodeFrame, FrameKind, HEADER_BYTES, type HcMethod, RPC_CHANNEL } from "@doriface/protocol";
+import { encodeFrame, FrameKind, HcRpcError, HEADER_BYTES, type HcMethod, RPC_CHANNEL } from "@doriface/protocol";
 import { basename } from "node:path";
 import { FrameCutter } from "./late-input/frame-cutter.ts";
 import type { DataHandler, Link } from "./link.ts";
 import { FILE_SCRIPTS } from "./mcp/file-tools.ts";
 import { isWithin, leadsTo, type Place } from "./mcp/private-paths.ts";
-import { PERSON_ONLY } from "./person-only.ts";
+import { drawPause } from "./mcp/key-by-key.ts";
+import { PERSON_ONLY, PERSON_RULE } from "./person-only.ts";
 import { field, isFramedHello, isFramedReply, joined, type Mode, type Rpc, rpcOf, scanLines } from "./rpc-lines.ts";
 
 /** What this host keeps to itself: its own active state folder first, then its core's. */
@@ -19,6 +20,10 @@ export interface MemberRules {
   readonly own?: OwnState | undefined;
   /** Whether what stands in a terminal of this core is for a person to answer; one that cannot be looked at throws. */
   readonly asksPerson: (terminal: string) => Promise<boolean>;
+  /** Presses the keys of a `terminal.keys` call's params on this core; throws when it does not. */
+  readonly press: (params: object) => Promise<void>;
+  /** Waits for a program to draw what a key did; a test passes its own. */
+  readonly pause?: (() => Promise<void>) | undefined;
 }
 
 /** Each of the core's calls, with whether it types into a terminal that is there: a new one does not compile unjudged. */
@@ -80,7 +85,25 @@ const FILE_CALLS: ReadonlySet<unknown> = new Set(["file.read", "file.write", "fi
 const EMPTY = new Uint8Array(0);
 const encoder = new TextEncoder();
 const PRIVATE = { code: -32000, message: "that path is the host's private state", data: { kind: "refused" } };
-const FOR_A_PERSON = { code: -32000, message: PERSON_ONLY.message, data: { kind: PERSON_ONLY.kind } };
+const errorOf = (kind: string, message: string, hint?: string) => ({
+  code: -32000,
+  message,
+  data: hint === undefined ? { kind } : { kind, hint },
+});
+
+/** A call that types: its terminal, and for one with several keys each of them. */
+interface Typing {
+  readonly call: Rpc;
+  readonly terminal: string;
+  readonly keys: readonly unknown[];
+}
+
+function typingOf(call: Rpc): Typing | undefined {
+  const terminal = typedBy(call);
+  if (terminal === undefined) return undefined;
+  const keys = call.method === "terminal.keys" ? field(call.params, "keys") : undefined;
+  return { call, terminal, keys: Array.isArray(keys) ? keys : [] };
+}
 
 const frame = (value: object): Uint8Array =>
   encodeFrame(RPC_CHANNEL, FrameKind.Data, encoder.encode(JSON.stringify(value)));
@@ -118,9 +141,11 @@ export function judgeCall(call: Rpc, { dirs, place }: OwnState): "refused" | Rpc
 /**
  * Wraps another machine's link to a core: a file command for this host's own state, and keys or text for a terminal that
  * waits for a person, are answered here, and the core never sees them. A person's app
- * types into the terminal it has open instead. Everything else passes as it came, in the order it came.
+ * types into the terminal it has open instead. Several keys of one call go in one by one, each after a look. Everything
+ * else passes as it came, in the order it came.
  */
-export function memberLink(core: Link, { own, asksPerson }: MemberRules, log: (line: string) => void): Link {
+export function memberLink(core: Link, rules: MemberRules, log: (line: string) => void): Link {
+  const { own, asksPerson, press, pause = drawPause } = rules;
   let up: Mode = "lines";
   let down: Mode = "lines";
   let upLines: Uint8Array = EMPTY;
@@ -128,33 +153,92 @@ export function memberLink(core: Link, { own, asksPerson }: MemberRules, log: (l
   let deliver: DataHandler | undefined;
   const answers: Uint8Array[] = [];
   /** The frames that would type, each held until its terminal was looked at. */
-  const looks = new Map<Uint8Array, { readonly id: unknown; readonly terminal: string }>();
+  const looks = new Map<Uint8Array, Typing>();
+  /** The rest of a call with several keys, and the calls that type and came after it. */
+  let typing: Promise<void> | undefined;
+  let closed = false;
+  const isClosed = (): boolean => closed;
+  /** Calls that join the line to the core once a frame on it is whole. */
+  const late: Uint8Array[] = [];
+  const goUp = (call: Uint8Array): Promise<void> => {
+    late.push(call);
+    return send(EMPTY);
+  };
   /** Settles once all given to `send` so far went out: what follows a held call never overtakes it. */
   let behind: Promise<void> | undefined;
-  /** Passes one part on, unless it would type into what waits for a person. */
-  const passOn = async (part: Uint8Array): Promise<void> => {
-    const look = looks.get(part);
-    looks.delete(part);
-    if (look !== undefined) {
-      const refused = await asksPerson(look.terminal).catch((error: unknown) => {
-        log(`could not look at ${look.terminal} for a call from another machine: ${String(error)}`);
-        return true;
-      });
-      if (refused) {
-        log(`refused keys from another machine: ${look.terminal} waits for a person`);
-        answers.push(frame({ jsonrpc: "2.0", id: look.id, error: FOR_A_PERSON }));
-        return speak();
+  const refuse = ({ call }: Typing, error: object): void => {
+    answers.push(frame({ jsonrpc: "2.0", id: call.id ?? null, error }));
+    speak();
+  };
+  /** Whether nothing may be typed for this call now; its caller is told, with what went in before. */
+  const isRefused = async (typed: Typing, done = 0): Promise<boolean> => {
+    const { terminal, keys } = typed;
+    const refused = await asksPerson(terminal).catch((error: unknown) => {
+      log(`could not look at ${terminal} for a call from another machine: ${String(error)}`);
+      return true;
+    });
+    if (!refused) return false;
+    log(`refused keys from another machine: ${terminal} waits for a person`);
+    const before = `${done} of ${keys.length} keys went in; the rest was not pressed. ${PERSON_RULE}`;
+    refuse(typed, errorOf(PERSON_ONLY.kind, done === 0 ? PERSON_ONLY.message : before));
+    return true;
+  };
+  /**
+   * Presses the keys but the last, each after a look, on this host's own line; the last goes as the call itself, so that
+   * its caller gets the core's answer. A line that closed gets no more keys.
+   */
+  const pressEach = async (typed: Typing): Promise<void> => {
+    const { call, keys } = typed;
+    for (const [at, key] of keys.entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- each key goes in after the one before it was drawn
+      if (at > 0) await pause();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      if (isClosed() || (await isRefused(typed, at)) || isClosed()) return;
+      const params = { ...Object(call.params), keys: [key] };
+      if (at === keys.length - 1) return goUp(frame({ ...call, params }));
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await press(params);
+      } catch (error) {
+        const said = error instanceof Error ? error.message : String(error);
+        const [kind, hint] = error instanceof HcRpcError ? [error.kind, error.hint] : ["unavailable"];
+        return refuse(typed, errorOf(kind, `${said}; ${at} of ${keys.length} keys went in before this one`, hint));
       }
     }
-    await core.send(part);
+  };
+  /**
+   * Passes one part on, unless it would type into what waits for a person. A call with several keys takes a while: only
+   * the calls that type wait for it, the rest of the line goes on.
+   */
+  const passOn = async (part: Uint8Array): Promise<void> => {
+    const typed = looks.get(part);
+    looks.delete(part);
+    const several = typed !== undefined && typed.keys.length > 1;
+    if (typed === undefined || (typing === undefined && !several)) {
+      if (typed === undefined || !(await isRefused(typed))) await core.send(part);
+      return;
+    }
+    const turn = async (before: Promise<void> | undefined): Promise<void> => {
+      await before;
+      try {
+        if (several) await pressEach(typed);
+        else if (!isClosed() && !(await isRefused(typed))) await goUp(part);
+      } catch (error) {
+        log(`keys from another machine did not go in: ${String(error)}`);
+      }
+    };
+    const mine = turn(typing).finally(() => {
+      if (typing === mine) typing = undefined;
+    });
+    typing = mine;
   };
   const toCore = new FrameCutter(
     ({ channel, kind }) => (channel === RPC_CHANNEL && kind === FrameKind.Data ? "whole" : "pass"),
     (_, bytes) => {
       const call = rpcOf(bytes.subarray(HEADER_BYTES));
       const judged = call === undefined || own === undefined ? undefined : judgeCall(call, own);
-      const terminal = call === undefined ? undefined : typedBy(call);
-      if (terminal !== undefined) looks.set(bytes, { id: call?.id ?? null, terminal });
+      const typed = call === undefined ? undefined : typingOf(call);
+      if (typed !== undefined) looks.set(bytes, typed);
       const quiet = call === undefined ? undefined : withoutNotes(call);
       if (quiet !== undefined) return frame(quiet);
       if (judged === undefined) return bytes;
@@ -186,44 +270,55 @@ export function memberLink(core: Link, { own, asksPerson }: MemberRules, log: (l
     return fromCore.push(bytes.subarray(plain)).reduce(joined, bytes.subarray(0, plain));
   };
 
+  const send = async (bytes: Uint8Array): Promise<void> => {
+    let parts: readonly Uint8Array[] = [bytes];
+    if (up === "frames") {
+      parts = toCore.push(bytes);
+      if (toCore.betweenFrames) parts = parts.concat(late.splice(0));
+    } else if (up === "lines") {
+      const before = upLines.byteLength;
+      const lines = joined(upLines, bytes);
+      const scan = scanLines(lines, isFramedHello);
+      up = scan.mode;
+      upLines = scan.rest;
+      const end = scan.framedAt ?? lines.lastIndexOf(LF) + 1;
+      // A core asks for frames before it makes a call: a file command on a plain line is no core's.
+      const isJudged = (call: Rpc): boolean =>
+        typedBy(call) !== undefined || (own !== undefined && judgeCall(call, own) !== undefined);
+      if (plainCalls(lines.subarray(0, end)).some(isJudged)) return core.close();
+      if (scan.framedAt !== undefined)
+        parts = [bytes.subarray(0, end - before), ...toCore.push(bytes.subarray(end - before))];
+    }
+    if (behind === undefined && looks.size === 0) {
+      await Promise.all(parts.map((part) => core.send(part)));
+      return speak();
+    }
+    const held = parts.map((part) => (looks.has(part) ? part : part.slice()));
+    const before = behind;
+    const step = (async () => {
+      await before;
+      // oxlint-disable-next-line no-await-in-loop -- each part goes out after the one before it
+      for (const part of held) await passOn(part);
+      speak();
+    })();
+    const settled = step.catch(() => undefined);
+    behind = settled;
+    await step.finally(() => {
+      if (behind === settled) behind = undefined;
+    });
+  };
+
   return {
-    onClose: (handler) => core.onClose(handler),
-    close: () => core.close(),
-    async send(bytes) {
-      let parts: readonly Uint8Array[] = [bytes];
-      if (up === "frames") parts = toCore.push(bytes);
-      else if (up === "lines") {
-        const before = upLines.byteLength;
-        const lines = joined(upLines, bytes);
-        const scan = scanLines(lines, isFramedHello);
-        up = scan.mode;
-        upLines = scan.rest;
-        const end = scan.framedAt ?? lines.lastIndexOf(LF) + 1;
-        // A core asks for frames before it makes a call: a file command on a plain line is no core's.
-        const isJudged = (call: Rpc): boolean =>
-          typedBy(call) !== undefined || (own !== undefined && judgeCall(call, own) !== undefined);
-        if (plainCalls(lines.subarray(0, end)).some(isJudged)) return core.close();
-        if (scan.framedAt !== undefined)
-          parts = [bytes.subarray(0, end - before), ...toCore.push(bytes.subarray(end - before))];
-      }
-      if (behind === undefined && looks.size === 0) {
-        await Promise.all(parts.map((part) => core.send(part)));
-        return speak();
-      }
-      const held = parts.map((part) => (looks.has(part) ? part : part.slice()));
-      const before = behind;
-      const step = (async () => {
-        await before;
-        // oxlint-disable-next-line no-await-in-loop -- each part goes out after the one before it
-        for (const part of held) await passOn(part);
-        speak();
-      })();
-      const settled = step.catch(() => undefined);
-      behind = settled;
-      await step.finally(() => {
-        if (behind === settled) behind = undefined;
-      });
+    onClose: (handler) =>
+      core.onClose(() => {
+        closed = true;
+        handler();
+      }),
+    close: () => {
+      closed = true;
+      core.close();
     },
+    send,
     onData(handler) {
       deliver = handler;
       core.onData((bytes) => {

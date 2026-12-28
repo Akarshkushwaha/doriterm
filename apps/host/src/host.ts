@@ -195,6 +195,7 @@ async function serve(
               place: { platform: process.platform, home: homedir(), cwd: process.cwd() },
             },
             asksPerson: (terminal) => look.asksPerson(terminal),
+            press: (params) => look.press(params),
           },
     openPipe: (pipeOptions) => {
       if (stopping !== undefined) return undefined;

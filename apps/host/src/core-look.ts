@@ -8,13 +8,18 @@ export const LOOK_TIMEOUT_MS = 2_000;
 export interface CoreLook {
   /** Whether what stands in `terminal` is for a person to answer. Throws when it cannot be looked at. */
   asksPerson(terminal: string): Promise<boolean>;
+  /** Presses the keys of a `terminal.keys` call's params. Throws what the core answers instead. */
+  press(params: object): Promise<void>;
   /** Settles once its `hc connect` has exited; nothing is looked at from then on. */
   stop(): Promise<void>;
   /** Kills its child if it has not exited, and returns the pids it killed. */
   kill(): readonly number[];
 }
 
-/** The host's own line to its core for a look at a terminal: one `hc connect`, started at the first look and kept. */
+/**
+ * The host's own line to its core for a look at a terminal and for a key between two looks: one `hc connect`, started at the
+ * first look and kept.
+ */
 export function coreLook(core: HcTarget, open: (target: HcTarget) => ChildByteLink = spawnHcLink): CoreLook {
   let stopped = false;
   let child: ChildByteLink | undefined;
@@ -37,17 +42,16 @@ export function coreLook(core: HcTarget, open: (target: HcTarget) => ChildByteLi
     opening.catch(() => link.close());
     return opening;
   };
+  const within = async <T>(ask: (hc: HcConnection, signal: AbortSignal) => Promise<T>): Promise<T> => {
+    const signal = AbortSignal.timeout(LOOK_TIMEOUT_MS);
+    const late = Promise.withResolvers<never>();
+    signal.addEventListener("abort", () => late.reject(new Error(`no answer within ${LOOK_TIMEOUT_MS} ms`)));
+    return Promise.race([connect().then((hc) => ask(hc, signal)), late.promise]);
+  };
   return {
-    asksPerson: async (terminal) => {
-      const signal = AbortSignal.timeout(LOOK_TIMEOUT_MS);
-      const late = Promise.withResolvers<never>();
-      signal.addEventListener("abort", () => late.reject(new Error(`no answer within ${LOOK_TIMEOUT_MS} ms`)));
-      const look = async (): Promise<boolean> => {
-        const hc = await connect();
-        return asksPerson((method, params) => hc.callByName(method, params, { signal }), terminal);
-      };
-      return Promise.race([look(), late.promise]);
-    },
+    asksPerson: (terminal) =>
+      within((hc, signal) => asksPerson((method, params) => hc.callByName(method, params, { signal }), terminal)),
+    press: async (params) => void (await within((hc, signal) => hc.callByName("terminal.keys", params, { signal }))),
     stop: async () => {
       stopped = true;
       child?.close();

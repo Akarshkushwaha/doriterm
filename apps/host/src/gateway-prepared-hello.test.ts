@@ -64,7 +64,11 @@ function rig(
   };
   const audit = { append: (record: AuditRecord) => void records.push(record) };
   const place = { platform: process.platform, home: dir, cwd: dir };
-  const memberRules = { own: { dirs: [join(dir, "state")], place }, asksPerson: async () => false };
+  const memberRules = {
+    own: { dirs: [join(dir, "state")], place },
+    asksPerson: async () => false,
+    press: async () => {},
+  };
   const setup = gatewayOn(founder, member, { dir, openPipe, preparedHello, audit, round, memberRules });
   const phone = generateX25519();
   setup.devices.add(phone.publicKey, "phone");
