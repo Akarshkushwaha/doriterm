@@ -1,6 +1,6 @@
 // An omo session's open questions, read from its session record, and the message that answers
 // one. omo serves no call that lists a session's open questions or answers one by id while the
-// session is parked (#93), so the record is the source: a question tool result with
+// session is parked (#93), so the record is the source: a result of omo's own question tool with
 // `details: { accepted: true, requestId, status: "pending" }` opens a request, and a later message
 // that starts `[Answer to question <requestId>]` closes it. The answer is the text the engine
 // itself writes for a later answer (senpi ask-user formatUserMessage), so the model reads the
@@ -43,6 +43,7 @@ export const openQuestions = (records: string): SessionQuestions => {
     typeof value === "string" ? value : undefined;
   const arr = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
   const FRAME = /^\[Answer to question ([^\]\r\n]+)\]/;
+  const QUESTION_TOOLS = ["ask_user_question", "request_user_input"];
   const firstText = (content: unknown): string | undefined =>
     str(content) ?? str(obj(arr(content).find((block) => obj(block)["type"] === "text"))["text"]);
   const questionsOf = (args: Obj): Question[] =>
@@ -65,7 +66,7 @@ export const openQuestions = (records: string): SessionQuestions => {
   let name: string | undefined;
   let cwd: string | undefined;
   let holds: string[] = [];
-  const calls = new Map<string, { tool: string; questions: Question[] }>();
+  const calls = new Map<string, Question[]>();
   const open = new Map<string, OpenQuestion>();
   for (const line of records.split("\n")) {
     if (line.trim() === "") continue;
@@ -96,10 +97,7 @@ export const openQuestions = (records: string): SessionQuestions => {
         for (const block of arr(message["content"]).map(obj)) {
           const id = str(block["id"]);
           if (block["type"] === "toolCall" && id !== undefined)
-            calls.set(id, {
-              tool: str(block["name"]) ?? "",
-              questions: questionsOf(obj(block["arguments"])),
-            });
+            calls.set(id, questionsOf(obj(block["arguments"])));
         }
       } else if (role === "user") {
         const id = FRAME.exec(firstText(message["content"]) ?? "")?.[1];
@@ -108,13 +106,14 @@ export const openQuestions = (records: string): SessionQuestions => {
         const details = obj(message["details"]);
         const requestId = str(details["requestId"]);
         if (details["accepted"] !== true || details["status"] !== "pending") continue;
-        if (requestId === undefined) continue;
-        const call = calls.get(str(message["toolCallId"]) ?? requestId);
+        const tool = str(message["toolName"]);
+        if (requestId === undefined || tool === undefined || !QUESTION_TOOLS.includes(tool))
+          continue;
         open.set(requestId, {
           requestId,
-          tool: str(message["toolName"]) ?? call?.tool ?? "",
+          tool,
           askedAt: str(entry["timestamp"]),
-          questions: call?.questions ?? [],
+          questions: calls.get(str(message["toolCallId"]) ?? requestId) ?? [],
         });
       }
     }

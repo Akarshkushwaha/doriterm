@@ -175,7 +175,7 @@ The app's Agents list nests each agent under its starter, as hc records. `parent
 - `dt.agents.answer(target, answer, { comment, asked })` answers exactly ONE waiting question and reads back that it closed → `{ delivered, closed, message }`.
   - **A person answers a permission question or a sign-in in the app, never this call.** The same holds wherever `why` is not `question`: the program named no reason. `asked` does not change that. Tell the person which terminal waits.
   - Of a sign-in, `wait`, `tree`, `waiting` and `start` say only that it waits, never the program's words. Do NOT `term.read()` its screen, and pass nothing of it on: a code or an address on it is the person's alone.
-  - In a terminal it answers only what it can read from the screen: a question of Claude Code or Codex. Any other agent's question there is a person's, in the app. An omo session's question is answered by its request id or thread, below, never by its terminal.
+  - In a terminal it answers only what it can read from the screen: a question of Claude Code or Codex. Any other agent's question there is a person's, in the app. An omo session's question is answered by its request id or thread, below, never by its terminal; only what omo's own question tool asked counts as one.
   - A login code, a password or the choice of an account is a person's also where a program reports it as `question`: do not answer it and pass nothing of it on.
   - `target`: a row, terminal address, thread id or 8+ character prefix, or request id.
   - `answer`: option label, several labels, or free text; several questions: `{ <header>: answer }`.
