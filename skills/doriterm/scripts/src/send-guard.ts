@@ -115,6 +115,9 @@ const TYPED_NOTHING = [
   "finished",
   "invalid_params",
   "still_starting",
+  // the look before typing refused it, or could not be made
+  "person_only",
+  "screen_unread",
   // the send never reached the core (a restart began after the claim)
   "hc_unreachable",
   "hc_denied",

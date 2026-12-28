@@ -83,7 +83,7 @@ describe("a terminal where a person is asked gets nothing", () => {
   test("nor does one whose screen the core does not give", async () => {
     const { rpc, calls } = core(undefined, undefined);
     expect(await outcome(rpc("terminal.keys", { terminal: "t3", keys: ["enter"] }))).toBe(
-      "bad_reply",
+      "screen_unread",
     );
     expect(calls).not.toContain("terminal.keys");
   });

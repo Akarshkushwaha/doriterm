@@ -43,6 +43,7 @@ console.log({ stats, exitCode: result.exitCode, timedOut: result.timedOut, stdou
 ## Safety
 
 - Touch ONLY terminals and jobs you started or were given by name.
+- A permission question, a plan or a sign-in in a terminal is a person's: `send`, `keys` and `answer` type nothing there (`person_only`). Tell the person which terminal waits, and do NOT try it another way: not with `exec`, `run`, a script or `hc`.
 - Events BEFORE state snapshots: `await events.next()` is what subscribes. `term.wait()`, never sleep loops.
 - Invite links and host keys stay in private files: `dt.mesh.invite()` writes a 0600 invite in the host's state dir and returns its path, never the link.
 - Destructive mesh: preview, approval, then `dt.mesh.revoke(preview)` / `dt.mesh.leave(preview)`.

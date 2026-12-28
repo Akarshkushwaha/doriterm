@@ -2,7 +2,7 @@
 // sign-in, or anything that cannot be told from one. The app's own readers judge the screen
 // (src/vendor/person-asked), whatever the program says of itself.
 import { terminalAsksPerson } from "./vendor/person-asked/index.ts";
-import { DoritermError } from "./errors.ts";
+import { DoritermError, type Kind } from "./errors.ts";
 import { compact, rawOf, text } from "./json.ts";
 import type { Rpc } from "./rpc.ts";
 
@@ -14,6 +14,18 @@ const forAPerson = (what: string): DoritermError =>
     `${what} waits for a person; nothing was sent`,
     "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
   );
+
+// A look that ends in one of these leaves open what the core did; for the call that types it is certain: nothing.
+const OPEN_ENDED: readonly Kind[] = ["outcome_unknown", "timeout", "bug", "failed"];
+
+const unread = (terminal: string, error: unknown): unknown =>
+  error instanceof DoritermError && OPEN_ENDED.includes(error.kind)
+    ? new DoritermError(
+        "screen_unread",
+        `${terminal} could not be looked at first (${error.message}); nothing was typed`,
+        "call it again: nothing is typed into a terminal that cannot be looked at",
+      )
+    : error;
 
 /**
  * The rpc behind every connection: each call that types looks at the terminal first, and one that
@@ -40,7 +52,9 @@ export const lookBeforeTyping =
           return shown;
         },
       };
-      const asked: unknown = await terminalAsksPerson(core, address);
+      const asked: unknown = await terminalAsksPerson(core, address).catch((error: unknown) => {
+        throw unread(address, error);
+      });
       if (asked !== false) throw forAPerson(address);
     }
     return rpc(method, params, signal);
