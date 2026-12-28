@@ -2,10 +2,11 @@ import type { Browser, Locator, Page } from "@playwright/test";
 import { startIdleShell } from "./agents.ts";
 import { coreSize, sizesAgree } from "./core-size.ts";
 import { expect, test } from "./fixtures.ts";
+import { HANGEUL, typeHangul } from "./hangul-edits.ts";
 import { seedLayout } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
 import { fakeSoftKeyboard } from "./phone-key-bar.ts";
-import { drawWithWebgl } from "./preedit-ink.ts";
+import { drawWithDom, drawWithWebgl } from "./preedit-ink.ts";
 import { secondDevice } from "./second-device.ts";
 import { Touch } from "./touch.ts";
 
@@ -16,7 +17,6 @@ test.use({
   hasTouch: true,
   isMobile: true,
   deviceScaleFactor: 2,
-  permissions: ["clipboard-read", "clipboard-write"],
 });
 
 const shells: string[] = [];
@@ -95,7 +95,7 @@ for (const width of [360, 390])
     const gpu = renderer === "webgl";
     test.describe(`${width} px, ${renderer}`, () => {
       test.beforeEach(async ({ page }) => {
-        if (gpu) await drawWithWebgl(page);
+        await (gpu ? drawWithWebgl : drawWithDom)(page);
         await fakeSoftKeyboard(page);
         await page.setViewportSize({ width, height: width === 360 ? 780 : 844 });
       });
@@ -179,7 +179,22 @@ for (const width of [360, 390])
     });
   }
 
-/** The middle of the \`col\`-th cell of the last row that starts with \`text\`, as the scaled grid shows it. */
+/** What the page last copied: the clipboard itself in Chromium; WebKit lets no test read it, so what was written to it. */
+async function watchCopies(page: Page): Promise<() => Promise<string>> {
+  if (page.context().browser()?.browserType().name() === "chromium") {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    return () => page.evaluate(() => navigator.clipboard.readText());
+  }
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = (text) => {
+      document.documentElement.dataset["copied"] = text;
+      return Promise.resolve();
+    };
+  });
+  return () => page.evaluate(() => document.documentElement.dataset["copied"] ?? "");
+}
+
+/** The middle of the `col`-th cell of the last row that starts with `text`, as the scaled grid shows it. */
 const cellAt = async (terminal: Locator, text: string, col: number) => {
   await expect(terminal).toContainText(text, { timeout: 15_000 });
   return terminal.evaluate(
@@ -201,7 +216,8 @@ for (const renderer of ["webgl", "dom"] as const) {
     page,
     browser,
   }) => {
-    if (renderer === "webgl") await drawWithWebgl(page);
+    const copied = await watchCopies(page);
+    await (renderer === "webgl" ? drawWithWebgl : drawWithDom)(page);
     await fakeSoftKeyboard(page);
     await page.setViewportSize({ width: 390, height: 844 });
     const { address, pc } = await desktopLeads(browser, `fit-press-${renderer}`);
@@ -220,7 +236,7 @@ for (const renderer of ["webgl", "dom"] as const) {
       expect(Math.abs((mark?.width ?? 0) - 6 * word.cell)).toBeLessThan(1);
       await touch.up(word);
       await page.getByRole("menu", { name: "Selected text" }).getByRole("menuitem", { name: "Copy" }).click();
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("second");
+      await expect.poll(copied).toBe("second");
 
       const link = await cellAt(terminal, "ROW first", 40);
       await expect
@@ -243,6 +259,99 @@ for (const renderer of ["webgl", "dom"] as const) {
     }
   });
 }
+
+/** The core's last lines with text on them, without trailing blanks, joined by "/". */
+const lastLines = (address: string, count: number): string =>
+  hcOn("host", ["read", address])
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line !== "" && !line.startsWith("[hc]"))
+    .slice(-count)
+    .join("/");
+
+/**
+ * How far the composing text is drawn from the two cells after "READY:" as the scaled grid shows them: the largest
+ * distance of any of its edges, in screen px. Null while nothing is composed or the grid is not scaled.
+ */
+const offItsCells = (terminal: Locator) =>
+  terminal.evaluate((element) => {
+    const preedit = element.querySelector(".term-preedit");
+    const glyph = preedit?.querySelector(".term-wide");
+    const rows = [...element.querySelectorAll<HTMLElement>(".term-row:not(.term-scrollback-row, .term-preedit)")];
+    const row = rows.findLast((each) => each.textContent?.startsWith("READY:"))?.getBoundingClientRect();
+    const scale = Number(element.dataset["ptyFitScale"]);
+    if (preedit == null || glyph == null || row === undefined || !(scale < 1)) return null;
+    const cell = Number.parseFloat(element.style.getPropertyValue("--term-cell-width")) * scale;
+    const left = row.left + 6 * cell;
+    const edges = [preedit, glyph].flatMap((each) => {
+      const box = each.getBoundingClientRect();
+      return [box.left - left, box.right - left - 2 * cell, box.top - row.top, box.bottom - row.bottom];
+    });
+    return Math.max(...edges.map(Math.abs));
+  });
+
+const SYLLABLE = HANGEUL.slice(0, 3);
+
+for (const renderer of ["webgl", "dom"] as const)
+  // An input method that composes, as Android's and a desktop's do, and an iPhone's keyboard, which edits plain text.
+  for (const keyboard of ["composition", "iphone"] as const)
+    test(`한 is composed on its cells in the scaled view and arrives once (#5564, ${renderer}, ${keyboard})`, async ({
+      page,
+      browser,
+      browserName,
+    }) => {
+      test.skip(keyboard === "composition" && browserName !== "chromium", "only Chromium lets a test compose");
+      const gpu = renderer === "webgl";
+      await (gpu ? drawWithWebgl : drawWithDom)(page);
+      await fakeSoftKeyboard(page, { raiseOnFocus: false });
+      await page.setViewportSize({ width: 390, height: 844 });
+      // The program prints each character it reads at once, so the core's screen holds what was sent, copies included.
+      const { address, pc } = await desktopLeads(
+        browser,
+        `fit-hangul-${renderer}-${keyboard}`,
+        "; stty -icanon -echo; printf READY:; cat",
+      );
+      try {
+        const size = coreSize(address);
+        const terminal = await watch(page, address);
+        await expect.poll(() => shown(terminal)).toMatchObject({ state: "full", last: 200, gpu, atEnd: true });
+        await expect(terminal).toContainText("READY:");
+        const field = terminal.getByRole("textbox");
+        await field.focus();
+
+        const cdp = keyboard === "composition" ? await page.context().newCDPSession(page) : null;
+        for (const [index, [, text]] of SYLLABLE.entries()) {
+          if (cdp !== null)
+            // oxlint-disable-next-line no-await-in-loop -- each letter changes the syllable the one before it left
+            await cdp.send("Input.imeSetComposition", { text, selectionStart: 1, selectionEnd: 1 });
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          else await typeHangul(field, "iphone", [SYLLABLE[index] ?? ["", ""]], undefined, SYLLABLE[index - 1]?.[1]);
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          await expect(terminal.locator(".term-preedit")).toHaveText(text);
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          await expect.poll(async () => (await offItsCells(terminal)) ?? Number.NaN).toBeLessThan(1);
+        }
+        // Nothing has been sent yet, so the desktop still leads and the view is still scaled, full and at its end.
+        expect(await shown(terminal)).toMatchObject({ state: "full", atEnd: true });
+        expect(lastLines(address, 1)).toBe("READY:");
+        expect(coreSize(address)).toBe(size);
+
+        // Finished, the syllable is sent, and with it the phone takes the size over: the scale goes.
+        if (cdp !== null) await cdp.send("Input.insertText", { text: "한" });
+        else await page.keyboard.press("Enter");
+        await expect(terminal.locator(".term-preedit")).toHaveCount(0);
+        await expect.poll(() => lastLines(address, 1), { timeout: 15_000 }).toBe("READY:한");
+        await expect(terminal).not.toHaveAttribute("data-pty-fit-scale");
+        // Once a key typed after it shows, everything sent before it has been read: a second 한 would stand before it.
+        await page.keyboard.type("z\r");
+        const all = cdp !== null ? "READY:한z" : "READY:한/z";
+        await expect.poll(() => lastLines(address, all.split("/").length), { timeout: 15_000 }).toBe(all);
+        await expect.poll(() => sizesAgree(address, terminal), { timeout: 15_000 }).toBe("agree");
+        await expect.poll(() => shown(terminal)).toMatchObject({ state: "full", last: 200, atEnd: true });
+      } finally {
+        await pc.context().close();
+      }
+    });
 
 test.describe("in a narrow browser window behind another, with a mouse", () => {
   test.use({ hasTouch: false, isMobile: false, viewport: { width: 520, height: 760 } });
