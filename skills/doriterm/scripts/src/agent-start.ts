@@ -2,6 +2,7 @@
 // codex and omo take the task on their command line, so no boot can drop it; any other name is an hc
 // template, whose first message the core types. Either way it counts as delivered only once the agent
 // is seen at work on it.
+import { SIGN_IN, toldBy } from "./agents.ts";
 import { statusOf } from "./child-facts.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { assertNever, DoritermError, fail, hasCode } from "./errors.ts";
@@ -81,15 +82,17 @@ const verdictOn = (raw: Raw): Verdict | undefined => {
     return { delivered: true, reason: undefined, message: undefined };
   if (text(raw, "state") !== "live") return undelivered("exited", ending(raw));
   if (status !== "blocked" && status !== "error") return undefined;
-  return undelivered(status, text(rawOf(raw["status"]), "msg"));
+  return undelivered(status, toldBy(rawOf(raw["status"])));
 };
 
-const nextFor = (address: string, { reason }: Verdict): string => {
+const nextFor = (address: string, { reason, message }: Verdict): string => {
   const term = `dt.terminal(${JSON.stringify(address)})`;
   switch (reason) {
     case undefined:
       return `dt.agents.wait({ for: "any", of: ${JSON.stringify(address)} }) tells when its turn ends`;
     case "blocked":
+      if (message === SIGN_IN)
+        return "tell the person which terminal waits; it has the task and begins once they signed in, so do not send it again";
       return `${term}.read() shows what it asks a person; it has the task and begins once that is answered, so do not send it again`;
     case "error":
       return `${term}.read(100) shows the error; send the task with ${term}.send(task, { key }) once it is resolved, or ${term}.close()`;
