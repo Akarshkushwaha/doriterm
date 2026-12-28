@@ -32,6 +32,7 @@ import { ownedEvents } from "./src/owned-events.ts";
 import { hcSocketPath } from "./src/hc-socket.ts";
 import { netApi } from "./src/net.ts";
 import { hcRpc, LOCAL, type HcOptions, type Rpc } from "./src/rpc.ts";
+import { lookBeforeTyping } from "./src/type-guard.ts";
 import { terminalHandle } from "./src/terminal-handle.ts";
 import {
   getTerminal,
@@ -141,7 +142,7 @@ const CONNECT_OPTIONS = [
 export const connect = (options: ConnectOptions = {}) => {
   checkOptions(fail, "connect", options, CONNECT_OPTIONS);
   const restart = restartWait(options.restartWaitSeconds);
-  const rpc = options.rpc ?? hcRpc(options.hc, undefined, restart);
+  const rpc = options.rpc ?? lookBeforeTyping(hcRpc(options.hc, undefined, restart));
   const caller = options.caller ?? process.env["HC_TERMINAL_ID"];
   const home = options.home ?? homedir();
   const stateDir =

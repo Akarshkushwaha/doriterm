@@ -1,9 +1,31 @@
 // dt.agents.waiting / dt.agents.answer on a live terminal whose program said it is blocked (#93).
 import { describe, expect, test } from "bun:test";
+import { AGENT_KINDS } from "../src/agent-kind.ts";
 import { SIGN_IN } from "../src/agents.ts";
+import { personAsked } from "../src/vendor/person-asked/index.ts";
 import { codeOf, waitingMachine } from "./support/waiting-machine.ts";
 
-const GO = { state: "blocked", kind: "question", msg: "Go?" };
+const CLAUDE_ASKS = [
+  "─".repeat(40),
+  "  Ask · Database",
+  "",
+  "  Which database should it use?",
+  "  ❯ 1. Postgres",
+  "    2. SQLite",
+  "    3. Type something else",
+  "",
+  "  enter to select · esc to cancel",
+].join("\n");
+const CODEX_ASKS = [
+  "  Question 1/1 (1 unanswered)",
+  "  Which database should it use?",
+  "",
+  "  › 1. Postgres",
+  "    2. SQLite",
+  "",
+  "  tab to add notes | enter to submit answer | esc to interrupt",
+].join("\n");
+const GO = { app: "claude-code", state: "blocked", kind: "question", msg: "Go?" };
 
 describe("blocked terminals", () => {
   test("a blocked terminal that said question is listed with its own words", async () => {
@@ -37,7 +59,7 @@ describe("blocked terminals", () => {
       {
         address: "t1",
         name: "opened-aa",
-        status: { state: "blocked", kind: "question", msg: "Go?" },
+        status: GO,
       },
     ]);
 
@@ -55,7 +77,7 @@ describe("blocked terminals", () => {
       {
         address: "t1",
         name: "opened-aa",
-        status: { state: "blocked", kind: "question", msg: "Go?" },
+        status: GO,
       },
     ]);
     const [row] = (await box.api.waiting()).rows;
@@ -96,6 +118,22 @@ describe("blocked terminals", () => {
         );
     expect(box.typed).toEqual([]);
   });
+
+  test.each(AGENT_KINDS)(
+    "a question of %s is answered here just when the app can read its screen",
+    async (kind) => {
+      const app = kind === "claude" ? "claude-code" : kind;
+      const status = { ...GO, app };
+      using box = waitingMachine([{ address: "t1", status }]);
+      // The app's reader needs its own drawing of a question: each agent is shown both that it knows.
+      const readable = [CLAUDE_ASKS, CODEX_ASKS].some((screen) => !personAsked({ status }, screen));
+
+      const code = await codeOf(box.api.answer("t1", "yes"));
+
+      expect(code).toBe(readable ? "resolved" : "person_only");
+      expect(box.typed).toEqual(readable ? ["t1:yes"] : []);
+    },
+  );
 
   test("a program that took nothing leaves its question open", async () => {
     using box = waitingMachine([{ address: "t1", status: GO, then: { status: GO } }]);

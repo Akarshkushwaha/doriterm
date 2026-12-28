@@ -34,10 +34,10 @@ export const DIALOG_HISTORY_LINES = 500;
  * text goes on above it, as far as {@link DIALOG_HISTORY_LINES}. That text ends in the screen as it stands at that read, and
  * a dialog is only ever read at its bottom, so what is found is what stands there now.
  */
-export async function liveScreen(
-  core: Pick<ApprovalCore, "terminal" | "screen">,
+export async function liveScreen<T extends Pick<Terminal, "state" | "status">>(
+  core: Pick<ApprovalCore, "screen"> & { terminal(address: string): Promise<T> },
   address: string,
-): Promise<{ readonly terminal: Terminal; readonly screen: string }> {
+): Promise<{ readonly terminal: T; readonly screen: string }> {
   const [terminal, screen] = await Promise.all([core.terminal(address), core.screen(address)]);
   if (!waitsOnApproval(terminal) || !cutShort(terminal.status?.app ?? "", screen)) return { terminal, screen };
   const [now, whole] = await Promise.all([core.terminal(address), core.screen(address, DIALOG_HISTORY_LINES)]);

@@ -73,7 +73,7 @@ export {
   type ApprovalMark,
 } from "./approval-prompt.ts";
 export { livePrompt, liveScreen, readApproval, type ApprovalCore } from "./approval-live.ts";
-export { personAsked } from "./person-asked.ts";
+export { personAsked, terminalAsksPerson } from "./person-asked.ts";
 export { readTodoProgress, readsTodos, type TodoProgress } from "./todo-screen.ts";
 export {
   answerApproval,
