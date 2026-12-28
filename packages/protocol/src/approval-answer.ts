@@ -10,6 +10,7 @@ import {
   replyShown,
   typedAnswer,
 } from "./approval-reply.ts";
+import { isJsonObject } from "./json.ts";
 import { HcRpcError } from "./jsonrpc.ts";
 import {
   type Answerer,
@@ -217,8 +218,12 @@ export async function answerApproval(
   try {
     await core.keys(mark.terminal, keys);
   } catch (error) {
-    // The host there takes no keys by a call while a person is asked: nothing was pressed, so the prompt is let go.
-    const refused = error instanceof HcRpcError && error.kind === PERSON_ONLY;
+    // The host there takes no keys by a call while a person is asked. Where it says that none went in, the prompt is let go.
+    const refused =
+      error instanceof HcRpcError &&
+      error.kind === PERSON_ONLY &&
+      isJsonObject(error.data) &&
+      error.data["pressed"] === 0;
     await settle(core, mark, claim, refused ? "failed" : "unknown").catch(() => undefined);
     return refused
       ? { kind: "failed", reason: failure(error), attempt: claim.attempt ?? "" }

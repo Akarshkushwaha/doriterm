@@ -63,8 +63,8 @@ describe("a terminal behind another machine", () => {
 
   test("gets nothing while its line is not up, and the answer says so", async () => {
     const { connection, calls, typed } = open("box/t3", { up: false });
-    expect(pressKeys(connection, "box/t3", ["1"])).rejects.toThrow("not up");
-    expect(pasteLine(connection, "box/t3", "x")).rejects.toThrow("not up");
+    await expect(pressKeys(connection, "box/t3", ["1"])).rejects.toThrow("not up");
+    await expect(pasteLine(connection, "box/t3", "x")).rejects.toThrow("not up");
     expect([typed, calls]).toEqual([[], []]);
   });
 

@@ -1,5 +1,6 @@
 import { encodeFrame, FrameKind, HcRpcError, HEADER_BYTES, type HcMethod, RPC_CHANNEL } from "@doriface/protocol";
 import { basename } from "node:path";
+import { afterHello } from "./after-hello.ts";
 import { FrameCutter } from "./late-input/frame-cutter.ts";
 import type { DataHandler, Link } from "./link.ts";
 import { FILE_SCRIPTS } from "./mcp/file-tools.ts";
@@ -79,13 +80,14 @@ export function typedBy({ method, params }: Rpc): string | undefined {
 
 /**
  * Whether a call is one this host cannot judge: its params are no object by name, or it types, or may type, without a
- * plain terminal. An answer has no method and is no call.
+ * plain terminal, or its keys are no list of words, at most {@link MAX_KEYS}. An answer has no method and is no call.
  */
 export function isUnclear({ method, params }: Rpc): boolean {
   if (method === undefined) return false;
   if (typeof method !== "string" || (params != null && (typeof params !== "object" || Array.isArray(params))))
     return true;
   const terminal = field(params, "terminal");
+  if (method === "terminal.keys" && !isKeys(field(params, "keys"))) return true;
   if (typeof terminal === "string") return false;
   return typesBy(method) ?? (method.startsWith("terminal.") || terminal != null);
 }
@@ -98,19 +100,25 @@ export const withoutNotes = (call: Rpc): Rpc | undefined =>
 const MAX_LOGGED = 80;
 const logged = (value: unknown): string => JSON.stringify(String(value).slice(0, MAX_LOGGED));
 
+/** The most keys one call may have: each takes a look and a pause, and the calls behind it wait. */
+export const MAX_KEYS = 64;
+const isKeys = (keys: unknown): boolean =>
+  Array.isArray(keys) && keys.length <= MAX_KEYS && keys.every((key) => typeof key === "string");
+
 const UNCLEAR = {
   code: -32600,
-  message: "a call from another machine names its params, and a call that types names its terminal",
+  message: `a call from another machine names its params and its terminal, and has at most ${MAX_KEYS} keys, each a word`,
   data: { kind: "invalid_request" },
 };
 const FILE_CALLS: ReadonlySet<unknown> = new Set(["file.read", "file.write", "file.edit"]);
 const EMPTY = new Uint8Array(0);
 const encoder = new TextEncoder();
 const PRIVATE = { code: -32000, message: "that path is the host's private state", data: { kind: "refused" } };
-const errorOf = (kind: string, message: string, hint?: string) => ({
+/** `pressed` is how many keys of the call went in before. */
+const errorOf = (kind: string, message: string, pressed: number, hint?: string) => ({
   code: -32000,
   message,
-  data: hint === undefined ? { kind } : { kind, hint },
+  data: hint === undefined ? { kind, pressed } : { kind, pressed, hint },
 });
 
 /** A call that types: its terminal, and for one with several keys each of them. */
@@ -162,9 +170,9 @@ export function judgeCall(call: Rpc, { dirs, place }: OwnState): "refused" | Rpc
 
 /**
  * Wraps another machine's link to a core: a file command for this host's own state, and keys or text for a terminal that
- * waits for a person, are answered here, and so is a frame of calls this host cannot read; the core never sees them. A person's app
- * types into the terminal it has open instead. Several keys of one call go in one by one, each after a look. Everything
- * else passes as it came, in the order it came.
+ * waits for a person, are answered here, and so is a frame of calls this host cannot read; the core never sees them. A
+ * person's app types into the terminal it has open instead. Several keys of one call go in one by one, each after a look.
+ * Everything else passes as it came, in the order it came.
  */
 export function memberLink(core: Link, rules: MemberRules, log: (line: string) => void): Link {
   const { own, asksPerson, press, pause = drawPause } = rules;
@@ -202,7 +210,7 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
     if (!refused) return false;
     log(`refused keys from another machine: ${logged(terminal)} waits for a person`);
     const before = `${done} of ${keys.length} keys went in; the rest was not pressed. ${PERSON_RULE}`;
-    refuse(typed, errorOf(PERSON_ONLY.kind, done === 0 ? PERSON_ONLY.message : before));
+    refuse(typed, errorOf(PERSON_ONLY.kind, done === 0 ? PERSON_ONLY.message : before, done));
     return true;
   };
   /**
@@ -224,7 +232,7 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
       } catch (error) {
         const said = error instanceof Error ? error.message : String(error);
         const [kind, hint] = error instanceof HcRpcError ? [error.kind, error.hint] : ["unavailable"];
-        return refuse(typed, errorOf(kind, `${said}; ${at} of ${keys.length} keys went in before this one`, hint));
+        return refuse(typed, errorOf(kind, `${said}; ${at} of ${keys.length} keys went in before this one`, at, hint));
       }
     }
   };
@@ -290,7 +298,7 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
     if (down === "off") return bytes;
     if (down === "frames") return fromCore.push(bytes).reduce(joined, EMPTY);
     const before = downLines.byteLength;
-    const scan = scanLines(joined(downLines, bytes), isFramedReply);
+    const scan = scanLines(joined(downLines, bytes), isFramedReply, "skip");
     down = scan.mode;
     downLines = scan.rest;
     if (scan.framedAt === undefined) return bytes;
@@ -340,7 +348,7 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
     });
   };
 
-  return {
+  const link: Link = {
     onClose: (handler) =>
       core.onClose(() => {
         closed = true;
@@ -361,6 +369,7 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
       });
     },
   };
+  return afterHello(link, log);
 }
 
 const LF = 0x0a;

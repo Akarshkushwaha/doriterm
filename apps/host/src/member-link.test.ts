@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withoutLateInput } from "./late-input/late-input.ts";
 import type { Link } from "./link.ts";
 import { FILE_SCRIPTS } from "./mcp/file-tools.ts";
-import { judgeCall, memberLink, type OwnState, typedBy, withoutNotes } from "./member-link.ts";
+import { judgeCall, MAX_KEYS, memberLink, type OwnState, typedBy, withoutNotes } from "./member-link.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "dh-own-")));
 const own = join(root, "work", "unusual");
@@ -138,6 +139,75 @@ test("a file command before the connection has frames ends it", async () => {
   expect([sent(), isClosed()]).toEqual(["", true]);
 });
 
+const HELLO_2 = { id: 0, method: "hello", params: { framed: true, generation: 2 } };
+const KEYS_LINE = { id: 1, method: "terminal.keys", params: { terminal: "t3", keys: ["enter"] } };
+
+const list = (id: number) => rpc({ id, method: "terminal.list", params: {} });
+
+describe("what follows the framed hello", () => {
+  test.each([
+    ["an error", { id: 0, error: { code: -32000, message: "no such generation" } }],
+    ["an error without an id", { id: null, error: { code: -32700, message: "parse error" } }],
+    ["an answer without frames", { id: 0, result: { framed: false } }],
+  ])(
+    "with %s of the core: the connection ends, and a plain line behind it never reaches the core",
+    async (_, answer) => {
+      const { link, fromCore, sent, got, isClosed } = linked();
+      await link.send(line(HELLO_2));
+      expect(sent()).toContain('"generation":2');
+      const early = link.send(line(KEYS_LINE));
+      fromCore(line(answer));
+      await early;
+      await link.send(line(KEYS_LINE));
+      await link.send(rpc(KEYS_LINE));
+      expect([sent(), isClosed()]).toEqual(["", true]);
+      expect(text(got())).toBe(text([line(answer)]));
+    },
+  );
+
+  test("so it is behind the filter for late input too, in whatever pieces it comes", async () => {
+    for (const size of [1, 7, 1000]) {
+      const { link, fromCore, sent, isClosed } = linked();
+      const outer = withoutLateInput(link, () => undefined);
+      outer.onData(() => undefined);
+      const all = new Uint8Array(Buffer.concat([line(HELLO_2), line(KEYS_LINE), line(KEYS_LINE)]));
+      for (let at = 0; at < all.byteLength; at += size) void outer.send(all.subarray(at, at + size));
+      fromCore(line({ id: 0, error: { code: -32000, message: "no such generation" } }));
+      // oxlint-disable-next-line no-await-in-loop -- one line after the other
+      await outer.send(line(KEYS_LINE));
+      expect([sent(), isClosed()]).toEqual([text([line(HELLO_2)]), true]);
+    }
+  });
+
+  test("waits for the core's frames, then goes on in order, also what came with the hello", async () => {
+    const { link, fromCore, sent } = linked();
+    const first = link.send(
+      new Uint8Array(Buffer.concat([line({ id: 0, method: "hello", params: { framed: true } }), list(1)])),
+    );
+    const second = link.send(list(2));
+    fromCore(new TextEncoder().encode("a greeting of the machine\n"));
+    fromCore(line({ id: 7, result: { framed: true } }));
+    expect(sent()).toBe(text([line({ id: 0, method: "hello", params: { framed: true } })]));
+    fromCore(line({ id: 0, result: { framed: true } }));
+    await Promise.all([first, second, link.send(list(3))]);
+    const out = sent();
+    expect([1, 2, 3].map((id) => out.indexOf(`"id":${id}`)).toSorted((a, b) => a - b)).toEqual(
+      [1, 2, 3].map((id) => out.indexOf(`"id":${id}`)),
+    );
+    expect(out).toContain('"id":1');
+  });
+
+  test("is let go when the connection closes first", async () => {
+    const { link, sent } = linked();
+    await link.send(line(HELLO_2));
+    sent();
+    const waiting = link.send(line(KEYS_LINE));
+    link.close();
+    await waiting;
+    expect(sent()).toBe("");
+  });
+});
+
 const keys = (id: number, terminal: string) =>
   rpc({ id, method: "terminal.keys", params: { terminal, keys: ["enter"] } });
 const answerOf = (bytes: Uint8Array | undefined): unknown =>
@@ -164,7 +234,11 @@ describe("keys and text for a terminal, from another machine", () => {
       [1, 2].map((id) => ({
         jsonrpc: "2.0",
         id,
-        error: { code: -32000, message: expect.stringContaining("by a person"), data: { kind: "person_only" } },
+        error: {
+          code: -32000,
+          message: expect.stringContaining("by a person"),
+          data: { kind: "person_only", pressed: 0 },
+        },
       })),
     );
     await link.send(keys(3, "t4"));
@@ -254,7 +328,11 @@ describe("several keys in one call from another machine", () => {
       {
         jsonrpc: "2.0",
         id: 4,
-        error: { code: -32000, message: expect.stringMatching(/^1 of 3 keys went in/), data: { kind: "person_only" } },
+        error: {
+          code: -32000,
+          message: expect.stringMatching(/^1 of 3 keys went in/),
+          data: { kind: "person_only", pressed: 1 },
+        },
       },
     ]);
   });
@@ -371,6 +449,17 @@ const UNCLEAR: readonly (readonly [string, string])[] = [
   ["params that are a word", '{"id":1,"method":"terminal.list","params":"t3"}'],
   ["a method that is no word", '{"id":1,"method":["terminal.keys"],"params":{"terminal":"t3"}}'],
   ["keys for no terminal", '{"id":1,"method":"terminal.keys","params":{"keys":["enter"]}}'],
+  ["a key that is no word", '{"id":1,"method":"terminal.keys","params":{"terminal":"t3","keys":["up",1]}}'],
+  ["keys that are no list", '{"id":1,"method":"terminal.keys","params":{"terminal":"t3","keys":"enter"}}'],
+  ["no keys", '{"id":1,"method":"terminal.keys","params":{"terminal":"t3"}}'],
+  [
+    "more keys than one call may have",
+    JSON.stringify({
+      id: 1,
+      method: "terminal.keys",
+      params: { terminal: "t3", keys: Array(MAX_KEYS + 1).fill("up") },
+    }),
+  ],
   ["text for a terminal in a list", '{"id":1,"method":"terminal.send","params":{"terminal":["t3"],"text":"yes"}}'],
   ["a call not known, its terminal in a list", '{"id":1,"method":"pane.type","params":{"terminal":["t3"]}}'],
   ["a terminal call not known, with no terminal", '{"id":1,"method":"terminal.paste","params":{"text":"yes"}}'],
@@ -391,6 +480,17 @@ describe("a call this host cannot read", () => {
     const { link, sent, isClosed } = linked();
     await link.send(new TextEncoder().encode(words + "\n"));
     expect([sent(), isClosed()]).toEqual(["", true]);
+  });
+
+  test("as many keys as one call may have go in", async () => {
+    let count = 0;
+    const { link, sent } = await framed(
+      async () => false,
+      async () => void (count += 1),
+    );
+    await link.send(several(4, ...Array<string>(MAX_KEYS).fill("up")));
+    await settled();
+    expect([count, sent().includes('"id":4')]).toEqual([MAX_KEYS - 1, true]);
   });
 
   test("a call without params, and an answer to the core, pass as they came", async () => {

@@ -206,11 +206,28 @@ describe("the same dialog asked again", () => {
   });
 });
 
+test("keys the terminal's host pressed in part, or without saying how many, leave the answer unconfirmed", async () => {
+  for (const data of [{ kind: "person_only", pressed: 1 }, { kind: "person_only" }]) {
+    const { terminal, mark } = claudeAt("box/t3");
+    const refusing = new (class extends MemoryApprovalCore {
+      override async keys(): Promise<void> {
+        throw new HcRpcError({ code: -32_000, message: "answered by a person", data });
+      }
+    })(terminal, CLAUDE_PROMPT_SCREEN);
+    // oxlint-disable-next-line no-await-in-loop -- one answer after the other
+    expect(await answerApproval(refusing, mark, ALLOW, phone, 1)).toMatchObject({ kind: "unknown" });
+  }
+});
+
 test("keys the terminal's host did not press leave the prompt to be answered again", async () => {
   const { terminal, mark } = claudeAt("box/t3");
   const refusing = new (class extends MemoryApprovalCore {
     override async keys(): Promise<void> {
-      throw new HcRpcError({ code: -32_000, message: "answered by a person", data: { kind: "person_only" } });
+      throw new HcRpcError({
+        code: -32_000,
+        message: "answered by a person",
+        data: { kind: "person_only", pressed: 0 },
+      });
     }
   })(terminal, CLAUDE_PROMPT_SCREEN);
   expect(await answerApproval(refusing, mark, ALLOW, phone, 1)).toMatchObject({ kind: "failed" });

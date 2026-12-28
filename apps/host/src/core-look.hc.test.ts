@@ -89,3 +89,25 @@ test("on the real core, the keys of a call from another machine end where a perm
   second.close();
   await look.stop();
 });
+
+const plain = (value: object) =>
+  new TextEncoder().encode(`${JSON.stringify({ jsonrpc: "2.0", ...value })}
+`);
+
+test("on the real core, nothing follows a hello it does not take", async () => {
+  await hc("run", "--bg", "--name", "quiet", "--", "sh", "-c", "stty raw -echo; echo ready; cat");
+  await shows("quiet", "ready");
+  const pipe = new HcPipe({ hc: session.hc, session: session.name, env: session.env, log: () => undefined });
+  const link = memberLink(pipe, { asksPerson: async () => false, press: async () => undefined }, () => undefined);
+  const ended = Promise.withResolvers<void>();
+  let said = "";
+  link.onData((bytes) => void (said += new TextDecoder().decode(bytes)));
+  link.onClose(() => ended.resolve());
+  void link.send(plain({ id: 0, method: "hello", params: { framed: true, generation: 2 } }));
+  await link.send(plain({ id: 1, method: "terminal.keys", params: { terminal: "quiet", keys: ["x"] } }));
+  await ended.promise;
+  expect(said).toContain('"error"');
+  await hc("keys", "quiet", "y");
+  await shows("quiet", "y\n");
+  expect(await hc("read", "quiet")).not.toContain("x");
+});
