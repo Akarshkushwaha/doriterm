@@ -37,12 +37,12 @@ afterEach(() => {
 });
 
 /** A terminal element with its renderer's field, the hook on it, and what reached the clipboard, a paste and files. */
-function terminal(selection: () => string | null = () => null) {
+function terminal(selection: () => string | null = () => null, bracketed = false) {
   const element = document.createElement("div");
   const field = document.createElement("textarea");
   element.append(field);
   document.body.append(element);
-  const wt = { element, getSelectionText: selection, bridge: { bracketedPaste: () => false } } as unknown as WTerm;
+  const wt = { element, getSelectionText: selection, bridge: { bracketedPaste: () => bracketed } } as unknown as WTerm;
   const copied: string[] = [];
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
@@ -108,6 +108,24 @@ test("one dropped line reaches the renderer's field as a paste", () => {
   drop(element, data);
   expect(pasted).toEqual(["git status"]);
   expect(unsafe).toEqual([]);
+});
+
+/** What a drop of `text` pastes, and what it asks about first. */
+function droppedText(text: string, bracketed: boolean) {
+  const { element, unsafe, pasted } = terminal(undefined, bracketed);
+  const data = new DataTransfer();
+  data.setData("text/plain", text);
+  drop(element, data);
+  return [pasted, unsafe.map((paste) => paste.text)];
+}
+
+test("a dropped line never submits itself: its line break is left out, unless the program takes pastes as such", () => {
+  expect(droppedText("rm -r build\n", false)).toEqual([["rm -r build"], []]);
+  expect(droppedText("rm -r build\r\n\r\n", false)).toEqual([["rm -r build"], []]);
+  expect(droppedText("\n", false)).toEqual([[], []]);
+  expect(droppedText("rm -r build\n", true)).toEqual([["rm -r build\n"], []]);
+  // Several lines are asked about as they are.
+  expect(droppedText("make\nmake install\n", false)).toEqual([[], ["make\nmake install\n"]]);
 });
 
 test("a dropped file still goes to the files path, not pasted as text", () => {

@@ -35,6 +35,13 @@ test("text dragged onto the terminal is typed into it, and several lines ask fir
 
   // cat asks for no bracketed paste, so its lines would each run as they come.
   await page.keyboard.type("cat\r");
+  // A line that brings its line break waits for the person's Enter; cat would print it once more.
+  await page.dragAndDrop(await draggable(page, "one-line\n"), "[data-terminal]");
+  await expect(terminal).toContainText("one-line", { timeout: 15_000 });
+  await terminal.getByRole("textbox").focus();
+  await page.keyboard.type("-typed-on\r");
+  await expect(terminal).toContainText(/one-line-typed-on\s*one-line-typed-on/, { timeout: 15_000 });
+
   await page.dragAndDrop(await draggable(page, "line-one\nline-two"), "[data-terminal]");
   await expect(
     page.getByRole("dialog").or(page.getByRole("alertdialog")).filter({ hasText: "line-one" }),

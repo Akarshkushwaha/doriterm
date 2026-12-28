@@ -22,6 +22,12 @@ function listenOn(element: HTMLElement, signal: AbortSignal) {
 }
 
 /**
+ * One line without the line breaks it ends with: a drag is let go by accident easily, and nobody sees while dragging that
+ * the line would run (#5500). Several lines are left as they are.
+ */
+const unsubmitted = (text: string): string => /^([^\r\n]*)[\r\n]*$/.exec(text)?.[1] ?? text;
+
+/**
  * copy-on-select, mouse-hide-while-typing and clipboard-paste-protection on one terminal element, and files: a pasted
  * image or copied files, or files dropped on it, go to `onFiles` instead of reaching the terminal as text (#701). Text
  * dropped on it is pasted (#4486).
@@ -68,9 +74,11 @@ export function useBehaviors(
         onFiles(files);
         return;
       }
-      const text = event.dataTransfer?.getData("text/plain") ?? "";
-      if (text === "" || isBrowsing(element)) return;
+      const dropped = event.dataTransfer?.getData("text/plain") ?? "";
+      if (dropped === "" || isBrowsing(element)) return;
       event.preventDefault();
+      const text = wt.bridge?.bracketedPaste() === true ? dropped : unsubmitted(dropped);
+      if (text === "") return;
       // As a clipboard paste, so it is bracketed where the program asks and clipboard-paste-protection sees it.
       pasteInto(element, text);
     });
