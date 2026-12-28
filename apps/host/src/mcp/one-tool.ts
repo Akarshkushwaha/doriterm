@@ -5,6 +5,7 @@ import { HOST_TOOLS, MESH_TOOLS, type MeshTool } from "./mesh-tools.ts";
 import { isWithin, leadsTo, namesRemoteState, type Place } from "./private-paths.ts";
 import type { Scope } from "../state/scopes.ts";
 import { aboutElsewhere, head } from "./this-machine.ts";
+import { startsTyping } from "./typing-program.ts";
 
 export const SKILL_URI = "doriterm://skill/SKILL.md";
 
@@ -16,7 +17,9 @@ export const ONE_TOOL = {
     "Runs one Doriterm command on the machine this session is paired with, exactly as the hc CLI takes it: " +
     'args ["ls"], ["run","--bg","claude"], ["read","t3"], ["send","t3","hello"], ["exec","uname -a"], ' +
     '["file","read","/etc/hostname"], ["machine","ls"]; plus ["file","list"|"stat"|"glob"|"grep"|"bytes",...], ' +
-    '["doc","get"|"set",...], ["mesh",...], ["devices",...] and ["host","status"]. Answers exitCode, stdout and stderr.',
+    '["doc","get"|"set",...], ["mesh",...], ["devices",...] and ["host","status"]. Answers exitCode, stdout and stderr. ' +
+    "While a permission question, a plan or a sign-in stands in a terminal, send and keys answer person_only: a person " +
+    "answers it in the app or its terminal, so do not try it with exec, run, a script or hc either.",
   inputSchema: {
     type: "object",
     properties: {
@@ -121,6 +124,10 @@ export function typesInto([verb = "", ...words]: readonly string[]):
   return terminal === undefined || terminal === "" ? "unclear" : { terminal };
 }
 
+/** The terminal a command ends, when it names one: the notes about it go out then. */
+export const endedBy = ([verb, ...words]: readonly string[]): string | undefined =>
+  verb === "kill" ? words.find((word) => word !== "" && !word.startsWith("-")) : undefined;
+
 /** `--key value` and `--flag` pairs after the positional words, as the host's own CLI reads them. */
 function flags(words: readonly string[]): {
   readonly positional: string[];
@@ -200,15 +207,16 @@ export function planCall(args: readonly string[], context: PlanContext): Plan {
     return refused("doc takes get or set");
   }
   if (verb === "mesh" || verb === "devices" || verb === "host") return planMesh(verb, sub, rest);
-  // A terminal an agent starts outlives the agent's own terminal, as every terminal.run Doriterm sends does (#2990).
+  if ((verb === "exec" || verb === "run") && startsTyping(args.slice(1)))
+    return refused('send and keys are commands of this tool: call it with args ["send", ...] or ["keys", ...]');
+  // A terminal an agent starts outlives the agent's own terminal, as every terminal.run Doriterm sends does (#2990), and
+  // types no notes into one.
   if (verb === "run") {
-    const argv = args.includes("--outlive-parent") ? args : ["run", "--outlive-parent", ...args.slice(1)];
-    // A terminal started under a named parent types no notes into it.
-    const parent = args.some((word) => word === "--parent" || word.startsWith("--parent="));
     // Counted among hc's own options only: the started program may have a word like it.
-    const own = head(args.slice(1));
-    const quiet = own.slice(0, own.includes("--") ? own.indexOf("--") : undefined).includes("--no-notify");
-    return { kind: "hc", argv: parent && !quiet ? ["run", "--no-notify", ...argv.slice(1)] : argv, scope: "act" };
+    const words = head(args.slice(1));
+    const own = new Set(words.slice(0, words.includes("--") ? words.indexOf("--") : undefined));
+    const missing = ["--no-notify", "--outlive-parent"].filter((option) => !own.has(option));
+    return { kind: "hc", argv: ["run", ...missing, ...args.slice(1)], scope: "act" };
   }
   if (READ_VERBS.has(verb)) return { kind: "hc", argv: args, scope: "read" };
   if (ACT_VERBS.has(verb)) return { kind: "hc", argv: args, scope: "act" };

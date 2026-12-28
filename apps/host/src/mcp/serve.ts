@@ -6,9 +6,9 @@ import { FileToolRefused } from "./file-tools.ts";
 import { questionsRefusal } from "./questions-refusal.ts";
 import { fitReply, type RunHcCli } from "./hc-cli.ts";
 import { type MeshToolDeps, MeshToolRefused } from "./mesh-tools.ts";
-import { type PlanContext, planCall, scopesFor, typesInto } from "./one-tool.ts";
+import { endedBy, type PlanContext, planCall, scopesFor, typesInto } from "./one-tool.ts";
 import { elsewhere, shownFeed, shownTo } from "./this-machine.ts";
-import { asksPerson, PERSON_ONLY } from "../person-only.ts";
+import { asksPerson, parentAsksPerson, PERSON_ONLY } from "../person-only.ts";
 import { DEFAULT_SCOPES, type Scope } from "../state/scopes.ts";
 import { OWNERS_DOCUMENT, ownersDocument } from "./owner-documents.ts";
 import {
@@ -161,10 +161,15 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
             true,
           );
         }
-        if (typed !== undefined) {
+        const ending = endedBy(plan.argv);
+        if (typed !== undefined || ending !== undefined) {
           const connection = await openHc();
           const signal = abort.signal;
-          if (await asksPerson((method, params) => connection.callByName(method, params, { signal }), typed.terminal)) {
+          const call = (method: HcMethod, params: object) => connection.callByName(method, params, { signal });
+          if (
+            (typed !== undefined && (await asksPerson(call, typed.terminal))) ||
+            (ending !== undefined && (await parentAsksPerson(call, ending)))
+          ) {
             deps.refused?.("a person");
             return answer(PERSON_ONLY, true);
           }

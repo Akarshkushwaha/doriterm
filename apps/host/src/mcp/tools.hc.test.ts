@@ -92,6 +92,11 @@ test("every command hc lists is judged: a new one is looked at before it is let 
   expect([...new Set(verbs)].filter((verb) => verb !== "hc" && !knownVerbs().includes(verb))).toEqual([]);
 });
 
+test("hc has one option about the notes of a terminal: to have none", async () => {
+  const options = [...(await helpOf("run")).matchAll(/--[a-z-]*not[a-z-]*/g)].map(([name]) => name);
+  expect([...new Set(options)]).toEqual(["--no-notify"]);
+});
+
 test("every option hc's typing commands take is known", async () => {
   for (const verb of ["send", "keys"]) {
     // oxlint-disable-next-line no-await-in-loop -- two short commands

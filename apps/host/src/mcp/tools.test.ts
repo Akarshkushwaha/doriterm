@@ -38,6 +38,7 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
   let coreClosed: ((error: Error | undefined) => void) | undefined;
   let opened = 0;
   let looks: { readonly status: Status | null; readonly screen: string } | undefined;
+  const children = new Map<string, object>();
   const link: PushLink = {
     send: (bytes) => {
       const text = dec.decode(bytes);
@@ -61,7 +62,11 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
     callByName: (method, params, { signal }) => {
       const answer = Promise.withResolvers<unknown>();
       calls.push({ method, params, signal, answer });
-      if (looks !== undefined && method === "terminal.get") answer.resolve({ state: "live", status: looks.status });
+      const address = String(Reflect.get(params, "terminal"));
+      const child = children.get(address);
+      if (child !== undefined) answer.resolve({ address, state: "live", status: null, ...child });
+      else if (looks !== undefined && method === "terminal.get")
+        answer.resolve({ address, state: "live", status: looks.status });
       if (looks !== undefined && method === "terminal.read") answer.resolve({ text: looks.screen });
       signal.addEventListener("abort", () => answer.reject(new Error("aborted")));
       called.shift()?.();
@@ -107,6 +112,8 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
   return {
     /** What a look at any terminal finds from now on; without it each look waits for the test. */
     shows: (status: Status | null, screen: string): void => void (looks = { status, screen }),
+    /** Another terminal, with these facts. */
+    child: (address: string, facts: object): void => void children.set(address, facts),
     refusals,
     replies,
     calls,
@@ -380,6 +387,8 @@ test("a refusal names the scope, what the session holds and the pairing that giv
   expect(message).toContain("doriface-host connect --mcp <link>");
 });
 
+const signIn = (name: string): string =>
+  readFileSync(`${import.meta.dir}/../../../../packages/protocol/src/testing/sign-in-screens/${name}.txt`, "utf8");
 const RECORDED = `${import.meta.dir}/../../../../packages/protocol/src/testing/claude-screens`;
 const screenOf = (name: string): string => readFileSync(`${RECORDED}/2.1.356-${name}.txt`, "utf8");
 const waits = (kind: string): Status => ({ app: "claude-code", state: "blocked", kind });
@@ -402,6 +411,10 @@ describe.each([
   ["a permission shown only in part", waits("permission"), screenOf("36x23-bash-30lines-question-first")],
   ["a plan", waits("permission"), screenOf("200x120-plan-short-no-phone-yet")],
   ["a sign-in", waits("auth"), "Paste code here"],
+  ["the choice of a sign-in, idle", { app: "claude-code", state: "idle" }, signIn("claude-2.1.356-200x120-menu")],
+  ["the place for a sign-in code, idle", { app: "claude-code", state: "idle" }, signIn("claude-2.1.356-200x120-code")],
+  ["the place for a key, with no word of its own", null, signIn("codex-0.179.0-200x120-key")],
+  ["an agent in a state that is not known", { app: "omo", state: "waiting" }, "Continue? [Y/n]"],
   ["another agent's question", { ...waits("question"), app: "omo" }, "Continue? [Y/n]"],
 ] as const)("while %s stands in the terminal", (_, status, screen) => {
   test.each(TYPING)("%s %s types nothing: a person answers", async (...args) => {
@@ -441,6 +454,36 @@ describe("keys and text go in", () => {
     r.run(1, ["interrupt", "t3"]);
     await answered;
     expect([r.argvs, r.opened()]).toEqual([[["interrupt", "t3"]], 0]);
+  });
+});
+
+/** Ends a terminal with these facts, while its parent shows this. */
+const kill = async (facts: object, [status, screen]: readonly [Status | null, string]) => {
+  const r = rig();
+  r.shows(status, screen);
+  r.child("t5", facts);
+  const answered = r.reply();
+  r.run(1, ["kill", "t5"]);
+  await answered;
+  return { argvs: r.argvs, content: content(r.replies[0]) };
+};
+
+describe("a terminal whose parent gets notes about it", () => {
+  const LOGIN = [{ app: "claude-code", state: "idle" }, signIn("claude-2.1.356-200x120-menu")] as const;
+  test("is not ended while a person is asked in that parent", async () => {
+    expect(await kill({ parent: "t3", notify: true }, LOGIN)).toEqual({
+      argvs: [],
+      content: { kind: "person_only", message: expect.stringContaining("by a person") },
+    });
+  });
+
+  test.each([
+    ["one that gets none", { parent: "t3", notify: false }, LOGIN],
+    ["no parent", { parent: null, notify: true }, LOGIN],
+    ["one at its input line", { parent: "t3", notify: true }, [{ app: "claude-code", state: "idle" }, "❯ "]],
+    ["one that is blocked", { parent: "t3", notify: true }, [waits("permission"), LOGIN[1]]],
+  ] as const)("with %s, it is ended", async (_, facts, parent) => {
+    expect((await kill(facts, parent)).argvs).toEqual([["kill", "t5"]]);
   });
 });
 

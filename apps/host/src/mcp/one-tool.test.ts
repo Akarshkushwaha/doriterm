@@ -259,8 +259,9 @@ const hcArgv = (args: readonly string[]): readonly string[] => {
 };
 
 test("run starts a terminal that outlives the agent's own, unless the args already say so (#2990)", () => {
-  expect(hcArgv(["run", "--bg", "claude"])).toEqual(["run", "--outlive-parent", "--bg", "claude"]);
-  expect(hcArgv(["run", "--outlive-parent", "ls"])).toEqual(["run", "--outlive-parent", "ls"]);
+  expect(hcArgv(["run", "--bg", "claude"])).toEqual(["run", "--no-notify", "--outlive-parent", "--bg", "claude"]);
+  expect(hcArgv(["run", "--outlive-parent", "ls"])).toEqual(["run", "--no-notify", "--outlive-parent", "ls"]);
+  expect(hcArgv(["run", "echo", "--outlive-parent"]).slice(0, 3)).toEqual(["run", "--no-notify", "--outlive-parent"]);
 });
 
 describe("the terminal a command types into", () => {
@@ -306,7 +307,15 @@ describe("the terminal a command types into", () => {
   );
 });
 
-test("a terminal started under a named parent types no notes into it", () => {
+test("a terminal started here types no notes into another, whatever the args say", () => {
+  for (const args of [
+    ["claude"],
+    ["--bg", "--name", "x", "ls"],
+    ["--no-parent", "ls"],
+    ["reviewer", "--notify"],
+    ["--notify", "ls"],
+  ])
+    expect(hcArgv(["run", ...args]).slice(0, 2)).toEqual(["run", "--no-notify"]);
   expect(hcArgv(["run", "--bg", "--parent", "t3", "ls"])).toEqual([
     "run",
     "--no-notify",
@@ -329,4 +338,42 @@ test("a terminal started under a named parent types no notes into it", () => {
   expect(hcArgv(["run", "--parent", "t3", "echo", "--no-notify"]).slice(0, 2)).toEqual(["run", "--no-notify"]);
   expect(hcArgv(["run", "--parent", "t3", "--", "echo", "--no-notify"]).slice(0, 2)).toEqual(["run", "--no-notify"]);
   expect(hcArgv(["run", "--parent", "t3", "--", "--no-notify"]).slice(0, 2)).toEqual(["run", "--no-notify"]);
+});
+
+describe("send and keys", () => {
+  test.each([
+    [["exec", "hc keys t3 enter"]],
+    [["exec", "hc", "send", "t3", "yes"]],
+    [["exec", "--timeout", "5", "--", "herdr-core", "keys", "t3", "1"]],
+    [["exec", "/home/me/.local/bin/hc keys t3 1"]],
+    [["exec", "cd /w && HC_SOCKET=/x hc send t3 yes --force"]],
+    [["exec", "sleep 1; timeout 5 hc --json keys t3 enter"]],
+    [["exec", "sh", "-c", "if true; then hc keys t3 enter; fi"]],
+    [["exec", "bash -lc 'hc keys t3 enter'"]],
+    [["exec", "echo $(hc send t3 yes)"]],
+    [["exec", "hc exec hc keys t3 enter"]],
+    [["run", "--bg", "--name", "x", "hc", "keys", "t3", "enter"]],
+    [["run", "--", "sh", "-c", "hc send t3 yes"]],
+    [["exec", "C:\\bin\\hc.exe keys t3 enter"]],
+  ])("%j: are commands of this tool", (args) => {
+    expect(plan(args)).toEqual({ kind: "refused", message: expect.stringContaining("commands of this tool") });
+  });
+
+  test.each([
+    [["exec", 'grep -rn "hc send" docs']],
+    [["exec", 'git commit -m "docs: say when; hc keys t3 is used"']],
+    [["exec", "git", "commit", "-m", "fix; hc send t3"]],
+    [["exec", "echo hc send t3"]],
+    [["exec", "hc ls"]],
+    [["exec", "hc read t3 | tail -5"]],
+    [["exec", "cat hc keys"]],
+    [["exec", "hc-send t3"]],
+    [["exec", "uname -a"]],
+    [["run", "--bg", "claude", "explain hc send"]],
+    [["run", "reviewer", "hc keys t3 enter; is this right?"]],
+    [["run", "sh"]],
+    [["exec"]],
+  ])("%j: runs", (args) => {
+    expect(plan(args)).toMatchObject({ kind: "hc", scope: "act" });
+  });
 });
