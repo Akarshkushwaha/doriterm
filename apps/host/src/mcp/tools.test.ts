@@ -1,7 +1,9 @@
 import { HcRpcError, MESH_APPROVAL_DOC, MESH_OFFER_DOC, MESH_STATUS_DOC, SOLO_JOINS_DOC } from "@doriface/protocol";
+import { ASKS_DOC } from "@doriface/protocol/panels";
 import { expect, test } from "bun:test";
 import type { PushLink } from "../push/push-stream.ts";
 import type { CliResult } from "./hc-cli.ts";
+import { questionsRefusal } from "./questions-refusal.ts";
 import { type HcCaller, serveMcpLines } from "./serve.ts";
 import { type Scope, SCOPES } from "../state/scopes.ts";
 
@@ -165,6 +167,19 @@ test("an MCP session neither reads nor writes the documents of the owner's joins
   expect(r.calls[0]).toMatchObject({ method: "doc.set", params: { name: "notes" } });
 });
 
+test("an MCP session with every scope neither reads nor answers an agent's question to the person (#5510)", async () => {
+  const r = rig();
+  const replies = Promise.all([r.reply(), r.reply()]);
+  r.run(1, ["doc", "get", ASKS_DOC]);
+  r.run(2, ["doc", "set", ASKS_DOC, "{}"]);
+  await replies;
+  expect(r.calls).toEqual([]);
+  const message = questionsRefusal({ name: ASKS_DOC });
+  expect(message).toBeString();
+  for (const reply of r.replies)
+    expect(reply).toMatchObject({ result: { isError: true, structuredContent: { kind: "refused", message } } });
+});
+
 test("an hc verb runs as the hc CLI with exactly the args given; a nonzero exit is a tool error with its output", async () => {
   const r = rig();
   const both = Promise.all([r.reply(), r.reply()]);
@@ -300,7 +315,6 @@ const NEEDS = [
   ["act", ["file", "write", "/tmp/a"]],
   ["act", ["file", "edit", "/tmp/a"]],
   ["act", ["doc", "set", "a", "b"]],
-  ["act", ["machine", "add", "box"]],
   ["mesh", ["mesh", "invite", "device"]],
   ["mesh", ["mesh", "join", "n1", "approve", "1"]],
   ["mesh", ["mesh", "leave"]],

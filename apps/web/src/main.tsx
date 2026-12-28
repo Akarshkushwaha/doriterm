@@ -1,6 +1,6 @@
 import { ToastProvider, ToastViewport, TooltipProvider } from "@doriface/ui";
 import { RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { appearanceStore, startAppearance } from "./appearance/appearance.ts";
@@ -254,6 +254,8 @@ if (import.meta.env.DEV) void import("./dev-tools.ts");
 
 const container = document.getElementById("root");
 if (container === null) throw new Error("index.html has no #root");
+/** Only the desktop app shows an agent's pages, so only there one can be the person's (#5510). */
+const HandedRowPlace = lazy(() => import("./browser/handed-row-place.tsx"));
 function Keys() {
   useKeymapDispatcher();
   return null;
@@ -270,6 +272,11 @@ createRoot(container).render(
             <TerminalStyle />
             <Keys />
             <DesktopUpdateToasts />
+            {desktop === null ? null : (
+              <Suspense>
+                <HandedRowPlace />
+              </Suspense>
+            )}
             <KeyGate vault={keyVault}>
               <RouterProvider router={router} />
             </KeyGate>

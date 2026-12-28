@@ -52,7 +52,8 @@ function planOf(lines: readonly string[], rule: number, border: number) {
  *           shift+tab to approve with this feedback
  *      ctrl+g to edit in Vim · ~/.claude/plans/<name>.md
  *
- * With no plan written it asks "Exit plan mode?" with Yes and No rows instead.
+ * With no plan written it asks "Exit plan mode?" with Yes and No rows instead. So a dialog that names a plan and shows
+ * none here runs past the top of the screen: it is not read, rather than shown without its plan.
  */
 export function readPlan(lines: readonly string[]): Found | undefined {
   // The question opens its own dialog, right under the dialog's top rule, drawn one column left of it (the box's
@@ -74,6 +75,7 @@ export function readPlan(lines: readonly string[]): Found | undefined {
   const rule = aboveBlank(lines, question);
   const { plan, top } = planOf(lines, rule, indent(lines[question] ?? "") - 1);
   const body = bodyText(plan.map((line) => line.trimStart()));
+  if (body === "" && !EXIT_PLAN_QUESTION.test(lines[question] ?? "")) return undefined;
   const asked = (lines[question] ?? "").trim();
   const options = rows.map((row) => option(row, { declines: isNo(row.label), typed: PLAN_TYPED.test(row.label) }));
   const cursor = cursorOf(rows);
