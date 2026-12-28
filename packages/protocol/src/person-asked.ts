@@ -31,7 +31,7 @@ export function personAsked({ status }: Pick<Terminal, "status">, screen: string
 
 /** `personAsked` of a terminal as the core shows it now; a core that does not answer throws. */
 export async function terminalAsksPerson(
-  core: Pick<ApprovalCore, "terminal" | "screen">,
+  core: Pick<ApprovalCore, "screen"> & { terminal(address: string): Promise<Pick<Terminal, "state" | "status">> },
   address: string,
 ): Promise<boolean> {
   const { terminal, screen } = await liveScreen(core, address);
