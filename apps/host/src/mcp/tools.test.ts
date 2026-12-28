@@ -35,6 +35,9 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
   const calls: Call[] = [];
   const called: (() => void)[] = [];
   const argvs: (readonly string[])[] = [];
+  let onRun: (() => void) | undefined;
+  let failing: number | undefined;
+  let unread = false;
   let coreClosed: ((error: Error | undefined) => void) | undefined;
   let opened = 0;
   let looks: { readonly status: Status | null; readonly screen: string } | undefined;
@@ -67,7 +70,7 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
       if (child !== undefined) answer.resolve({ address, state: "live", status: null, ...child });
       else if (looks !== undefined && method === "terminal.get")
         answer.resolve({ address, state: "live", status: looks.status });
-      if (looks !== undefined && method === "terminal.read") answer.resolve({ text: looks.screen });
+      if (looks !== undefined && method === "terminal.read") answer.resolve(unread ? {} : { text: looks.screen });
       signal.addEventListener("abort", () => answer.reject(new Error("aborted")));
       called.shift()?.();
       return answer.promise;
@@ -82,10 +85,12 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
     hostVersion: "1.2.3",
     skill: SKILL,
     scopes: scopes === "none given" ? undefined : () => scopes,
+    drawPause: () => Promise.resolve(),
     refused: (needs) => void refusals.push(needs ?? "not offered"),
     runHc: (argv): Promise<CliResult> => {
       argvs.push(argv);
-      const exitCode = argv[0] === "get" ? 1 : 0;
+      onRun?.();
+      const exitCode = argv[0] === "get" || argvs.length - 1 === failing ? 1 : 0;
       return Promise.resolve({
         exitCode,
         stdout: `ran ${argv.join(" ")}\n`,
@@ -112,6 +117,12 @@ function rig(scopes: readonly Scope[] | "none given" = SCOPES) {
   return {
     /** What a look at any terminal finds from now on; without it each look waits for the test. */
     shows: (status: Status | null, screen: string): void => void (looks = { status, screen }),
+    /** The command at this place, from 0, exits with 1. */
+    fails: (at: number): void => void (failing = at),
+    /** From now on the core shows no screen. */
+    unread: (): void => void (unread = true),
+    /** What happens as a command runs. */
+    onRun: (then: () => void): void => void (onRun = then),
     /** Another terminal, with these facts. */
     child: (address: string, facts: object): void => void children.set(address, facts),
     refusals,
@@ -467,6 +478,66 @@ const kill = async (facts: object, [status, screen]: readonly [Status | null, st
   await answered;
   return { argvs: r.argvs, content: content(r.replies[0]) };
 };
+
+describe("keys of one call", () => {
+  const IDLE: Status = { app: "claude-code", state: "idle" };
+
+  test("go in one by one, each after a look", async () => {
+    const r = rig();
+    r.shows(IDLE, "❯ ");
+    const answered = r.reply();
+    r.run(1, ["keys", "--json", "t3", "up", "enter", "-"]);
+    await answered;
+    expect(r.argvs).toEqual([
+      ["keys", "--json", "--", "t3", "up"],
+      ["keys", "--json", "--", "t3", "enter"],
+      ["keys", "--json", "--", "t3", "-"],
+    ]);
+    expect(r.calls.filter(({ method }) => method === "terminal.read").length).toBe(3);
+    expect(content(r.replies[0])).toMatchObject({ exitCode: 0 });
+  });
+
+  test("end where a person is asked, and the answer says how many went in", async () => {
+    const r = rig();
+    r.shows(IDLE, "❯ ");
+    r.onRun(() => r.shows(waits("permission"), screenOf("200x120-bash-1lines-no-phone-yet")));
+    const answered = r.reply();
+    r.run(1, ["keys", "t3", "enter", "1", "enter"]);
+    await answered;
+    expect(r.argvs).toEqual([["keys", "--", "t3", "enter"]]);
+    expect(content(r.replies[0])).toEqual({
+      kind: "person_only",
+      message: expect.stringMatching(/^1 of 3 keys went in/),
+    });
+    expect(r.refusals).toEqual(["a person"]);
+  });
+
+  test("end at one that does not go in, and at a terminal that cannot be looked at any more", async () => {
+    const bad = rig();
+    bad.shows(IDLE, "❯ ");
+    bad.fails(1);
+    let answered = bad.reply();
+    bad.run(1, ["keys", "t3", "up", "nokey", "enter"]);
+    await answered;
+    expect(bad.argvs.length).toBe(2);
+    expect(content(bad.replies[0])).toMatchObject({
+      exitCode: 1,
+      stderr: expect.stringContaining("1 of 3 keys went in"),
+    });
+
+    const gone = rig();
+    gone.shows(IDLE, "❯ ");
+    gone.onRun(() => gone.unread());
+    answered = gone.reply();
+    gone.run(1, ["keys", "t3", "up", "enter"]);
+    await answered;
+    expect(gone.argvs.length).toBe(1);
+    expect(content(gone.replies[0])).toEqual({
+      kind: "unavailable",
+      message: expect.stringMatching(/^1 of 2 keys went in/),
+    });
+  });
+});
 
 describe("a terminal whose parent gets notes about it", () => {
   const LOGIN = [{ app: "claude-code", state: "idle" }, signIn("claude-2.1.356-200x120-menu")] as const;
