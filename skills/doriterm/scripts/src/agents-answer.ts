@@ -1,10 +1,13 @@
 // Answering one agent that waits on a person (#93): exactly the request it names, after a fresh
 // read shows it is still open, then read back closed. A session gets the engine's own later-answer
-// message through omo's thread SDK; a terminal gets the words typed. An agent a person opened takes
-// an answer only under their words (`asked`). A terminal that waits for a permission or a sign-in, or
-// names no reason, takes none here: a person answers it in the app, whatever `asked` says.
+// message through omo's thread SDK. In a terminal an agent opened, a permission, plan, trust or
+// choice prompt is answered by exact option label (accept-prompt.ts: the screen decides, never the
+// program's own words); a sign-in, a password or an account choice is never accepted, and an agent
+// a person opened takes an answer only under their words (`asked`).
+import { answerOnPrompt } from "./accept-prompt.ts";
 import type { WaitingList, WaitingOptions, WaitingRow } from "./agents-waiting.ts";
-import { agentTree, answeredByCall, answeredInTerminal } from "./agents.ts";
+import { agentTree } from "./agents.ts";
+import { rawRpcOf } from "./type-guard.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, hasCode } from "./errors.ts";
 import { count, rawOf } from "./json.ts";
@@ -106,9 +109,7 @@ export const answerApi = (
       const [now] = agentTree({ terminals: [reply] });
       const same =
         now?.status === "blocked" && (now.why ?? "blocked") === row.why && now.message === row.text;
-      return same
-        ? { since: count(rawOf(reply), "status_ms"), read: answeredInTerminal(rawOf(reply)) }
-        : undefined;
+      return same ? { since: count(rawOf(reply), "status_ms") } : undefined;
     } catch (error) {
       if (hasCode(error, "not_found")) return undefined;
       throw error;
@@ -136,12 +137,6 @@ export const answerApi = (
     const row = await resolve(target);
     const where = row.terminal ?? row.thread ?? "";
     const asked = wordsOf(options.asked);
-    if (row.terminal !== undefined && !answeredByCall(row.why))
-      throw new DoritermError(
-        "person_only",
-        `${where} waits for a person (${row.why === "blocked" ? "no reason named" : row.why}); nothing was sent`,
-        "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
-      );
     if (row.opener === "person" && asked === undefined) {
       throw new DoritermError(
         "protected",
@@ -158,12 +153,6 @@ export const answerApi = (
           `${row.terminal} no longer waits; nothing was sent`,
           "list again with dt.agents.waiting()",
         );
-      if (!question.read)
-        throw new DoritermError(
-          "person_only",
-          `${row.terminal} asks a question of an agent whose screen cannot be read; nothing was sent`,
-          "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
-        );
       const words =
         typeof given === "string" ? given : Array.isArray(given) ? given.join(", ") : undefined;
       if (words === undefined)
@@ -172,12 +161,13 @@ export const answerApi = (
           "a terminal takes one answer, not one per header",
           "pass a label or text",
         );
-      const message = options.comment === undefined ? words : `${words}\n${options.comment}`;
-      await rpc("terminal.send", {
-        terminal: hcAddress(row.terminal),
-        text: message,
-        force: true,
-        ...(caller === undefined ? {} : { caller }),
+      const text = options.comment === undefined ? words : `${words} ${options.comment}`;
+      const pause = deps.sleep === undefined ? undefined : () => sleep(0);
+      const message = await answerOnPrompt(rpc, terminal, text, {
+        ...(asked === undefined ? {} : { asked }),
+        press: rawRpcOf(rpc),
+        ...(pause === undefined ? {} : { pause }),
+        ...(deps.readBacks === undefined ? {} : { readBacks: deps.readBacks }),
       });
       const closed = await readBack(terminal, async () => {
         const now = await asking(row, terminal);

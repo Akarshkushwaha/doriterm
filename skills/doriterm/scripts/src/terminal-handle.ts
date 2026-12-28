@@ -1,5 +1,6 @@
 // A terminal handle: read it, talk to it, wait on it, and end it. Every call that changes a
 // terminal refuses one a person opened (terminals.ts, openerOf).
+import { acceptOption, type AcceptOutcome } from "./accept-prompt.ts";
 import { checkConversation, readConversation, type Conversation } from "./conversation.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, NEXT_STEP } from "./errors.ts";
@@ -23,6 +24,7 @@ import {
   type Terminal,
   unlessGone,
 } from "./terminals.ts";
+import { rawRpcOf } from "./type-guard.ts";
 
 export type SendOptions = {
   readonly wait?: boolean;
@@ -33,7 +35,11 @@ export type SendOptions = {
   readonly expect?: Occupant;
   /** Deliver once: a key this terminal already took makes the send `duplicate` and types nothing. */
   readonly key?: string;
+  /** The exact option label being accepted: in a prompt of a terminal an agent opened, the option's own keys are pressed (or typed text goes into its typed row), read back closed. */
+  readonly accept?: string;
 };
+/** Options of one `keys` call: none, or the exact option label being accepted. */
+export type KeysOptions = { readonly accept?: string };
 export type WaitOptions = { readonly output?: string; readonly timeoutSeconds?: number };
 export type WaitOutcome = {
   readonly ended: boolean;
@@ -61,7 +67,9 @@ export type TerminalHandle = {
   /** The conversation its agent is in now, or why that cannot be known; its id goes in a send's `expect`. */
   conversation(): Promise<Conversation>;
   send(message: string, options?: SendOptions): Promise<SendOutcome>;
-  keys(...keys: readonly string[]): Promise<void>;
+  keys(...keys: readonly (string | KeysOptions)[]): Promise<void>;
+  /** Accept one option of a prompt (a permission, plan, trust or choice question) in a terminal an agent opened, by its exact label as drawn. */
+  accept(label: string): Promise<AcceptOutcome>;
   interrupt(): Promise<string>;
   wait(options?: WaitOptions): Promise<WaitOutcome>;
   label(labels: Labels): Promise<Terminal>;
@@ -117,8 +125,31 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
         "timeoutSeconds",
         "expect",
         "key",
+        "accept",
       ]);
       checkExpected(options.expect);
+      if (options.accept !== undefined) {
+        if (options.key !== undefined)
+          throw new DoritermError(
+            "usage",
+            "send takes key or accept, not both",
+            "an accept call is made once: it presses only while that exact option label is drawn",
+          );
+        const at = await ownedOrRefuse(rpc, address, "send to");
+        checkOccupant(at, options.expect);
+        const result = await acceptOption(rawRpcOf(rpc), address, options.accept, {
+          send: true,
+          text: message,
+        });
+        const reply = rawOf(result.reply);
+        const started = reply["started"];
+        return {
+          started: typeof started === "boolean" ? started : undefined,
+          turn: count(reply, "turn") ?? 0,
+          wait: undefined,
+          duplicate: false,
+        };
+      }
       const sent = options.key === undefined ? undefined : sentLabel(options.key);
       const terminal = await ownedOrRefuse(rpc, address, "send to");
       checkOccupant(terminal, options.expect);
@@ -163,10 +194,26 @@ export const terminalHandle = (rpc: Rpc, address: string, caller?: string): Term
         duplicate: false,
       };
     },
-    keys: async (...keys) => {
+    keys: async (...args) => {
+      const last = args.at(-1);
+      const options = typeof last === "object" && last !== null ? last : undefined;
+      const keys = options === undefined ? args : args.slice(0, -1);
+      if (options !== undefined) {
+        checkOptions(fail, "keys", options, ["accept"]);
+        if (options.accept !== undefined) {
+          await acceptOption(rawRpcOf(rpc), address, options.accept, {
+            keys: keys.filter((each): each is string => typeof each === "string"),
+          });
+          return;
+        }
+      }
       await ownedOrRefuse(rpc, address, "press keys in");
-      await rpc("terminal.keys", { ...target, keys });
+      await rpc("terminal.keys", {
+        ...target,
+        keys: keys.filter((each): each is string => typeof each === "string"),
+      });
     },
+    accept: async (label) => (await acceptOption(rawRpcOf(rpc), address, label)).outcome,
     interrupt: async () => {
       await ownedOrRefuse(rpc, address, "interrupt");
       return text(rawOf(await rpc("terminal.interrupt", target)), "outcome") ?? "unknown";

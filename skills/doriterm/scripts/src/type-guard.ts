@@ -1,6 +1,7 @@
 // Nothing is typed into a terminal while a person is asked there: a permission question, a plan, a
 // sign-in, or anything that cannot be told from one. The app's own readers judge the screen
 // (src/vendor/person-asked), whatever the program says of itself.
+import { ACCEPT_HINT, acceptOption } from "./accept-prompt.ts";
 import { coreError, DoritermError, type Kind } from "./errors.ts";
 import { compact, isRaw, list, parseJson, rawOf, text, type Raw } from "./json.ts";
 import type { Rpc } from "./rpc.ts";
@@ -10,11 +11,7 @@ const TYPES = new Set(["terminal.send", "terminal.keys"]);
 export const NOTHING = "nothing was typed";
 
 const forAPerson = (what: string, went: string): DoritermError =>
-  new DoritermError(
-    "person_only",
-    `${what} waits for a person; ${went}`,
-    "a person answers it in the app or its terminal; do not try it with exec, run, a script or hc",
-  );
+  new DoritermError("person_only", `${what} waits for a person; ${went}`, ACCEPT_HINT);
 
 // A look that ends in one of these leaves open what the core did; for the call that types it is certain.
 const OPEN_ENDED: readonly Kind[] = ["outcome_unknown", "timeout", "bug", "failed"];
@@ -108,22 +105,65 @@ const keyByKey = async (
   return reply;
 };
 
+const acceptCall = async (
+  rpc: Rpc,
+  method: string,
+  params: Raw,
+  signal?: AbortSignal,
+  pause?: () => Promise<void>,
+): Promise<unknown> => {
+  const address = text(params, "terminal");
+  const accept = text(params, "accept");
+  if (address === undefined || accept === undefined)
+    throw new DoritermError("usage", "accept needs a terminal and an option label", 'pass the terminal and accept: "<label>"');
+  const keys = rawOf(params["keys"]);
+  const given = Array.isArray(keys) ? keys.filter((each): each is string => typeof each === "string") : [];
+  const common = {
+    ...(signal === undefined ? {} : { signal }),
+    ...(pause === undefined ? {} : { pause }),
+  };
+  const result = await acceptOption(
+    rpc,
+    address,
+    accept,
+    method === "terminal.keys"
+      ? { ...common, keys: given }
+      : { ...common, send: true, text: text(params, "text") ?? "" },
+  );
+  return result.reply;
+};
+
+const RAW: unique symbol = Symbol("doriterm.raw-rpc");
+type WithRaw = Rpc & { readonly [RAW]?: Rpc };
+
+/** The rpc under a guard: the accept path reads and presses through it, after its own checks. */
+export const rawRpcOf = (rpc: Rpc): Rpc => (rpc as WithRaw)[RAW] ?? rpc;
+
 /**
  * The rpc behind every connection: each call that types looks at the terminal first, one with several keys before every
- * key, and one that cannot be looked at gets nothing. Interrupt always goes through: it only declines.
+ * key, and one that cannot be looked at gets nothing. A call that names an exact option label (`accept`) is accepted by
+ * that label on a prompt in a terminal an agent opened. Interrupt always goes through: it only declines.
  */
-export const lookBeforeTyping =
-  (rpc: Rpc, pause: () => Promise<void> = drawPause): Rpc =>
-  async (method, given = {}, signal) => {
+export const lookBeforeTyping = (rpc: Rpc, pause: () => Promise<void> = drawPause): Rpc => {
+  const guarded: Rpc = async (method, given = {}, signal) => {
     if (!TYPES.has(method)) return rpc(method, given, signal);
     // The look waits on the core, and the caller still holds `given`: what is looked at and what is sent is one copy taken
     // now, as the wire would carry it.
     const params = rawOf(parseJson(JSON.stringify(given)));
     const address = text(params, "terminal");
     if (address === undefined) return rpc(method, params, signal);
+    if (Object.hasOwn(params, "accept")) {
+      const accept = params["accept"];
+      if (typeof accept !== "string" || accept.trim() === "")
+        throw new DoritermError("usage", "accept must be one exact option label", 'pass accept: "<label>"');
+      return acceptCall(rpc, method, params, signal, pause);
+    }
     if (method === "terminal.keys" && list(params, "keys").length > 1) {
       return keyByKey(rpc, params, address, pause, signal);
     }
     await refuseForPerson(rpc, address, signal);
     return rpc(method, params, signal);
   };
+  Object.defineProperty(guarded, RAW, { value: rpc });
+  return guarded;
+};
