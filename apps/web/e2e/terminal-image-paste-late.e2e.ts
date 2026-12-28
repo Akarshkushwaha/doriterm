@@ -71,7 +71,8 @@ test("an image the clipboard gives mid-syllable is pasted by its path and leaves
   await expect(field).toHaveValue("\u{D558}");
   await commit(HAN);
   await page.keyboard.press("Enter");
-  await expect(terminal).toContainText(new RegExp(`GOT:\\S*doriface-paste-\\d+\\.png ${HAN}`, "u"), {
+  // More than one space may show: a wide character that does not fit at the line's end leaves that cell blank.
+  await expect(terminal).toContainText(new RegExp(`GOT:\\S*doriface-paste-\\d+\\.png +${HAN}`, "u"), {
     timeout: 30_000,
   });
 });
