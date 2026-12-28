@@ -390,6 +390,7 @@ export class MeshStore {
   }
 
   #locked<T>(fn: () => T): T {
-    return withStateLock(this.#dir, fn, this.#options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS);
+    const { lockTimeoutMs = DEFAULT_LOCK_TIMEOUT_MS, durable } = this.#options;
+    return withStateLock(this.#dir, fn, lockTimeoutMs, undefined, undefined, durable);
   }
 }
