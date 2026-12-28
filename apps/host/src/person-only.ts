@@ -1,4 +1,4 @@
-import { type HcMethod, HcRpcError, liveScreen, personAsked, type Terminal } from "@doriface/protocol";
+import { type HcMethod, HcRpcError, type Terminal, terminalAsksPerson } from "@doriface/protocol";
 import { field } from "./rpc-lines.ts";
 
 /** What a call that would type into a question for a person is answered with, as the skill's SDK says it too. */
@@ -13,7 +13,7 @@ type CoreCall = (method: HcMethod, params: object) => Promise<unknown>;
 
 /** Reads the terminal and its screen from the core; a core that does not answer throws, and nothing is typed. */
 export async function asksPerson(call: CoreCall, address: string): Promise<boolean> {
-  const { terminal, screen } = await liveScreen(
+  return terminalAsksPerson(
     {
       terminal: async (at) => (await call("terminal.get", { terminal: at })) as Terminal,
       screen: async (at, lines = 0) => {
@@ -24,7 +24,6 @@ export async function asksPerson(call: CoreCall, address: string): Promise<boole
     },
     address,
   );
-  return personAsked(terminal, screen);
 }
 
 /** What the core shows of a terminal; one that is gone is undefined. */

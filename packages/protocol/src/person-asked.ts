@@ -1,4 +1,5 @@
 import type { Terminal } from "./__generated__/hc-api.ts";
+import { type ApprovalCore, liveScreen } from "./approval-live.ts";
 import { askUnread } from "./approval-claude-ask.ts";
 import { lastIndex, optionRow } from "./approval-rows.ts";
 import { drawnInPart, readAnyPrompts, readScreenPrompt } from "./approval-screen.ts";
@@ -26,4 +27,13 @@ export function personAsked({ status }: Pick<Terminal, "status">, screen: string
   const lines = screen.split("\n");
   if (waits || drawnInPart("claude-code", screen) || askUnread(lines)) return true;
   return optionRow(lines[lastIndex(lines, (line) => CURSOR.test(line))] ?? "") !== undefined;
+}
+
+/** `personAsked` of a terminal as the core shows it now; a core that does not answer throws. */
+export async function terminalAsksPerson(
+  core: Pick<ApprovalCore, "terminal" | "screen">,
+  address: string,
+): Promise<boolean> {
+  const { terminal, screen } = await liveScreen(core, address);
+  return personAsked(terminal, screen);
 }
