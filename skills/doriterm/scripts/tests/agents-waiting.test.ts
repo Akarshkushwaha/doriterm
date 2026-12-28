@@ -45,11 +45,9 @@ test("a machine named twice is read once", async () => {
 describe("telling a stale request from a current one", () => {
   test("a row carries when its record was last written and whether its thread is listed", async () => {
     using box = waitingMachine();
+    box.lists();
     const before = (await box.api.waiting()).rows[0];
-    writeFileSync(
-      join(box.home, "threads.json"),
-      JSON.stringify([{ thread: THREAD, state: "idle" }]),
-    );
+    box.lists({ thread: THREAD, state: "idle" });
 
     const after = (await box.api.waiting()).rows[0];
 
@@ -181,6 +179,40 @@ describe("dt.agents.answer on a session", () => {
 
     expect(await box.api.answer(row, "Retire it")).toMatchObject({ closed: true });
   });
+
+  test.each([
+    ["older than the first that is known to", { engine_version: "2026.12.17-30" }],
+    ["named by its package's version", { engine_version: "5.1.195" }],
+    ["not named, as for a session no engine holds", {}],
+    ["another session's", { thread: "other", engine_version: "2026.12.18" }],
+  ])("an engine %s takes no answer: a person answers, and nothing is sent", async (_, row) => {
+    using box = waitingMachine();
+    box.lists({ thread: THREAD, ...row });
+
+    expect(await codeOf(box.api.answer(await box.firstRow(), "Retire it"))).toBe("person_only");
+    expect(box.sdkSends()).toBe("");
+  });
+
+  test("an engine that cannot be asked for takes no answer either", async () => {
+    using box = waitingMachine();
+    const row = await box.firstRow();
+    writeFileSync(join(box.home, "unlisted"), "");
+
+    expect(await codeOf(box.api.answer(row, "Retire it"))).toBe("threads_unlisted");
+    expect(box.sdkSends()).toBe("");
+  });
+
+  test.each(["2026.12.18-2", "2026.12.26", "2027.1.2"])(
+    "engine %s takes an answer",
+    async (engine_version) => {
+      using box = waitingMachine();
+      box.lists({ thread: THREAD, engine_version });
+
+      expect(await box.api.answer(await box.firstRow(), "Retire it")).toMatchObject({
+        closed: true,
+      });
+    },
+  );
 
   test("a request answered meanwhile is refused and nothing is sent", async () => {
     using box = waitingMachine();

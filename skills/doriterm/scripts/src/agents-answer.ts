@@ -12,7 +12,8 @@ import { answerMessage, type Answer } from "./question-records.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
 import { readSessions } from "./session-records.ts";
 import { wordsOf } from "./targets.ts";
-import { sendToThread } from "./omo-thread-sdk.ts";
+import { ANSWER_ENGINE_SINCE, takesAnswers } from "./omo-engine.ts";
+import { listedThreads, sendToThread } from "./omo-thread-sdk.ts";
 
 export type AnswerOptions = { readonly asked?: string; readonly comment?: string };
 /** Returned only once the read-back shows the request closed; otherwise answer throws not_closed. */
@@ -183,6 +184,14 @@ export const answerApi = (
         message,
       };
     }
+    const engine = (await listedThreads(rpc, caller, row.machine)).get(row.thread ?? "");
+    if (!takesAnswers(engine))
+      throw new DoritermError(
+        "person_only",
+        `${where} is held by ${engine === undefined ? "no engine that names its version" : `engine ${engine}`}; nothing was sent`,
+        `a person answers it in the app; this call does from omo's engine ${ANSWER_ENGINE_SINCE} on`,
+      );
+    // Read last, so that as little as possible can happen between this and the send.
     const { open, blocked } = await sessionOf(row);
     if (open === undefined || row.thread === undefined) {
       throw refusal(
