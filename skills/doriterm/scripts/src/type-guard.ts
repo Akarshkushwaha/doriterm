@@ -7,7 +7,7 @@ import type { Rpc } from "./rpc.ts";
 import { terminalAsksPerson } from "./vendor/person-asked/index.ts";
 
 const TYPES = new Set(["terminal.send", "terminal.keys"]);
-const NOTHING = "nothing was typed";
+export const NOTHING = "nothing was typed";
 
 const forAPerson = (what: string, went: string): DoritermError =>
   new DoritermError(
@@ -74,8 +74,8 @@ export const refuseForPerson = async (
   if (asked) throw forAPerson(address, went);
 };
 
-/** How long a program gets to draw what a key did before the terminal is looked at for the next one. */
-const DRAW_MS = 100;
+/** How long a program gets to draw what a key or a line did before the terminal is looked at for the next one. */
+export const DRAW_MS = 100;
 const drawPause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, DRAW_MS));
 
 /** Presses the keys of one call one by one, each after a look, and answers as the core did to the last. */

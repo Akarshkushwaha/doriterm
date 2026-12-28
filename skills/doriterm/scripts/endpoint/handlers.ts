@@ -53,7 +53,7 @@ const terminalsOf = (core: LocalCore, rpc: Rpc, remote: Remote): TerminalCalls =
     main,
     clock,
     dial: recorderDial(roots, clock),
-    mayType: async (session) => {
+    mayType: async (session, went) => {
       const state = await rpc("terminal.get", { terminal: session }).then(
         (terminal) => text(rawOf(terminal), "state"),
         (error: unknown) => {
@@ -62,7 +62,7 @@ const terminalsOf = (core: LocalCore, rpc: Rpc, remote: Remote): TerminalCalls =
         },
       );
       if (state !== "live") return false;
-      await refuseForPerson(rpc, session);
+      await refuseForPerson(rpc, session, undefined, went);
       return true;
     },
     fallback: terminalTools(remote, core.now, (_op, work) => work()).tools,
@@ -79,6 +79,7 @@ export const localHandlers = (core: LocalCore): Handlers => {
         hc,
         on: undefined,
         alias: "local",
+        schedule: core.recorder.clock.after,
         policy: () => policyStore(hc, undefined).get(),
       };
       local = { rpc, remote, terminals: terminalsOf(core, rpc, remote) };
@@ -91,13 +92,7 @@ export const localHandlers = (core: LocalCore): Handlers => {
       (args) => {
         const { rpc, remote, terminals } = ready();
         const hc = hcClient(waitingForSlots(rpc, core.recorder.clock));
-        return invokeCall(
-          { ...remote, hc, schedule: core.recorder.clock.after },
-          name,
-          args,
-          terminals,
-          core.now,
-        );
+        return invokeCall({ ...remote, hc }, name, args, terminals, core.now);
       },
     ]),
     [DOCTOR_OP, () => machineDoctor(core.env, ready().remote.hc)],

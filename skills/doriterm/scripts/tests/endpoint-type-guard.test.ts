@@ -5,7 +5,7 @@ import type { Clock } from "../endpoint/clock.ts";
 import { localHandlers } from "../endpoint/handlers.ts";
 import { ptyPaths, resolveRoots } from "../endpoint/pty/paths.ts";
 import { SOCKETS_ENV } from "../src/bunshin/wire.ts";
-import { text, type Raw } from "../src/json.ts";
+import { parseJson, rawOf, text, type Raw } from "../src/json.ts";
 import type { Rpc } from "../src/rpc.ts";
 import {
   blocked,
@@ -25,13 +25,16 @@ import { codeOf } from "./support/waiting-machine.ts";
 const SIGN_IN = "  Login\n\n  Paste code here if prompted\n";
 
 /** The executor on a core with one terminal, whose program says it is idle whatever stands on its screen. */
-const executorOn = (screen: string | undefined, row: Raw = {}) => {
+const executorOn = (drawn: string | undefined | ((wentIn: number) => string), row: Raw = {}) => {
+  let wentIn = 0;
   const typed: string[] = [];
   const rpc: Rpc = async (method, params = {}) => {
     if (method === "terminal.send" || method === "terminal.keys") {
       typed.push(text(params, "text") ?? method);
+      wentIn += 1;
       return { started: true, turn: 1 };
     }
+    const screen = typeof drawn === "function" ? drawn(wentIn) : drawn;
     if (method === "terminal.read")
       return screen === undefined ? {} : { text: screen, complete: true, how: "screen" };
     if (method === "doc.get") return { value: null, version: 0 };
@@ -41,7 +44,14 @@ const executorOn = (screen: string | undefined, row: Raw = {}) => {
       ...row,
     });
   };
-  const clock: Clock = { now: () => 0, after: () => () => {} };
+  // The wait for a program to draw is over at once; the recorder's own limit never comes.
+  const clock: Clock = {
+    now: () => 0,
+    after: (ms, fire) => {
+      if (ms < 1_000) queueMicrotask(fire);
+      return () => {};
+    },
+  };
   const env = { XDG_STATE_HOME: scratchDir(), [SOCKETS_ENV]: socketDir() };
   const handlers = localHandlers({
     env,
@@ -61,6 +71,7 @@ const executorOn = (screen: string | undefined, row: Raw = {}) => {
       socket: {
         data: (socket, chunk) => {
           taken.push(new TextDecoder().decode(chunk));
+          wentIn += 1;
           socket.write(`${JSON.stringify(frameReply(session, ""))}\n`);
         },
       },
@@ -116,6 +127,21 @@ describe("write_stdin on the executor", () => {
     await write("t3", "yes\n");
     expect(taken.join("")).toContain("yes");
   });
+
+  test.each(["a program the executor started", "another terminal"])(
+    "%s gets no further line once one made it ask a person",
+    async (which) => {
+      const { typed, record, write } = executorOn((lines) => (lines === 0 ? "~/work $ " : SIGN_IN));
+      const recorded = which === "another terminal" ? undefined : record("t3");
+      const failed = await write("t3", "login\nyes\n123456\n").catch((error: unknown) => error);
+      expect(failed).toMatchObject({
+        code: "person_only",
+        message: expect.stringContaining("1 of 3 lines went in"),
+      });
+      const wrote = recorded?.map((line) => text(rawOf(parseJson(line)), "data")) ?? typed;
+      expect(wrote).toEqual([recorded === undefined ? "login" : "login\n"]);
+    },
+  );
 
   test("a program the executor started gets nothing once it ended", async () => {
     const ended = executorOn("~/work $ ", { state: "finished" });
