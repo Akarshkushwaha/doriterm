@@ -127,7 +127,7 @@ describe("the line a waiting agent asks on, as its card shows it (#3269)", () =>
       status,
       "❯ ",
       "─".repeat(status.length),
-      "Pursuing goal (3d 16h 12m) mem:yeong",
+      "Pursuing goal (3d 16h 12m)",
     ].join("\n");
     expect(promptLine(editorScreen, 5)).toBeUndefined();
     expect(promptLine(editorScreen, 4)).toBeUndefined();
