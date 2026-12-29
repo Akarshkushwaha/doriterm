@@ -2,6 +2,18 @@
   "version": 1,
   "models": [
     {
+      "id": "mesh-traffic",
+      "spec": "specs/tla/mesh-traffic.tla.ts",
+      "watch": [
+        "apps/host/src/mesh/status-publisher.ts",
+        "apps/host/src/mesh/doc-parts.ts",
+        "apps/host/src/mesh/doc-leases.ts",
+        "apps/web/src/mesh/mesh-reader.ts",
+        "apps/web/src/mesh/use-mesh.ts"
+      ],
+      "description": "Unchanged shared status stays quiet and each viewer reads only invalidated peers without losing the final change"
+    },
+    {
       "id": "file-pieces",
       "spec": "specs/tla/file-pieces.tla.ts",
       "watch": ["apps/web/src/terminal/file-pieces.ts", "apps/web/src/terminal/file-send.ts"],
