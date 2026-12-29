@@ -208,7 +208,11 @@ export class HostSize {
   attached(
     stream: SizedStream,
     view: ViewGrid,
-    answer: { readonly asked: GridSize; readonly size: GridSize; readonly reattach: "in use" | "background" | null },
+    answer: {
+      readonly asked: GridSize;
+      readonly size: GridSize;
+      readonly reattach: "in use" | "background" | null;
+    },
   ): void {
     this.#view = view;
     const own = { cols: view.cols, rows: view.rows };
@@ -221,7 +225,7 @@ export class HostSize {
     this.#given = [answer.asked];
     // Reset #sent to the live pty size so a later hold release never skips sending a size that matches a prior stream (#3594).
     this.#sent = answer.size;
-    this.ptySized(stream, view, answer.size);
+    this.ptySized(stream, view, answer.size, undefined, false);
     if (answer.reattach === "in use") this.focus(stream, true);
     else if (this.#lossUntold) this.focus(stream, false);
     this.#joined = true;
@@ -334,9 +338,10 @@ export class HostSize {
    * background desktop pane that gave the core this size leads and follows its own box; any other size belongs to another
    * viewer, which this view draws at so full-width TUI footers never wrap into ghost rows (#2974, #3594). `leads` is the
    * core's own word on a stream with ordered size control (#4098); without it, leading is read from the sizes this view
-   * gave.
+   * gave. `news` is false for a size that is only read, not one the pty has just changed to: it can be from before this
+   * view was used, so a desk view in use does not draw at it (#5562).
    */
-  ptySized(stream: SizedStream | null, view: ViewGrid, size: GridSize, leads?: boolean): void {
+  ptySized(stream: SizedStream | null, view: ViewGrid, size: GridSize, leads?: boolean, news = true): void {
     this.#view = view;
     if (stream === null) return;
     this.#sent = size;
@@ -345,7 +350,9 @@ export class HostSize {
       // A phone in use draws its own grid while it leads; once another viewer took the size it follows, as one that only
       // watches does, until it is used again (#2976).
       if (!this.#watching && !this.#followingPty && (leads ?? matched >= 0)) return;
-    } else if (!this.#background && this.#focused && !this.#followingPty) {
+    } else if (!this.#background && this.#focused && !this.#followingPty && (leads ?? (matched >= 0 || !news))) {
+      // The view in use keeps its box while the pty has its size. Once another viewer was used, the program draws for that
+      // one's grid, and in this one its redraw would write over lines that never reached the history (#5562).
       return;
     }
     this.#leads = leads ?? matched >= 0;
