@@ -4,6 +4,7 @@
 // and its command back as text, never sent) and puts it in the pane its stopped terminal held,
 // through the journal; dismiss removes their records; peek reads their last lines. Show the pane
 // with dt.panes.open.
+import { randomBytes } from "node:crypto";
 import { commit, type Deps } from "./commit.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { readDoc, viewOf, type SpaceView } from "./doc.ts";
@@ -185,6 +186,8 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     });
   const run = async (row: Restorable): Promise<string> => {
     const params = compact({
+      // Hc would tell only who restored it: this name says it goes on for a person's (openedByAgent).
+      name: row.protected ? `restored-${randomBytes(6).toString("hex")}` : undefined,
       argv: row.rerun ? row.command : undefined,
       cwd: row.folder,
       ...onOf(row.machine),
