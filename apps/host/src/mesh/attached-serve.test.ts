@@ -135,7 +135,7 @@ ${line}${JSON.stringify(press)}
     await settle();
     reach.deliver('{"jsonrpc":"2.0","id":0,"result":{"framed":true}}\n');
     reach.sent.length = 0;
-    const accept = { labels: ["Yes"], prompt: "1.1.0" };
+    const accept = { labels: ["Yes"], prompt: "1.1.0", asked: "2" };
     const call = { jsonrpc: "2.0", id: 1, method: "terminal.keys", params: { terminal: "t3", keys: ["1"], accept } };
     secure.deliver(encodeFrame(0, FrameKind.Data, new TextEncoder().encode(JSON.stringify(call))));
     await settle();

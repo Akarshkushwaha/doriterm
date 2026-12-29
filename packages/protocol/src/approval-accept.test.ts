@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Terminal } from "./__generated__/hc-api.ts";
-import { type AcceptMark, acceptMarkOf, checkAccept } from "./approval-accept.ts";
-import { approvalKey, markApproval } from "./approval-prompt.ts";
+import { type AcceptMark, acceptMarkOf, checkAccept, markAccept } from "./approval-accept.ts";
+import { markApproval } from "./approval-prompt.ts";
 import {
   recorded,
   personOnly,
@@ -20,6 +20,7 @@ import {
 } from "./testing/accepting.ts";
 import { MemoryApprovalCore } from "./testing/approval-core.ts";
 import { CLAUDE_BLOCKED } from "./testing/approval-terminal.ts";
+import { CODEX_NOTES_SCREEN, CODEX_QUESTION_SCREEN } from "./testing/prompt-screens.ts";
 
 describe("an option is chosen by its exact label", () => {
   test.each([
@@ -157,7 +158,7 @@ describe("the prompt it was chosen on", () => {
 const markOf = (terminal: Terminal, screen: string, labels: readonly string[]): AcceptMark => {
   const approval = markApproval(terminal, screen);
   if (approval === undefined) throw new Error("no prompt");
-  return { labels, prompt: approvalKey(approval) };
+  return markAccept(approval, labels);
 };
 const judged = (terminal: Terminal, screen: string, mark: AcceptMark, typed: { keys: string[] } | string) =>
   codeOf(checkAccept(new MemoryApprovalCore(terminal, screen), "t3", mark, typed));
@@ -188,7 +189,25 @@ describe("the machine that holds the terminal judges the keys itself", () => {
     expect(await judged(agents(QUESTION), CHOICE, mark, "MongoDB")).toBe("not_open");
     expect(await judged(agents(QUESTION), CHOICE_OPEN, mark, "a\nb")).toBe("not_open");
     expect(await judged(agents(QUESTION), CHOICE_OPEN, { ...mark, labels: ["Postgres"] }, "MongoDB")).toBe("not_open");
-    expect(await judged(agents(QUESTION), CHOICE_OPEN, { ...mark, prompt: "1.1.0" }, "MongoDB")).toBe("not_open");
+    expect(await judged(agents(QUESTION), CHOICE_OPEN, { ...mark, asked: "0" }, "MongoDB")).toBe("not_open");
+  });
+
+  test("text goes into no other step of the same dialog, though time and turn are the same", async () => {
+    const first = recorded("ask-steps-first", "36x23");
+    const open = recorded("ask-steps-typed", "36x23");
+    const mark = markOf(agents(QUESTION), first, ["Type something else"]);
+    expect(await judged(agents(QUESTION), open, mark, "Bun")).toBe("accepted");
+    expect(await judged(agents(QUESTION), open.replace("Which Runtime now?", "Which Checks now?"), mark, "Bun")).toBe(
+      "not_open",
+    );
+  });
+
+  test("text goes into Codex's notes, which change the dialog's own text as they open", async () => {
+    const codex = agents({ app: "codex", state: "blocked", kind: "question" });
+    const mark = markOf(codex, CODEX_QUESTION_SCREEN, ["None of the above"]);
+    const notes = await judged(codex, CODEX_NOTES_SCREEN, mark, "MongoDB");
+    expect(notes).toBe("accepted");
+    expect(await judged({ ...codex, turn: 9 }, CODEX_NOTES_SCREEN, mark, "MongoDB")).toBe("not_open");
   });
 
   test("boxes are sent only as they were chosen", async () => {
@@ -198,12 +217,19 @@ describe("the machine that holds the terminal judges the keys itself", () => {
       "not_open",
     );
     expect(await judged(agents(QUESTION), BOXES, mark, { keys: ["enter"] })).toBe("not_open");
+    const other = BOXES_READY.replace("Which checks should run?", "Which checks should go?");
+    expect(await judged(agents(QUESTION), other, mark, { keys: ["enter"] })).toBe("not_open");
   });
 
-  test.each([undefined, null, "Yes", {}, { labels: "Yes", prompt: "1" }, { labels: [1], prompt: "1" }, { labels: [] }])(
-    "%j is no mark",
-    (value) => {
-      expect(acceptMarkOf(value)).toBeUndefined();
-    },
-  );
+  test.each([
+    undefined,
+    null,
+    "Yes",
+    {},
+    { labels: "Yes", prompt: "1", asked: "2" },
+    { labels: [1], prompt: "1", asked: "2" },
+    { labels: ["Yes"], prompt: "1" },
+  ])("%j is no mark", (value) => {
+    expect(acceptMarkOf(value)).toBeUndefined();
+  });
 });

@@ -99,7 +99,11 @@ describe("the look before keys that carry a mark", () => {
   };
   const shown = { status: LEAVE.status, status_ms: 1, turn: 0 };
   const asked = { ...shown, turn: 1 };
-  const MARK = { labels: ["Yes"], prompt: expect.stringMatching(/^1\.0\.[0-9a-f]{16}$/) };
+  const MARK = {
+    labels: ["Yes"],
+    prompt: expect.stringMatching(/^1\.0\.[0-9a-f]{16}$/),
+    asked: expect.stringMatching(/^[0-9a-f]{16}$/),
+  };
 
   test("sends them to another machine with the mark, and to this one's core without it", async () => {
     using box = waitingMachine([LEAVE, { ...LEAVE, address: "box/t1" }]);

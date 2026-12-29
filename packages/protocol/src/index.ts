@@ -77,6 +77,7 @@ export { livePrompt, liveScreen, readApproval, type ApprovalCore } from "./appro
 export { personAsked, terminalAsksPerson } from "./person-asked.ts";
 export {
   acceptMarkOf,
+  markAccept,
   acceptPrompt,
   AcceptRefused,
   checkAccept,

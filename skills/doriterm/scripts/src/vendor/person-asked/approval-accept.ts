@@ -1,9 +1,9 @@
 import { type Answerer, type AnswerResult, answerApproval, type ApprovalClock } from "./approval-answer.ts";
 import { type ApprovalCore, liveScreen } from "./approval-live.ts";
-import { type ApprovalMark, approvalKey, markApproval, waitsOnApproval } from "./approval-prompt.ts";
+import { type ApprovalMark, approvalKey, markApproval, screenHash } from "./approval-prompt.ts";
 import { MAX_TYPED_ANSWER, type PromptReply, replyKeys, typedAnswer } from "./approval-reply.ts";
 import { personOnlyPrompt, personOnlyShown } from "./approval-sign-in.ts";
-import { readAnyPrompts, readScreenPrompt, type ScreenPrompt } from "./approval-screen.ts";
+import { readAnyPrompts, type ScreenPrompt } from "./approval-screen.ts";
 import { isJsonObject } from "./json.ts";
 import { HcRpcError } from "./jsonrpc.ts";
 import { personAsked } from "./person-asked.ts";
@@ -22,11 +22,14 @@ export interface Acceptance {
 /**
  * What goes with the keys, so that whoever lets keys through (the SDK, or the host of the machine that holds the
  * terminal) can judge them by the same rules: the labels, and the prompt they were chosen on (`approvalKey`). It proves
- * nothing by itself: {@link checkAccept} reads the terminal again.
+ * nothing by itself: {@link checkAccept} reads the terminal again. The first keys of an answer may change the prompt's
+ * own text, and its key with it (a box is ticked, Codex opens its notes): what follows them is held to `asked` instead.
  */
 export interface AcceptMark {
   readonly labels: readonly string[];
   readonly prompt: string;
+  /** Which question it is, whatever is chosen in it by now: every step of one dialog has its own. */
+  readonly asked: string;
 }
 
 /**
@@ -61,10 +64,20 @@ export function acceptMarkOf(value: unknown): AcceptMark | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const labels: unknown = Reflect.get(value, "labels");
   const prompt: unknown = Reflect.get(value, "prompt");
-  if (!Array.isArray(labels) || !labels.every((label) => typeof label === "string") || typeof prompt !== "string")
-    return undefined;
-  return { labels, prompt };
+  const asked: unknown = Reflect.get(value, "asked");
+  if (!Array.isArray(labels) || !labels.every((label) => typeof label === "string")) return undefined;
+  return typeof prompt === "string" && typeof asked === "string" ? { labels, prompt, asked } : undefined;
 }
+
+const askedIn = ({ statusMs, turn, prompt }: ApprovalMark): string =>
+  screenHash(JSON.stringify([statusMs, turn, prompt.question, prompt.command, prompt.step?.index]));
+
+/** The mark of these labels, chosen on this prompt. */
+export const markAccept = (approval: ApprovalMark, labels: readonly string[]): AcceptMark => ({
+  labels,
+  prompt: approvalKey(approval),
+  asked: askedIn(approval),
+});
 
 /** The prompt that stands in a terminal, when an agent may answer it there; else it throws why not. */
 function acceptable(terminal: Terminal, screen: string): ApprovalMark {
@@ -115,16 +128,13 @@ function missing(prompt: ScreenPrompt, { labels, text }: Acceptance): AcceptRefu
   );
 }
 
-const isSameAsking = (now: ApprovalMark, mark: AcceptMark): boolean =>
-  mark.prompt.startsWith(`${now.statusMs}.${now.turn}.`);
-
 /** Whether these keys, or this text, are what the mark's labels stand for on the screen as it is now. */
 function fits(now: ApprovalMark, mark: AcceptMark, typed: { readonly keys: readonly string[] } | string): boolean {
   const { prompt } = now;
   if (typeof typed === "string") {
     const open = prompt.options.find((option) => option.id === prompt.cursor);
     const isOpen = prompt.typing === true && open?.typed === true && isSame(mark.labels, [open.label]);
-    return isOpen && isSameAsking(now, mark) && typedAnswer(typed) === typed;
+    return isOpen && askedIn(now) === mark.asked && typedAnswer(typed) === typed;
   }
   const { labels } = mark;
   const reply = replyOf(prompt, { labels }) ?? replyOf(prompt, { labels, text: "typed next" });
@@ -140,7 +150,7 @@ function fits(now: ApprovalMark, mark: AcceptMark, typed: { readonly keys: reado
       checked,
       reply.options.toSorted((a, b) => Number(a) - Number(b)),
     ) &&
-    isSameAsking(now, mark)
+    askedIn(now) === mark.asked
   );
 }
 
@@ -171,9 +181,6 @@ export interface AcceptOptions {
 const CLOSE_WAITS_MS = [50, 100, 200, 400, 800, 1600, 3200, 3200];
 const timer = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const asking = (terminal: Terminal, prompt: ScreenPrompt): string =>
-  JSON.stringify([terminal.status_ms ?? 0, terminal.turn ?? 0, prompt.question, prompt.command, prompt.step?.index]);
-
 /** Whether the prompt is seen to go: answered, another one, or its terminal ended. */
 async function isClosed(core: AcceptCore, asked: string, address: string, pause: (ms: number) => Promise<void>) {
   for (const ms of CLOSE_WAITS_MS) {
@@ -182,8 +189,8 @@ async function isClosed(core: AcceptCore, asked: string, address: string, pause:
     try {
       // oxlint-disable-next-line no-await-in-loop -- as above
       const { terminal, screen } = await liveScreen(core, address);
-      const prompt = readScreenPrompt(terminal.status?.app ?? "", screen);
-      if (!waitsOnApproval(terminal) || prompt === undefined || asking(terminal, prompt) !== asked) return true;
+      const now = markApproval(terminal, screen);
+      if (now === undefined || askedIn(now) !== asked) return true;
     } catch (error) {
       if (error instanceof HcRpcError && error.kind === "not_found") return true;
       throw new AcceptRefused(
@@ -240,7 +247,7 @@ export async function acceptPrompt(
   if (reply === undefined) throw missing(approval.prompt, acceptance);
   if (keys !== undefined && !isSame(keys, replyKeys(approval.prompt, reply)))
     throw new AcceptRefused("usage", `these keys do not choose ${quoted(labels)}; ${NOTHING}`);
-  const mark: AcceptMark = { labels, prompt: approvalKey(approval) };
+  const mark = markAccept(approval, labels);
   let refusal: AcceptRefused | undefined;
   const answering: ApprovalCore = {
     terminal: (at) => core.terminal(at),
@@ -262,7 +269,7 @@ export async function acceptPrompt(
   };
   const options = { pause, ...(clock === undefined ? {} : { clock }) };
   sentOrThrow(await answerApproval(answering, approval, reply, who, Date.now(), options), labels, refusal);
-  if (!(await isClosed(core, asking(terminal, approval.prompt), approval.terminal, pause)))
+  if (!(await isClosed(core, mark.asked, approval.terminal, pause)))
     throw new AcceptRefused("not_closed", `the keys for ${quoted(labels)} went in, but the prompt still stands`);
   return { terminal: approval.terminal, labels };
 }

@@ -4,8 +4,8 @@ import { acceptPrompt, AcceptRefused, checkAccept } from "../approval-accept.ts"
 import { MemoryApprovalCore } from "./approval-core.ts";
 import { CLAUDE_BLOCKED, terminalAt } from "./approval-terminal.ts";
 
-export const recorded = (name: string) =>
-  readFileSync(`${import.meta.dir}/claude-screens/2.1.356-200x120-${name}.txt`, "utf8");
+export const recorded = (name: string, size = "200x120") =>
+  readFileSync(`${import.meta.dir}/claude-screens/2.1.356-${size}-${name}.txt`, "utf8");
 export const personOnly = (name: string) => readFileSync(`${import.meta.dir}/person-only-screens/${name}.txt`, "utf8");
 export const TRUST = recorded("trust-folder");
 export const BASH = recorded("bash-1lines-no-phone-yet");

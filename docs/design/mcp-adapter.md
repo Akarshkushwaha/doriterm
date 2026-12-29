@@ -100,7 +100,9 @@ one (`spawned-<hex>`). What may only stand in for a lost program (a shell withou
 counts as nobody's, unless `spawned-` says otherwise. The host
 notes at the first look whose a terminal is: when it starts the program again, an agent's goes on as `spawned-<name>` and
 another's as `restored-<hex>`. For a terminal of another machine the keys carry the label and the prompt they were chosen
-on, and that machine's host judges them again on its own core.
+on, and that machine's host judges them again on its own core: the keys of `terminal.keys` or the text of `terminal.send`, and
+only those go on. It looks at the terminal, not at the claim that lets one client answer a prompt: that one holds among
+clients that take it (`answerApproval`), and a call made without it is held to the screen alone.
 
 `read` is always held, and alone for a device no pairing gave more to. A device paired with `--mcp` opens the MCP stream
 only. A mesh client (`mcp join`) may do what a member may. A refused call names the scope it needs and how to pair again,

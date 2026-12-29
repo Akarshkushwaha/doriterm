@@ -1,5 +1,5 @@
 import type { ByteLink } from "@doriface/client";
-import { type AcceptMark, approvalKey, markApproval } from "@doriface/protocol";
+import { type AcceptMark, markAccept, markApproval } from "@doriface/protocol";
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { coreLook } from "./core-look.ts";
@@ -105,7 +105,7 @@ test("on the real core, a trust question takes the marked option's keys from ano
   const markOf = async (terminal: string): Promise<AcceptMark> => {
     const approval = markApproval(await there.terminal(terminal), await there.screen(terminal));
     if (approval === undefined) return markOf(terminal);
-    return { labels: ["Yes, I trust this folder"], prompt: approvalKey(approval) };
+    return markAccept(approval, ["Yes, I trust this folder"]);
   };
   const press = (terminal: string, accept: unknown, ...keys: readonly string[]) =>
     far.callByName("terminal.keys", { terminal, keys, accept });

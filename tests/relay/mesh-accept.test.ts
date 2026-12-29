@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
-import { AcceptRefused, approvalKey, markApproval } from "@doriface/protocol";
+import { AcceptRefused, markAccept, markApproval } from "@doriface/protocol";
 import { join } from "node:path";
 import { acceptOver } from "../../apps/host/src/accept-prompt.ts";
 import { lookOver } from "../../apps/host/src/person-only.ts";
@@ -59,7 +59,7 @@ scenario("a prompt on another mesh member, accepted by its option's label", ["jo
     await expect(accept(terminal, YES)).rejects.toBeInstanceOf(AcceptRefused);
     const approval = markApproval(await look.terminal(terminal), await look.screen(terminal));
     if (approval === undefined) throw new Error("no question stands there");
-    const mark = { labels: [YES], prompt: approvalKey(approval) };
+    const mark = markAccept(approval, [YES]);
     await expect(call("terminal.keys", { terminal, keys: ["down", "enter"], accept: mark })).rejects.toMatchObject({
       kind: "person_only",
     });
