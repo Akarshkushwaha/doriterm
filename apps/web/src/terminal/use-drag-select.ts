@@ -23,10 +23,11 @@ const unitOf = (clicks: number): "edge" | "word" | "line" => (clicks < 2 ? "edge
  * rows' text nodes, which each redraw replaces. With Shift this selects whatever the program asked of the mouse, as in
  * Ghostty and xterm; without, a program that takes the mouse gets the press. A drag takes the keyboard from whatever had
  * it outside the terminal, and from the terminal's own field once it moves, as a drag of the browser's own rows did.
+ * `onClick` hears of a press that ends where it began: with the keyboard here already, no focus event tells of it.
  * Alt is wterm's rectangle, and a Ctrl or Cmd press on a link never gets here (terminal-links.tsx).
  */
-export function useDragSelect(wt: WTerm | null, onPress: () => void): void {
-  const pressed = useEffectEvent(onPress);
+export function useDragSelect(wt: WTerm | null, onClick: () => void): void {
+  const clicked = useEffectEvent(onClick);
   useEffect(() => {
     if (wt === null) return undefined;
     const element = wt.element;
@@ -101,6 +102,8 @@ export function useDragSelect(wt: WTerm | null, onPress: () => void): void {
     const onUp = (event: MouseEvent): void => {
       if (event.button !== 0) return;
       reach(event);
+      // Told at the release: what it sets off may change the size of the cells under the pointer.
+      if (!moved) clicked();
       stop();
     };
     const onDown = (event: MouseEvent): void => {
@@ -120,7 +123,6 @@ export function useDragSelect(wt: WTerm | null, onPress: () => void): void {
       press = pinned;
       event.preventDefault();
       letGo(element);
-      pressed();
       multiClick = event.detail >= 2;
       at = { x: event.clientX, y: event.clientY };
       if (!range.collapsed) holdSelection(element, range);
@@ -131,16 +133,16 @@ export function useDragSelect(wt: WTerm | null, onPress: () => void): void {
       window.addEventListener("mouseup", onUp, true);
     };
     // wterm selects a word or line of its own on the click that ends a double or triple click.
-    const onClick = (event: MouseEvent): void => {
+    const onMultiClick = (event: MouseEvent): void => {
       if (multiClick && event.detail >= 2) event.preventDefault();
     };
     element.addEventListener("mousedown", onDown, { capture: true });
-    element.addEventListener("click", onClick, { capture: true });
+    element.addEventListener("click", onMultiClick, { capture: true });
     window.addEventListener("blur", stop);
     return () => {
       stop();
       element.removeEventListener("mousedown", onDown, { capture: true });
-      element.removeEventListener("click", onClick, { capture: true });
+      element.removeEventListener("click", onMultiClick, { capture: true });
       window.removeEventListener("blur", stop);
     };
   }, [wt]);
