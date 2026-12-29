@@ -162,7 +162,12 @@ const sameMesh = (ours: MeshStatus, theirs: MeshStatus): boolean =>
 /** Another machine's status and approval documents. */
 type RemoteDocs = readonly [{ readonly value: JsonValue }, { readonly value: JsonValue }];
 /** Undefined when they cannot be read in time. */
-type ReadRemote = (machine: MachineView) => Promise<RemoteDocs | undefined>;
+interface Remote {
+  /** A machine's documents, undefined when they cannot be read in time. */
+  readonly of: (machine: MachineView) => Promise<RemoteDocs | undefined>;
+  /** Forgets every machine but these: one that left the list or lost its line is read again when it is back. */
+  readonly keep: (connected: readonly MachineView[]) => void;
+}
 
 /** The joins of this mesh waiting on one other machine; undefined when its documents cannot be read or parsed. */
 function machineRequests(
@@ -184,7 +189,7 @@ export function holderOf(request: JoinRequest, status: MeshStatus): string {
   return status.members.find((member) => member.hostId === status.self)?.name ?? status.self;
 }
 
-async function readMesh(calls: MeshCalls, remote: ReadRemote, asked: readonly JoinRequest[]): Promise<MeshRead> {
+async function readMesh(calls: MeshCalls, remote: Remote, asked: readonly JoinRequest[]): Promise<MeshRead> {
   const [doc, machines, answer, solo] = await Promise.all([
     calls.doc(MESH_STATUS_DOC),
     calls.machines(),
@@ -198,9 +203,10 @@ async function readMesh(calls: MeshCalls, remote: ReadRemote, asked: readonly Jo
   const status = parseMeshStatus(doc.value);
   if (status === undefined) return { phase: "unreadable" };
   const connected = machines.filter((machine) => machine.state === "connected");
+  remote.keep(connected);
   const elsewhere = await Promise.all(
     connected.map(async (machine) => {
-      const docs = await remote(machine);
+      const docs = await remote.of(machine);
       return docs === undefined ? undefined : machineRequests(docs, machine, status, asked);
     }),
   );
@@ -307,7 +313,14 @@ export class MeshReader {
 
   async #read(): Promise<void> {
     const read = ++this.#started;
-    const next = await readMesh(this.#calls, (machine) => this.#docsOf(machine), this.#asked).catch(failedRead);
+    const remote: Remote = {
+      of: (machine) => this.#docsOf(machine),
+      keep: (connected) => {
+        const names = new Set(connected.map(({ name }) => name));
+        for (const name of this.#remote.keys()) if (!names.has(name)) this.#remote.delete(name);
+      },
+    };
+    const next = await readMesh(this.#calls, remote, this.#asked).catch(failedRead);
     if (read <= this.#shown) return;
     this.#shown = read;
     if (next.phase === "ready" || next.phase === "none")

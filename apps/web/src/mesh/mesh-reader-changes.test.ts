@@ -21,13 +21,14 @@ const machine = (name: string): MachineView => ({
 function reading() {
   const asked: string[] = [];
   const windows: (() => void)[] = [];
+  const connected = [machine("a"), machine("b")];
   const calls: MeshCalls = {
     doc: async (name, on) => {
       if (on !== undefined && name === MESH_STATUS_DOC) asked.push(on);
       return { value: name === MESH_APPROVAL_DOC ? null : (status as unknown as JsonValue), version: 1 };
     },
     setDoc: async () => undefined,
-    machines: async () => [machine("a"), machine("b")],
+    machines: async () => [...connected],
   };
   const reader = new MeshReader(
     calls,
@@ -37,7 +38,7 @@ function reading() {
       return () => undefined;
     },
   );
-  return { reader, asked, windows };
+  return { reader, asked, windows, connected };
 }
 
 const flush = () => Bun.sleep(0);
@@ -76,4 +77,19 @@ test("a burst of changes is read once when it starts and once at the end of the 
 
   windows.shift()?.();
   expect(windows).toEqual([]);
+});
+
+test("a machine that was away is read again when it is back (#5583)", async () => {
+  const { reader, asked, windows, connected } = reading();
+  await reader.refresh();
+
+  const back = connected.pop() ?? machine("b");
+  reader.changed(null);
+  await flush();
+  windows.shift()?.();
+  connected.push(back);
+  asked.length = 0;
+  reader.changed(null);
+  await flush();
+  expect(asked).toEqual(["b"]);
 });
