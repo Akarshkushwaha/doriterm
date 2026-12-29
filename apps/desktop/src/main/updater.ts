@@ -66,6 +66,7 @@ const FAILURE_STAGES: Readonly<Record<UpdateFailure, string>> = {
   download: "download",
   stalled: "stalled",
   "below-floor": "below_floor",
+  skipped: "install",
 };
 
 /** The states that end a step of an update, each recorded once as the watch enters it. */
@@ -96,6 +97,8 @@ interface Download {
 
 export interface WatchOptions {
   readonly currentVersion: string;
+  /** A release that did not start here and that the person went back from: it is not installed again. */
+  readonly skipped?: string | undefined;
   readonly channel: UpdateChannel;
   readonly origin?: string;
   readonly onReady: (ready: UpdateReady) => void;
@@ -199,7 +202,7 @@ export class UpdateWatch {
     });
   }
 
-  #fail(reason: "check" | "download" | "stalled" | "below-floor", message: string): void {
+  #fail(reason: UpdateFailure, message: string): void {
     this.#cancelStall();
     this.#options.log(`update ${reason}: ${message}`);
     this.#set({ state: "failed", reason, message });
@@ -247,9 +250,10 @@ export class UpdateWatch {
     });
     updater.on("update-available", (info) => this.#available(info));
     updater.on("download-progress", (progress) => {
-      if (this.#status.state !== "downloading") return;
-      this.#armStall(this.#status.version);
-      this.#set({ ...this.#status, percent: Math.round(progress.percent) });
+      const version = this.#moving();
+      if (version === undefined) return;
+      this.#armStall(version);
+      this.#set({ state: "downloading", version, percent: Math.round(progress.percent) });
     });
     updater.on("update-downloaded", (info) => void this.#downloaded(info.version, info.downloadedFile));
     updater.on("error", (error) => {
@@ -309,6 +313,19 @@ export class UpdateWatch {
     this.#options.onReady({ version });
   }
 
+  /**
+   * The version whose progress counts: the download shown, or one the stalled line gave up on that goes on again (#5365).
+   * Not a transfer of a channel left since, which can report progress until it ends, nor any after another failure or
+   * during a check.
+   */
+  #moving(): string | undefined {
+    const status = this.#status;
+    if (status.state === "downloading") return status.version;
+    const download = this.#download;
+    const stalled = status.state === "failed" && status.reason === "stalled";
+    return stalled && download?.running === true && !this.#left(download) ? download.version : undefined;
+  }
+
   /** Whether a download was offered by a channel the person has left since. */
   #left(download: Download | undefined): boolean {
     return download !== undefined && (download.dropped || download.channel !== this.#channel);
@@ -339,6 +356,12 @@ export class UpdateWatch {
     this.#out = undefined;
     // electron-updater would answer with the download that was told to stop: it is asked for once that has ended.
     if (this.#download?.running && this.#download.dropped) return this.#set({ state: "idle" });
+    if (info.version === this.#options.skipped) {
+      return this.#fail(
+        "skipped",
+        `Doriterm ${info.version} did not start here, so it is not installed again. The next version is offered as usual.`,
+      );
+    }
     const floor = info.minimumVersion;
     const current = this.#options.currentVersion;
     if (typeof floor === "string" && isBelow(current, floor)) {
@@ -466,6 +489,11 @@ export class UpdateWatch {
     this.#options.keeper?.restore();
     if (this.#installing) this.#refused(message);
     else this.#options.log(`update stage: ${message}`);
+  }
+
+  /** Windows: the installer did not start, which is known only after quitAndInstall has returned (windows-installer.ts). */
+  notStarted(message: string): void {
+    if (this.#installing) this.#refused(message);
   }
 
   /** The app was not replaced, by a folder it may not write to for one: the release can be asked for again. */
