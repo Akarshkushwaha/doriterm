@@ -42,13 +42,15 @@ test("dismiss refuses the person's own before any record goes", async () => {
   expect(removed).toEqual([]);
 });
 
-test("the person's words let both act on their own", async () => {
-  const { removed, sessions } = withTheirs();
+test("the person's words let both act on their own, and its name goes on saying whose it is", async () => {
+  const { core, removed, sessions } = withTheirs();
   const asked = "bring my shell back";
 
   expect(await sessions.restore(["t4"], { asked })).toMatchObject([
     { address: "t9", placed: true },
   ]);
+  const [started] = core.calls().filter((call) => call.method === "terminal.run");
+  expect(started?.params).toMatchObject({ name: expect.stringMatching(/^restored-[0-9a-f]{12}$/) });
   await sessions.dismiss(["t4"], { asked });
 
   expect(removed).toEqual(["t4"]);
