@@ -28,7 +28,16 @@ async function printed(page: Page, output: string, last: string, webgl = false) 
   await terminal.getByRole("textbox").focus();
   await page.keyboard.type(`clear; stty -echo; ${output}; cat >/dev/null`);
   await page.keyboard.press("Enter");
-  await expect(terminal.locator(".term-row").filter({ hasText: last }).last()).toBeVisible({ timeout: 15_000 });
+  // The typed command holds `last` too: only once `clear` has taken it away is what stands there the output.
+  await expect
+    .poll(
+      async () => {
+        const rows = await terminal.locator(".term-row").allTextContents();
+        return rows.some((row) => row.includes(last)) && !rows.some((row) => row.includes("stty -echo"));
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   return { terminal, copied: () => page.evaluate(() => Reflect.get(window, "copies") as string[]) };
 }
 
