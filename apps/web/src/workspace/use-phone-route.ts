@@ -73,8 +73,8 @@ export interface PhoneNavigation {
   /** Opens the switch sheet (one entry over its terminal) or closes it (Back off that entry). */
   readonly showSheet: (open: boolean) => void;
   /**
-   * Counts the times the person went to another screen of the phone, Back included; one a started terminal opened is not
-   * theirs. A start compares it with when it was asked for. The switch sheet lies over its screen and is no move.
+   * Counts the times the person went to another screen of the phone, Back included; where the app goes by itself (a started
+   * terminal opens, a tab or a space is gone) is no move of theirs. A start compares it with when it was asked for. The switch sheet lies over its screen and is no move.
    */
   readonly moves: () => number;
 }
@@ -128,6 +128,8 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
   useLayoutEffect(() => {
     if (moving) last.current = { index, href, forward };
   }, [moving, index, href, forward]);
+  /** Set as the app itself goes to another screen, until that screen is shown (`moves`). */
+  const byItself = useRef(false);
   const go = useCallback(
     (next: PhoneRoute, replace: boolean) => {
       // A push records the place it leaves, the entry now under it; a replace keeps the record of the entry it replaces,
@@ -179,14 +181,13 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
   const sheetOn = narrow && path === "/" && listed.sheet;
   const place = phoneHref({ ...listed, sheet: false });
   const wasAt = useRef(place);
-  const openedByStart = useRef<string | null>(null);
   const moveCount = useRef(0);
   const moves = useCallback((): number => moveCount.current, []);
   useLayoutEffect(() => {
     if (wasAt.current === place) return;
     wasAt.current = place;
-    if (narrow && openedByStart.current !== place) moveCount.current += 1;
-    openedByStart.current = null;
+    if (narrow && !byItself.current) moveCount.current += 1;
+    byItself.current = false;
   }, [narrow, place]);
   const showSheet = useCallback(
     (opening: boolean) => {
@@ -211,7 +212,7 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
       if (!narrow) return;
       // The address names the terminal by its permanent key, so a load through another core finds it (#2532).
       const terminal = storedTerminalKey(tabKey(address, ids), ids.core ?? "");
-      if (how !== undefined) openedByStart.current = phoneHref({ ...listed, terminal, sheet: false });
+      if (how !== undefined) byItself.current = terminal !== listed.terminal;
       // From the sheet: its entry goes first, so the switch replaces the terminal's own entry, not the sheet's.
       if (sheetOn) {
         afterSheet.current = address;
@@ -342,11 +343,14 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     savePhonePlace(listed, ids.core ?? "");
   }, [go, ids.core, index, launchPending, listed, narrow, path, place]);
   const dropSpace = useCallback(() => {
-    if (path === "/" && listed.space !== null) go({ ...listed, space: null }, true);
+    if (path !== "/" || listed.space === null) return;
+    byItself.current = true;
+    go({ ...listed, space: null }, true);
   }, [go, listed, path]);
   const leave = useCallback(
     (next: string | null) => {
       if (!narrow) return;
+      byItself.current = true;
       if (next !== null) show(next);
       else if (sheetOn) {
         upAfterSheet.current = true;

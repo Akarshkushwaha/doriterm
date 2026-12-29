@@ -313,6 +313,17 @@ test("when a new tab does not start, the tab picked just before it still gets th
   expect(page.keyboard()).toBe("t2");
 });
 
+test("when neither of two new tabs starts, the tab picked before both still gets the keyboard", async () => {
+  const page = await openPage();
+  await page.pressTab("t2");
+  await page.newTab();
+  await page.newTab();
+  await page.fail(0);
+  await page.fail(1);
+  await page.ready("t2");
+  expect(page.keyboard()).toBe("t2");
+});
+
 test("when the first of two new tabs does not start, the second keeps the keyboard from the tab picked before both", async () => {
   const page = await openPage();
   await page.pressTab("t2");

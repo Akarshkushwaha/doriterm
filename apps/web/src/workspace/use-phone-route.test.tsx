@@ -259,6 +259,30 @@ describe("a terminal whose start answers late", () => {
     expect(page().getNav().open).toBe("local/tb-2");
   });
 
+  test("opens where the phone went by itself: a closed tab led on to the next one, or up", async () => {
+    await step((nav) => nav.showSpace("spc-web"));
+    await step((nav) => nav.show("local/tb-1"));
+    const askedAt = page().getNav().moves();
+    await step((nav) => nav.leave("local/tb-2"));
+    expect(page().getNav().open).toBe("local/tb-2");
+    await step((nav) => nav.leave(null));
+    expect(page().getNav().open).toBeNull();
+    await answer("local/tb-3", askedAt);
+    expect(page().getNav().open).toBe("local/tb-3");
+    await step((nav) => nav.showSpace("spc-api"));
+    expect(page().getNav().moves()).toBe(askedAt + 1);
+  });
+
+  test("opens when the space the person was in is gone", async () => {
+    await step((nav) => nav.showSection("spaces"));
+    await step((nav) => nav.showSpace("spc-web"));
+    const askedAt = page().getNav().moves();
+    await step((nav) => nav.dropSpace());
+    expect(page().getNav().space).toBeNull();
+    await answer("local/tb-1", askedAt);
+    expect(page().getNav().open).toBe("local/tb-1");
+  });
+
   test("opens from the switch sheet, which closes under it", async () => {
     await step((nav) => nav.showSpace("spc-web"));
     await step((nav) => nav.show("local/tb-1"));
