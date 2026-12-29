@@ -174,9 +174,7 @@ async function openPage() {
     /** Asks for a terminal; the n-th one asked for is answered by `answer(n, …)`. */
     ask: (params: TerminalRunParams = {}, newSpace = false): Promise<void> => {
       const { openTerminal } = now();
-      return step(() =>
-        runs?.start(params, (address, behind) => openTerminal(address, newSpace, undefined, !behind)),
-      );
+      return step(() => runs?.start(params, (address, behind) => openTerminal(address, newSpace, undefined, !behind)));
     },
     answer: (run: number, address: string): Promise<void> => step(() => asked[run]?.resolve({ address })),
     /** The feed lists these terminals. */

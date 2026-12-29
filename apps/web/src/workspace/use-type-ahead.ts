@@ -4,6 +4,7 @@ import { useMouseOnly } from "../terminal/keyboard-inset.ts";
 import { HOLDS_KEYBOARD } from "../terminal/may-take-focus.ts";
 import { useWidthTier } from "../layout/width-tier.ts";
 import { focusedInput, focusInPlace } from "./focus-targets.ts";
+import type { LayoutPane } from "./layout-model.ts";
 import { type HeldInput, keyInit, replay, terminalInput } from "./type-ahead.ts";
 
 /** Why input was not sent: the terminal did not start, its view did not mount in time, or it is gone. */
@@ -26,8 +27,8 @@ export interface TypeAhead {
   readonly holds: (hold: number, address: string) => boolean;
   /**
    * Whether the person went to a pane since the hold was taken, other than the one of the terminal at `address`: they
-   * moved the keyboard into it or, where a hold leaves the keyboard alone, typed into it. A tab that opens now would hide
-   * that pane and take the keyboard along.
+   * moved the keyboard into it, typed into it where a hold leaves the keyboard alone, or had another view shown there (a
+   * panel takes no keyboard). A tab that opens now would hide that pane and take the keyboard along.
    */
   readonly left: (hold: number, address: string) => boolean;
   /**
@@ -102,7 +103,11 @@ function waitForInput(address: string, hand: (input: HTMLTextAreaElement) => voi
   };
 }
 
-export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
+export function useTypeAhead(
+  dropped: (reason: DropReason) => void,
+  /** The pane the person is looking at now: a view shown there since a hold counts as going to it (`left`). */
+  view: () => Pick<LayoutPane, "id" | "address"> | null = () => null,
+): TypeAhead {
   const narrow = useWidthTier() === "compact";
   const mouseOnly = useMouseOnly();
   // Below the desktop layout's width on a device with a soft keyboard, the hold waits for the terminal without taking
@@ -113,6 +118,8 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
   const catcher = useRef<HTMLTextAreaElement | null>(null);
   const held = useRef(new Map<number, HeldInput[]>());
   const before = useRef(new Map<number, Element | null>());
+  /** The pane in view when each hold was taken. */
+  const heldAt = useRef(new Map<number, string | null>());
   const waits = useRef(new Map<number, () => void>());
   const next = useRef(0);
   const newest = useRef<number | null>(null);
@@ -121,6 +128,7 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
   /** Set while the keyboard is kept from the terminal in view (`pause`): whether something was typed, and its timer. */
   const paused = useRef<{ typed: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
   const report = useCommittedRef(dropped);
+  const viewNow = useCommittedRef(view);
 
   /** The pause is over: the person stopped typing (`handOver`), or moved the keyboard themselves. */
   const resume = useCallback(
@@ -225,6 +233,7 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
     const id = next.current;
     held.current.set(id, []);
     before.current.set(id, document.activeElement);
+    heldAt.current.set(id, viewNow.current()?.id ?? null);
     newest.current = id;
     if (taking.current) {
       resume(false);
@@ -239,6 +248,7 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
     const queue = held.current.get(id) ?? [];
     held.current.delete(id);
     before.current.delete(id);
+    heldAt.current.delete(id);
     waits.current.get(id)?.();
     waits.current.delete(id);
     if (newest.current === id) {
@@ -286,8 +296,14 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
   );
 
   const left = useCallback(
-    (id: number, address: string): boolean => [...went.current].some(([pane, at]) => pane !== address && at >= id),
-    [],
+    (id: number, address: string): boolean => {
+      if ([...went.current].some(([pane, at]) => pane !== address && at >= id)) return true;
+      // The view moved to another pane since the hold: a panel takes no keyboard, so no focus event notes it. The pane
+      // of the terminal at `address` showing up is not the person going elsewhere.
+      const now = viewNow.current();
+      return now !== null && now.id !== (heldAt.current.get(id) ?? null) && now.address !== address;
+    },
+    [viewNow],
   );
 
   return useMemo(

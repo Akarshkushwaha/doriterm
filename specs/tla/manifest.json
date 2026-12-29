@@ -55,7 +55,8 @@
       "watch": [
         "apps/web/src/workspace/use-machine-runs.ts",
         "apps/web/src/panels/use-panels.ts",
-        "apps/web/src/workspace/use-tab-opening.ts"
+        "apps/web/src/workspace/use-tab-opening.ts",
+        "apps/web/src/workspace/use-type-ahead.ts"
       ],
       "description": "A view opened before the first terminal's run answers shares its space and stays in view"
     },

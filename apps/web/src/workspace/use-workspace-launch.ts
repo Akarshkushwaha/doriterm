@@ -42,7 +42,7 @@ export function useWorkspaceLaunch(
       }),
     [toasts],
   );
-  const typeAhead = useTypeAhead(notSent);
+  const typeAhead = useTypeAhead(notSent, () => layout.focused);
   const runs = useMachineRuns(connection, opened, refresh, typeAhead, terminals, lines.refused);
   const [splits] = useState(() => new SplitChain());
   // A split key reads focus from the last render; the chain hands a landed split's pane on until this render shows it.

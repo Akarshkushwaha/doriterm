@@ -1,7 +1,8 @@
 // apps/web/src/workspace: a view opened while the first terminal's run has not answered (panels/use-panels.ts openPanel,
-// use-tab-opening.ts addTab, use-machine-runs.ts start). The layout is empty; the feed may list the terminal before the
-// run answers, and it is then shown in a tab no document holds. Writes go one at a time, in the order they were asked,
-// each decided on the document it lands on. Left out: refused writes, other devices, and picks of an existing tab.
+// use-tab-opening.ts addTab, use-machine-runs.ts start, use-type-ahead.ts left). The layout is empty; the feed may list the
+// terminal before the run answers, and it is then shown in a tab no document holds. Writes go one at a time, in the order
+// they were asked, each decided on the document it lands on. Left out: refused writes, other devices, and picks of an
+// existing tab.
 type Space = 0 | 1 | 2 | 3; // none, or the write that made it: the terminal's, the panel's, the adoption's
 type View = "nothing" | "terminal" | "panel";
 let ran = false;
@@ -13,7 +14,7 @@ let panelSpace: Space = 0;
 let view: View = "nothing";
 let opened = false; // the person opened the panel, from the terminal's unsaved or saved tab
 let askedPicks = 0;
-let picks = 0;
+let picks = 0; // the person opened another view (openPanel): the view moves to it (left)
 let panelWaits = false; // its write is queued
 let placeWaits = false;
 let adoptWaits = false;
