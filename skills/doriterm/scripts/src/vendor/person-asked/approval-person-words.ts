@@ -14,19 +14,37 @@ const SECRET_KO =
 const TYPED_KO = "(?:" + SECRET_KO + "|토큰|OTP)";
 /** What may stand behind the words that ask: `[input is hidden]`, `(hidden)`, `›`, stars. */
 const REST = String.raw`(?:\s*[[(][^\])]*[\])])?[^\p{L}\p{N}]*$`;
+/** Words behind a secret that make a heading of the line, or a report: `Password rules:`, `Token usage:`, `Password failed:`. */
+const HEADING =
+  "(?!digits)\\p{L}{3,5}(?<!s)s|used|left|total|count|usage|type|name|length|size|limit|hash|file|field|policy|format|path|table|list|store|parser?|part|line|rule|test|bucket|budget|cost|reset|change|cache|flow|scan|prompt|guard|lock|bump|config|module|item|event|kind|tab|hook|helper|shape|order|call|expiry|error|failed|sent|saved|found|lost|kept|given|typed|set|read";
+/** Words behind a secret that make a sentence of it: `How the token is read:`. */
+const SENTENCE =
+  "is|are|was|were|be|been|being|has|had|can|cannot|could|may|must|will|would|should|did|and|or|but|in|out|per|that|which|it|its|as|with|when|if|so|not|never|the|this|an?|by|into|than|then|via|only|still";
+const HEADING_KO =
+  "규칙|목록|개수|수|사용량|길이|정책|종류|이름|크기|한도|합계|해시|파일|처리|계산|변경|초기화|재설정|설정|관리|저장|오류|실패|만료|화면|필드|형식|검사|갱신|발급|삭제|교체|캐시|보관|테스트";
 /**
- * A short word behind the secret: `Password please:`, `PIN code:`, `Vault password here:`. Any word counts, but for those
- * of a heading, a sentence or code: `Password rules:`, `Token usage:`, `How the token is read:`, `const token = (…):`.
+ * What may stand between the secret and the colon: whose it is, a hint in brackets, or a short word, as in `Password please:`,
+ * `PIN code:`, `Vault password here:`. Any short word counts, but for those above and the `=` of code.
  */
-const WORD_BEHIND = String.raw`(?!=|(?:(?!digits)\p{L}{3,5}(?<!s)s|is|are|was|were|has|had|can|may|must|and|or|but|in|out|used|left|total|per|count|usage|type|name|length|size|limit|hash|file|field|policy|format|path|table|list|store|parser|part|line|rule|test|bucket|budget|cost|규칙|목록|개수|수|사용량|길이|정책|종류|이름|크기|한도|합계|해시|파일)(?![\p{L}\p{N}]))\S{1,6}`;
+const BEHIND = String.raw`(?: (?:for|of|to|from|on|at|again)\b(?:[^?？,]|[?？,](?=\S)){0,300}| [[(][^\])]*[\])]|\[[^\]]* [^\]]*\]|, (?:please|now|(?:try )?again)\b| (?:required|confirmation|or option|\d+\/\d+)| (?!=|(?:${HEADING}|${SENTENCE}|${HEADING_KO})(?![\p{L}\p{N}]))\S{1,6}){0,2} ?[:：›»]${REST}`;
+/**
+ * Where a prompt begins: with the line, or behind what ended before it, as in `Sorry, try again. Password:`. There, a value
+ * that opens behind the colon is code: `{ url: "", token: "" }`, `12: secrets: {`.
+ */
+const BEGIN = String.raw`(?:^|[:：.!?;…)\]|] (?!.*[:：] ?["'\x60{]))[^\p{L}\p{N}]*`;
 /** The last line of a program that takes a secret, or the name that goes with one: `[sudo] password for someone:`, `새 암호:`, `? Enter your token`, or the bare word. */
 const SECRET_ENTRY = /* @__PURE__ */ (() => [
-  /^[^\p{L}\p{N}]*(?:(?:\S+ )?(?:username|login|아이디)(?: for [^?？]*)?|e-?mail(?: address)?|이메일(?: ?주소)?) ?[:：]$/iu,
-  new RegExp(String.raw`\bwhat(?:'s| is) your\b.{0,40}\b${TYPED}\b[?？:：]*$`, "iu"),
   new RegExp(
-    String.raw`^[^\p{L}\p{N}]*(?:[^\s:：]+ ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)(?: (?:for|of|to|from|on|at|again)\b[^?？,]{0,260}| [[(][^\])]*[\])]| (?:\d+\/\d+|${WORD_BEHIND})){0,2} ?[:：›»]${REST}`,
+    String.raw`${BEGIN}(?:(?:\S+ )?(?:username|login|아이디)(?: for [^?？]*)?|e-?mail(?: address)?|이메일(?: ?주소)?) ?[:：]$`,
     "iu",
   ),
+  new RegExp(String.raw`\bwhat(?:'s| is) your\b.{0,40}\b${TYPED}\b[?？:：]*$`, "iu"),
+  new RegExp(
+    String.raw`${BEGIN}(?:\S*[^\s:：] ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)${BEHIND}`,
+    "iu",
+  ),
+  // In capitals, as programs name what they ask for, it is one behind any number of words.
+  new RegExp(String.raw`(?<= )(?:Pass(?:word|phrase|code)|PASSWORD|PIN|OTP)${BEHIND}`, "u"),
   new RegExp(
     String.raw`^[^\p{L}\p{N}]*(?:please )?(?:enter|type|paste|input|insert|provide|confirm|repeat|retype)\b(?! keys?\b[^:：]*$).{0,60}\b${TYPED}\b(?: (?:to|for|from|of|on|in|at|and|below|here|again|now|sent|shown|displayed|received|that|you|we)\b.{0,260})?${REST}`,
     "iu",
@@ -86,24 +104,29 @@ const SPENDING = /* @__PURE__ */ (() => [
 const spelled = (text: string): string => text.normalize("NFC").replaceAll(/\s+/g, " ").trim();
 
 /**
- * How much of a last line is read, from its end, where a program asks. The core joins the rows a line was wrapped to, so one
- * can be as long as a screen holds, and the patterns take time that grows with the square of it. A longer line still counts:
- * a run of signs or spaces is shortened first, and then a path or an address, so none pushes the words out, before them or
- * behind.
+ * How much of a last line is read at once. The core joins the rows a line was wrapped to, so one can be as long as a screen
+ * holds, and the patterns take time that grows with the square of it. Runs of signs or spaces are shortened first. Of a line
+ * that is longer still, its end is read as it is, and again with every path and address in it shortened; where it ends as a
+ * prompt does, its beginning and its end are read together too.
  */
-const ASKING_END = 300;
+const READ = 300;
 const LONG_RUN = /[^\p{L}\p{N}]{41,}/gu;
 const LONG_WORD = /\S{101,}/g;
-function shortened(line: string): string {
-  const read = line.replaceAll(LONG_RUN, (run) => run.slice(0, 20) + run.slice(-20));
-  if (read.length <= ASKING_END) return read;
-  return read.replaceAll(LONG_WORD, (word) => word.slice(0, 50) + word.slice(-50)).slice(-ASKING_END);
+const PROMPT_END = /[:：›»][^\p{L}\p{N}]*$/u;
+function readings(line: string): string[] {
+  const whole = line.replaceAll(LONG_RUN, (run) => run.slice(0, 20) + run.slice(-20));
+  if (whole.length <= READ) return [whole];
+  const brief = whole.replaceAll(LONG_WORD, (word) => word.slice(0, 50) + word.slice(-50));
+  const found = [whole.slice(-READ), brief.slice(-READ)];
+  if (brief.length > READ && PROMPT_END.test(found[1] ?? ""))
+    found.push(brief.slice(0, READ / 2) + brief.slice(-READ / 2));
+  return found;
 }
 
 /** Whether this last line of a screen waits for a secret. */
 export function asksSecret(line: string): boolean {
-  const end = shortened(spelled(line));
-  return SECRET_ENTRY.some((words) => words.test(end));
+  const read = readings(spelled(line));
+  return SECRET_ENTRY.some((words) => read.some((text) => words.test(text)));
 }
 
 /** Whether this text asks which account to use. */
