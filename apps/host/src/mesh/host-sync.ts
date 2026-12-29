@@ -54,6 +54,8 @@ export interface HostSyncOptions {
   readonly log: (line: string) => void;
   readonly clock?: Clock;
   readonly random?: Random;
+  /** Offer the HC reply-shape compression (`"gzShape":1`) when dialing a member's hc line; on unless false. */
+  readonly shapeGzip?: boolean | undefined;
 }
 
 /**
@@ -289,6 +291,10 @@ export class HostSync {
 
   #dial(member: MemberEntry, stream: Stream): Promise<SecureLink> {
     const { identity, relay } = this.#options;
-    return dialMember({ identity, relay, clock: this.#clock(), pins: this.#pins }, member, stream);
+    return dialMember(
+      { identity, relay, clock: this.#clock(), pins: this.#pins, shapeGzip: this.#options.shapeGzip },
+      member,
+      stream,
+    );
   }
 }
