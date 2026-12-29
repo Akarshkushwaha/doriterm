@@ -175,7 +175,8 @@ export function coreWriters({
       meshOffer,
       undefined,
       undefined,
-      (nonce, approve, code) => pending.decide(nonce, approve, code),
+      (nonce, approve, code) =>
+        meshDoc?.waitsElsewhere(nonce) === true ? undefined : pending.decide(nonce, approve, code),
       skill?.answer,
     );
   };

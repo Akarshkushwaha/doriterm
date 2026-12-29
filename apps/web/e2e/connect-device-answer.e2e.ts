@@ -47,6 +47,32 @@ async function connectOn(page: Page, host: FakeRelayHost): Promise<Locator> {
   return page.getByRole("dialog", { name: "Connect a device" });
 }
 
+/**
+ * Stands in for the shell's join: this computer's host shows its digits here once `show` is resolved, and is in once they
+ * are `answered`.
+ */
+async function standInShell(page: Page, host: FakeRelayHost, show: Promise<void> = Promise.resolve()) {
+  const answered = Promise.withResolvers<void>();
+  await page.exposeFunction("joinHere", (link: string) =>
+    host.join(link, async (digits) => {
+      await show;
+      await page.evaluate((shown) => Reflect.get(window, "showDigits")(shown), digits);
+      await answered.promise;
+    }),
+  );
+  await page.addInitScript(() => {
+    Reflect.set(window, "doriface", {
+      localCore: async () => null,
+      onMeshJoinDigits: (listen: unknown) => Reflect.set(window, "showDigits", listen),
+      meshJoin: async (link: string) => {
+        await Reflect.get(window, "joinHere")(link);
+        return { joined: { meshId: "m1", hostId: "h1" } };
+      },
+    });
+  });
+  return answered;
+}
+
 for (const [width, height, how] of [
   [1280, 800, "mouse"],
   [1024, 640, "keyboard"],
@@ -59,24 +85,7 @@ for (const [width, height, how] of [
     const other = await startFakeRelayHost({ terminal: true });
     try {
       await page.setViewportSize({ width, height });
-      const answered = Promise.withResolvers<void>();
-      // The shell's join: this computer's host shows its digits here and is in once they are typed.
-      await page.exposeFunction("joinHere", (link: string) =>
-        other.join(link, async (digits) => {
-          await page.evaluate((shown) => Reflect.get(window, "showDigits")(shown), digits);
-          await answered.promise;
-        }),
-      );
-      await page.addInitScript(() => {
-        Reflect.set(window, "doriface", {
-          localCore: async () => null,
-          onMeshJoinDigits: (show: unknown) => Reflect.set(window, "showDigits", show),
-          meshJoin: async (link: string) => {
-            await Reflect.get(window, "joinHere")(link);
-            return { joined: { meshId: "m1", hostId: "h1" } };
-          },
-        });
-      });
+      const answered = await standInShell(page, other);
       const dialog = await connectOn(page, other);
       await switchConnectTab(dialog, "Computer");
       await dialog.getByRole("button", { name: "Add this computer" }).click();
@@ -114,6 +123,41 @@ for (const [width, height, how] of [
       await other.stop();
     }
   });
+
+// #5581: the question alone was scrolled into view, so digits that came above a question already in view stayed hidden.
+test("at 480x800 digits that arrive above a scrolled-down dialog come into view with the question", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const other = await startFakeRelayHost({ terminal: true });
+  try {
+    await page.setViewportSize({ width: 480, height: 800 });
+    const show = Promise.withResolvers<void>();
+    const answered = await standInShell(page, other, show.promise);
+    const dialog = await connectOn(page, other);
+    await switchConnectTab(dialog, "Computer");
+    const add = dialog.getByRole("button", { name: "Add this computer" });
+    await add.click();
+    const field = dialog.getByRole("textbox", { name: "Six digits shown on your new machine" });
+    const letIn = dialog.getByRole("button", { name: "Let it in" });
+    await expect(field).toHaveCount(1, { timeout: 60_000 });
+    // The person has scrolled down to the question before this computer has its digits.
+    await add.evaluate((element) => element.scrollIntoView({ block: "start" }));
+    const seen = { x: expect.any(Number), y: expect.any(Number) };
+    await expect.poll(() => Promise.all([field, letIn].map(uncovered))).toEqual([seen, seen]);
+    show.resolve();
+    const digits = dialog.getByLabel("Digits of this computer");
+    await expect(digits).toHaveText(/^\d{3} \d{3}$/, { timeout: 60_000 });
+    await expect.poll(() => Promise.all([digits, field, letIn].map(uncovered))).toEqual([seen, seen, seen]);
+    await press(page, field);
+    await page.keyboard.type(await digits.innerText());
+    await press(page, letIn);
+    answered.resolve();
+    await expect(dialog.getByText("This computer was added")).toBeVisible({ timeout: 60_000 });
+  } finally {
+    await other.stop();
+  }
+});
 
 /** Another browser opens the invite the dialog shows and asks to join; the digits it shows. */
 async function asksToJoin(browser: Browser, baseURL: string | undefined, host: FakeRelayHost, dialog: Locator) {

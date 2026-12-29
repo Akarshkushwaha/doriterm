@@ -24,7 +24,7 @@ import { NoUplinkError } from "./no-uplink.ts";
 import { Round, ROUND_MACHINES } from "./round.ts";
 import type { MeshRuntime } from "./runtime.ts";
 import { StoredMesh } from "./stored-mesh.ts";
-import { liveFactsOf, NOT_RUNNING, type SyncFacts } from "./live-facts.ts";
+import { liveFactsOf, NOT_RUNNING, type SyncFacts, wallDates } from "./live-facts.ts";
 
 export interface HostSyncOptions {
   readonly identity: HostIdentity;
@@ -66,6 +66,7 @@ export class HostSync {
   readonly #seen = new Set<string>();
   readonly #formats: FormatAnswers;
   readonly #pins: SuitePins;
+  readonly #wallAt: (at: number) => Date;
   /** Members' sessions wait for it: this host serves them from the mesh's current records. */
   readonly round: Round;
   #droppedAt: number | undefined;
@@ -78,6 +79,7 @@ export class HostSync {
     this.#formats = new FormatAnswers({ path: join(options.stateDir, FORMATS_FILE), log: options.log });
     this.#pins = new SuitePins(options.stateDir);
     this.round = new Round(this.#clock());
+    this.#wallAt = wallDates(this.#clock());
     if (options.relay.url !== undefined && options.mesh.read() !== undefined) {
       if (machinesOf(new StoredMesh(options.mesh).view()).length <= ROUND_MACHINES) this.round.await();
     }
@@ -93,7 +95,7 @@ export class HostSync {
     const runtime = this.#running?.runtime;
     return runtime === undefined
       ? NOT_RUNNING
-      : liveFactsOf({ ...runtime, openFrom: this.#options.openFrom }, this.#clock());
+      : liveFactsOf({ ...runtime, openFrom: this.#options.openFrom }, this.#wallAt);
   }
 
   /** The running mesh (sync, reconciler, lines) once this host has a mesh.json. */

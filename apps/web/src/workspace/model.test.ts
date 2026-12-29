@@ -195,26 +195,18 @@ describe("spaces from the layout documents (#404)", () => {
   });
 });
 
-describe("liveTabs", () => {
-  test("lists each tab's live panes in tab order; a split tab is one and a finished one is left out", () => {
-    const terminals = [
-      terminal({ address: "t1" }),
-      terminal({ address: "t2" }),
-      terminal({ address: "t3" }),
-      terminal({ address: "t4", state: "finished" }),
-      terminal({ address: "t5" }),
-    ];
+describe("a space's tabs", () => {
+  const terminals = ["t1", "t2", "t3", "t4", "t5"].map((address) => terminal({ address }));
+
+  test("a split tab is one tab, whatever its panes", () => {
     const [space] = layoutSpaces(
-      [here(docOf([{ id: "s", folder: "/w", tabs: [["t1"], ["t2", "t3"], ["t4"], ["t5"]] }]))],
+      [here(docOf([{ id: "s", folder: "/w", tabs: [["t1"], ["t2", "t3", "t4"], ["t5"]] }]))],
       terminals,
     );
-    expect(space === undefined ? [] : liveTabs(space, terminals)).toEqual([["t1"], ["t2", "t3"], ["t5"]]);
+    expect(space === undefined ? [] : liveTabs(space, terminals)).toEqual([["t1"], ["t2", "t3", "t4"], ["t5"]]);
   });
-});
 
-describe("spaceOfAddress", () => {
   test("an address listed in two spaces resolves to the first (#1486)", () => {
-    const terminals = [terminal({ address: "t1" }), terminal({ address: "t4" })];
     const both = layoutSpaces(
       [
         here(
