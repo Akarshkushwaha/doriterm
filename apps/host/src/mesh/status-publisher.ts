@@ -12,6 +12,7 @@ import {
   type SoloJoins,
 } from "@doriface/protocol";
 import { docLeaseDir, type DocLeases, openDocLeases } from "./doc-leases.ts";
+import { sharedDocs } from "./doc-parts.ts";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./hc-machines.ts";
 import {
   type DocStore,
@@ -77,6 +78,8 @@ export interface MeshStatusPublisher {
   stop(): Promise<void>;
   /** Kills the child if it has not exited, and returns the pids it killed. */
   kill(): readonly number[];
+  /** Whether the join `nonce` waits on another host of this core, which is then the one to answer for it (#5583). */
+  waitsElsewhere(nonce: string): boolean;
 }
 
 /**
@@ -113,6 +116,9 @@ export function publishMeshStatusOnCore(
   const stopping = new AbortController();
   let leases: DocLeases | undefined;
   const mayRestore = restoreLimit(RESTORES_PER_TICK, TICK_MS);
+  const shared = sharedDocs({ status: current, joins, devices: pairedDevices }, () => leases);
+  const status = (): MeshStatus | undefined => shared.status();
+  const devicesDoc = (): PairedDevicesDoc | undefined => shared.devices();
 
   const dropConnection = async (): Promise<void> => {
     const currentOpen = open;
@@ -181,19 +187,20 @@ export function publishMeshStatusOnCore(
       held.release(doc);
       return true;
     };
-    // A join waiting for the person's answer outranks any number of members: nobody else shows it.
-    if (mine(MESH_STATUS_DOC, current(), (status) => status.pending.length * 1000 + status.members.length)) {
-      await publishMeshStatus(store, current, self);
+    if (!stopped) shared.share();
+    if (mine(MESH_STATUS_DOC, current(), (own) => own.members.length)) {
+      await publishMeshStatus(store, status, self);
     }
     if (mine(SOLO_JOINS_DOC, joins(), (waiting) => waiting.pending.length)) {
-      await publishSoloJoins(store, joins, self);
+      await publishSoloJoins(store, () => shared.joins(), self);
     }
     if (mine(RELAY_USAGE_DOC, relayUsage(), (doc) => (doc.uplink === undefined ? 0 : 1))) {
       await publishRelayUsage(store, relayUsage, self);
     }
     if (mine(PAIRED_DEVICES_DOC, pairedDevices(), (doc) => doc.devices.length)) {
-      await publishPairedDevices(store, pairedDevices, self);
+      await publishPairedDevices(store, devicesDoc, self);
     }
+    if (!stopped) await shared.patch(store);
   };
 
   const runTick = async (): Promise<void> => {
@@ -242,8 +249,8 @@ export function publishMeshStatusOnCore(
   };
   // What tells who joined and who was paired is put right as soon as anybody else writes it.
   const watched = new Map<string, () => JsonValue | undefined>([
-    [MESH_STATUS_DOC, current],
-    [PAIRED_DEVICES_DOC, pairedDevices],
+    [MESH_STATUS_DOC, status],
+    [PAIRED_DEVICES_DOC, devicesDoc],
   ]);
   requestTick = (written) => {
     const connection = open;
@@ -260,6 +267,7 @@ export function publishMeshStatusOnCore(
   return {
     tick,
     settled: () => running,
+    waitsElsewhere: (nonce) => shared.waitsElsewhere(nonce),
     stop() {
       stopped = true;
       clearTimeout(timer);
