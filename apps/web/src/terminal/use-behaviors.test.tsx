@@ -110,6 +110,20 @@ test("one dropped line reaches the renderer's field as a paste", () => {
   expect(unsafe).toEqual([]);
 });
 
+test("a dropped line arrives where a paste event leaves out the transfer it is handed, as in Firefox (#5636)", () => {
+  const Native = globalThis.ClipboardEvent;
+  globalThis.ClipboardEvent = class extends Native {
+    constructor(type: string, init?: ClipboardEventInit) {
+      super(type, { ...init, clipboardData: new DataTransfer() });
+    }
+  };
+  try {
+    expect(droppedText("git status", false)).toEqual([["git status"], []]);
+  } finally {
+    globalThis.ClipboardEvent = Native;
+  }
+});
+
 /** What a drop of `text` pastes, and what it asks about first. */
 function droppedText(text: string, bracketed: boolean) {
   const { element, unsafe, pasted } = terminal(undefined, bracketed);

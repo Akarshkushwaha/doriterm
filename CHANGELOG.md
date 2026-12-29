@@ -10,6 +10,7 @@
   by itself: you press Enter. (#5500)
 - With Copy on selection on, a drag that ends outside the terminal copies what it selected, and a Shift-drag copies up to
   the character where the mouse was released. (#5500)
+- In Firefox, text that Doriterm pastes for you, such as a line you drop on a terminal, now reaches it. (#5636)
 
 ### Machine mesh
 
