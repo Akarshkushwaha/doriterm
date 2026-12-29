@@ -26,10 +26,12 @@ export interface TypeAhead {
   readonly holds: (hold: number, address: string) => boolean;
   /**
    * Whether the person went to a pane since the hold was taken, other than the one of the terminal at `address`: they
-   * moved the keyboard into it or, where a hold leaves the keyboard alone, typed into it. A tab that opens now would hide
-   * that pane and take the keyboard along.
+   * moved the keyboard into it, typed into it where a hold leaves the keyboard alone, or opened a panel (`wentToPanel`).
+   * A tab that opens now would hide that pane and take the keyboard along.
    */
   readonly left: (hold: number, address: string) => boolean;
+  /** Notes a panel the person opened: a panel takes no keyboard, so no focus event records it as a pane they went to. */
+  readonly wentToPanel: () => void;
   /**
    * The terminal in view is gone, and not by the person's doing: keeps the keyboard from the one that comes into view, until the person
    * clicks it or has not typed for {@link PAUSE_MS}. What they type meanwhile was meant for the closed one, so it goes
@@ -116,7 +118,7 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
   const waits = useRef(new Map<number, () => void>());
   const next = useRef(0);
   const newest = useRef<number | null>(null);
-  /** The panes the person went to, each with the newest hold at that time. */
+  /** The panes the person went to (a panel as `""`), each with the newest hold at that time. */
   const went = useRef(new Map<string, number>());
   /** Set while the keyboard is kept from the terminal in view (`pause`): whether something was typed, and its timer. */
   const paused = useRef<{ typed: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -290,8 +292,12 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
     [],
   );
 
+  const wentToPanel = useCallback((): void => {
+    went.current.set("", next.current);
+  }, []);
+
   return useMemo(
-    () => ({ hold, deliver, release, holds, left, pause, catcher }),
-    [hold, deliver, release, holds, left, pause],
+    () => ({ hold, deliver, release, holds, left, wentToPanel, pause, catcher }),
+    [hold, deliver, release, holds, left, wentToPanel, pause],
   );
 }
