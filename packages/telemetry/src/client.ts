@@ -159,7 +159,8 @@ export class TelemetryClient {
       this.#flushing = undefined;
       if (!this.#flushAgain) return;
       this.#flushAgain = false;
-      void this.flush(signal);
+      // Nobody waits for this one: what it could not send stays queued, and the next flush meets the same failure.
+      this.flush(signal).catch(() => undefined);
     });
     return this.#flushing;
   }
