@@ -461,12 +461,12 @@ export default function (pi: ExtensionAPI) {
   };
 
   /**
-   * Any answer is a sign of life. Answers come in order, so the newest frame's own answer is the last one owed; an older
-   * one arrived past its wait.
+   * Any answer is a sign of life. An answer covers its frame and every one before it, and they come in order: only one
+   * that reaches the newest frame ends the wait for it, while an older one arrived past its own wait.
    */
   const acked = (s: unknown): void => {
     sight.answered();
-    if (s !== seq) return;
+    if (typeof s !== "number" || s < seq) return;
     releaseFrame();
     schedule();
   };

@@ -89,7 +89,7 @@ export const programReads = () => {
   const message = toProgram[0];
   toProgram = toProgram.slice(1);
   if (message.kind === "gone") publish();
-  else if (message.s === seq) {
+  else if (message.s >= seq) {
     inflight = false;
     gaveUp = false;
   }
