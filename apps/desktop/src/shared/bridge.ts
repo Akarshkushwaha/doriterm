@@ -1,5 +1,4 @@
-import type { CoreUpdateBridge } from "./core-update.ts";
-import type { UpdateChannel, UpdateNotice, UpdateStatus } from "./update.ts";
+import type { CoreUpdateBridge, UpdateBridge } from "@doriface/protocol/desktop";
 import type { BrowserBridge } from "./browser.ts";
 import type { NoticeContext } from "@doriface/protocol";
 import type { PasteInviteAnswer, PasteTextAnswer } from "./paste-invite.ts";
@@ -508,7 +507,14 @@ export interface LocalHostStartFailed {
 
 /** What the desktop shell exposes to the renderer as `window.doriface`. */
 export interface DorifaceBridge
-  extends CoreUpdateBridge, LocalFilesBridge, OpenPathBridge, MeshJoinBridge, MeshRevokeBridge, TelemetryBridge {
+  extends
+    CoreUpdateBridge,
+    LocalFilesBridge,
+    OpenPathBridge,
+    MeshJoinBridge,
+    MeshRevokeBridge,
+    TelemetryBridge,
+    UpdateBridge {
   readonly version: string;
   /** The mesh vault keyholder in the main process; its answers carry handles, never a key. */
   readonly vaultKeyholder: { call(request: unknown): Promise<unknown>; context(input: unknown): Promise<void> };
@@ -574,19 +580,6 @@ export interface DorifaceBridge
   onUpdateReady(listener: (update: UpdateReady) => void): void;
   /** Quits and installs the staged update; resolves false when none is staged. */
   installUpdate(): Promise<boolean>;
-  /** What the updater is doing now, then every change, until the answered function is called; null outside a packaged app. */
-  onUpdateStatus(listener: (status: UpdateStatus | null) => void): () => void;
-  /** The update channel, and choosing one; resolves false when the choice was not kept. */
-  updateChannel(): Promise<UpdateChannel | null>;
-  setUpdateChannel(channel: UpdateChannel): Promise<boolean>;
-  /** Checks for an update now; the answer arrives as a status. */
-  checkForUpdates(): Promise<void>;
-  /** Whether a staged update restarts the app on its own after time away; null in a build without an updater. */
-  autoInstallUpdates(): Promise<boolean | null>;
-  /** Turns Install updates automatically on or off for this and every later launch; resolves false when refused. */
-  setAutoInstallUpdates(enabled: boolean): Promise<boolean>;
-  /** Calls `listener` with each update notice, at once with one already waiting, until the answered function is called. */
-  onUpdateNotice(listener: (notice: UpdateNotice) => void): () => void;
   /** Whether this system shows native notifications at all (a Linux desktop may run no notification service). */
   noticesSupported(): Promise<boolean>;
   /** The OS's standing answer about this app's notifications; `unknown` where this shell cannot read one. */
