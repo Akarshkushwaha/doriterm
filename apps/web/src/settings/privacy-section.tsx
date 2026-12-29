@@ -1,4 +1,4 @@
-import { Button, Dialog, Notice, SettingRow, Switch, useToastManager } from "@doriface/ui";
+import { Button, ConfirmDialog, Notice, SettingRow, Switch, useToastManager } from "@doriface/ui";
 import { useState } from "react";
 import { openPolicyLink } from "../desktop/telemetry-bridge.ts";
 import type { HostSyncStatus, TelemetryForgetAnswer } from "../telemetry/consent.ts";
@@ -182,22 +182,15 @@ export function PrivacySection() {
           />
         </SettingsCard>
       </section>
-      <Dialog
+      <ConfirmDialog
         open={confirmForget}
-        onOpenChange={setConfirmForget}
         alert
         title="Delete telemetry data?"
         description="This clears any unsent local events, submits a deletion request for this device's random install ID to t.omo.dev, and deletes the local install ID."
-        actions={
-          <>
-            <Button variant="ghost" disabled={forgetting} onClick={() => setConfirmForget(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" loading={forgetting} onClick={() => void runForget()}>
-              Delete data
-            </Button>
-          </>
-        }
+        action="Delete data"
+        busy={forgetting}
+        onConfirm={() => void runForget()}
+        onCancel={() => setConfirmForget(false)}
       />
     </>
   );
