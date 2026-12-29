@@ -1,6 +1,6 @@
 import { base64urlDecode } from "@doriface/crypto";
 import { Button, Fingerprint, Notice } from "@doriface/ui";
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 import type { ConnectionSettings } from "../connection/settings.ts";
 import { useConnectionSettings } from "../connection/store.ts";
 import { bridgeMethod } from "../desktop/bridge.ts";
@@ -53,6 +53,7 @@ export function AddThisComputerView({
   ready,
   name,
   fingerprint,
+  digitsRef,
   onAdd,
 }: {
   readonly step: Step;
@@ -61,6 +62,8 @@ export function AddThisComputerView({
   /** The computer that invites, as it named itself, and the fingerprint of the key it proved. */
   readonly name: string;
   readonly fingerprint: string;
+  /** Where this computer shows its digits, while it shows them. */
+  readonly digitsRef?: Ref<HTMLDivElement>;
   readonly onAdd: () => void;
 }) {
   const refusal = step.kind === "done" && "refused" in step.answer ? step.answer : null;
@@ -92,7 +95,9 @@ export function AddThisComputerView({
         </Notice>
       )}
       {step.kind === "joining" && step.digits !== undefined ? (
-        <JoinDigits digits={step.digits} inviter={name === "" ? "the computer you are connected to" : name} />
+        <div ref={digitsRef} className="scroll-mt-5">
+          <JoinDigits digits={step.digits} inviter={name === "" ? "the computer you are connected to" : name} />
+        </div>
       ) : null}
       <div>
         <Button variant="primary" loading={step.kind === "joining"} disabled={!ready} onClick={onAdd}>
@@ -110,12 +115,11 @@ export function AddThisComputerView({
 export function AddThisComputer({
   link,
   machines,
-  onDigits,
+  digitsRef,
 }: {
   readonly link: string | null;
   readonly machines: readonly MachineEntry[];
-  /** Hears the digits this computer shows, once they stand here. */
-  readonly onDigits: (digits: string) => void;
+  readonly digitsRef: Ref<HTMLDivElement>;
 }) {
   const [join] = useState(() => desktopMeshJoin());
   const [step, setStep] = useState<Step>({ kind: "ready" });
@@ -128,10 +132,7 @@ export function AddThisComputer({
   const add = (): void => {
     if (link === null || foreign) return;
     setStep({ kind: "joining" });
-    void join(link, from, (digits) => {
-      setStep({ kind: "joining", digits });
-      onDigits(digits);
-    }).then((answer) => {
+    void join(link, from, (digits) => setStep({ kind: "joining", digits })).then((answer) => {
       if ("joined" in answer) trackMeshJoin("success");
       else trackMeshJoin(answer.refused === "failed" ? "other" : "refused");
       setStep({ kind: "done", answer });
@@ -144,6 +145,7 @@ export function AddThisComputer({
       step={shown}
       ready={link !== null && !foreign}
       name={settings.hostName}
+      digitsRef={digitsRef}
       fingerprint={fingerprintOf(base64urlDecode(from.hostKey)).replaceAll(" ", "")}
       onAdd={add}
     />

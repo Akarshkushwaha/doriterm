@@ -20,7 +20,7 @@ function Asked({
   readonly request: JoinRequest;
   readonly holder: string;
   readonly now: number;
-  readonly besides: string | undefined;
+  readonly besides: HTMLElement | null;
   readonly onAnswer: Mesh["answer"];
 }) {
   const { join, answered } = request;
@@ -28,8 +28,10 @@ function Asked({
   const state = pendingAnswer(join, now, answered);
   useEffect(() => askInDialog(join.nonce), [join.nonce]);
   const section = useRef<HTMLElement>(null);
-  // The dialog may be taller than the screen: the question comes into view as it arrives, and again under the digits.
+  // The dialog may be taller than the screen: the question comes into view as it arrives, and again with the digits. They
+  // go first: where both do not fit, the question is what stays.
   useEffect(() => {
+    besides?.scrollIntoView({ block: "nearest" });
     section.current?.scrollIntoView({ block: "nearest" });
   }, [besides]);
   if (state === "expired") return null;
@@ -56,16 +58,16 @@ function Asked({
 
 /**
  * Who waits for the owner on the invite a dialog shows, answered in that dialog: the card in the workspace stands behind it.
- * Nothing while no such request waits. `besides`: the digits this computer shows above it, which it stays beside.
+ * Nothing while no such request waits. `besides`: where this computer shows its digits, above it; both come into view.
  */
 export function WaitingAnswer({
   connection,
   kind,
-  besides,
+  besides = null,
 }: {
   readonly connection: HcConnection;
   readonly kind: JoinRequest["join"]["kind"];
-  readonly besides?: string | undefined;
+  readonly besides?: HTMLElement | null;
 }) {
   const attachedName = useMachineName(connection);
   const { read, answer } = useMesh(connection);

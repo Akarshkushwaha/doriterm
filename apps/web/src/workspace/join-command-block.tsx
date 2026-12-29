@@ -68,14 +68,14 @@ export function JoinCommandBlock({
   );
   const [copied, setCopied] = useState(false);
   const [system, setSystem] = useState<JoinSystem>("unix");
-  const [digits, setDigits] = useState<string | undefined>(undefined);
+  const [digits, setDigits] = useState<HTMLElement | null>(null);
   const copy = (text: string): void => {
     void navigator.clipboard.writeText(text).then(() => setCopied(true));
   };
   const shown = offer.phase === "ready" ? joinShown(system, offer) : null;
   return (
     <div className="flex flex-col gap-4">
-      <AddThisComputer link={offer.phase === "ready" ? offer.link : null} machines={machines} onDigits={setDigits} />
+      <AddThisComputer link={offer.phase === "ready" ? offer.link : null} machines={machines} digitsRef={setDigits} />
       <WaitingAnswer connection={connection} kind="machine" besides={digits} />
       <p className="max-w-measure text-prose text-muted-foreground">
         One command installs doriface-host and herdr-core if they are missing, runs the host as a service, and joins
