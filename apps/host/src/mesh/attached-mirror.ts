@@ -21,6 +21,8 @@ export interface AttachedMirrorOptions extends LineForms {
   readonly selfHostId: string;
   readonly clock: Clock;
   readonly log: (line: string) => void;
+  /** Whether this core's attached document is this host's to write, with that many machines to list in it (#5583). */
+  readonly writes?: (machines: number) => Promise<boolean>;
 }
 
 interface Seen {
@@ -97,9 +99,12 @@ export class AttachedMirror {
     const { machines, docs, selfHostId, log } = this.#options;
     const list = await machines.list();
     const inView = machinesOf(view).some((member) => member.hostId === selfHostId);
-    await publishAttached(docs, () => attachedDocOf(selfHostId, list, view, this.#options), selfHostId).catch(
-      (error: unknown) => log(`mesh: cannot write this host's attached machines: ${messageOf(error)}`),
-    );
+    const own = () => attachedDocOf(selfHostId, list, view, this.#options);
+    if ((await this.#options.writes?.(own().machines.length)) ?? true) {
+      await publishAttached(docs, own, selfHostId).catch((error: unknown) =>
+        log(`mesh: cannot write this host's attached machines: ${messageOf(error)}`),
+      );
+    }
     await this.#read(view, list);
     const wanted = inView ? this.#wanted() : [];
     const wantedKeys = new Set(wanted.map(keyOf));

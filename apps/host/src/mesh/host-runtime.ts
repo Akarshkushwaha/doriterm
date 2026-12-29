@@ -1,4 +1,6 @@
 import { HcConnectionClosedError } from "@doriface/client";
+import { ATTACHED_DOC } from "./attached-doc.ts";
+import { docLeaseDir, type DocLeases, openDocLeases } from "./doc-leases.ts";
 import { coreLook } from "../core-look.ts";
 import type { ByteLink, HostIdentity } from "@doriface/crypto";
 import type { Signed } from "@doriface/mesh";
@@ -58,7 +60,7 @@ export function lazyMachines(
   target: HcTarget,
   openControl: (core: HcTarget, signal: AbortSignal) => Promise<HcControl> = (core, signal) =>
     openHcControl(core, { signal }),
-): { readonly machines: HcMachines; readonly docs: DocStore; close(): Promise<void> } {
+): { readonly machines: HcMachines; readonly docs: DocStore; coreId(): Promise<string>; close(): Promise<void> } {
   let control: Promise<HcControl> | undefined;
   let closed = false;
   /** A hello the core never answers must not hold the host's stop, nor leave the launch that asked behind. */
@@ -100,7 +102,8 @@ export function lazyMachines(
     const opened = await control?.catch(() => undefined);
     await opened?.stop();
   };
-  return { machines, docs, close };
+  const coreId = (): Promise<string> => call(async (c) => c.coreId);
+  return { machines, docs, coreId, close };
 }
 
 /**
@@ -111,6 +114,14 @@ export function startHostRuntime(options: HostRuntimeOptions): HostRuntime {
   const { log } = options;
   const core = lazyMachines(options.hc);
   const look = coreLook(options.hc);
+  let leases: DocLeases | undefined;
+  const writesAttached = async (machines: number): Promise<boolean> => {
+    // A core that cannot be asked takes no write either, and the publish says why.
+    const id = await core.coreId().catch(() => undefined);
+    if (id === undefined) return true;
+    leases ??= openDocLeases(docLeaseDir(id, options.hc.env), log);
+    return leases.claim(ATTACHED_DOC, machines);
+  };
   const runtime = new MeshRuntime({
     store: options.mesh,
     identity: options.identity,
@@ -122,6 +133,7 @@ export function startHostRuntime(options: HostRuntimeOptions): HostRuntime {
     dialLine: options.dialLine,
     machines: core.machines,
     docs: core.docs,
+    writesAttached,
     look,
     program: options.program,
     stateDir: options.stateDir,
@@ -145,6 +157,7 @@ export function startHostRuntime(options: HostRuntimeOptions): HostRuntime {
     },
     stop: async () => {
       runtime.stop();
+      leases?.releaseAll();
       (await socket)?.stop();
       await Promise.all([core.close(), look.stop()]);
     },
