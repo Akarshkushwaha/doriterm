@@ -66,3 +66,22 @@ test("an install answer that overtakes its phases still leaves every phase to th
   expect(held()).toBe(before);
   ipcRenderer.invoke = () => Promise.resolve(null);
 });
+
+test("a main process that answers in a form this preload does not know leaves the page with nothing, not a wrong value", async () => {
+  if (exposed === undefined) throw new Error("the preload exposes its bridge");
+  // The app's files can be replaced under a running app: a reload then brings a new page and preload to the old main.
+  ipcRenderer.invoke = () => Promise.resolve({ state: "from another version", version: 3 });
+  const heard: unknown[] = [];
+  const stops = [
+    exposed.onUpdateStatus((status) => heard.push(status)),
+    exposed.onUpdateNotice((notice) => heard.push(notice)),
+  ];
+  expect(await exposed.updateChannel()).toBeNull();
+  expect(await exposed.setUpdateChannel("beta")).toBe(false);
+  expect(await exposed.autoInstallUpdates()).toBeNull();
+  expect(await exposed.setAutoInstallUpdates(true)).toBe(false);
+  await expect(exposed.checkCoreUpdate()).rejects.toThrow("no core update answer");
+  expect(heard).toEqual([null]);
+  for (const stop of stops) stop();
+  ipcRenderer.invoke = () => Promise.resolve(null);
+});
