@@ -16,14 +16,14 @@ const TYPED_KO = "(?:" + SECRET_KO + "|토큰|OTP)";
 const REST = String.raw`(?:\s*[[(][^\])]*[\])])?[^\p{L}\p{N}]*$`;
 /** The last line of a program that takes a secret, or the name that goes with one: `[sudo] password for someone:`, `새 암호:`, `? Enter your token`, or the bare word. */
 const SECRET_ENTRY = /* @__PURE__ */ (() => [
-  /^[^\p{L}\p{N}]*(?:\S+ )?(?:username|login|아이디)(?: for [^?？]*)?[:：]$/iu,
+  /^[^\p{L}\p{N}]*(?:(?:\S+ )?(?:username|login|아이디)(?: for [^?？]*)?|e-?mail(?: address)?|이메일(?: ?주소)?) ?[:：]$/iu,
   new RegExp(String.raw`\bwhat(?:'s| is) your\b.{0,40}\b${TYPED}\b[?？:：]*$`, "iu"),
   new RegExp(
-    String.raw`^[^\p{L}\p{N}]*(?:[^\s:：]+ ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)(?: (?:for|of|to|from|on|at|again)\b[^?？,]{0,80}| [[(][^\])]*[\])]| \S{1,6}){0,2} ?[:：›»]${REST}`,
+    String.raw`^[^\p{L}\p{N}]*(?:[^\s:：]+ ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)(?: (?:for|of|to|from|on|at|again)\b[^?？,]{0,80}| [[(][^\])]*[\])]| (?:ID|again|twice|no\.?|#?\d{1,3}|\d+\/\d+|값|확인)){0,2} ?[:：›»]${REST}`,
     "iu",
   ),
   new RegExp(
-    String.raw`^[^\p{L}\p{N}]*(?:please )?(?:enter|type|paste|input|insert|provide|confirm|repeat|retype)\b.{0,60}\b${TYPED}\b(?: (?:to|for|from|of|on|in|at|and|below|here|again|now)\b.{0,60})?${REST}`,
+    String.raw`^[^\p{L}\p{N}]*(?:please )?(?:enter|type|paste|input|insert|provide|confirm|repeat|retype)\b.{0,60}\b${TYPED}\b(?: (?:to|for|from|of|on|in|at|and|below|here|again|now|sent|shown|displayed|received|that|you|we)\b.{0,60})?${REST}`,
     "iu",
   ),
   new RegExp(
@@ -67,21 +67,34 @@ const SPENDING = /* @__PURE__ */ (() => [
   /\bunlock (?:more|higher|all|full|the full|extra|additional|premium|pro|unlimited)\b|\bhigher limits?\b|\bextend\b.{0,20}\b\d+ (?:days?|weeks?|months?|years?)\b|\bmy balance\b/i,
   /잔액|카드로 ?(?:계속|진행|결제)/,
   /\b(?:place|confirm|submit|complete) (?:(?:the|your|this|my) )?(?:order|checkout)\b|\border now\b|\b(?:proceed|go|continue) to checkout\b/i,
-  /[$€£₩¥]\s?\d|\b\d[\d,.]* ?(?:USD|EUR|GBP|KRW|JPY|dollars?|euros?|won)\b/i,
+  /[$€£₩¥]\s?\d|\b\d[\d,.]{0,20} ?(?:USD|EUR|GBP|KRW|JPY|dollars?|euros?|won)\b/i,
   new RegExp(
     `(?:결제|구독|구매|구입|업그레이드|유료|요금|크레딧|충전|환불|멤버십|좌석 ?(?:추가|구매|늘리)|추가 ?좌석|청구|납부|송금|후원|무료 ?체험|추가 ?사용량)${PART_KO}`,
   ),
   /(?:요금제|플랜|이용권|정기권|기간)[을를은는]? ?(?:바꾸|바꿀|바꿔|변경|전환|올리|올릴|올려|선택|고르|연장)|(?:상위|다른|높은|프로|맥스|프리미엄) ?(?:요금제|플랜)/,
   /(?:기간|계약|라이선스|이용권|요금제|플랜|자동|정기)[을를]? ?갱신|^(?:지금 |바로 )?갱신(?:하기|할게요?)?$/,
   /주문 ?(?:할|하시|하기|하겠|해 ?[주줘]|넣|완료|확정|을 (?:넣|완료|확정))/,
-  /\d[\d,]* ?[만천]? ?(?:원|달러|유로|엔)(?=$|[\s.,?!/]|[을이에씩]|으로|입니다)/,
+  /\d[\d,]{0,20} ?[만천]? ?(?:원|달러|유로|엔)(?=$|[\s.,?!/]|[을이에씩]|으로|입니다)/,
 ])();
 
 /** One spelling of a text: a syllable may come as its letters, and a space may be any. */
 const spelled = (text: string): string => text.normalize("NFC").replaceAll(/\s+/g, " ").trim();
 
+/**
+ * How much of a last line is read, from its end, where a program asks. The core joins the rows a line was wrapped to, so one
+ * can be as long as a screen holds, and the patterns take time that grows with the square of it. A longer line still counts:
+ * a run of signs or spaces is shortened first, so none pushes the words out, before them or behind.
+ */
+const ASKING_END = 300;
+const LONG_RUN = /[^\p{L}\p{N}]{41,}/gu;
+const shortened = (line: string): string =>
+  line.replaceAll(LONG_RUN, (run) => run.slice(0, 20) + run.slice(-20)).slice(-ASKING_END);
+
 /** Whether this last line of a screen waits for a secret. */
-export const asksSecret = (line: string): boolean => SECRET_ENTRY.some((words) => words.test(spelled(line)));
+export function asksSecret(line: string): boolean {
+  const end = shortened(spelled(line));
+  return SECRET_ENTRY.some((words) => words.test(end));
+}
 
 /** Whether this text asks which account to use. */
 export const asksAccount = (text: string): boolean => ACCOUNT.some((words) => words.test(spelled(text)));

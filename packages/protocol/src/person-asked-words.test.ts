@@ -36,6 +36,8 @@ describe("a password, a token or the choice of an account on the screen", () => 
     "AWS Secret Access Key [None]:",
     "Enter your 2FA code:",
     "Enter the 6-digit code from your app",
+    "Enter the one-time password sent to your phone:",
+    "Password again:",
     "Bitwarden Master password: [input is hidden]",
     "? Password: (hidden)",
     "Paste your private key below",
@@ -49,9 +51,21 @@ describe("a password, a token or the choice of an account on the screen", () => 
     "PIN 번호를 입력해 주세요",
     "Username for 'https://example.com': ",
     "? What is your deploy key?",
+    "Email:",
+    "이메일 주소:",
     "현재 비밀번호",
   ])("%s, on the last line, is a secret", (line) => {
     expect(WORDS.map((status) => asked(status, `$ run\n${line}`))).toEqual(WORDS.map(() => true));
+  });
+
+  test("a line as long as a screen is read at its end, and in no time", () => {
+    // Read whole, each of these takes seconds: longer than a test may.
+    for (const sign of ["-", "[", "*", "- ", " "]) {
+      const filler = sign.repeat(20_000);
+      expect(asked(null, `$ run\n${filler}`)).toBe(false);
+      for (const line of [`${filler}Password:`, `Password:${filler}`, `${filler}Password:${filler}`])
+        expect(asked(null, `$ run\n${line}`)).toBe(true);
+    }
   });
 
   test("is over once the program goes on, and words about one are none", () => {
@@ -76,6 +90,8 @@ describe("a password, a token or the choice of an account on the screen", () => 
       "Mind the pin of the package, not the tag: three runs, one table:",
       "The secret is read from the vault, then these run:",
       "a recovery phrase.",
+      "TOKEN / PASSWORD parts:",
+      "The three password rules:",
       '이름을 묻거나 비밀번호…"',
       "설정 화면에서 바꾼 비밀번호",
       "토큰을 세는 방법은 세 가지입니다:",
@@ -140,6 +156,13 @@ describe("a question by its words", () => {
     ["a password in Korean, its syllables as letters", "비밀번호를 입력하세요".normalize("NFD"), "건너뛰기"],
   ])("%s takes no keys", (_, question, label) => {
     expect(WORDS.map((status) => asked(status, choice(question, label)))).toEqual(WORDS.map(() => true));
+  });
+
+  test("nor does a very long question, wherever in it the spending stands", () => {
+    const filler = "and then it goes on with the next part ".repeat(60);
+    for (const question of [`Upgrade the plan ${filler}?`, `${filler}, upgrade the plan?`, `${filler} pay ${filler}?`])
+      expect(asked(claude(), choice(question, "Yes"))).toBe(true);
+    expect(asked(claude(), choice(`${filler}?`, "Yes"))).toBe(false);
   });
 
   test("nor does one with spending only in the lines above it, or in what an answer says below it", () => {
