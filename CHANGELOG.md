@@ -18,7 +18,6 @@
 
 ### Known issues
 
-- In Firefox with Copy on selection on, a drag without Shift that you let go left of the terminal also copies the lines above it. Hold Shift while you drag. (#5153)
 - If you open Devices or another view right after you start a terminal, the terminal can take the screen back once it has
   started. Open the view again. (#4923)
 - After a dropped connection, and now and then on an uneven one, a command typed right after Ctrl+C or Ctrl+Z may not be sent. The line before it can still be there, so check it before you type again. On Windows this can also stop a command that would have run correctly. (#5328)
