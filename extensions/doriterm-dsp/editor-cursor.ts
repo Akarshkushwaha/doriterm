@@ -10,6 +10,7 @@ export interface EditorUiSurface {
 
 export interface FocusedTuiSurface {
   readonly getFocusedComponent?: () => unknown;
+  readonly requestRender?: () => void;
 }
 
 export interface CursorResolveInput {
@@ -67,6 +68,10 @@ function readFocusedEditorCursor(text: string, tui: FocusedTuiSurface | null): n
     if (typeof rawText === "string" && rawText === text) return lineColToOffset(rawText.split("\n"), rawCursor);
   }
   return null;
+}
+
+export function focusedComponent(tui: FocusedTuiSurface | null): unknown {
+  return tui?.getFocusedComponent?.();
 }
 
 export function readEditorCursor(text: string, ui: EditorUiSurface, tui: FocusedTuiSurface | null): number | null {

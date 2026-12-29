@@ -9,7 +9,8 @@ import { abandonJoin } from "./join-claim.ts";
 import { joinedStore, meshFixture } from "./mesh-fixture.test-support.ts";
 import { currentRecord } from "./mesh-record.ts";
 import type { Enrollment } from "./membership-list.ts";
-import { forgetMembership, sweep } from "./membership-lifecycle.ts";
+import { forgetMembership, retireKeyless, sweep } from "./membership-lifecycle.ts";
+import { readStorageMark } from "../storage/storage-mark.ts";
 
 const signKey = (storage: KeyValueStore, slot: string) =>
   storage.get(slot === DEFAULT_SLOT ? "mesh-sign-key" : `mesh-identity/${slot}/mesh-sign-key`);
@@ -39,8 +40,8 @@ async function startJoin(storage: KeyValueStore): Promise<{ readonly join: Enrol
 }
 
 async function joinIntact(storage: KeyValueStore, started: { readonly join: Enrollment; readonly anchor: object }) {
-  expect(await storage.get("mesh-sign-key")).not.toBeNull();
-  expect(await storage.get("device-key")).not.toBeNull();
+  expect(await storage.get("mesh-sign-key")).toBeTruthy();
+  expect(await storage.get("device-key")).toBeTruthy();
   expect(await storage.get(JOIN_ANCHOR_KEY)).toEqual(started.anchor);
   expect((await currentRecord(storage)).slots).toMatchObject([{ ...started.join, phase: "enrolling" }]);
 }
@@ -50,9 +51,9 @@ describe("a join that ends without a mesh", () => {
     const storage = await inOneMesh();
     const join = await claimSlot(storage, "tab");
     await loadBrowserIdentity(slotKeys(storage, join.slot), null);
-    expect(await signKey(storage, join.slot)).not.toBeNull();
+    expect(await signKey(storage, join.slot)).toBeTruthy();
     await abandonJoin(join, storage);
-    expect(await signKey(storage, join.slot)).toBeNull();
+    expect(await signKey(storage, join.slot)).toBeUndefined();
     expect((await currentRecord(storage)).slots).toEqual([]);
   });
 
@@ -61,7 +62,7 @@ describe("a join that ends without a mesh", () => {
     const join = await claimSlot(storage, "tab");
     await loadBrowserIdentity(slotKeys(storage, join.slot), null);
     await abandonJoin(join, storage);
-    expect(await signKey(storage, join.slot)).not.toBeNull();
+    expect(await signKey(storage, join.slot)).toBeTruthy();
     expect((await currentRecord(storage)).slots).toEqual([]);
   });
 });
@@ -77,7 +78,7 @@ describe("the sweep on start", () => {
     await sweep(storage, async (owner) => owner === "open-tab");
     const kept = (await currentRecord(storage)).slots.map((claim) => claim.slot);
     expect(kept.toSorted()).toEqual([running.slot, saved.slot].toSorted());
-    expect(await signKey(storage, gone.slot)).toBeNull();
+    expect(await signKey(storage, gone.slot)).toBeUndefined();
   });
 });
 
@@ -87,7 +88,7 @@ describe("leaving the last mesh while another tab joins on the default slot (LOW
     const started = await startJoin(storage);
     await forgetMembership("second", storage);
     expect((await currentRecord(storage)).memberships).toEqual([]);
-    expect(await signKey(storage, "second")).toBeNull();
+    expect(await signKey(storage, "second")).toBeUndefined();
     await joinIntact(storage, started);
   });
 
@@ -97,7 +98,7 @@ describe("leaving the last mesh while another tab joins on the default slot (LOW
     expect(cut?.last).toBe(true);
     const started = await startJoin(storage);
     await sweep(storage, async (owner) => owner === "joining-tab");
-    expect(await signKey(storage, "second")).toBeNull();
+    expect(await signKey(storage, "second")).toBeUndefined();
     await joinIntact(storage, started);
   });
 });
@@ -111,13 +112,32 @@ describe("forgetting one mesh", () => {
     await savePushRoute({ ...route, keySlot: "second" }, storage, false);
     await forgetMembership("second", storage);
     expect((await currentRecord(storage)).memberships.map((held) => held.keySlot)).toEqual([DEFAULT_SLOT]);
-    expect(await signKey(storage, "second")).toBeNull();
-    expect(await storage.get("mesh-identity/second/device-key")).toBeNull();
+    expect(await signKey(storage, "second")).toBeUndefined();
+    expect(await storage.get("mesh-identity/second/device-key")).toBeUndefined();
     expect(await loadPushRoute(storage)).toBeUndefined();
 
     await savePushRoute({ ...route, keySlot: "kept" }, storage, false);
     await joinedStore(storage, meshFixture(), "third");
     await forgetMembership("third", storage);
     expect((await loadPushRoute(storage))?.mode).toBe("relay");
+  });
+});
+
+const markOf = (storage: KeyValueStore) =>
+  readStorageMark("tab", () => Promise.resolve(Response.json({ paired: true, container: "tab" })), storage);
+
+describe("a mesh whose keys are missing from this device (#5238)", () => {
+  test("the last one is dropped, and the next screen can say that Doriterm did it", async () => {
+    const storage = await inSecondOnly();
+    await storage.put("mesh-identity/second/mesh-sign-key", undefined);
+    expect(await retireKeyless(storage)).toEqual([]);
+    expect((await currentRecord(storage)).memberships).toEqual([]);
+    expect(await markOf(storage)).toEqual({ kind: "removed" });
+  });
+
+  test("nothing is noted while the keys are there", async () => {
+    const storage = await inSecondOnly();
+    expect(await retireKeyless(storage)).toHaveLength(1);
+    expect(await markOf(storage)).toMatchObject({ kind: "cleared" });
   });
 });

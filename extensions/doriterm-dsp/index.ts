@@ -2,8 +2,15 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { askUserAnswerText, askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
-import { resolveEditorCursor, type EditorUiSurface, type FocusedTuiSurface } from "./editor-cursor.ts";
+import { askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
+import {
+  focusedComponent,
+  resolveEditorCursor,
+  type EditorUiSurface,
+  type FocusedTuiSurface,
+} from "./editor-cursor.ts";
+import { questionKeys } from "./question-keys.ts";
+import { viewSight } from "./question-sight.ts";
 
 const ESC = "\u001b";
 const ST = `${ESC}\\`;
@@ -19,6 +26,9 @@ const FRAME_DELAY_MS = 24;
 const BEACON_MS = 1500;
 const MAX_KEPT_BLOB_CHARS = 8 * 1024 * 1024;
 const ACK_TIMEOUT_MS = 1500;
+const HELLO_RETRY_MS = 2000;
+const QUESTION_NOTE = "dock/question";
+const ANSWERS = "answers";
 
 type Op = unknown[];
 interface Node {
@@ -251,6 +261,7 @@ export default function (pi: ExtensionAPI) {
   let uiContext: {
     ui: EditorUiSurface & {
       setEditorText?: (text: string) => void;
+      notify?: (message: string, type?: "info") => void;
       onTerminalInput: (handler: (data: string) => unknown) => unknown;
     };
   } | null = null;
@@ -260,9 +271,12 @@ export default function (pi: ExtensionAPI) {
   let counter = 0;
   let chunkCounter = 0;
   let inflight = false;
+  let closing = false;
+  let idle: (() => void) | null = null;
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let ackTimer: ReturnType<typeof setTimeout> | null = null;
   let editorSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  let helloRetryTimer: ReturnType<typeof setTimeout> | null = null;
   let beacon: ReturnType<typeof setInterval> | null = null;
   let lastEditor = "";
   let lastCursor = 0;
@@ -282,6 +296,12 @@ export default function (pi: ExtensionAPI) {
   let tps: number | null = null;
   let streamStart = 0;
   let ticks = 0;
+  const sight = viewSight();
+  /**
+   * What no view has drawn yet, with the frame that carries it (Infinity until it is sent): a question's card by its id,
+   * and the answers given last by ANSWERS.
+   */
+  const undrawn = new Map<string, number>();
   const picker = { open: false, query: "", cursor: 0, active: "" };
   const slashMenu: {
     open: boolean;
@@ -413,7 +433,7 @@ export default function (pi: ExtensionAPI) {
 
   function flush(): void {
     flushTimer = null;
-    if (!opened || inflight) return;
+    if (!opened || inflight || closing) return;
     const ops: Op[] = structural.splice(0);
     for (const [id, props] of propUpdates) ops.push(["set", id, props]);
     propUpdates.clear();
@@ -422,17 +442,27 @@ export default function (pi: ExtensionAPI) {
     if (ops.length === 0) return;
     inflight = true;
     seq += 1;
+    sight.sent();
+    for (const [what, frame] of undrawn) if (frame === Infinity) undrawn.set(what, seq);
     write("f", { sf: SURFACE, s: seq, ops });
     ackTimer = setTimeout(() => {
-      inflight = false;
+      releaseFrame();
       schedule();
     }, ACK_TIMEOUT_MS);
   }
 
-  const acked = (): void => {
+  /** Stops waiting for the frame in flight, and wakes a shutdown that waits for its answer. */
+  const releaseFrame = (): void => {
     if (ackTimer !== null) clearTimeout(ackTimer);
     ackTimer = null;
     inflight = false;
+    idle?.();
+    idle = null;
+  };
+
+  const acked = (): void => {
+    sight.answered();
+    releaseFrame();
     schedule();
   };
 
@@ -694,6 +724,41 @@ export default function (pi: ExtensionAPI) {
     else if (!wanted && there) remove(id);
   };
 
+  const addQuestion = (requestId: string, request: Record<string, unknown>): void => {
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("ask")}`;
+    pendingQuestions.set(requestId, id);
+    undrawn.set(id, Infinity);
+    add(parent, askUserQuestionNode(id, request));
+  };
+
+  const questions = questionKeys({
+    focused: () => focusedComponent(hostTui),
+    looks: sight.looks,
+    cardOf: (requestId) => pendingQuestions.get(requestId),
+    props: (cardId) => find(cardId)?.p,
+    mount: addQuestion,
+    answer: (cardId, answers) => {
+      // Sent even when it is what the program held already: a card keeps its own click until then.
+      setProps(cardId, { answers });
+      undrawn.set(ANSWERS, Infinity);
+      hostTui?.requestRender?.();
+    },
+    shown: () => !undrawn.has(ANSWERS),
+    drawn: (cardId) => !undrawn.has(cardId),
+    composed: () => uiContext?.ui.getEditorText?.() ?? "",
+    compose: (text) => {
+      uiContext?.ui.setEditorText?.(text);
+      scheduleEditorSync();
+    },
+    say: (text) => {
+      const note = (): Node => ({ id: QUESTION_NOTE, k: "text", p: { text, tone: "warn" } });
+      present(QUESTION_NOTE, text !== "", "dock", note, "dock/editor");
+      put(QUESTION_NOTE, { text });
+    },
+    tell: (text) => uiContext?.ui.notify?.(text, "info"),
+  });
+
   const account = (usage: unknown): void => {
     const counts = (usage ?? {}) as {
       input?: unknown;
@@ -835,15 +900,16 @@ export default function (pi: ExtensionAPI) {
   const tick = (): void => {
     write("o", { id: SURFACE, adopt: true });
     ticks += 1;
+    questions.showWaiting();
+    // An empty change is still answered: while a question waits, this tells within seconds whether a view draws it.
+    if (pendingQuestions.size > 0) setProps("dock/editor", {});
     syncEditor();
     refreshChrome();
     if (ticks % 7 === 1) void refreshBranch();
   };
 
   const publish = (): void => {
-    if (ackTimer !== null) clearTimeout(ackTimer);
-    ackTimer = null;
-    inflight = false;
+    releaseFrame();
     structural.length = 0;
     propUpdates.clear();
     textUpdates.clear();
@@ -941,6 +1007,7 @@ export default function (pi: ExtensionAPI) {
     }
     opened = true;
     publish();
+    questions.showWaiting();
     syncEditor();
     refreshChrome();
     void refreshBranch();
@@ -1085,6 +1152,7 @@ export default function (pi: ExtensionAPI) {
         pickerKey(data);
         return { consume: true };
       }
+      if (opened && questions.key(data)) return { consume: true };
       if (opened && slashMenu.open && slashMenuKey(data)) return { consume: true };
       if (opened && isEnterKey(data)) {
         const redirect = SLASH_REDIRECTS.get((uiContext?.ui.getEditorText?.() ?? "").trim());
@@ -1110,11 +1178,24 @@ export default function (pi: ExtensionAPI) {
       return { consume: true };
     }
     if (verb === "r" && json["r"] === "hello" && json["v"] === 1) {
+      if (helloRetryTimer !== null) clearTimeout(helloRetryTimer);
+      helloRetryTimer = null;
       active = true;
       void open();
-    } else if (verb === "e" && json["ev"] === "ack") acked();
-    else if (verb === "e" && json["ev"] === "gone" && opened) publish();
-    else if (verb === "e" && json["ev"] === "change" && json["id"] === MODEL_ID && typeof json["value"] === "string") {
+    } else if (verb === "e" && json["ev"] === "ack") {
+      for (const [what, frame] of undrawn) if (Number(json["s"]) >= frame) undrawn.delete(what);
+      acked();
+    } else if (verb === "e" && json["ev"] === "gone" && opened) {
+      sight.answered();
+      // A page loaded anew, or another device: it has drawn no card yet.
+      for (const what of [...undrawn.keys(), ...pendingQuestions.values()]) undrawn.set(what, Infinity);
+      publish();
+    } else if (
+      verb === "e" &&
+      json["ev"] === "change" &&
+      json["id"] === MODEL_ID &&
+      typeof json["value"] === "string"
+    ) {
       const [provider, ...rest] = json["value"].split("/");
       const model = sessionCtx?.modelRegistry.find(provider ?? "", rest.join("/"));
       void (model === undefined ? Promise.resolve(false) : pi.setModel(model)).then(refreshChrome);
@@ -1167,10 +1248,7 @@ export default function (pi: ExtensionAPI) {
       const node = find(json["id"]);
       const item = json["item"];
       const previous = (node?.p["answers"] as Record<string, unknown> | undefined) ?? {};
-      const answers = typeof item === "string" ? { ...previous, [item]: json["value"] } : previous;
-      setProps(json["id"], { answers });
-      const text = askUserAnswerText(answers);
-      if (text !== "") uiContext?.ui.setEditorText?.(text);
+      questions.picked(json["id"], typeof item === "string" ? { ...previous, [item]: json["value"] } : previous);
     } else if (
       verb === "e" &&
       json["ev"] === "action" &&
@@ -1178,8 +1256,11 @@ export default function (pi: ExtensionAPI) {
       typeof json["id"] === "string" &&
       isQuestionNode(json["id"])
     ) {
-      const text = askUserAnswerText(json["value"]);
-      if (text !== "") uiContext?.ui.setEditorText?.(text);
+      // While a blocking question waits, omo's own question widget has the focus, and nothing an extension can send
+      // resolves it: pi.sendUserMessage is refused mid-turn without a delivery mode and, with one, only queues behind
+      // the question. So a lone single-select answer is typed into that widget as its choice number, once the widget
+      // is confirmed to be showing this very question. Any other answer stays in the composer for the user to send.
+      questions.submit(json["id"], json["value"]);
     }
     return { consume: true };
   };
@@ -1188,18 +1269,18 @@ export default function (pi: ExtensionAPI) {
     const request =
       typeof event?.request === "object" && event.request !== null ? (event.request as Record<string, unknown>) : {};
     const requestId = askUserRequestId(request);
-    if (!opened || requestId === "" || pendingQuestions.has(requestId)) return;
-    const parent = currentTurn ?? "main";
-    const id = `${parent}/${nextId("ask")}`;
-    pendingQuestions.set(requestId, id);
-    add(parent, askUserQuestionNode(id, request));
+    if (requestId === "") return;
+    questions.asked(requestId, request);
+    if (opened && !pendingQuestions.has(requestId)) addQuestion(requestId, request);
   });
 
   pi.events.on("ask-user:closed", (event: { requestId?: unknown }) => {
     const requestId = typeof event?.requestId === "string" ? event.requestId : "";
+    questions.closed(requestId);
     const id = pendingQuestions.get(requestId);
     if (id === undefined) return;
     pendingQuestions.delete(requestId);
+    undrawn.delete(id);
     remove(id);
   });
 
@@ -1216,7 +1297,18 @@ export default function (pi: ExtensionAPI) {
         hostTui = tui;
         if (terminal === null) {
           terminal = tui.terminal;
-          emit(`${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}${ESC}[c`);
+          // A session that starts with native-surfaces off never answers this first hello (the client gates its own
+          // byte-parsing on that live toggle), so without a retry this surface could never activate even after the
+          // user later turns the toggle on. Once active, open()'s own BEACON_MS broadcast makes a later off/on
+          // toggle self-heal on its own, so this retry only ever matters for the one, first handshake.
+          const hello = `${APC};q;${JSON.stringify({ q: "hello", v: [1], app: "omo", features: [] })}${ST}`;
+          const sendHello = (): void => {
+            emit(hello);
+            helloRetryTimer = setTimeout(sendHello, HELLO_RETRY_MS);
+          };
+          // ESC[c only once: a terminal answers it even when it ignores the hello, and the answer reaches omo as input.
+          emit(`${hello}${ESC}[c`);
+          helloRetryTimer = setTimeout(sendHello, HELLO_RETRY_MS);
         }
         return { render: () => [], invalidate: () => {} };
       },
@@ -1322,13 +1414,16 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_shutdown", async () => {
     if (editorSyncTimer !== null) clearTimeout(editorSyncTimer);
     editorSyncTimer = null;
+    closing = true;
     if (flushTimer !== null) clearTimeout(flushTimer);
     flushTimer = null;
-    if (ackTimer !== null) clearTimeout(ackTimer);
-    ackTimer = null;
+    if (helloRetryTimer !== null) clearTimeout(helloRetryTimer);
+    helloRetryTimer = null;
     if (!opened) return;
     if (beacon !== null) clearInterval(beacon);
     beacon = null;
+    // The terminal answers every frame, and a late answer reaches the shell once omo is gone: wait for the one in flight.
+    if (inflight) await new Promise<void>((resolve) => (idle = resolve));
     write("x", { id: SURFACE, keep: true });
   });
 }

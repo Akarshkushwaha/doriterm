@@ -11,7 +11,7 @@ async function checkModel(spec) {
     const source = readFileSync(spec.path, "utf8");
     const compiled = await mod.compile({ source, fileName: spec.path });
     const checkOpts = { ...compiled, workers: spec.workers };
-    if (spec.checkDeadlock) checkOpts.checkDeadlock = true;
+    if (spec.checkDeadlock) checkOpts.config = { ...mod.parseConfig(compiled.config), checkDeadlock: true };
     const res = await mod.check(checkOpts);
     const out = {
       status: String(res.status ?? "error"),

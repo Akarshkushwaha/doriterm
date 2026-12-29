@@ -1,3 +1,4 @@
+import { useCommittedRef } from "@doriface/ui";
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { LivePreedit } from "../terminal/use-preedit.ts";
 import { formAround, formValues, radioGroup, valueOf, type CheckedOf } from "./controls.ts";
@@ -17,6 +18,7 @@ interface Flip {
 export interface SurfaceAccess {
   readonly blobs: ReadonlyMap<string, DspBlob>;
   readonly preedit: LivePreedit;
+  readonly paneFocused: boolean;
   readonly checkedOf: CheckedOf;
   readonly flip: (node: DspNode) => void;
   readonly send: (event: Record<string, unknown>) => void;
@@ -33,6 +35,9 @@ export function useSurfacePreedit(): string {
   return useSyncExternalStore(source.subscribe, source.text, source.text);
 }
 
+/** Whether the pane drawing this surface is the focused one; a surface outside any pane counts as focused. */
+export const useSurfacePaneFocused = (): boolean => useSurface()?.paneFocused ?? true;
+
 /** A flip the user made stands only while the program's own `checked` is what it was then. */
 const checkedWith =
   (flips: ReadonlyMap<string, Flip>): CheckedOf =>
@@ -47,25 +52,30 @@ export function SurfaceProvider({
   root,
   blobs,
   preedit = NO_PREEDIT,
+  paneFocused = true,
   send,
   children,
 }: {
   readonly root: DspNode;
   readonly blobs: ReadonlyMap<string, DspBlob>;
   readonly preedit?: LivePreedit;
+  readonly paneFocused?: boolean;
   readonly send: (event: Record<string, unknown>) => void;
   readonly children: ReactNode;
 }): ReactNode {
   const [flips, setFlips] = useState<ReadonlyMap<string, Flip>>(new Map());
+  // Read when something is pressed: with the tree itself in the value, every fold was rendered anew on every update.
+  const latest = useCommittedRef(root);
   const access = useMemo<SurfaceAccess>(() => {
     const valuesIn = (id: string, checked: CheckedOf): { values?: Record<string, unknown> } => {
-      const form = formAround(root, id);
+      const form = formAround(latest.current, id);
       return form === undefined ? {} : { values: formValues(form, checked) };
     };
     const checkedOf = checkedWith(flips);
     return {
       blobs,
       preedit,
+      paneFocused,
       checkedOf,
       send,
       valuesAt: (id) => valuesIn(id, checkedOf),
@@ -75,7 +85,7 @@ export function SurfaceProvider({
           next.set(target.id, { checked, basedOn: target.p["checked"] === true });
         };
         if (node.p["type"] === "radio") {
-          const form = formAround(root, node.id);
+          const form = formAround(latest.current, node.id);
           for (const sibling of form === undefined ? [] : radioGroup(form, node)) keep(sibling, false);
           keep(node, true);
         } else keep(node, !checkedOf(node));
@@ -92,6 +102,6 @@ export function SurfaceProvider({
         });
       },
     };
-  }, [flips, root, blobs, preedit, send]);
+  }, [flips, latest, blobs, preedit, paneFocused, send]);
   return <SurfaceContext.Provider value={access}>{children}</SurfaceContext.Provider>;
 }

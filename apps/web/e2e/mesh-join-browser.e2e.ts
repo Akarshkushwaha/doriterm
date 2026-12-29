@@ -1,10 +1,9 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { RUN_DIR } from "./run-dir.ts";
+import { JOIN_ENTRY_URL, serveJoinEntry } from "./mesh-join-entry.ts";
 
 // #1413's browser join was proved in a bun process only: the web modules ran there, on a memory store and a raw key,
 // against the private relay under wrangler dev. This spec runs the same join in a real Chromium at a phone's size, so the
@@ -15,11 +14,6 @@ test.use({ serviceWorkers: "block" });
 test.setTimeout(300_000);
 
 const HELPER = join(import.meta.dirname, "..", "..", "..", "tests", "relay", "support", "web-mesh-hosts.ts");
-/** The page-side entry: src/mesh and what it needs, reachable from a page. Nothing under src/ imports it, so no build ships it. */
-const ENTRY = join(import.meta.dirname, "mesh-join-page.ts");
-const BUNDLE = join(RUN_DIR, "mesh-join-page.js");
-/** The path this spec serves that entry on: the app's build writes no such file, and this page is the only one that asks. */
-const HARNESS_URL = "/__mesh-join-page.js";
 const PHONE = { width: 390, height: 844 };
 const DEVICE_NAME = "Chrome on Android";
 const MEMBER_NAME = "chrome-on-android";
@@ -27,16 +21,6 @@ const MEMBER_NAME = "chrome-on-android";
 let helper: ChildProcess | undefined;
 let reader: AsyncIterator<string> | undefined;
 let bHostId = "";
-
-/** The entry as the page will run it: built for the browser by bun, so every one of those modules is page code. */
-function bundle(): string {
-  execFileSync(
-    "bun",
-    ["build", ENTRY, "--target=browser", "--format=esm", "--outfile", BUNDLE, "--define", "import.meta.env.DEV=false"],
-    { stdio: "pipe" },
-  );
-  return readFileSync(BUNDLE, "utf8");
-}
 
 async function nextLine(prefix: string): Promise<string> {
   const next = await reader?.next();
@@ -161,10 +145,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
 }) => {
   const page = await phone(browser);
   const keptKind = await keptKindOf(page);
-  const entry = bundle();
-  await page.route(`**${HARNESS_URL}`, (route) =>
-    route.fulfill({ status: 200, contentType: "text/javascript; charset=utf-8", body: entry }),
-  );
+  await serveJoinEntry(page);
 
   const viewport = await page.evaluate(() => ({
     width: window.innerWidth,
@@ -201,7 +182,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
         stored: await call("stored"),
       };
     },
-    { specifier: HARNESS_URL, fragment: hash, deviceName: DEVICE_NAME },
+    { specifier: JOIN_ENTRY_URL, fragment: hash, deviceName: DEVICE_NAME },
   );
 
   const meshId = field(proof["joined"], "meshId");
@@ -235,7 +216,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
       if (typeof reach !== "function") throw new Error("the join entry exports no reach");
       return Reflect.apply(reach, loaded, [target]);
     },
-    { specifier: HARNESS_URL, target: bHostId },
+    { specifier: JOIN_ENTRY_URL, target: bHostId },
   );
   expect(field(reached, "path")).toBe("relay");
   expect(at(reached, "framed")).toBe(true);
@@ -251,7 +232,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
       if (typeof reach !== "function") throw new Error("the join entry exports no reach");
       return Reflect.apply(reach, loaded, [target]);
     },
-    { specifier: HARNESS_URL, target: bHostId },
+    { specifier: JOIN_ENTRY_URL, target: bHostId },
   );
   expect(field(surviving, "hostId")).toBe(bHostId);
   expect(listOf(surviving, "terminals")).toContain("on-b");
@@ -268,7 +249,7 @@ test("at 390x844 the page's own WebCrypto and IndexedDB join the mesh and reach 
       };
       return { stored: await call("stored"), deviceKey: await call("deviceKeyKind") };
     },
-    { specifier: HARNESS_URL },
+    { specifier: JOIN_ENTRY_URL },
   );
   expect(field(after["stored"], "meshId")).toBe(meshId);
   expect(field(after["stored"], "signPub")).toBe(field(proof["joined"], "signPub"));

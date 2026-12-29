@@ -34,6 +34,15 @@ const CASK = `cask "doriterm" do
 end
 `;
 
+/** The same cask once a release has put its hint into it. */
+const HINTED = CASK.replace(
+  /end\n$/,
+  `
+  caveats "If Doriterm is open, quit and reopen it to start the new version."
+end
+`,
+);
+
 const ARM = "c".repeat(64);
 const INTEL = "d".repeat(64);
 
@@ -55,13 +64,26 @@ function assetsFor(version: string, arm = ARM, intel = INTEL): Asset[] {
 }
 
 test("a newer release moves the version and both sha256 values and nothing else", () => {
-  const result = bumpCask(CASK, "0.1.114", { arm: ARM, intel: INTEL });
+  const result = bumpCask(HINTED, "0.1.114", { arm: ARM, intel: INTEL });
   if (!result.changed) throw new Error(result.reason);
   expect(result.from).toBe("0.1.113");
   expect(result.text).toContain(`  version "0.1.114"\n`);
   expect(result.text).toContain(`  sha256 arm:   "${ARM}",\n         intel: "${INTEL}"\n`);
-  const changed = result.text.split("\n").filter((line, index) => line !== CASK.split("\n")[index]);
+  const changed = result.text.split("\n").filter((line, index) => line !== HINTED.split("\n")[index]);
   expect(changed).toEqual([`  version "0.1.114"`, `  sha256 arm:   "${ARM}",`, `         intel: "${INTEL}"`]);
+});
+
+const moved = (cask: string): string => {
+  const result = bumpCask(cask, "0.1.114", { arm: ARM, intel: INTEL });
+  if (!result.changed) throw new Error(result.reason);
+  return result.text;
+};
+
+test("a cask without the hint to reopen Doriterm gets it with the next release, and other caveats stay", () => {
+  expect(moved(CASK)).toBe(moved(HINTED));
+  const other = HINTED.replace("If Doriterm is open", "When Doriterm is open");
+  expect(moved(other)).toContain(`  caveats "When Doriterm is open`);
+  expect(moved(other).match(/caveats/g)).toHaveLength(1);
 });
 
 test("the same release with the same hashes leaves the cask alone", () => {
@@ -126,7 +148,11 @@ afterEach(() => {
   dirs = [];
 });
 
-function run(version: string, cask = CASK): { code: number; cask: string; output: string; stdout: string } {
+function run(
+  version: string,
+  cask = CASK,
+  ...flags: string[]
+): { code: number; cask: string; output: string; stdout: string } {
   const dir = mkdtempSync(join(tmpdir(), "homebrew-cask-"));
   dirs.push(dir);
   // The tag, as release.yml passes it, may carry its v; the release's file names never do.
@@ -147,6 +173,7 @@ function run(version: string, cask = CASK): { code: number; cask: string; output
       join(dir, "assets.json"),
       "--cask",
       join(dir, "doriterm.rb"),
+      ...flags,
     ],
     { env: { PATH: process.env["PATH"] ?? "", GITHUB_OUTPUT: join(dir, "output") }, stdout: "pipe", stderr: "pipe" },
   );
@@ -180,4 +207,17 @@ test("the script fails loudly, with the reason, when it cannot move the cask", (
   expect(result.code).toBe(1);
   expect(result.stdout).toContain("::error title=Homebrew cask::");
   expect(result.output).toBe("");
+});
+
+// The release job reads the cask back from the tap (#4653): what brew would install decides, not the push.
+test("--verify passes on a cask at this release or a newer one, and writes nothing", () => {
+  const current = CASK.replace("a".repeat(64), ARM).replace("b".repeat(64), INTEL);
+  expect(run("0.1.113", current, "--verify")).toMatchObject({ code: 0, cask: current, output: "" });
+  expect(run("0.1.112", current, "--verify")).toMatchObject({ code: 0, cask: current, output: "" });
+});
+
+test("--verify fails when the tap still serves the release before, and leaves the file alone", () => {
+  const result = run("0.1.114", CASK, "--verify");
+  expect(result).toMatchObject({ code: 1, cask: CASK, output: "" });
+  expect(result.stdout).toContain("the cask is NOT updated");
 });
