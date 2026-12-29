@@ -25,7 +25,7 @@ test("one from no terminal and without a name gets one, by which it is an agent'
   expect(sent.map(({ name }) => name)).toEqual(sent.map(() => expect.stringMatching(NAMED)));
   expect(sent).toHaveLength(3);
   for (const { name } of sent)
-    expect(openedByAgent({ name: String(name), parent: null, template: "claude" })).toBe(true);
+    expect(openedByAgent({ name: String(name), template: "claude", argv: ["claude"] })).toBe(true);
 });
 
 test("one that has a name or a parent keeps what it has", async () => {

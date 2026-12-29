@@ -11,7 +11,7 @@ import { missing } from "./targets.ts";
 import { list, rawOf, text, type Raw } from "./json.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
 import { terminalHandle } from "./terminal-handle.ts";
-import { openedByAgent } from "./vendor/person-asked/index.ts";
+import { isAgents } from "./shown-terminal.ts";
 import { openerOf, parseTerminal, type Opener, type Terminal } from "./terminals.ts";
 
 export type AgentStatus = "blocked" | "working" | "idle" | "done" | "unknown";
@@ -53,11 +53,7 @@ const READ_ON_SCREEN: ReadonlySet<AgentKind | null> = new Set<AgentKind | null>(
 export const answeredInTerminal = (raw: Raw): boolean =>
   ["permission", "question"].includes(text(rawOf(raw["status"]), "kind") ?? "") &&
   READ_ON_SCREEN.has(agentKind(runningOf(raw))) &&
-  openedByAgent({
-    name: text(raw, "name") ?? null,
-    parent: text(raw, "parent") ?? null,
-    template: text(raw, "template") ?? null,
-  });
+  isAgents(raw);
 
 export type AgentRow = {
   readonly terminal: Terminal;

@@ -94,7 +94,8 @@ exact label on the live screen, presses the prompt's own keys while that prompt 
 the label names, when that row takes words. A sign-in, a password, an account and a purchase stay a person's in every
 terminal, and so does every prompt in a terminal the app opened or whose opener nothing shows. herdr-core records no
 opener: `openedByAgent` (`packages/protocol/src/terminal-opener.ts`) goes by the parent and the name it fixes at the start,
-never by a label, and `run` gives a terminal without a name one (`spawned-<hex>`). For a terminal of another machine the
+never by a label, and `run` gives a terminal without a name one (`spawned-<hex>`). A program the host starts again after the
+core lost it goes on under its name, or as `restored-<hex>` where that name would pass for an agent's. For a terminal of another machine the
 keys carry the label and the prompt they were chosen on, and that machine's host judges them again on its own core.
 
 `read` is always held, and alone for a device no pairing gave more to. A device paired with `--mcp` opens the MCP stream

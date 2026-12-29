@@ -16,11 +16,8 @@ export const namedLaunch = (params: Raw): Raw => {
 };
 
 /**
- * The name of a terminal that goes on for a stopped one of a person: the core shows only who restored it, and this name
- * says whose it is. An agent's own needs none.
+ * The name of a terminal that goes on for a stopped one no agent opened: the core shows only who restored it, and this
+ * name says that it is not the restorer's. An agent's own needs none.
  */
-export const restoredName = (stopped: {
-  readonly protected: boolean;
-  readonly name: string;
-}): string | undefined =>
-  stopped.protected || stopped.name.startsWith("restored-") ? made("restored") : undefined;
+export const restoredName = (wasAgents: boolean): string | undefined =>
+  wasAgents ? undefined : made("restored");

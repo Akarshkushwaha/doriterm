@@ -7,7 +7,7 @@
 import { statSync } from "node:fs";
 import { basename } from "node:path";
 import type { HcConnection } from "@doriface/client";
-import { HcRpcError, type Terminal } from "@doriface/protocol";
+import { HcRpcError, openedByAgent, type Terminal } from "@doriface/protocol";
 import type { ResumeRecord, ResumeStore, TerminalEntry } from "./records.ts";
 import { launchPathIn, RESUME_EXEC, shownCommand, writeLaunch } from "./resume-exec.ts";
 import { hasControl } from "./osc7577.ts";
@@ -57,6 +57,15 @@ async function runNamed(deps: RelaunchDeps, name: string | null, params: object)
   return deps.connection.call("terminal.run", params);
 }
 
+/**
+ * The name to relaunch under: its own, so that it goes on being found by it, unless that would make another's terminal
+ * look like an agent's (`openedByAgent`), since neither its parent nor its template comes back with it.
+ */
+function nameOf({ name, byAgent }: TerminalEntry): string | null {
+  const looksLikeAgents = openedByAgent({ name, argv: [] });
+  return byAgent || !looksLikeAgents ? name : `restored-${crypto.randomUUID().slice(-12)}`;
+}
+
 /** Relaunches the record of `address` (gone from the core, or `old`: finished by the core's stop). */
 export async function relaunch(deps: RelaunchDeps, address: string, old: Terminal | undefined): Promise<void> {
   const entry = deps.store.take(address);
@@ -103,9 +112,10 @@ async function start(
 ): Promise<Started> {
   const env = { ...entry.env, [TOKEN_VAR]: token };
   const cwd = isDirectory(record.cwd) ? { cwd: record.cwd } : {};
+  const name = nameOf(entry);
   const helper = [deps.program, RESUME_EXEC, file];
   if (!record.firstProcess) {
-    const shell = await runNamed(deps, entry.name, { env, ...cwd });
+    const shell = await runNamed(deps, name, { env, ...cwd });
     const words = helper.map(quoted);
     if (execScript(shell.argv[0]) !== undefined && words.every((word) => word !== undefined)) {
       // A leading space keeps the line out of a shell history that ignores such lines.
@@ -121,5 +131,5 @@ async function start(
   // Interactive, as the core starts the shell of every new terminal: the same startup files run first.
   const script = execScript(deps.shell);
   const argv = deps.shell === undefined || script === undefined ? helper : [deps.shell, "-i", "-c", script, ...helper];
-  return { terminal: await runNamed(deps, entry.name, { argv, env, ...cwd }), typeLine: () => Promise.resolve() };
+  return { terminal: await runNamed(deps, name, { argv, env, ...cwd }), typeLine: () => Promise.resolve() };
 }
