@@ -52,19 +52,25 @@ const PROMPT_MAX = 160;
 const BARE_PROMPT_SIGIL = /^[❯›>$%#»]$/;
 /** A horizontal box rule (`────`, `━━━━`, `╌╌╌╌`) bounds a composer/box rather than holding prompt text. */
 const BOX_RULE = /^[─━╌]{10,}$/;
+/**
+ * A composer's top border carrying a label or spinner between rules (`── • Working (4s • esc to interrupt) ────`,
+ * omo's editor border) bounds the composer just as a plain box rule does.
+ */
+const LABELED_BOX_RULE = /^[─━╌]{2,}[^─━╌].*[─━╌]+$/;
 
 /**
  * The line a waiting agent asks on (#3269): the cursor's row, or the nearest non-blank one just above it, trimmed.
  * Bare prompt sigils are skipped so the card never displays a lone `>` as a question, and a horizontal rule stops the
- * upward scan so output above a framed composer is not mistaken for a prompt. None when the screen has no cursor,
- * nothing meaningful sits within reach, or the line is too long to be a question.
+ * upward scan so output above a framed composer is not mistaken for a prompt; a composer's top border with its own
+ * label inside stops it just the same (#5572). None when the screen has no cursor, nothing meaningful sits within
+ * reach, or the line is too long to be a question.
  */
 export function promptLine(screen: string, cursorRow: number | undefined): string | undefined {
   if (cursorRow === undefined) return undefined;
   const rows = screen.split("\n");
   for (let row = cursorRow; row >= Math.max(0, cursorRow - PROMPT_REACH); row -= 1) {
     const line = rows[row]?.trim() ?? "";
-    if (BOX_RULE.test(line)) break;
+    if (BOX_RULE.test(line) || LABELED_BOX_RULE.test(line)) break;
     if (line === "" || BARE_PROMPT_SIGIL.test(line)) continue;
     return line.length > PROMPT_MAX ? undefined : line;
   }
