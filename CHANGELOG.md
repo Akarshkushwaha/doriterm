@@ -11,6 +11,8 @@
 - A drag past the top or bottom edge scrolls on for as long as the pointer is there, and with Copy on selection a release
   outside the terminal copies too. (#5153)
 - A drag past the left or right side of the terminal stops at the edge of the row at the pointer's height. (#5153)
+- In Firefox with Copy on selection on, a drag that you let go left of the terminal no longer copies the lines above it.
+  (#5153)
 
 ### Known issues
 
