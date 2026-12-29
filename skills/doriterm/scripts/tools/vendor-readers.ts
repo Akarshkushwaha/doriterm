@@ -1,33 +1,19 @@
 // `bun tools/vendor-readers.ts` copies the Doriterm app's readers of agents' questions
-// (packages/protocol/src/person-asked.ts, approval-reply.ts and every file they import) to src/vendor/person-asked,
-// so this skill judges a screen and picks an option as the app and its host do without needing either. The copies are
-// byte for byte, so the type check of this folder covers them. With --check it writes nothing and fails when the app's
-// files and the copies differ.
+// (packages/protocol/src/person-asked.ts and every file it imports) to src/vendor/person-asked, so this skill judges
+// a screen as the app and its host do without needing either. The copies are byte for byte, so the type check of this
+// folder covers them. With --check it writes nothing and fails when the app's files and the copies differ.
 import { rm } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { isRaw, parseJson, rawOf, sameJson } from "../src/json.ts";
 
 const SOURCES = join(import.meta.dir, "..", "..", "..", "..", "packages", "protocol", "src");
 const OUTPUT = join(import.meta.dir, "..", "src", "vendor", "person-asked");
-const ENTRIES = ["person-asked.ts", "approval-reply.ts"];
-const INDEX = `// Written by tools/vendor-readers.ts. Do not edit.
-export { personAsked, terminalAsksPerson } from "./person-asked.ts";
-export { cutShort, drawnInPart, readAnyPrompts, readScreenPrompt } from "./approval-screen.ts";
-export { signInShown } from "./approval-sign-in.ts";
-export {
-  checkApproval,
-  markApproval,
-  waitsOnApproval,
-  type ApprovalCheck,
-  type ApprovalMark,
-} from "./approval-prompt.ts";
-export { replyFits, replyKeys, replyShown, type PromptReply } from "./approval-reply.ts";
-export type { PromptKind, PromptOption, ScreenPrompt } from "./approval-rows.ts";
-`;
+const ENTRY = "person-asked.ts";
+const INDEX = `// Written by tools/vendor-readers.ts. Do not edit.\nexport { personAsked, terminalAsksPerson } from "./${ENTRY}";\n`;
 const IMPORTED = /^(?:import|export)\b[^;]*?\bfrom "([^"]+)"/gm;
 const sha = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
-/** The entries and every file they import, types included, each by its path below the app's sources. */
+/** The entry and every file it imports, types included, each by its path below the app's sources. */
 const collect = async (file: string, seen: Map<string, string>): Promise<void> => {
   const name = relative(SOURCES, file).split("\\").join("/");
   if (seen.has(name)) return;
@@ -40,7 +26,7 @@ const collect = async (file: string, seen: Map<string, string>): Promise<void> =
 };
 
 const found = new Map<string, string>();
-await Promise.all(ENTRIES.map((entry) => collect(join(SOURCES, entry), found)));
+await collect(join(SOURCES, ENTRY), found);
 const texts = [...found, ["index.ts", INDEX] as const].toSorted(([a], [b]) => a.localeCompare(b));
 const files = Object.fromEntries(texts.map(([name, text]) => [name, sha(text)]));
 
@@ -57,7 +43,7 @@ if (process.argv.includes("--check")) {
 } else {
   await rm(OUTPUT, { recursive: true, force: true });
   await Promise.all(texts.map(([name, text]) => Bun.write(join(OUTPUT, name), text)));
-  const source = { from: ENTRIES.map((entry) => `packages/protocol/src/${entry}`), files };
+  const source = { from: `packages/protocol/src/${ENTRY}`, files };
   await Bun.write(join(OUTPUT, "SOURCE.json"), `${JSON.stringify(source, null, 2)}\n`);
   console.log(`src/vendor/person-asked holds ${found.size} files of the app`);
 }

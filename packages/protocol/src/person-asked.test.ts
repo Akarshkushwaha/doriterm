@@ -90,6 +90,25 @@ describe("a sign-in on the screen", () => {
   });
 });
 
+const personOnly = readdirSync(`${import.meta.dir}/testing/person-only-screens`);
+
+describe("a password, a token or the choice of an account on the screen", () => {
+  test.each(personOnly)("%s is for a person, whatever the program says of itself", (name) => {
+    const text = readFileSync(`${import.meta.dir}/testing/person-only-screens/${name}`, "utf8");
+    expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
+  });
+
+  test("is over once the program goes on, and words about one are none", () => {
+    for (const text of [
+      "[sudo] password for someone:\n$ ",
+      "? What account do you want to switch to? someone\n✓ Switched\n$ ",
+      "$ grep -rn password: src\nsrc/a.ts:3: password: string\n$ ",
+      "Choose an account\n$ ",
+    ])
+      expect(asked(null, text)).toBe(false);
+  });
+});
+
 describe("a question to choose from", () => {
   const whole = [
     ...recorded.filter((name) => /-question-single|-ask-(steps|boxes|typed)/.test(name)).map(screen),
