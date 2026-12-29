@@ -35,6 +35,22 @@ const TICK_MS = 10_000;
  */
 const RESTORES_PER_TICK = 3;
 
+/** Answers whether one more restore fits in the last `windowMs`, and counts it when it does. */
+export function restoreLimit(
+  max: number,
+  windowMs: number,
+  now: () => number = () => performance.now(),
+): () => boolean {
+  let taken: readonly number[] = [];
+  return () => {
+    const at = now();
+    taken = taken.filter((earlier) => at - earlier < windowMs);
+    if (taken.length >= max) return false;
+    taken = [...taken, at];
+    return true;
+  };
+}
+
 export async function docMatches(
   store: Pick<DocStore, "get">,
   current: () => JsonValue | undefined,
@@ -96,7 +112,7 @@ export function publishMeshStatusOnCore(
   let requestTick: ((written: string) => void) | undefined;
   const stopping = new AbortController();
   let leases: DocLeases | undefined;
-  let restores: readonly number[] = [];
+  const mayRestore = restoreLimit(RESTORES_PER_TICK, TICK_MS);
 
   const dropConnection = async (): Promise<void> => {
     const currentOpen = open;
@@ -234,11 +250,7 @@ export function publishMeshStatusOnCore(
     const own = watched.get(written);
     if (stopped || connection === undefined || own === undefined || leases?.holds(written) === false) return;
     void docMatches(docStoreOf(connection), own, self, written).then((same) => {
-      if (same) return undefined;
-      const now = performance.now();
-      restores = restores.filter((at) => now - at < TICK_MS);
-      if (restores.length >= RESTORES_PER_TICK) return undefined;
-      restores = [...restores, now];
+      if (same || !mayRestore()) return undefined;
       void tick();
       return undefined;
     });
