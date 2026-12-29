@@ -19,11 +19,11 @@ const SECRET_ENTRY = /* @__PURE__ */ (() => [
   /^[^\p{L}\p{N}]*(?:(?:\S+ )?(?:username|login|아이디)(?: for [^?？]*)?|e-?mail(?: address)?|이메일(?: ?주소)?) ?[:：]$/iu,
   new RegExp(String.raw`\bwhat(?:'s| is) your\b.{0,40}\b${TYPED}\b[?？:：]*$`, "iu"),
   new RegExp(
-    String.raw`^[^\p{L}\p{N}]*(?:[^\s:：]+ ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)(?: (?:for|of|to|from|on|at|again)\b[^?？,]{0,80}| [[(][^\])]*[\])]| (?:ID|again|twice|no\.?|#?\d{1,3}|\d+\/\d+|값|확인)){0,2} ?[:：›»]${REST}`,
+    String.raw`^[^\p{L}\p{N}]*(?:[^\s:：]+ ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)(?: (?:for|of|to|from|on|at|again)\b[^?？,]{0,260}| [[(][^\])]*[\])]| (?:ID|again|twice|no\.?|#?\d{1,3}|\d+\/\d+|값|확인)){0,2} ?[:：›»]${REST}`,
     "iu",
   ),
   new RegExp(
-    String.raw`^[^\p{L}\p{N}]*(?:please )?(?:enter|type|paste|input|insert|provide|confirm|repeat|retype)\b.{0,60}\b${TYPED}\b(?: (?:to|for|from|of|on|in|at|and|below|here|again|now|sent|shown|displayed|received|that|you|we)\b.{0,60})?${REST}`,
+    String.raw`^[^\p{L}\p{N}]*(?:please )?(?:enter|type|paste|input|insert|provide|confirm|repeat|retype)\b(?! keys?\b[^:：]*$).{0,60}\b${TYPED}\b(?: (?:to|for|from|of|on|in|at|and|below|here|again|now|sent|shown|displayed|received|that|you|we)\b.{0,260})?${REST}`,
     "iu",
   ),
   new RegExp(
