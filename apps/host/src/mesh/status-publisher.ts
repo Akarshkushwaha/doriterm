@@ -6,9 +6,12 @@ import {
   type MeshStatus,
   PAIRED_DEVICES_DOC,
   type PairedDevicesDoc,
+  RELAY_USAGE_DOC,
   type RelayUsageDoc,
+  SOLO_JOINS_DOC,
   type SoloJoins,
 } from "@doriface/protocol";
+import { docLeaseDir, type DocLeases, openDocLeases } from "./doc-leases.ts";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./hc-machines.ts";
 import {
   type DocStore,
@@ -25,6 +28,12 @@ import {
  * ticks and reopens it if the core restarts or a call fails.
  */
 const TICK_MS = 10_000;
+
+/**
+ * How many times in a tick's time another writer's change is put right at once; later ones wait for the next tick. A
+ * host that predates the document leases (#5583) writes over every restore, so without a bound the two never stop.
+ */
+const RESTORES_PER_TICK = 3;
 
 export async function docMatches(
   store: Pick<DocStore, "get">,
@@ -86,6 +95,8 @@ export function publishMeshStatusOnCore(
   let follow: EventFeed | undefined;
   let requestTick: ((written: string) => void) | undefined;
   const stopping = new AbortController();
+  let leases: DocLeases | undefined;
+  let restores: readonly number[] = [];
 
   const dropConnection = async (): Promise<void> => {
     const currentOpen = open;
@@ -144,10 +155,29 @@ export function publishMeshStatusOnCore(
     await refresh();
     if (stopped) return;
     const store = docStoreOf(connection);
-    await publishMeshStatus(store, current, self);
-    await publishSoloJoins(store, joins, self);
-    await publishRelayUsage(store, relayUsage, self);
-    await publishPairedDevices(store, pairedDevices, self);
+    leases ??= openDocLeases(docLeaseDir(connection.hello.core.id, core.env), log);
+    const held = leases;
+    // A host with nothing for a document gives it up and still clears its own leftover, which touches nobody else's.
+    const mine = <T>(doc: string, value: T | undefined, rank: (value: T) => number): boolean => {
+      // A stop while a write was in flight has given the documents up: none is claimed again.
+      if (stopped) return false;
+      if (value !== undefined) return held.claim(doc, rank(value));
+      held.release(doc);
+      return true;
+    };
+    // A join waiting for the person's answer outranks any number of members: nobody else shows it.
+    if (mine(MESH_STATUS_DOC, current(), (status) => status.pending.length * 1000 + status.members.length)) {
+      await publishMeshStatus(store, current, self);
+    }
+    if (mine(SOLO_JOINS_DOC, joins(), (waiting) => waiting.pending.length)) {
+      await publishSoloJoins(store, joins, self);
+    }
+    if (mine(RELAY_USAGE_DOC, relayUsage(), (doc) => (doc.uplink === undefined ? 0 : 1))) {
+      await publishRelayUsage(store, relayUsage, self);
+    }
+    if (mine(PAIRED_DEVICES_DOC, pairedDevices(), (doc) => doc.devices.length)) {
+      await publishPairedDevices(store, pairedDevices, self);
+    }
   };
 
   const runTick = async (): Promise<void> => {
@@ -202,9 +232,14 @@ export function publishMeshStatusOnCore(
   requestTick = (written) => {
     const connection = open;
     const own = watched.get(written);
-    if (stopped || connection === undefined || own === undefined) return;
+    if (stopped || connection === undefined || own === undefined || leases?.holds(written) === false) return;
     void docMatches(docStoreOf(connection), own, self, written).then((same) => {
-      if (!same) void tick();
+      if (same) return undefined;
+      const now = performance.now();
+      restores = restores.filter((at) => now - at < TICK_MS);
+      if (restores.length >= RESTORES_PER_TICK) return undefined;
+      restores = [...restores, now];
+      void tick();
       return undefined;
     });
   };
@@ -217,6 +252,7 @@ export function publishMeshStatusOnCore(
       stopped = true;
       clearTimeout(timer);
       stopping.abort(new Error("the host is stopping"));
+      leases?.releaseAll();
       follow?.close();
       follow = undefined;
       open?.close();
