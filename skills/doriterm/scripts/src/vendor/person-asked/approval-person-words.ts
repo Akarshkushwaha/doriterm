@@ -16,22 +16,27 @@ const TYPED_KO = "(?:" + SECRET_KO + "|토큰|OTP)";
 const REST = String.raw`(?:\s*[[(][^\])]*[\])])?[^\p{L}\p{N}]*$`;
 /** Words behind a secret that make a heading of the line, or a report: `Password rules:`, `Token usage:`, `Password failed:`. */
 const HEADING =
-  "(?!digits)\\p{L}{3,5}(?<!s)s|used|left|total|count|usage|type|name|length|size|limit|hash|file|field|policy|format|path|table|list|store|parser?|part|line|rule|test|bucket|budget|cost|reset|change|cache|flow|scan|prompt|guard|lock|bump|config|module|item|event|kind|tab|hook|helper|shape|order|call|expiry|error|failed|sent|saved|found|lost|kept|given|typed|set|read";
+  "(?!digits)\\p{L}{3,5}(?<!s)s|used|left|total|count|usage|type|name|length|size|limit|hash|file|field|policy|format|path|table|list|store|parser?|part|line|rule|test|bucket|budget|cost|(?:reset|change)(?! (?:codes?|keys?|PIN)\\b)|cache|flow|scan|prompt|guard|lock|bump|config|module|item|event|kind|tab|hook|helper|shape|order|call|expiry|error|failed|sent|saved|found|lost|kept|given|typed|set|read";
 /** Words behind a secret that make a sentence of it: `How the token is read:`. */
 const SENTENCE =
   "is|are|was|were|be|been|being|has|had|can|cannot|could|may|must|will|would|should|did|and|or|but|in|out|per|that|which|it|its|as|with|when|if|so|not|never|the|this|an?|by|into|than|then|via|only|still";
 const HEADING_KO =
-  "규칙|목록|개수|수|사용량|길이|정책|종류|이름|크기|한도|합계|해시|파일|처리|계산|변경|초기화|재설정|설정|관리|저장|오류|실패|만료|화면|필드|형식|검사|갱신|발급|삭제|교체|캐시|보관|테스트";
+  "규칙|목록|개수|수|사용량|길이|정책|종류|이름|크기|한도|합계|해시|파일|처리|계산|(?:변경|초기화)(?! ?(?:코드|번호|키))|관리|저장|오류|실패|만료|화면|필드|형식|검사|갱신|발급|삭제|교체|캐시|보관|테스트";
 /**
- * What may stand between the secret and the colon: whose it is, a hint in brackets, or a short word, as in `Password please:`,
+ * What may stand between the secret and the colon: whose it is, how it came, a hint in brackets, or a short word, as in `Password please:`,
  * `PIN code:`, `Vault password here:`. Any short word counts, but for those above and the `=` of code.
  */
-const BEHIND = String.raw`(?: (?:for|of|to|from|on|at|again)\b(?:[^?？,]|[?？,](?=\S)){0,300}| [[(][^\])]*[\])]|\[[^\]]* [^\]]*\]|, (?:please|now|(?:try )?again)\b| (?:required|confirmation|or option|\d+\/\d+)| (?!=|(?:${HEADING}|${SENTENCE}|${HEADING_KO})(?![\p{L}\p{N}]))\S{1,6}){0,2} ?[:：›»]${REST}`;
+const BEHIND = String.raw`(?: (?:for|of|to|from|on|at|again)\b(?:[^?？,]|[?？,](?=\S)){0,300}| [[(][^\])]*[\])]|\[[^\]]* [^\]]*\]|, (?:please|now|(?:try )?again)\b| (?:sent|given|shown) (?:to|by|via|in|on)\b[^?？,]{0,300}| (?:via|by) (?:SMS|text|phone|(?:e-?)?mail|app)\b| in (?:hex|base64)\b| (?:required|confirmation|or option|\d+\/\d+)| (?!=|(?:${HEADING}|${SENTENCE}|${HEADING_KO})(?![\p{L}\p{N}]))\S{1,6}){0,2} ?[:：›»]${REST}`;
+/** What is wrong with a secret, before it: `Error: invalid token:` is a report. */
+const WRONG = "(?:invalid|unexpected|missing|unknown|wrong|incorrect|bad|expired|empty|no|잘못된|틀린|만료된|없는)";
+const REPORT = String.raw`(?:\S+ ){0,6}${WRONG} (?:[^\s,.]+ ){0,2}(?:${TYPED}|${TYPED_KO})(?: [^\s,.]+){0,3} ?[:：]`;
 /**
- * Where a prompt begins: with the line, or behind what ended before it, as in `Sorry, try again. Password:`. There, a value
- * that opens behind the colon is code: `{ url: "", token: "" }`, `12: secrets: {`.
+ * Where a prompt begins: with the line, or behind what ended before it, as in `Sorry, try again. Password:`. There, these
+ * are none: a report, a value that opens behind the colon (`{ url: "", token: "" }`, `12: secrets: {`), a line of a file
+ * (`src/a.ts:12: token:`) and a shell in a folder (`~/token ›`).
  */
-const BEGIN = String.raw`(?:^|[:：.!?;…)\]|] (?!.*[:：] ?["'\x60{]))[^\p{L}\p{N}]*`;
+const FILE_LINE = String.raw`(?<!\.(?:[cm]?[jt]sx?|py|rs|go|rb|java|kt|swift|cs|c|h|cpp|php|md|ya?ml|json|toml|sh|txt|env):\d{1,6}(?::\d{1,5})?)`;
+const BEGIN = String.raw`(?:^|${FILE_LINE}[:：.!?;…)\]|] (?!${REPORT})(?!.*(?:[:：] ?["'\x60{]|[~/]\S* ?[›»])))[^\p{L}\p{N}]*`;
 /** The last line of a program that takes a secret, or the name that goes with one: `[sudo] password for someone:`, `새 암호:`, `? Enter your token`, or the bare word. */
 const SECRET_ENTRY = /* @__PURE__ */ (() => [
   new RegExp(
@@ -43,8 +48,12 @@ const SECRET_ENTRY = /* @__PURE__ */ (() => [
     String.raw`${BEGIN}(?:\S*[^\s:：] ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)${BEHIND}`,
     "iu",
   ),
-  // In capitals, as programs name what they ask for, it is one behind any number of words.
+  // In capitals, as programs name what they ask for, it is one behind any number of words; so is a password by itself.
   new RegExp(String.raw`(?<= )(?:Pass(?:word|phrase|code)|PASSWORD|PIN|OTP)${BEHIND}`, "u"),
+  new RegExp(
+    String.raw`(?<!\b${WRONG} )(?<=[^\s:：] )pass(?:word|phrase|code)(?: for [^?？]{0,300})? ?[:：]${REST}`,
+    "u",
+  ),
   new RegExp(
     String.raw`^[^\p{L}\p{N}]*(?:please )?(?:enter|type|paste|input|insert|provide|confirm|repeat|retype)\b(?! keys?\b[^:：]*$).{0,60}\b${TYPED}\b(?: (?:to|for|from|of|on|in|at|and|below|here|again|now|sent|shown|displayed|received|that|you|we)\b.{0,260})?${REST}`,
     "iu",
@@ -112,7 +121,7 @@ const spelled = (text: string): string => text.normalize("NFC").replaceAll(/\s+/
 const READ = 300;
 const LONG_RUN = /[^\p{L}\p{N}]{41,}/gu;
 const LONG_WORD = /\S{101,}/g;
-const PROMPT_END = /[:：›»][^\p{L}\p{N}]*$/u;
+const PROMPT_END = /* @__PURE__ */ new RegExp(`[:：›»]${REST}`, "u");
 function readings(line: string): string[] {
   const whole = line.replaceAll(LONG_RUN, (run) => run.slice(0, 20) + run.slice(-20));
   if (whole.length <= READ) return [whole];
