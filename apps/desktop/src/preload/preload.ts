@@ -1,10 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { isDictationEvent, isDictationReach, isDictationStartAnswer } from "@doriface/protocol/desktop";
 import {
   Channel,
   DICTATION_ARG,
-  isDictationEvent,
-  isDictationReach,
-  isDictationStartAnswer,
   isDirectForward,
   isDirectForwardRefused,
   isLoopbackSupport,
