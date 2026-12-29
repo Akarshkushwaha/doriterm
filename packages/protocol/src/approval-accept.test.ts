@@ -184,6 +184,13 @@ describe("what stays a person's in a terminal an agent opened", () => {
     expect(await codeOf(box.accept(["Yes"]))).toBe("accepted");
   });
 
+  test("any prompt on a screen that still shows a sign-in", async () => {
+    const page = "▔".repeat(36) + "\n  Login\n\n  Select login method:\n";
+    const box = machine(agents(), `${page}\n${BASH}`);
+    expect(await codeOf(box.accept(["Yes"]))).toBe("person_only");
+    expect(box.keys()).toEqual([]);
+  });
+
   test("a prompt that is not read whole, or of an agent that is not known", async () => {
     const part = readFileSync(
       `${import.meta.dir}/testing/claude-screens/2.1.356-36x23-bash-30lines-question-first.txt`,

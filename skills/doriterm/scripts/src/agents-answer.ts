@@ -119,12 +119,6 @@ export const answerApi = (
     given: Answer,
     comment: string | undefined,
   ): Promise<AnswerOutcome> => {
-    if (row.opener === "person")
-      throw new DoritermError(
-        "person_only",
-        `${terminal} (${row.name ?? "unnamed"}) was opened by a person, who answers what it asks; nothing was sent`,
-        "tell them which terminal waits; do not try it with exec, run, a script or hc",
-      );
     if (typeof given !== "string" && !Array.isArray(given))
       throw new DoritermError(
         "usage",

@@ -56,6 +56,13 @@ describe("a permission or a plan on the screen", () => {
   });
 });
 
+test("a dialog of Claude Code that nobody has recorded yet is for a person, by the keys at its foot", () => {
+  const known = screen("2.1.356-200x120-trust-folder.txt");
+  const unknown = known.replace("Trust this folder?", "Do something new?");
+  expect(unknown).not.toBe(known);
+  expect(WORDS.map((status) => asked(status, unknown))).toEqual(WORDS.map(() => true));
+});
+
 const signIns = readdirSync(`${import.meta.dir}/testing/sign-in-screens`);
 
 describe("a sign-in on the screen", () => {
@@ -96,6 +103,15 @@ describe("a password, a token or the choice of an account on the screen", () => 
   test.each(personOnly)("%s is for a person, whatever the program says of itself", (name) => {
     const text = readFileSync(`${import.meta.dir}/testing/person-only-screens/${name}`, "utf8");
     expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
+  });
+
+  test("is one for the key an agent found, also where the screen cut the end of its page", () => {
+    const page = readFileSync(
+      `${import.meta.dir}/testing/person-only-screens/claude-2.1.356-200x120-api-key.txt`,
+      "utf8",
+    );
+    const cut = page.slice(0, page.indexOf("  enter to confirm"));
+    expect(WORDS.map((status) => asked(status, cut))).toEqual(WORDS.map(() => true));
   });
 
   test("is over once the program goes on, and words about one are none", () => {
