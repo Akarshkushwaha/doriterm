@@ -277,6 +277,11 @@ describe("tabTitle", () => {
     ).toBe("lane doriterm-2670");
   });
 
+  test("a pane this app started from a template reads the template", () => {
+    const started = terminal({ name: "opened-a1b2c3d4e5f6", template: "reviewer", argv: ["sh", "-c", "review --all"] });
+    expect(tabTitle("", 1, undefined, started)).toBe("reviewer");
+  });
+
   test("a bare shell keeps its number even when renamed, and a program's window title alone names no tab (#2670, #466)", () => {
     expect(
       tabTitle("", 1, undefined, terminal({ argv: ["zsh", "-l"], labels: { "herdr.name": "deploy-check" } })),

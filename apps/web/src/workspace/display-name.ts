@@ -41,6 +41,11 @@ export function tabName(saved: string, sole: Terminal | undefined): string {
   return renamed !== undefined && renamed !== "" && !isHandle(renamed) ? renamed : saved;
 }
 
+/** What a terminal was started as: the name it was given, else its template. An internal handle is no name. */
+export function startedAs({ name, template }: Pick<Terminal, "name" | "template">): string | undefined {
+  return (name && !isHandle(name) ? name : template) || undefined;
+}
+
 /**
  * The one name a terminal goes by on every surface (tab, Agents card, Spaces, phone header, notifications), as Ovis
  * reads it: the rename a person gave it (the `herdr.name` label), else its agent's conversation title, else the name or
@@ -56,9 +61,8 @@ export function terminalTitle(terminal: Terminal): string {
   const window = terminal.title !== undefined && PROMPT.test(terminal.title) ? undefined : terminal.title;
   const said = conversationTitle(terminal.status?.title, program, cwd) ?? conversationTitle(window, program, cwd);
   if (said !== undefined) return said;
-  const given = terminal.name ?? "";
-  if (given !== "" && !isHandle(given)) return given;
-  if (terminal.template) return terminal.template;
+  const given = startedAs(terminal);
+  if (given !== undefined) return given;
   const folder = pathParts(cwd).at(-1) ?? cwd;
   return program === "" ? folder : `${program} · ${folder}`;
 }
