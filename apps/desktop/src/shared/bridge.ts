@@ -2,10 +2,10 @@ import type { CoreUpdateBridge, UpdateBridge } from "@doriface/protocol/desktop"
 import type { BrowserBridge } from "./browser.ts";
 import type { NoticeContext } from "@doriface/protocol";
 import type { PasteInviteAnswer, PasteTextAnswer } from "./paste-invite.ts";
-import type { LocalFilesBridge } from "./local-files.ts";
+import type { LocalFilesBridge } from "@doriface/protocol/desktop";
 import type { MeshJoinBridge } from "./mesh-join.ts";
 import type { MeshRevokeBridge } from "./mesh-revoke.ts";
-import type { OpenPathBridge } from "./open-path.ts";
+import type { OpenPathBridge } from "@doriface/protocol/desktop";
 import type { TelemetryBridge } from "./telemetry.ts";
 
 /** IPC channels between the preload and the main process. */

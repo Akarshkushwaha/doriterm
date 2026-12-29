@@ -81,6 +81,8 @@ test("a main process that answers in a form this preload does not know leaves th
   expect(await exposed.autoInstallUpdates()).toBeNull();
   expect(await exposed.setAutoInstallUpdates(true)).toBe(false);
   await expect(exposed.checkCoreUpdate()).rejects.toThrow("no core update answer");
+  expect(await exposed.localCore()).toBeNull();
+  expect(await exposed.openPath("/x", "open")).toEqual({ refused: "failed", reason: "the shell returned no answer" });
   expect(heard).toEqual([null]);
   for (const stop of stops) stop();
   ipcRenderer.invoke = () => Promise.resolve(null);
