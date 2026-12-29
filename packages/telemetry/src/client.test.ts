@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { MemoryInstallIdStore, MemoryTelemetryQueue, TelemetryClient } from "./client.ts";
 import type { HttpFetch } from "./http-transport.ts";
@@ -265,6 +265,30 @@ describe("flush while a flush is in flight", () => {
     expect(await first).toEqual({ kind: "flushed", sent: 1, remaining: 0 });
     expect(posted).toEqual(["/v1/logs"]);
   });
+});
+
+test("the flush that follows a joined one may fail without anybody waiting for it", async () => {
+  const { client, queue } = makeClient({
+    preferences: { consent: "accepted", analyticsEnabled: true, crashReportingEnabled: true },
+    featureEnabled: true,
+    fetch: async () => new Response("{}"),
+  });
+  const escaped: unknown[] = [];
+  const onEscape = (reason: unknown): void => void escaped.push(reason);
+  process.on("unhandledRejection", onEscape);
+  try {
+    const first = client.flush();
+    void client.flush();
+    spyOn(queue, "peekBatch").mockImplementation(() => {
+      throw new Error("EIO: i/o error, scandir");
+    });
+    expect(await first).toEqual({ kind: "empty" });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(escaped).toEqual([]);
+    await expect(client.flush()).rejects.toThrow("EIO");
+  } finally {
+    process.off("unhandledRejection", onEscape);
+  }
 });
 
 test("a record queued while a flush is in flight goes out in one more flush after it", async () => {
