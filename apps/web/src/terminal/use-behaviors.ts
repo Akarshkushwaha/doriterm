@@ -85,10 +85,10 @@ export function useBehaviors(
       pasteInto(element, text);
     });
     if (copyOnSelect) {
-      // A shift-drag's selection is the view's own (use-shift-drag-select.ts), not wterm's.
+      // Select all is wterm's own; what the mouse selects is held by the view (use-drag-select.ts).
       const copySelected = (): void =>
         copySelectionText(element, wt.getSelectionText() ?? heldSelection(element)?.text ?? "", trimCopy);
-      // A double or triple click is held from its press (use-multi-click-select.ts), and the browser may send no click
+      // A double or triple click is held from its press (use-drag-select.ts), and the browser may send no click
       // for it. One it left to wterm still has the browser's own word at the release: wterm selects the terminal's on the
       // click that follows, in a listener added before this one.
       // The release is heard on the window, where a drag that began here ends wherever the pointer is by then (#4486).
@@ -102,8 +102,8 @@ export function useBehaviors(
         pressed = false;
         if (event.detail < 2 || heldSelection(element) !== null) copySelected();
       };
-      // Added as each release begins, so it runs last: after focus has gone back to the input and a shift-drag, whose own
-      // listener is added at its press, has held its final range.
+      // Added as each release begins, so it runs last: after focus has gone back to the input and the drag
+      // (use-drag-select.ts) has held its final range.
       const copyLast = (): void => {
         window.removeEventListener("mouseup", onRelease);
         window.addEventListener("mouseup", onRelease, { signal, once: true });
