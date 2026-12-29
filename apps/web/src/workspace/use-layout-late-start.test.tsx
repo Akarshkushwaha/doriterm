@@ -152,6 +152,7 @@ async function openPage() {
       keys,
       listed,
       () => false,
+      shown.yieldKeyboard,
     );
     return null;
   }
