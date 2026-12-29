@@ -16,7 +16,9 @@ app
     });
     return window.loadURL(url ?? "about:blank");
   })
-  .catch(() => {
+  .catch((error) => {
+    // A spec that reloads before the first load is done ends that load; the window is fine.
+    if (error?.code === "ERR_ABORTED") return;
     console.error("Electron E2E page launch failed");
     app.exit(1);
   });
