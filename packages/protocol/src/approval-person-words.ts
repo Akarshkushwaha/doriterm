@@ -14,12 +14,17 @@ const SECRET_KO =
 const TYPED_KO = "(?:" + SECRET_KO + "|토큰|OTP)";
 /** What may stand behind the words that ask: `[input is hidden]`, `(hidden)`, `›`, stars. */
 const REST = String.raw`(?:\s*[[(][^\])]*[\])])?[^\p{L}\p{N}]*$`;
+/**
+ * A short word behind the secret: `Password please:`, `PIN code:`, `Vault password here:`. Any word counts, but for those
+ * of a heading, a sentence or code: `Password rules:`, `Token usage:`, `How the token is read:`, `const token = (…):`.
+ */
+const WORD_BEHIND = String.raw`(?!=|(?:(?!digits)\p{L}{3,5}(?<!s)s|is|are|was|were|has|had|can|may|must|and|or|but|in|out|used|left|total|per|count|usage|type|name|length|size|limit|hash|file|field|policy|format|path|table|list|store|parser|part|line|rule|test|bucket|budget|cost|규칙|목록|개수|수|사용량|길이|정책|종류|이름|크기|한도|합계|해시|파일)(?![\p{L}\p{N}]))\S{1,6}`;
 /** The last line of a program that takes a secret, or the name that goes with one: `[sudo] password for someone:`, `새 암호:`, `? Enter your token`, or the bare word. */
 const SECRET_ENTRY = /* @__PURE__ */ (() => [
   /^[^\p{L}\p{N}]*(?:(?:\S+ )?(?:username|login|아이디)(?: for [^?？]*)?|e-?mail(?: address)?|이메일(?: ?주소)?) ?[:：]$/iu,
   new RegExp(String.raw`\bwhat(?:'s| is) your\b.{0,40}\b${TYPED}\b[?？:：]*$`, "iu"),
   new RegExp(
-    String.raw`^[^\p{L}\p{N}]*(?:[^\s:：]+ ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)(?: (?:for|of|to|from|on|at|again)\b[^?？,]{0,260}| [[(][^\])]*[\])]| (?:ID|again|twice|no\.?|#?\d{1,3}|\d+\/\d+|값|확인)){0,2} ?[:：›»]${REST}`,
+    String.raw`^[^\p{L}\p{N}]*(?:[^\s:：]+ ){0,6}(?:\S*[^\p{L}\p{N}\s])?(?:${SECRET}|tokens?|secrets?|\S{0,8}${TYPED_KO}(?: ?번호)?)(?: (?:for|of|to|from|on|at|again)\b[^?？,]{0,260}| [[(][^\])]*[\])]| (?:\d+\/\d+|${WORD_BEHIND})){0,2} ?[:：›»]${REST}`,
     "iu",
   ),
   new RegExp(
@@ -83,12 +88,17 @@ const spelled = (text: string): string => text.normalize("NFC").replaceAll(/\s+/
 /**
  * How much of a last line is read, from its end, where a program asks. The core joins the rows a line was wrapped to, so one
  * can be as long as a screen holds, and the patterns take time that grows with the square of it. A longer line still counts:
- * a run of signs or spaces is shortened first, so none pushes the words out, before them or behind.
+ * a run of signs or spaces is shortened first, and then a path or an address, so none pushes the words out, before them or
+ * behind.
  */
 const ASKING_END = 300;
 const LONG_RUN = /[^\p{L}\p{N}]{41,}/gu;
-const shortened = (line: string): string =>
-  line.replaceAll(LONG_RUN, (run) => run.slice(0, 20) + run.slice(-20)).slice(-ASKING_END);
+const LONG_WORD = /\S{101,}/g;
+function shortened(line: string): string {
+  const read = line.replaceAll(LONG_RUN, (run) => run.slice(0, 20) + run.slice(-20));
+  if (read.length <= ASKING_END) return read;
+  return read.replaceAll(LONG_WORD, (word) => word.slice(0, 50) + word.slice(-50)).slice(-ASKING_END);
+}
 
 /** Whether this last line of a screen waits for a secret. */
 export function asksSecret(line: string): boolean {
