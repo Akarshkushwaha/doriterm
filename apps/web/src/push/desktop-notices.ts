@@ -20,6 +20,7 @@ import { DESKTOP_NOTICES_KEY, type NoticeStorage, parseSavedNotices, type SavedN
 import { guardedLocalStorage } from "../storage/guarded.ts";
 import { REFUSAL_REPORT_MS, retryDelay, type Schedule, timers } from "./notice-timing.ts";
 import { testRefusal } from "./test-refusal.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 export interface DesktopNoticesOptions {
   readonly bridge: NoticeBridge;
@@ -39,7 +40,7 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
  */
 export class DesktopNotices {
   readonly #options: DesktopNoticesOptions;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   readonly #trigger = new NoticeTrigger();
   #view: PushView;
   #connection: HcConnection | null = null;
@@ -73,10 +74,7 @@ export class DesktopNotices {
     this.#follow();
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   get view(): PushView {
     return this.#view;
@@ -293,7 +291,7 @@ export class DesktopNotices {
 
   #set(change: Partial<PushView>): void {
     this.#view = { ...this.#view, ...change };
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 
