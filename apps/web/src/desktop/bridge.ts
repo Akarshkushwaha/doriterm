@@ -6,7 +6,7 @@ export interface LocalHostEndpoint {
   readonly url: string;
   readonly token: string;
 }
-import type { CoreUpdateBridge, UpdateBridge } from "@doriface/protocol/desktop";
+import type { CoreUpdateBridge, LocalFilesBridge, OpenPathBridge, UpdateBridge } from "@doriface/protocol/desktop";
 import type { KeyholderRequest } from "@doriface/vault";
 import type { VaultVouch } from "../vault/mesh-vault.ts";
 
@@ -195,7 +195,9 @@ function isEndpoint(value: unknown): value is LocalHostEndpoint {
 }
 
 /** The parts of the shell whose types page and shell share. A method is absent where this system does not offer it. */
-export type DesktopShell = Partial<CoreUpdateBridge & UpdateBridge>;
+export type DesktopShell = Partial<
+  CoreUpdateBridge & LocalFilesBridge & OpenPathBridge & UpdateBridge & { readonly platform: string }
+>;
 
 export const desktopShell = (scope: object = globalThis): DesktopShell | undefined => Reflect.get(scope, "doriface");
 
