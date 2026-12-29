@@ -1,4 +1,7 @@
-import type { HcEvent, NoticeEvent, Status, Terminal } from "@doriface/protocol";
+import { machineOf } from "./address.ts";
+import { eventAddress, type HcEvent } from "./events.ts";
+import type { NoticeEvent } from "./push.ts";
+import type { Status, Terminal } from "./__generated__/hc-api.ts";
 
 /** What a status record asks a person for, if anything: input, a permission, or to look at a finished or failed turn. */
 export function noticeKindOf(status: Status | null | undefined): NoticeEvent | undefined {
@@ -14,24 +17,7 @@ export function noticeKindOf(status: Status | null | undefined): NoticeEvent | u
   }
 }
 
-/** An event's terminal as clients address it: `t7` on this core, `machine/t7` on an added one. */
-export function addressOf(event: HcEvent): string | undefined {
-  if (event.terminal === undefined) return undefined;
-  return event.machine === undefined || event.terminal.includes("/")
-    ? event.terminal
-    : `${event.machine}/${event.terminal}`;
-}
-
-/**
- * The added machine an address is on (`machine/t7`), undefined for this core's own (`t7`). Read off the address, which
- * hc always prefixes, not the event's `machine`, which hc leaves out of a status event from an added machine (#2567).
- */
-export function machineOfAddress(address: string): string | undefined {
-  const slash = address.indexOf("/");
-  return slash === -1 ? undefined : address.slice(0, slash);
-}
-
-export interface Trigger {
+export interface NoticeHit {
   readonly terminal: string;
   /** The added machine it runs on; undefined on this host's core. */
   readonly machine: string | undefined;
@@ -44,6 +30,7 @@ export const REPEAT_MS = 30_000;
 /**
  * Turns hc's status events into notices: only a change into a state that asks for someone counts. A snapshot (the
  * first, or a `missed` one) sets what each terminal is in and announces nothing, so a restart is quiet.
+ * The host runs it for web push, the desktop app on its own event feed: both come on exactly the same changes.
  */
 export class NoticeTrigger {
   readonly #kinds = new Map<string, NoticeEvent | undefined>();
@@ -56,8 +43,24 @@ export class NoticeTrigger {
     }
   }
 
-  event(event: HcEvent, now: number): Trigger | undefined {
-    const terminal = addressOf(event);
+  /** The machines with a live terminal in the feed: where an agent's notice can come from right now. */
+  machines(): readonly (string | undefined)[] {
+    const machines = new Set<string | undefined>();
+    for (const terminal of this.#kinds.keys()) machines.add(machineOf(terminal));
+    return [...machines];
+  }
+
+  /** Every terminal in a state that asks for someone, as the feed last told: live, so announced ones count too. */
+  waiting(): readonly NoticeHit[] {
+    const hits: NoticeHit[] = [];
+    for (const [terminal, kind] of this.#kinds) {
+      if (kind !== undefined) hits.push({ terminal, machine: machineOf(terminal), kind });
+    }
+    return hits;
+  }
+
+  event(event: HcEvent, now: number): NoticeHit | undefined {
+    const terminal = eventAddress(event);
     if (terminal === undefined) return undefined;
     if (event.type === "removed" || event.type === "finished") {
       this.#kinds.delete(terminal);
@@ -72,6 +75,7 @@ export class NoticeTrigger {
     const last = this.#last.get(terminal);
     if (last !== undefined && last.kind === kind && now - last.at < REPEAT_MS) return undefined;
     this.#last.set(terminal, { kind, at: now });
-    return { terminal, machine: machineOfAddress(terminal), kind };
+    // The machine is read off the address: hc leaves `machine` out of a status event from an added machine (#2567).
+    return { terminal, machine: machineOf(terminal), kind };
   }
 }
