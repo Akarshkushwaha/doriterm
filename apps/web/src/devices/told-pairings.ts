@@ -7,6 +7,14 @@ import {
   parsePairedDevicesDoc,
 } from "@doriface/protocol";
 import { boundBy, type MeshCalls, type ReadBound, REMOTE_READ_MS } from "../mesh/mesh-reader.ts";
+import type { DocHeard } from "../roster/roster.ts";
+
+/** Membership comes from this core; pairing notices come from each machine's devices document. */
+export function pairingChanges(read: () => void): DocHeard {
+  return (machine, name) => {
+    if (name === PAIRED_DEVICES_DOC || (machine === null && name === MESH_STATUS_DOC)) read();
+  };
+}
 
 /** The pairings one computer tells of. */
 export interface ToldPairings {
