@@ -183,6 +183,7 @@ export function WorkspaceRoute() {
 
 /** Why the host cannot be reached. `retryInMs`: when it is tried again, 0 while it is, null when no retry can help. */
 function FailedConnection({ error, retryInMs }: { readonly error: Error; readonly retryInMs: number | null }) {
+  const seconds = Math.round((retryInMs ?? 0) / 1000);
   const settings = (
     <Button render={<Link to="/settings" />} variant="secondary">
       Open settings
@@ -195,7 +196,7 @@ function FailedConnection({ error, retryInMs }: { readonly error: Error; readonl
       description={
         retryInMs === null
           ? hostFailure(error)
-          : `${hostFailure(error)} Trying again in ${Math.round(retryInMs / 1000)} s.`
+          : `${hostFailure(error)} Trying again ${seconds === 0 ? "now" : `in ${seconds} s`}.`
       }
       actions={
         retryInMs === null ? (
