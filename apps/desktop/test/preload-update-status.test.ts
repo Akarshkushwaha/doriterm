@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import { Channel, type DorifaceBridge } from "../src/shared/bridge.ts";
+import { Channel, DICTATION_ARG, type DorifaceBridge } from "../src/shared/bridge.ts";
 
 /** Electron's ipcRenderer as far as onUpdateStatus uses it, counting the listeners it holds. */
 const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
@@ -25,6 +25,7 @@ mock.module("electron", () => ({
     },
   },
 }));
+process.argv.push(DICTATION_ARG);
 await import("../src/preload/preload.ts");
 
 test("a first status that answers after stop reaches no listener (#2252)", async () => {
@@ -82,6 +83,10 @@ test("a main process that answers in a form this preload does not know leaves th
   expect(await exposed.setAutoInstallUpdates(true)).toBe(false);
   await expect(exposed.checkCoreUpdate()).rejects.toThrow("no core update answer");
   expect(await exposed.localCore()).toBeNull();
+  exposed.onDictationEvent?.((event) => heard.push(event));
+  for (const listener of listeners.get(Channel.dictationEvent) ?? []) listener({}, { session: 1, kind: "paused" });
+  expect(await exposed.dictationAvailable?.("en-US")).toBe("none");
+  expect(await exposed.dictationStart?.("en-US", false)).toEqual({ refused: "service" });
   expect(await exposed.openPath("/x", "open")).toEqual({ refused: "failed", reason: "the shell returned no answer" });
   expect(heard).toEqual([null]);
   for (const stop of stops) stop();
