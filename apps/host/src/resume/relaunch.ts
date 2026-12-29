@@ -71,8 +71,6 @@ function nameOf({ name, byAgent }: TerminalEntry): string | null {
   return openedByAgent({ name, argv: ["any"] }) ? `restored-${id}` : name;
 }
 
-
-
 /** Relaunches the record of `address` (gone from the core, or `old`: finished by the core's stop). */
 export async function relaunch(deps: RelaunchDeps, address: string, old: Terminal | undefined): Promise<void> {
   const entry = deps.store.take(address);
