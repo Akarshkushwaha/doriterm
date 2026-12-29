@@ -68,7 +68,7 @@ const join = (nonce: string): MeshStatus["pending"][number] => ({
   name: nonce,
   hostId: `host-${nonce}`,
   fingerprint: "aaaa-bbbb",
-  expiresAt: NOW.toISOString(),
+  expiresAt: "2099-01-01T00:00:00.000Z",
   kind: "client",
 });
 
@@ -113,10 +113,11 @@ test("a join waiting on either host is listed, written once, and left for its ow
 test("a join waiting on a host in no mesh is listed in the other host's status (#5583)", async () => {
   const session = createHcSession("dh-two-hosts-solo");
   const target = { hc: session.hc, session: session.name, env: session.env };
+  const here = { ...status, pending: [join("here")] };
   const first = publishMeshStatusOnCore(
     target,
-    () => status,
-    status.self,
+    () => here,
+    here.self,
     () => {},
     undefined,
     NEVER,
@@ -134,9 +135,7 @@ test("a join waiting on a host in no mesh is listed in the other host's status (
   );
   try {
     await solo.settled();
-    expect(nonces((await read(session)).value)).toEqual(
-      [...status.pending.map((held) => held.nonce), "alone"].toSorted(),
-    );
+    expect(nonces((await read(session)).value)).toEqual(["alone", "here"]);
     expect(first.waitsElsewhere("alone")).toBe(true);
   } finally {
     await first.stop();
