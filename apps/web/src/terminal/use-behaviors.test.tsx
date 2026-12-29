@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { RendererOptions } from "../ghostty/render-options.ts";
 import { heldSelection, holdSelection, releaseSelection } from "./held-selection.ts";
 import { type PendingPaste, useBehaviors } from "./use-behaviors.ts";
-import { useShiftDragSelect } from "./use-shift-drag-select.ts";
+import { useDragSelect } from "./use-drag-select.ts";
 
 beforeAll(() => {
   GlobalRegistrator.register();
@@ -79,17 +79,6 @@ function drop(target: HTMLElement, data: DataTransfer): Event {
 const mouse = (target: EventTarget, type: string, button = 0, detail = 1): boolean =>
   target.dispatchEvent(new MouseEvent(type, { bubbles: true, button, detail }));
 
-/** A shift press, move or release with the primary button at `x` on the one test row. */
-const shiftMouse = (type: string, target: EventTarget, x: number): boolean =>
-  target.dispatchEvent(
-    new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, shiftKey: true, clientX: x, clientY: 10 }),
-  );
-
-/** A range's box at 10 px a character from the row's left edge, as the drag's hit test reads it. */
-function rangeBox(this: Range): DOMRect {
-  return { left: this.startOffset * 10, width: (this.endOffset - this.startOffset) * 10 } as DOMRect;
-}
-
 test("dropped text is pasted, so several lines go through clipboard-paste-protection (#4486)", () => {
   const { element, unsafe, pasted } = terminal();
   const data = new DataTransfer();
@@ -146,35 +135,38 @@ test("a press on the terminal copies once at a release outside it", () => {
   expect(copied).toEqual(["ls -la"]);
 });
 
-test("a shift-drag copies the range at its release, not the one from its last move", () => {
-  const { element, copied } = terminal();
-  // One row, 10 px a character and 20 px tall, as the drag's hit test measures it.
-  const row = document.createElement("div");
-  row.className = "term-row";
-  row.textContent = "first second third";
-  element.append(row);
-  row.getBoundingClientRect = () => ({ top: 0, bottom: 20, height: 20, left: 0, right: 180 }) as DOMRect;
-  const measure = Range.prototype.getBoundingClientRect;
-  Range.prototype.getBoundingClientRect = rangeBox;
-  try {
-    const wt = { element } as unknown as WTerm;
+test("a drag copies the range at its release, not the one from its last move", () => {
+  for (const shiftKey of [false, true]) {
+    const { element, copied } = terminal();
+    const row = element.appendChild(document.createElement("div"));
+    const text = row.appendChild(document.createTextNode("first second third"));
+    /** The place in the row at 10 px a character, as the renderer reads it from the drawn cells. */
+    const drawnUnit = (x: number): Range => {
+      const at = document.createRange();
+      at.setStart(text, Math.round(x / 10));
+      return at;
+    };
+    const wt = {
+      element,
+      drawnUnit,
+      pinRange: (range: Range) => ({ range: () => range, dispose: () => undefined }),
+    } as unknown as WTerm;
     function Drag() {
-      useShiftDragSelect(wt);
+      useDragSelect(wt, () => undefined);
       return null;
     }
     const root = createRoot(document.createElement("div"));
     act(() => root.render(<Drag />));
-    shiftMouse("mousedown", element, 1);
-    shiftMouse("mousemove", window, 41);
-    const moved = heldSelection(element)?.text ?? "";
-    shiftMouse("mouseup", element, 121);
-    const released = heldSelection(element)?.text ?? "";
+    const at = (type: string, target: EventTarget, clientX: number): boolean =>
+      target.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, detail: 1, shiftKey, clientX }),
+      );
+    at("mousedown", row, 0);
+    at("mousemove", window, 40);
+    expect(heldSelection(element)?.text).toBe("firs");
+    at("mouseup", element, 120);
     act(() => root.unmount());
-    expect(moved).not.toBe("");
-    expect(released).not.toBe(moved);
-    expect(copied).toEqual([released]);
-  } finally {
-    Range.prototype.getBoundingClientRect = measure;
+    expect(copied).toEqual(["first second"]);
   }
 });
 
