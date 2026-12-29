@@ -2,6 +2,20 @@
   "version": 1,
   "models": [
     {
+      "id": "hc-shape-gzip",
+      "spec": "specs/tla/hc-shape-gzip.tla.ts",
+      "watch": [
+        "packages/crypto/src/payloads.ts",
+        "packages/crypto/src/client-flight.ts",
+        "packages/crypto/src/host-flight.ts",
+        "packages/crypto/src/secure-link.ts",
+        "packages/crypto/src/transport.ts",
+        "packages/crypto/src/shape-gzip.ts",
+        "packages/crypto/src/session-resume.ts"
+      ],
+      "description": "Only mutually capable HC peers use gzip, retaining it on resume but not on a fresh dial"
+    },
+    {
       "id": "mesh-traffic",
       "spec": "specs/tla/mesh-traffic.tla.ts",
       "watch": [

@@ -152,6 +152,7 @@ const initiator = (host: KnownHost, device: KeyPair, pairing?: PairingSecret) =>
     remoteStatic: host.hostKey,
     pairing,
     recordBatching: true,
+    shapeGzip: true,
   }) as const;
 
 async function resolveHost(target: ConnectTarget, options: DialOptions): Promise<KnownHost> {

@@ -260,6 +260,7 @@ export async function acceptE2ee(
       lanUrls: deps.lanUrls,
       rekeyInterval: deps.rekeyInterval,
       recordBatching: true,
+      shapeGzip: true,
       suite: deps.suite?.hostSuite(),
       answerEarly: (early, session) => {
         if (isHelloLine(early)) deps.preparedHello?.answer(session);

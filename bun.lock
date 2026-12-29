@@ -182,6 +182,7 @@
         "@noble/curves": "2.5.1",
         "@noble/hashes": "2.5.1",
         "@noble/post-quantum": "0.8.0",
+        "fflate": "0.8.4",
       },
     },
     "packages/ghostty-wasm": {

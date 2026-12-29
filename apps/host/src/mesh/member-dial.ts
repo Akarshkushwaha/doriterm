@@ -66,6 +66,7 @@ async function dialOnce(
     remoteStatic: base64urlDecode(member.noisePub),
     stream,
     recordBatching: true,
+    shapeGzip: stream === "hc",
     suite,
   });
 }
