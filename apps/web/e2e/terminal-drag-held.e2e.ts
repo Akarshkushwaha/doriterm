@@ -32,9 +32,12 @@ async function printed(page: Page, output: string, last: string, webgl = false) 
   return { terminal, copied: () => page.evaluate(() => Reflect.get(window, "copies") as string[]) };
 }
 
-/** The point `cells` cells into the drawn line that starts with `text`. */
-const on = (terminal: Locator, text: string, cells: number): Promise<{ x: number; y: number }> =>
-  terminal.evaluate(
+/** The point `cells` cells into the line that starts with `text`, once it is drawn: the typed command holds it too. */
+async function on(terminal: Locator, text: string, cells: number): Promise<{ x: number; y: number }> {
+  await expect
+    .poll(async () => (await terminal.locator(".term-row").allTextContents()).some((line) => line.startsWith(text)))
+    .toBe(true);
+  return terminal.evaluate(
     (element, at) => {
       const row = [...element.querySelectorAll(".term-row")].find((each) => each.textContent?.startsWith(at.text));
       if (row === undefined) throw new Error(`no line starts with ${at.text}`);
@@ -44,6 +47,7 @@ const on = (terminal: Locator, text: string, cells: number): Promise<{ x: number
     },
     { text, cells },
   );
+}
 type Point = { readonly x: number; readonly y: number };
 async function drag(page: Page, from: Point, to: Point): Promise<void> {
   await page.mouse.move(from.x, from.y);
