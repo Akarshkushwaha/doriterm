@@ -35,8 +35,8 @@ export type SendOptions = {
   /** Deliver once: a key this terminal already took makes the send `duplicate` and types nothing. */
   readonly key?: string;
   /**
-   * The exact label of the row this text goes into, of a prompt that takes typed words. Goes with `expect` alone; else as
-   * `accept`.
+   * For a prompt with a row that takes typed words: that row's exact label, and the text goes into it. The rules of
+   * `accept()` hold; of the other options only `expect` goes with it.
    */
   readonly accept?: string;
 };

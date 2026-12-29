@@ -186,7 +186,7 @@ export const sessionsApi = (deps: Deps, caller: string | undefined) => {
     });
   const run = async (row: Restorable): Promise<string> => {
     const params = compact({
-      // Hc would tell only who restored it: this name says it goes on for a person's (openedByAgent).
+      // The core shows only who restored it. This name says that it goes on for a person's (openedByAgent).
       name:
         row.protected || row.name.startsWith("restored-")
           ? `restored-${randomBytes(6).toString("hex")}`

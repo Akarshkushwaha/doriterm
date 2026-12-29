@@ -233,6 +233,12 @@ describe("the prompt it was chosen on", () => {
     expect(box.keys()).toEqual([]);
   });
 
+  test("one its program has not spoken of yet is worth another call, not a person", async () => {
+    const box = machine({ ...agents(), status: null }, TRUST);
+    expect(await codeOf(box.accept([YES]))).toBe("unread");
+    expect(box.keys()).toEqual([]);
+  });
+
   test("another one by the time of the keys: nothing is pressed, whatever its rows say", async () => {
     const box = machine(agents(), BASH, null);
     const doc = box.core.doc.bind(box.core);

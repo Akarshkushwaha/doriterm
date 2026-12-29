@@ -100,7 +100,7 @@ Fanout:
     - The screen is read before and after. The option's own keys go in once, only while the prompt that was read still stands, and never beside a person who answers it from the app.
     - Only in a terminal an agent opened: `parent` is set, or it has a name of its own. `opened-*` (the app), `restored-*`, `moved-*`, `mv-*`, a template under the template's own name, and one with neither name nor parent are not. Labels play no part. This SDK names what it starts outside a terminal without a name `spawned-<hex>`.
     - A sign-in, a password, an account and a purchase are a person's in EVERY terminal.
-    - Refusals, nothing typed: `option_missing` (the message lists the options), `person_only`, `not_open` (another prompt by now, or none), `screen_unread`. `not_closed` (`outcome_unknown`): the keys went in or may have; read the screen, never repeat it blind.
+    - Refusals, nothing typed: `option_missing` (the message lists the options), `person_only`, `not_open` (another prompt by now, or none), `screen_unread` (no look possible, or the program has not reported its prompt yet: call again). `not_closed` (`outcome_unknown`): the keys went in or may have; read the screen, never repeat it blind.
     - A row that takes typed words: `term.send("MongoDB", { accept: "Type something else" })`. `term.keys("1", { accept: "Yes" })` presses only when those are that option's own keys.
     - On another machine its own host judges the keys once more: one older than this rule refuses with `person_only` until it is updated.
     - CLI and MCP: `terminals accept --address t3 --option "Yes"` (`--text` for a row that takes words).

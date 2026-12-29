@@ -3,7 +3,7 @@ import { type ApprovalCore, liveScreen } from "./approval-live.ts";
 import { type ApprovalMark, approvalKey, markApproval, waitsOnApproval } from "./approval-prompt.ts";
 import { MAX_TYPED_ANSWER, type PromptReply, replyKeys, typedAnswer } from "./approval-reply.ts";
 import { personOnlyPrompt, personOnlyShown } from "./approval-sign-in.ts";
-import { readScreenPrompt, type ScreenPrompt } from "./approval-screen.ts";
+import { readAnyPrompts, readScreenPrompt, type ScreenPrompt } from "./approval-screen.ts";
 import { isJsonObject } from "./json.ts";
 import { HcRpcError } from "./jsonrpc.ts";
 import { personAsked } from "./person-asked.ts";
@@ -73,6 +73,9 @@ function acceptable(terminal: Terminal, screen: string): ApprovalMark {
     throw persons("nothing the core keeps shows that an agent opened this terminal, so a person answers in it");
   if (personOnlyShown(screen)) throw persons("a sign-in, a password or the choice of an account is a person's");
   const mark = markApproval(terminal, screen);
+  // Claude Code draws its first question a moment before its first word about itself.
+  if (mark === undefined && terminal.status == null && readAnyPrompts(screen).length > 0)
+    throw new AcceptRefused("unread", `the program has not said yet that it waits; ${NOTHING}`);
   if (mark === undefined)
     throw personAsked(terminal, screen)
       ? persons("what this terminal asks cannot be read whole, so a person answers it")
