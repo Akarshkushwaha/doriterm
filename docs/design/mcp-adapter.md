@@ -94,9 +94,12 @@ exact label on the live screen, presses the prompt's own keys while that prompt 
 the label names, when that row takes words. A sign-in, a password, an account and a purchase stay a person's in every
 terminal, and so does every prompt in a terminal the app opened or whose opener nothing shows. herdr-core records no
 opener: `openedByAgent` (`packages/protocol/src/terminal-opener.ts`) goes by the parent and the name it fixes at the start,
-never by a label, and `run` gives a terminal without a name one (`spawned-<hex>`). A program the host starts again after the
-core lost it goes on under its name, or as `restored-<hex>` where that name would pass for an agent's. For a terminal of another machine the
-keys carry the label and the prompt they were chosen on, and that machine's host judges them again on its own core.
+never by a label or `keep`, which any call may change. The app names every terminal it starts `opened-<hex>`, a template's
+too, and `run` gives a terminal without a name one (`spawned-<hex>`). What may only stand in for a lost program (a shell
+without a command, the host's `resume-exec`) counts as nobody's, unless a parent or `spawned-` says otherwise. The host
+notes at the first look whose a terminal is: when it starts the program again, an agent's goes on as `spawned-<name>` and
+another's as `restored-<hex>`. For a terminal of another machine the keys carry the label and the prompt they were chosen
+on, and that machine's host judges them again on its own core.
 
 `read` is always held, and alone for a device no pairing gave more to. A device paired with `--mcp` opens the MCP stream
 only. A mesh client (`mcp join`) may do what a member may. A refused call names the scope it needs and how to pair again,

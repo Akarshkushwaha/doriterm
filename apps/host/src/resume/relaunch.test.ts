@@ -119,11 +119,17 @@ test.each([
   expect(openedByAgent(again)).toBe(false);
 });
 
-test("an agent's own keeps its name and stays the agent's", async () => {
-  for (const facts of [{ name: "review" }, { name: "claude", template: "claude", parent: "t9" }]) {
+test.each([
+  ["with a name", { name: "review" }, /^spawned-review$/],
+  ["with hc's longest name", { name: "r".repeat(32) }, /^spawned-r{24}$/],
+  ["from a template, by its parent", { name: "claude", template: "claude", parent: "t9" }, /^spawned-claude$/],
+  ["by its parent alone", { name: null, parent: "t9" }, /^spawned-[0-9a-f]{12}$/],
+  ["our tools named", { name: "spawned-0a1b2c3d4e5f" }, /^spawned-0a1b2c3d4e5f$/],
+])("an agent's own, %s, stays the agent's", async (_, facts, name) => {
+  for (const record of [RECORD, { ...RECORD, firstProcess: false }]) {
     // oxlint-disable-next-line no-await-in-loop -- one after another
-    const again = await startedAgain(facts);
-    expect(again.name).toBe(facts.name);
+    const again = await startedAgain(facts, record);
+    expect(again.name).toMatch(name);
     expect(openedByAgent(again)).toBe(true);
   }
 });

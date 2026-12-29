@@ -1,6 +1,6 @@
 // A terminal as the app's readers take it (src/vendor/person-asked), from a reply of the core.
 import { DoritermError } from "./errors.ts";
-import { count, flag, isRaw, list, text, type Raw } from "./json.ts";
+import { count, isRaw, list, text, type Raw } from "./json.ts";
 import { labelsOf } from "./terminals.ts";
 import { openedByAgent, type StartFacts, type Terminal } from "./vendor/person-asked/index.ts";
 
@@ -26,7 +26,6 @@ const startFacts = (raw: Raw): StartFacts => ({
   name: text(raw, "name") ?? null,
   parent: text(raw, "parent") ?? null,
   template: text(raw, "template") ?? null,
-  keep: flag(raw, "keep"),
   argv: list(raw, "argv").filter((word) => typeof word === "string"),
 });
 

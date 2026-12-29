@@ -43,8 +43,8 @@ export function tabName(saved: string, sole: Terminal | undefined): string {
 
 /**
  * The one name a terminal goes by on every surface (tab, Agents card, Spaces, phone header, notifications), as Ovis
- * reads it: the rename a person gave it (the `herdr.name` label), else its agent's conversation title, else the name it
- * was started with, else `program · folder`. Internal handles (`opened-`, `restored-`, `spawned-`, raw ids) never show.
+ * reads it: the rename a person gave it (the `herdr.name` label), else its agent's conversation title, else the name or
+ * the template it was started with, else `program · folder`. Internal handles (`opened-`, `restored-`, `spawned-`, raw ids) never show.
  */
 export function terminalTitle(terminal: Terminal): string {
   const renamed = terminal.labels[TITLE_LABEL];
@@ -58,6 +58,7 @@ export function terminalTitle(terminal: Terminal): string {
   if (said !== undefined) return said;
   const given = terminal.name ?? "";
   if (given !== "" && !isHandle(given)) return given;
+  if (terminal.template) return terminal.template;
   const folder = pathParts(cwd).at(-1) ?? cwd;
   return program === "" ? folder : `${program} · ${folder}`;
 }

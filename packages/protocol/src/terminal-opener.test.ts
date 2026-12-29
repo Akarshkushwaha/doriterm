@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { openedByAgent } from "./terminal-opener.ts";
 
 const PARENT = { parent: "t1" };
-const KEPT = { name: "claude", keep: true };
+/** A person's template from an app that gave it the template's name, after its program was lost. */
+const LOST = { name: "claude", template: null };
 
 describe("who opened a terminal, by what the core fixes at its start", () => {
   test.each([
@@ -15,15 +16,23 @@ describe("who opened a terminal, by what the core fixes at its start", () => {
     ["another terminal, from a template", { ...PARENT, template: "claude" }, true],
     ["a starter that named it", { name: "review" }, true],
     ["a starter that named it, from a template", { name: "review", template: "claude" }, true],
-    ["the app, from a template: its name is the template's", { name: "claude", template: "claude" }, false],
+    ["an older app, from a template: its name is the template's", { name: "claude", template: "claude" }, false],
     ["a template, and nobody says whose", { template: "claude" }, false],
-    ["a kept one the core brought back in place: its template is gone", { ...KEPT, argv: ["/bin/sh"] }, false],
-    ["the same, with the shell's own options", { ...KEPT, argv: ["zsh", "-l"] }, false],
-    ["the same, on Windows", { ...KEPT, argv: ["C:\\Windows\\System32\\cmd.exe"] }, false],
-    ["the same, started from a terminal", { ...KEPT, ...PARENT, argv: ["/bin/sh"] }, true],
-    ["a starter that named it and keeps it", { ...KEPT, argv: ["claude"] }, true],
-    ["a starter that named it and keeps it, by a shell line", { ...KEPT, argv: ["sh", "-c", "claude"] }, true],
-    ["a starter that named a shell and does not keep it", { name: "build", argv: ["bash"] }, true],
+    ["one the core brought back in place: its template is gone", { ...LOST, argv: ["/bin/sh"] }, false],
+    ["the same, with the shell's own options", { ...LOST, argv: ["zsh", "-l"] }, false],
+    ["the same, a shell set with its own files", { ...LOST, argv: ["bash", "--rcfile", "/x/rc"] }, false],
+    ["the same, on Windows", { ...LOST, argv: ["C:\\Windows\\System32\\cmd.exe"] }, false],
+    ["the same, started from a terminal", { ...LOST, ...PARENT, argv: ["/bin/sh"] }, true],
+    ["one a host started again", { ...LOST, argv: ["/x/doriterm-host", "resume-exec", "/x/launch/1"] }, false],
+    [
+      "the same, through the person's shell",
+      { ...LOST, argv: ["/bin/zsh", "-i", "-c", 'exec "$0" "$@"', "/x/doriterm-host", "resume-exec", "/x/launch/1"] },
+      false,
+    ],
+    ["one that shows no program", { ...LOST, argv: [] }, false],
+    ["a starter that named it, by a shell line", { name: "build", argv: ["sh", "-c", "claude"] }, true],
+    ["the same, on Windows", { name: "build", argv: ["cmd.exe", "/c", "claude"] }, true],
+    ["a shell our own tools named for an agent", { name: "spawned-0a1b2c3d4e5f", argv: ["bash"] }, true],
     ["nobody says", { name: null, parent: null, template: null }, false],
     ["nobody says, with empty words", { name: "", parent: "" }, false],
   ] as const)("%s", (_, facts, expected) => {

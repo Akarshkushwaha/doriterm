@@ -57,14 +57,21 @@ async function runNamed(deps: RelaunchDeps, name: string | null, params: object)
   return deps.connection.call("terminal.run", params);
 }
 
+/** hc's longest name. */
+const MAX_NAME = 32;
+
 /**
- * The name to relaunch under: its own, so that it goes on being found by it, unless that would make another's terminal
- * look like an agent's (`openedByAgent`), since neither its parent nor its template comes back with it.
+ * The name to relaunch under. Neither its parent nor its template comes back, so the name alone says whose it is
+ * (`openedByAgent`): an agent's keeps its own behind `spawned-`, another's says that it goes on for one. One the app or
+ * an earlier relaunch named keeps its name, by which its pane finds it.
  */
 function nameOf({ name, byAgent }: TerminalEntry): string | null {
-  const looksLikeAgents = openedByAgent({ name, argv: [] });
-  return byAgent || !looksLikeAgents ? name : `restored-${crypto.randomUUID().slice(-12)}`;
+  const id = crypto.randomUUID().slice(-12);
+  if (byAgent) return name?.startsWith("spawned-") === true ? name : `spawned-${name ?? id}`.slice(0, MAX_NAME);
+  return openedByAgent({ name, argv: ["any"] }) ? `restored-${id}` : name;
 }
+
+
 
 /** Relaunches the record of `address` (gone from the core, or `old`: finished by the core's stop). */
 export async function relaunch(deps: RelaunchDeps, address: string, old: Terminal | undefined): Promise<void> {

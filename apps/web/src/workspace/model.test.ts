@@ -353,6 +353,12 @@ describe("terminalTitle", () => {
     );
   });
 
+  test("a template this app started goes by the template, as when it had that name", () => {
+    const started = { name: "opened-a1b2c3d4e5f6", template: "claude", argv: ["sh", "-c", "claude"] };
+    expect(terminalTitle(terminal(started))).toBe("claude");
+    expect(terminalTitle(terminal({ ...started, title: "Fix login" }))).toBe("Fix login");
+  });
+
   test("the subtitle says what the agent does now, never its title a second time", () => {
     const agent = toAgent(terminal({ status: { ...omo, title: "OmO - Ship it - lo" } }), 0);
     expect(agent.name).toBe("Ship it");
