@@ -122,17 +122,28 @@ for (const [what, text] of [
     await ready.dblclick({ position: { x: 10, y: 8 } });
     const selected = terminal.locator(".term-selection-cells > *");
     await expect(selected.first()).toBeAttached();
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.insertText", { text });
+    await page.keyboard.insertText(text);
     await expect(selected).toHaveCount(0);
 
     // Composed first, as dictation does: the selection stays until the text is committed.
     await ready.dblclick({ position: { x: 10, y: 8 } });
     await expect(selected.first()).toBeAttached();
-    await cdp.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
-    await expect(terminal.getByRole("textbox")).toHaveValue(new RegExp(`${text}$`));
+    const field = terminal.getByRole("textbox");
+    if (page.context().browser()?.browserType().name() === "chromium") {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    } else {
+      // Only Chromium can be driven to compose: elsewhere the events are made by hand.
+      await replay(field, [
+        { kind: "compositionstart" },
+        { kind: "compositionupdate", data: text },
+        { kind: "edit", inputType: "insertCompositionText", data: text, composing: true, from: 0, to: 0 },
+      ]);
+    }
+    await expect(field).toHaveValue(new RegExp(`${text}$`));
     await expect(selected.first()).toBeAttached();
-    await cdp.send("Input.insertText", { text });
+    if (page.context().browser()?.browserType().name() === "chromium") await page.keyboard.insertText(text);
+    else await replay(field, [{ kind: "compositionend", data: text }]);
     await expect(selected).toHaveCount(0);
   });
 }
