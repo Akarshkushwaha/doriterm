@@ -1,3 +1,4 @@
+import { asksAccount, asksSecret, isPersonsMatter } from "./approval-person-words.ts";
 import { lastIndex, ruleAt, type ScreenPrompt } from "./approval-rows.ts";
 
 /** Codex heads each page of its sign-in with this, and nothing else. */
@@ -20,18 +21,14 @@ function signInShown(screen: string): boolean {
   );
 }
 
-const SECRET = String.raw`(?:password|passphrase|passcode|PIN|(?:API|access|auth|authentication) (?:key|token)|(?:login|one-time|verification) code)`;
-/** The last line of a program that takes a secret: `[sudo] password for someone:`, `? Paste your authentication token:`. */
-const SECRET_ENTRY = new RegExp(String.raw`\b${SECRET}\b[^?]*:\s*[*•]*$`, "i");
-const ACCOUNT = /\b(?:which|what|select|choose|pick|switch|use)\b.{0,60}\b(?:account|organi[sz]ation)s?\b/i;
 const LIST_CURSOR = /^\s*[❯›>]\s/;
 
 /** Whether the program asks for a secret on the last line, or for an account from a list that ends the screen. */
 function entryShown(lines: readonly string[]): boolean {
   const end = lastIndex(lines, (line) => line !== "");
-  if (SECRET_ENTRY.test(lines[end] ?? "")) return true;
+  if (asksSecret(lines[end] ?? "")) return true;
   const list = lines.slice(lastIndex(lines, (line) => line === "", end) + 1, end + 1);
-  const asked = list.findIndex((line) => ACCOUNT.test(line));
+  const asked = list.findIndex(asksAccount);
   return asked !== -1 && list.slice(asked + 1).some((line) => LIST_CURSOR.test(line));
 }
 
@@ -42,21 +39,9 @@ function entryShown(lines: readonly string[]): boolean {
 export const personOnlyShown = (screen: string): boolean =>
   signInShown(screen) || entryShown(screen.split("\n").map((line) => line.trimEnd()));
 
-const PERSONS_WORDS = [
-  ACCOUNT,
-  /^(?:log|sign) ?in\b|\b(?:want|like|need) to (?:log|sign) ?in\b/i,
-  new RegExp(String.raw`\b(?:enter|paste|type|provide|share|give|use)\b.{0,40}\b${SECRET}\b`, "i"),
-  /\b(?:buy|purchase|pay|subscribe)\b.{0,60}(?:[$€£₩]|\b(?:plan|credits?|subscription|licen[cs]e|seats?|now)\b)/i,
-  /\bupgrade\b.{0,40}(?:[$€£₩]|\b(?:plan|subscription|tier|Pro|Max|Plus)\b)/i,
-  /\b(?:confirm|complete|make|add)\b.{0,20}\b(?:purchase|payment|checkout)\b/i,
-  /[$€£₩]\s?\d[\d,.]*\s*(?:\/|per|a)\s*(?:mo|month|year|yr|seat|user)\b/i,
-];
-
 /**
  * Whether a prompt an agent drew asks for one of these, or to buy something. Its question and its rows say so; the
  * command, file or plan it is about may hold any words.
  */
 export const personOnlyPrompt = ({ question, options }: Pick<ScreenPrompt, "question" | "options">): boolean =>
-  [question, ...options.flatMap(({ label, detail }) => [label, detail ?? ""])].some((text) =>
-    PERSONS_WORDS.some((words) => words.test(text)),
-  );
+  [question, ...options.flatMap(({ label, detail }) => [label, detail ?? ""])].some(isPersonsMatter);

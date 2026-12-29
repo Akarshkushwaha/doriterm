@@ -145,6 +145,9 @@ describe("what stays a person's in a terminal an agent opened", () => {
   test.each([
     "claude-2.1.356-200x120-api-key",
     "sudo-password",
+    "sudo-password-ko",
+    "passwd-password-ko",
+    "su-password-ko",
     "passwd-password",
     "ssh-password",
     "ssh-key-passphrase",
@@ -168,6 +171,13 @@ describe("what stays a person's in a terminal an agent opened", () => {
     ["a password", "Enter your password to go on", "Skip"],
     ["a purchase", "The plan is used up. Go on?", "Upgrade to the Max plan"],
     ["a price", "How should it go on?", "Add 5 seats for $20/month"],
+    ["a purchase in Korean", "결제할까요?", "예"],
+    ["a purchase in a Korean answer", "사용량을 다 썼습니다. 어떻게 할까요?", "유료 플랜으로 업그레이드"],
+    ["a price in Korean", "어떻게 할까요?", "월 29,000원에 계속하기"],
+    ["the choice of an account in Korean", "어느 계정으로 할까요?", "개인"],
+    ["a sign-in in Korean", "레지스트리에 로그인할까요?", "예"],
+    ["a password in Korean", "비밀번호를 입력하세요", "건너뛰기"],
+    ["a password in Korean, its syllables as letters", "비밀번호를 입력하세요".normalize("NFD"), "건너뛰기"],
   ])("%s, asked as an ordinary question", async (_, question, label) => {
     const text = CHOICE.replace("Which database should it use?", question).replace("Postgres", label);
     const box = machine(agents(QUESTION), text);
@@ -175,6 +185,20 @@ describe("what stays a person's in a terminal an agent opened", () => {
     expect(box.keys()).toEqual([]);
     const ordinary = machine(agents(QUESTION), CHOICE.replace("Postgres", "Use the pay table"));
     expect(await codeOf(ordinary.accept(["Use the pay table"]))).toBe("accepted");
+  });
+
+  test.each([
+    ["결제 모듈을 어디에 둘까요?", "src/pay"],
+    ["비밀번호 입력 화면을 만들까요?", "예"],
+    ["계정 테이블에 열을 추가할까요?", "예"],
+    ["로그인 화면의 색은?", "파랑"],
+    ["암호화 방식을 고르세요", "AES-256"],
+    ["Which token bucket size should it use?", "100"],
+    ["Where does the password hash go?", "In the account table"],
+  ])("%s is a question about the work, and stays the agent's", async (question, label) => {
+    const text = CHOICE.replace("Which database should it use?", question).replace("Postgres", label);
+    const box = machine(agents(QUESTION), text);
+    expect(await codeOf(box.accept([label]))).toBe("accepted");
   });
 
   test("a command may name a purchase or a password: its question does not", async () => {

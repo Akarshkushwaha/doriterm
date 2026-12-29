@@ -114,12 +114,33 @@ describe("a password, a token or the choice of an account on the screen", () => 
     expect(WORDS.map((status) => asked(status, cut))).toEqual(WORDS.map(() => true));
   });
 
+  test.each([
+    "암호:",
+    "새 비밀번호 다시 입력: ",
+    "비밀번호를 입력하세요",
+    "[sudo] me의 암호:",
+    "인증 코드：",
+    "Enter OTP:",
+    "Token:",
+    "? Token: ****",
+    "Password",
+    "Enter your password",
+  ])("%s, on the last line, is a secret", (line) => {
+    expect(WORDS.map((status) => asked(status, `$ run\n${line}`))).toEqual(WORDS.map(() => true));
+  });
+
   test("is over once the program goes on, and words about one are none", () => {
     for (const text of [
       "[sudo] password for someone:\n$ ",
       "? What account do you want to switch to? someone\n✓ Switched\n$ ",
       "$ grep -rn password: src\nsrc/a.ts:3: password: string\n$ ",
       "Choose an account\n$ ",
+      "[sudo] me의 암호:\n$ ",
+      "비밀번호를 입력하세요\n~/work $ ",
+      "tests/token.test.ts: 3 pass",
+      "비밀번호 해시는 users 표에 둡니다.",
+      "암호화를 마쳤습니다",
+      "The password is stored as a hash.",
     ])
       expect(asked(null, text)).toBe(false);
   });
