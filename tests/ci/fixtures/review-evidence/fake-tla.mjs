@@ -42,15 +42,35 @@ const holdPipes = () => {
 };
 
 export const formatValue = (value) => JSON.stringify(value);
+export const parseConfig = () => ({ checkDeadlock: false });
 
 export async function compile({ source, fileName }) {
-  return { behavior: source.trim(), spec: basename(fileName, ".tla.ts") };
+  return { behavior: source.trim(), spec: basename(fileName, ".tla.ts"), config: "CHECK_DEADLOCK FALSE\n" };
 }
 
-export async function check({ behavior, spec }) {
+export async function check({ behavior, spec, config }) {
   record(`check ${process.pid} ${spec}`);
   switch (behavior) {
     case "pass":
+      return PASS;
+    case "vacuous":
+      return { status: "success", generatedStates: 0, distinctStates: 0, depth: 0 };
+    case "terminal":
+      if (config?.checkDeadlock === true) {
+        return {
+          status: "deadlock",
+          generatedStates: 2,
+          distinctStates: 2,
+          depth: 1,
+          violation: {
+            name: "deadlock",
+            trace: [
+              { action: "Init", state: { done: false } },
+              { action: "stop", state: { done: true } },
+            ],
+          },
+        };
+      }
       return PASS;
     case "violation":
       return VIOLATION;

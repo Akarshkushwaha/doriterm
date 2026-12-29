@@ -6,12 +6,29 @@ stays the source of truth: the mirror copies a published release into a private 
 
 ## What a tag does
 
+Tag a commit only once CI and From zero have both passed on that very commit: on the push to dev that brought the version
+bump, or by hand on a release branch (below). `release.yml` refuses any other tag before it builds
+(`.github/scripts/release-gate.ts`, which also runs by hand with a commit sha and the tag). Every job must have passed, a
+skipped one has not, and the commit must hold the last release, the highest version tag beside its own, published or
+not. An older line, a hotfix that leaves out the last release, is therefore refused. If a tag came too early, re-run its
+failed `Version` job when both are green.
+
+Tag the next version only when the one before is public. Once a newer version is tagged, the gate refuses an older release
+that is started again as a whole; "Re-run failed jobs" keeps its passed `Version` job.
+
+A release from dev: merge nothing else until its CI and From zero have ended. A push soon after makes the older run skip its
+later jobs, and running it again skips them again. The version bump changes `bun.lock`, so its push runs every macOS job.
+
 `release.yml` builds a `vX.Y.Z` tag into a draft, smoke-tests each platform's files on Linux, macOS and Windows as soon
 as they are built (the draft's `SHA256SUMS.txt` must then list the very bytes the smokes tested, #3846), signs the draft's
 `SHA256SUMS.txt` (the `Sign the draft's checksums` job, in the `release-mirror-staging` environment, which attaches
 `SHA256SUMS.txt.sig` to the draft), publishes it, and then runs the `Mirror to get.doriterm.com` job. Publish waits for
 the sign job and refuses a draft without `SHA256SUMS.txt.sig`, so no release is ever public unsigned (#2297); install.sh
 refuses a release from v0.1.18 on that has no signature. If the sign job fails, re-run it; the draft stays a draft.
+Before any re-run, look at what the new attempt starts: `Draft release` replaces every file of the draft.
+
+Write what a release says into the changelog before the tag. An edit of a draft through the API must send `tag_name` along:
+without it GitHub takes the tag's name off the draft (#5267).
 
 The mirror job:
 
@@ -40,6 +57,60 @@ the draft and skips the mirror, since the staging environment holds the real sig
 reproducible and a mirrored file is never replaced, so a second dispatch of the same version fails against the staging
 bucket: try again with a new prerelease version, or empty that version's folder in the staging bucket first.
 
+## A release branch
+
+A release with only its own changes is prepared on `release/vX.Y.Z`, and dev stays open. A push there starts nothing and
+deploys nothing. CI and From zero, started by hand, run every job a push to dev runs, and the gate takes them only from the
+branch named after the tag, never over a run of dev that failed.
+
+1. Cut it from the last tag and bring in each change with its own commits:
+
+   ```sh
+   git fetch origin --tags && git switch -c release/vX.Y.Z vLAST
+   git cherry-pick -x <commits>       # of a merge on dev: git cherry-pick -x -m 1 <merge>
+   ```
+
+   Workflows are read from this branch: one cut from a tag before #5511 has to take that change as well.
+
+2. Set the version and write the changelog, then push:
+
+   ```sh
+   (cd apps/desktop && bun pm pkg set version=X.Y.Z)
+   bun install && bun .github/scripts/changelog-assemble.ts
+   git add -A && git commit -m "release: vX.Y.Z" && git push origin release/vX.Y.Z
+   ```
+
+3. Run both workflows on it. After another push, start them again:
+
+   ```sh
+   gh workflow run ci.yml --ref release/vX.Y.Z && gh workflow run from-zero.yml --ref release/vX.Y.Z
+   ```
+
+4. Tag that very commit once `bun .github/scripts/release-gate.ts <sha> vX.Y.Z` passes.
+
+5. Bring it back to dev the same day, with a pull request that is merged, not squashed. dev then holds the commits that
+   shipped, with the version and the changelog, and the gate refuses every later release that lacks them:
+
+   ```sh
+   git fetch origin --tags && git switch -c back/vX.Y.Z origin/dev && git merge --no-ff --no-commit vX.Y.Z
+   # what this release told is not told again
+   git log --diff-filter=D --no-renames --name-only --format= vLAST..vX.Y.Z -- changes/unreleased |
+     while read -r note; do [ -z "$note" ] || git rm -q --ignore-unmatch -- "$note"; done
+   git commit --no-edit
+   ```
+
+   After its merge, `git fetch && git merge-base --is-ancestor vX.Y.Z origin/dev && echo held` says so.
+
+What runs after publishing starts from the tag, since dev may hold a newer script than the release understands:
+`gh workflow run update-check.yml --ref vX.Y.Z -f old=LAST -f new=X.Y.Z`. Only the mirror, channel and core workflows start on
+dev, where their keys are.
+
+## When InstaBox starts no Mac
+
+The macOS build and the arm64 smoke run on InstaBox. Before tagging, set the repository variable
+`DORITERM_RELEASE_MAC_RUNNERS` to `blacksmith` to run both on Blacksmith; delete it afterwards. A manual dispatch can choose
+with its `mac_runners` input instead. The signing jobs stay on GitHub's runners either way: they hold the keys.
+
 ## The Homebrew cask
 
 On a stable tag, the `Update the Homebrew cask` job moves `Casks/doriterm.rb` in
@@ -47,10 +118,11 @@ On a stable tag, the `Update the Homebrew cask` job moves `Casks/doriterm.rb` in
 version and the sha256 of `Doriterm-<version>-arm64.dmg` and `Doriterm-<version>-x64.dmg` (#3360). Each sha256 is the
 release's `SHA256SUMS.txt` entry, checked against GitHub's own digest of that asset
 (`.github/scripts/homebrew-cask.ts`). A prerelease leaves the cask alone, and so does a run for a release older than the
-one the cask already names. When the repository variable `HOMEBREW_TAP_APP_ID` is not configured, the job skips the
-update with a warning and a summary note (`cask NOT updated`, #4653) so a published release does not end red; once
-configured, every error fails the release run with the reason and leaves the cask at the release before: `brew` keeps
-offering that one until the job is re-run. The job mints a short-lived GitHub App installation token from
+one the cask already names. Until the repository variable `HOMEBREW_TAP_APP_ID` is set, the whole job is skipped and
+Publish warns `Homebrew cask: NOT updated` (#4653): a skipped job is not an update. Once it is set, the job ends by
+reading the cask back from the tap and fails when that is not this release (or a newer one). Every error fails the
+release run with the reason and leaves the cask at the release before: `brew` keeps offering that one until the job is
+re-run. The job mints a short-lived GitHub App installation token from
 the repository variable `HOMEBREW_TAP_APP_ID` and secret `HOMEBREW_TAP_APP_PRIVATE_KEY` (below).
 
 ## Mirroring a release by hand

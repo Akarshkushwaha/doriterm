@@ -1,15 +1,18 @@
 import type { HcConnection } from "@doriface/client";
+import type { JsonObject } from "@doriface/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Axis, type Node, nodeAt, pathTo, resizeAt } from "@doriface/protocol/layout";
 import { dropPreview } from "../layout/drop-zone.ts";
 import { arrangeOnHinge, hingeIn, useViewportSegments } from "../layout/hinge.ts";
 import { stackRows } from "../layout/portrait.ts";
-import type { Rect } from "../layout/rects.ts";
+import type { Divider, Rect } from "../layout/rects.ts";
 import { usePortrait, useWidthTier } from "../layout/width-tier.ts";
-import type { TerminalEnd } from "../terminal/terminal-end.ts";
+import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import type { LayoutPane, LayoutTab } from "./layout-model.ts";
-import { grantOf, paneAddress } from "@doriface/protocol/panels";
+import { grantOf, handoverIn, paneAddress } from "@doriface/protocol/panels";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
+import { handedTurns, keptClosed } from "../browser/handed-turns.ts";
+import { useValue } from "../storage/value-store.ts";
 import type { PaneGrant } from "../browser/use-agent-grant.ts";
 import type { Session } from "./model.ts";
 import type { PaneSends } from "./pane-sends.ts";
@@ -18,6 +21,7 @@ import { PlacedPane } from "./pane-slot.tsx";
 import { usePaneActions } from "./use-pane-actions.ts";
 import { PaneDivider } from "./pane-divider.tsx";
 import { linePosition } from "./line-position.ts";
+import { snapTo, stopsOf } from "./pane-snap.ts";
 import { arriveFrom } from "./tab-arrive-from.ts";
 import { landsAfter } from "./terminal-drop.ts";
 import { targetIn, usePaneDrag } from "./use-pane-drag.ts";
@@ -34,7 +38,7 @@ export interface SplitPanesProps {
   readonly layout: Layout;
   /** Each tab's title as the strip shows it, so its panel is named the same (an unnamed tab takes its pane's title). */
   readonly titles: ReadonlyMap<string, string>;
-  readonly onEnd: (address: string, end: TerminalEnd, started: boolean) => void;
+  readonly onEnd: (address: string, end: TerminalEnd, started: boolean, facts?: TerminalEndFacts) => void;
   readonly onSplit: (axis: Axis, target: PaneTarget) => void;
   readonly onClose: (address: string) => void;
   readonly onEnded: (address: string, pid: number | null) => void;
@@ -79,19 +83,35 @@ function grantIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): PaneGrant | 
   if (pane.mod !== BROWSER_MOD || tab.transient) return null;
   const ui = layout.layoutOf(tab.machine)?.ui;
   const grant = ui === undefined ? null : grantOf(ui, paneAddress("local", tab.id, pane.id));
-  return grant === null ? null : { driver: grant.terminal, key: grant.key, answeredBy: grant.endpoint?.app ?? null };
+  if (grant === null) return null;
+  const { terminal, endpoint, ...asked } = grant;
+  return { ...asked, driver: terminal, answeredBy: endpoint?.app ?? null };
 }
 
-/** The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none. */
-function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): string | null {
-  if (tab.transient) return null;
-  const holder = layout.layoutOf(tab.machine)?.ui?.holds[paneAddress("local", tab.id, pane.id)];
-  return holder?.kind === "agent" ? holder.terminal : null;
+/** An agent's hand-over of a browser pane to the person, as it stands in the pane's hold (#5510). */
+function givenIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): JsonObject | null {
+  if (pane.mod !== BROWSER_MOD || tab.transient) return null;
+  const ui = layout.layoutOf(tab.machine)?.ui;
+  return ui === undefined || ui === null ? null : handoverIn(ui, paneAddress("local", tab.id, pane.id));
+}
+
+/**
+ * The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none, and
+ * for a browser pane that this app or another one keeps closed while the person has a page (#5510).
+ */
+function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane, closed: boolean): string | null {
+  if (tab.transient || (closed && pane.mod === BROWSER_MOD)) return null;
+  const ui = layout.layoutOf(tab.machine)?.ui;
+  const address = paneAddress("local", tab.id, pane.id);
+  const holder = ui?.holds[address];
+  if (ui === undefined || ui === null || holder?.kind !== "agent") return null;
+  return grantOf(ui, address)?.waits === true ? null : holder.terminal;
 }
 
 export function SplitPanes(props: SplitPanesProps) {
   const { connection, terminals, layout, titles, sends, dock } = props;
   const actions = usePaneActions(props);
+  const closed = keptClosed(useValue(handedTurns));
   // A medium screen in portrait stacks side-by-side panes; a two-pane split along a device's hinge puts its line there.
   const tier = useWidthTier();
   const portrait = usePortrait();
@@ -156,6 +176,12 @@ export function SplitPanes(props: SplitPanesProps) {
     },
     drop: (address, target) => void layout.dropTerminal(address, target),
   });
+  /** A divider drag's delta, on the nearest stop of the tab as it was when the drag began. */
+  const snapIn = (tab: LayoutTab, line: Divider, delta: number): number => {
+    const rest = stacked ? stackRows(tab.root) : tab.root;
+    const arrangement = arrangeOnHinge(rest, box, PANE_GAP, null, hinge);
+    return snapTo(stopsOf(rest, arrangement, line, linePosition(rest, line.container, line.index)), delta);
+  };
   // A divider drag lays panes out on every move; like a window resize it plays no motion, its release included: the
   // dropped drag stays on screen until its write lands, and that render changes the frame, so it moves no pane either.
   const frame = `${box.width}x${box.height}${preview === null ? "" : `:${preview.delta}`}`;
@@ -215,7 +241,8 @@ export function SplitPanes(props: SplitPanesProps) {
                     dock={selected && layout.focused?.id === pane.id ? dock : null}
                     onGrab={movable ? grab(tab.key, pane.id) : undefined}
                     grant={grantIn(layout, tab, pane)}
-                    driver={driverIn(layout, tab, pane)}
+                    given={givenIn(layout, tab, pane)}
+                    driver={driverIn(layout, tab, pane, closed)}
                   />
                 );
               })}
@@ -226,6 +253,7 @@ export function SplitPanes(props: SplitPanesProps) {
                       divider={divider}
                       container={containers.get(divider.container) ?? box}
                       position={linePosition(root, divider.container, divider.index)}
+                      snap={(delta) => snapIn(tab, divider, delta)}
                       onPreview={(delta) =>
                         setPreview(
                           delta === null
