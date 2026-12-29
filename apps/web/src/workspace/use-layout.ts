@@ -203,6 +203,8 @@ export function useLayout(
   machinesListed = true,
   /** This core's name, for the layout-unread notice (#2446). */
   thisMachine = "",
+  /** Notes a panel the person opened (`TypeAhead.wentToPanel`), so a start still waiting opens behind it. */
+  wentToPanel: () => void = () => undefined,
 ): Layout {
   const [view, setView] = useState<View>(() => loadView(core));
   const ids = useMemo(() => layoutIds(layouts), [layouts]);
@@ -463,7 +465,7 @@ export function useLayout(
     keepHere,
     setLoose,
   });
-  const panels = usePanels({ active, tabs, layoutOf, show, focused, told });
+  const panels = usePanels({ active, tabs, layoutOf, show, focused, told, wentToPanel });
   // A split whose pane closed while its terminal started opens it in a new tab, in view only while the person is still on
   // the tab it was asked from (`asked`, null once that tab closed too): a tab picked meanwhile stays in view (#1763).
   const tabInstead = useCallback(

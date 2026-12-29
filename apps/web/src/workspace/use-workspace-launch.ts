@@ -8,19 +8,12 @@ import { withoutClaim, type PaneTarget } from "./use-layout.ts";
 import { chainedSplit, SplitChain } from "./split-chain.ts";
 import { useClosedElsewhere } from "./use-closed-elsewhere.ts";
 import { useStableCallback } from "./use-stable-callback.ts";
-import { type DropReason, useTypeAhead } from "./use-type-ahead.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { ListedSpace } from "./model.ts";
 
-const NOT_SENT: Readonly<Record<DropReason, string>> = {
-  failed: "The new terminal did not start, so the keys typed for it went nowhere.",
-  slow: "The new terminal took too long to open, so the keys typed for it were dropped.",
-  closed: "The terminal you were typing in is gone.",
-};
-
 /** New terminals and splits share one placement queue and the keyboard catcher. */
 export function useWorkspaceLaunch(
-  { connection, roster, layout, linkUp, toasts, narrow, lines }: WorkspaceState,
+  { connection, roster, layout, linkUp, narrow, lines, typeAhead }: WorkspaceState,
   { showOnPhone, phoneOpen }: WorkspaceRoute,
 ) {
   const { terminals, refresh } = roster;
@@ -33,17 +26,6 @@ export function useWorkspaceLaunch(
     },
     [openInLayout, showOnPhone],
   );
-  const notSent = useCallback(
-    (reason: DropReason) =>
-      toasts.add({
-        type: "error",
-        title: "What you typed was not sent",
-        description: NOT_SENT[reason],
-      }),
-    [toasts],
-  );
-  // A terminal shown alone in a tab no document holds is the app's display, not a view the person picked.
-  const typeAhead = useTypeAhead(notSent, () => (layout.active?.transient === true ? null : layout.focused));
   const runs = useMachineRuns(connection, opened, refresh, typeAhead, terminals, lines.refused);
   const [splits] = useState(() => new SplitChain());
   // A split key reads focus from the last render; the chain hands a landed split's pane on until this render shows it.

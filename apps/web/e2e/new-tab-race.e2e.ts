@@ -167,3 +167,43 @@ test("two New tabs asked for in a row with the older answer last: the newest sta
   );
   await expect(page.locator(`[data-terminal="${newest}"]`).getByRole("textbox")).toBeFocused();
 });
+
+// A terminal in view ends while a New tab's run is unanswered: the app falls back to the neighbour tab, which is the app
+// moving the view, not the person. The late terminal still takes the front with the keyboard.
+test("a New tab whose run answers after the terminal in view ends takes the front with the keyboard", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const socket = await routeHcSocket(page);
+  await page.goto("/");
+  await openNewTerminal(page);
+  const newTab = page
+    .getByRole("button", { name: "New tab" })
+    .or(page.getByRole("button", { name: "New terminal" }))
+    .first();
+  await pressNewTab(newTab);
+  await expect(page.getByRole("tab")).toHaveCount(2, { timeout: 15_000 });
+  const visible = page.locator('[role="tabpanel"]:not([hidden]) [data-terminal]');
+  await expect(visible.getByRole("textbox")).toBeFocused({ timeout: 15_000 });
+  const second = await visible.getAttribute("data-terminal");
+  // The terminal in view ends, and the app falls back to its neighbour tab.
+  await page.keyboard.type("sleep 2; exit");
+  await page.keyboard.press("Enter");
+  const release = socket.holdFromHost('"result":{"address"');
+  await pressNewTab(newTab);
+  await expect.poll(async () => visible.getAttribute("data-terminal"), { timeout: 15_000 }).not.toBe(second);
+  const fell = await visible.getAttribute("data-terminal");
+  release();
+  const answered = (): string | undefined =>
+    socket
+      .received()
+      .map((frame) => /"result":\{"address":"([^"]+)"/.exec(frame)?.[1])
+      .findLast((each) => each !== undefined);
+  await expect.poll(answered, { timeout: 15_000 }).toBeDefined();
+  const newest = answered();
+  if (newest === undefined) throw new Error("terminal.run answered without an address");
+  expect(newest).not.toBe(fell);
+  expect(newest).not.toBe(second);
+  await expect(visible).toHaveAttribute("data-terminal", newest, { timeout: 15_000 });
+  await expect(page.locator(`[data-terminal="${newest}"]`).getByRole("textbox")).toBeFocused({ timeout: 15_000 });
+});

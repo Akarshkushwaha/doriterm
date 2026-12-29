@@ -11,7 +11,7 @@ import { adoptLoose } from "./layout-model.ts";
 import { type Layout, useLayout } from "./use-layout.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
 import { type MachineRuns, useMachineRuns } from "./use-machine-runs.ts";
-import { type TypeAhead, type ViewPane, viewKey, wentLeft } from "./use-type-ahead.ts";
+import type { TypeAhead } from "./use-type-ahead.ts";
 
 // A run answers after it was asked for, however long that takes, and the feed can list its terminal before that: on an
 // empty layout it is then shown in a tab no document has yet. What the person opens or picks meanwhile stays in view,
@@ -101,22 +101,22 @@ async function openPage() {
   let layout: Layout | undefined;
   let runs: MachineRuns | undefined;
   let held = 0;
+  let next = 0;
   const went = new Map<string, number>();
-  const heldAt = new Map<number, string | null>();
-  const placed = new Map<string, number>();
-  /** The view the page shows: a terminal shown alone in a tab no document holds is not a view the person picked. */
-  const viewShown = (): ViewPane => (layout?.active?.transient === true ? null : (layout?.focused ?? null));
-  /** The page's keyboard, its `left` the page's own on this page's view. */
+  /** The page's keyboard: `left` is the page's own line over the panes the person went to. */
   const keys: TypeAhead = {
     hold: () => {
       held += 1;
-      heldAt.set(held, viewKey(viewShown()));
+      next = held;
       return held;
     },
     holds: () => true,
-    left: (hold, address) => wentLeft({ went, heldAt, placed }, hold, address, viewShown()),
-    placed: (hold, address) => void placed.set(address, hold),
-    deliver: quiet,
+    left: (id, address) => [...went].some(([pane, at]) => pane !== address && at >= id),
+    wentToPanel: () => void went.set("", next),
+    // The newest terminal's view takes the keyboard when it is placed: focusin notes the pane the person is in.
+    deliver: (id, address) => {
+      if (id === next) went.set(address, next);
+    },
     release: quiet,
     pause: quiet,
     catcher: { current: null },
@@ -139,6 +139,9 @@ async function openPage() {
       true,
       quiet,
       quiet,
+      true,
+      "",
+      keys.wentToPanel,
     );
     layout = shown;
     runs = useMachineRuns(
@@ -187,6 +190,8 @@ async function openPage() {
       return draw();
     },
     adopt: (address: string) => here.doc.edit((doc) => adoptLoose(doc, [live(address)]), "once saved"),
+    /** The person went to the terminal at `address` (its tab picked): its view takes the keyboard and focusin notes it. */
+    wentTo: (address: string): void => void went.set(address, next),
     inView: (): string | null => now().focused?.address ?? now().focused?.mod ?? null,
   };
 }
@@ -230,6 +235,7 @@ describe("a run that answers after the person went to something else", () => {
     await page.step(() => page.now().openTerminal("t2"));
     await page.ask();
     await page.step(() => page.now().selectTab(page.now().tabs[0]?.key ?? ""));
+    page.wentTo("t1");
     await page.answer(0, "t3");
     expect(page.here.spaces()).toEqual([["t1", "t2", "t3"]]);
     expect(page.inView()).toBe("t1");

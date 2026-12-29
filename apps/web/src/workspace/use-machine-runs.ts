@@ -15,7 +15,7 @@ import type { TypeAhead } from "./use-type-ahead.ts";
 
 /**
  * Places a started terminal; a promise it returns settles once that placement's write has. `behind`: the person went to
- * a pane, or a newer start is already in front, so a new tab leaves the tab in view (TypeAhead.left).
+ * a pane while it started, so a new tab leaves the tab in view (TypeAhead.left).
  */
 export type Place = (address: string, behind: boolean) => unknown;
 
@@ -111,7 +111,6 @@ export function useMachineRuns(
         const placing = (): unknown => (saving = counting(() => place(address, behind)));
         if (typeAhead.holds(hold, address)) placing();
         else withoutClaim(placing);
-        if (!behind) typeAhead.placed(hold, address);
         typeAhead.deliver(hold, address);
         void Promise.resolve(saving).finally(() => settle(opening?.name));
       };

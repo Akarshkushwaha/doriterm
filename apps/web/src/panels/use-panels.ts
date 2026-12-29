@@ -45,6 +45,8 @@ export interface PanelDeps {
   readonly focused: LayoutPane | null;
   /** Says an outcome the person would otherwise have to look for (#5388). */
   readonly told: (message: string) => void;
+  /** Notes a panel the person opened (`TypeAhead.wentToPanel`): a panel takes no keyboard, so no focus event notes it. */
+  readonly wentToPanel: () => void;
 }
 
 /**
@@ -85,7 +87,7 @@ const PANE_FEATURES = new Map<string, TelemetryFeature>([
   ...Object.values(VIEWER_MODS).map((mod): [string, TelemetryFeature] => [mod, "file_viewer"]),
 ]);
 
-export function usePanels({ active, tabs, layoutOf, show, focused, told }: PanelDeps): Panels {
+export function usePanels({ active, tabs, layoutOf, show, focused, told, wentToPanel }: PanelDeps): Panels {
   const openBeside = useCallback(
     (mod: string, props: JsonObject | undefined, reuse: (pane: LayoutPane) => boolean): Promise<unknown> | null => {
       if (active === null || focused === null) return null;
@@ -141,6 +143,7 @@ export function usePanels({ active, tabs, layoutOf, show, focused, told }: Panel
 
   const openPanel = useCallback(
     (mod: string, name: string, props?: JsonObject, options?: OpenPanelOptions): Promise<unknown> => {
+      wentToPanel();
       const feature = PANE_FEATURES.get(mod);
       if (feature !== undefined) trackFeatureUsed(feature);
       if (options?.beside === true) {
@@ -180,7 +183,7 @@ export function usePanels({ active, tabs, layoutOf, show, focused, told }: Panel
       show(tabKey(layout.machineId, id), paneId);
       return saving;
     },
-    [active, layoutOf, openBeside, show, tabs],
+    [active, layoutOf, openBeside, show, tabs, wentToPanel],
   );
 
   const editPanelTab = useCallback(
