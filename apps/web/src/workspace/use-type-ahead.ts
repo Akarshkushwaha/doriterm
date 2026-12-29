@@ -255,7 +255,12 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
       const was = before.current.get(id) ?? null;
       const focusHere = newest.current === id && document.activeElement === catcher.current;
       const queue = finish(id);
-      if (focusHere && was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
+      // Asked for while an earlier terminal was starting: the keyboard was held for that one, which has its pane by now.
+      const back = was === catcher.current ? focusedInput() : was;
+      if (focusHere) {
+        catcher.current?.blur();
+        if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+      }
       if (queue.length > 0) report.current(reason);
     },
     [finish, report],
