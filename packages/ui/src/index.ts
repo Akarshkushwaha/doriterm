@@ -87,7 +87,6 @@ export { rowPlacement } from "./components/drop-placement.ts";
 export { RowDropCaret, RowDropIndicator } from "./components/list-drop.tsx";
 export {
   type ListDragState,
-  type ListSettle,
   type RowSlot,
   rowCaretTop,
   rowLandingIndex,
