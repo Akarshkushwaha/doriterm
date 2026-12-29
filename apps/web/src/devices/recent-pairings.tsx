@@ -1,10 +1,4 @@
-import {
-  MESH_STATUS_DOC,
-  PAIRED_DEVICES_DOC,
-  type PairedDeviceEntry,
-  type PairedDevicesDoc,
-  type RecentPairing,
-} from "@doriface/protocol";
+import type { PairedDeviceEntry, PairedDevicesDoc, RecentPairing } from "@doriface/protocol";
 import { Button, Notice } from "@doriface/ui";
 import { useEffect, useState } from "react";
 import { useConnection } from "../connection/store.ts";
@@ -13,7 +7,7 @@ import { MissingJoins } from "../mesh/missing-joins.tsx";
 import { shownName } from "../mesh/shown-name.ts";
 import { meshCallsOf } from "../mesh/use-mesh.ts";
 import { rosterFor } from "../roster/roster.ts";
-import { type Told, toldPairings } from "./told-pairings.ts";
+import { pairingChanges, type Told, toldPairings } from "./told-pairings.ts";
 
 /** Two groups of the fingerprint: the id the list of devices shows. */
 const KEY_START = 9;
@@ -22,9 +16,7 @@ const dayOf = (iso: string): string => new Date(iso).toLocaleDateString(undefine
 const titleOf = ({ kind, name, unasked }: RecentPairing, machine: string | null): string =>
   `${kind === "agent" ? "An assistant" : "A device"} that calls itself "${shownName(name)}" was paired${machine === null ? "" : ` with ${machine}`}${unasked ? ", and nobody was asked" : ""}`;
 
-const TOLD_DOCS: ReadonlySet<string> = new Set([MESH_STATUS_DOC, PAIRED_DEVICES_DOC]);
-
-/** What the computers of the mesh tell of, read again whenever one of their hosts writes it or a computer comes or goes. */
+/** Pairing notices for this core's current mesh and connected machines. */
 function useTold(): Told | undefined {
   const state = useConnection();
   const connection = state.phase === "open" ? state.connection : null;
@@ -44,7 +36,7 @@ function useTold(): Told | undefined {
     const stops = [
       roster.onGap(again),
       roster.onChange((change) => (change.kind.startsWith("machine-") ? again() : undefined)),
-      roster.onDoc((_machine, written) => (TOLD_DOCS.has(written) ? again() : undefined)),
+      roster.onDoc(pairingChanges(again)),
     ];
     return () => {
       live = false;
