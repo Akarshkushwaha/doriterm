@@ -83,7 +83,7 @@ async function emptyLayout() {
 }
 
 /** This core and the added machine box, both with nothing saved, and the page that shows them. */
-async function openPage() {
+async function openPage(keyboardStays = true) {
   const [here, box] = [await emptyLayout(), await emptyLayout()];
   const asked: PromiseWithResolvers<{ readonly address: string }>[] = [];
   const connection = {
@@ -104,6 +104,7 @@ async function openPage() {
   let held = 0;
   let next = 0;
   const went = new Map<string, number>();
+  let moved = 0;
   /** The page's keyboard: `left` is the page's own line over the panes the person went to. */
   const keys: TypeAhead = {
     hold: () => {
@@ -111,7 +112,7 @@ async function openPage() {
       next = held;
       return held;
     },
-    holds: () => true,
+    holds: () => keyboardStays,
     left: (id, address) => [...went].some(([pane, at]) => pane !== address && at >= id),
     wentToPanel: () => void went.set("", next),
     // The newest terminal's view takes the keyboard when it is placed: focusin notes the pane the person is in.
@@ -147,12 +148,13 @@ async function openPage() {
     layout = shown;
     runs = useMachineRuns(
       connection,
-      (address, behind) => shown.openTerminal(address, false, undefined, !behind),
+      (address, how) => shown.openTerminal(address, false, undefined, how()),
       quiet,
       keys,
       listed,
       () => false,
       shown.yieldKeyboard,
+      () => moved,
     );
     return null;
   }
@@ -176,14 +178,18 @@ async function openPage() {
     /** Asks for a terminal; the n-th one asked for is answered by `answer(n, …)`. */
     ask: (params: TerminalRunParams = {}, newSpace = false): Promise<void> => {
       const { openTerminal } = now();
-      return step(() => runs?.start(params, (address, behind) => openTerminal(address, newSpace, undefined, !behind)));
+      return step(() => runs?.start(params, (address, how) => openTerminal(address, newSpace, undefined, how())));
     },
     /** Asks for a split of the focused pane in its tab, as the split command places it when its terminal answers. */
     split: (): Promise<void> => {
       const tab = now().active;
       const pane = now().focused;
       if (tab === null || pane === null) throw new Error("the page has no pane to split");
-      return step(() => runs?.start({}, (address) => now().split("row", address, { tab: tab.key, pane: pane.id })));
+      return step(() =>
+        runs?.start({}, (address, how) =>
+          now().split("row", address, { tab: tab.key, pane: pane.id }, undefined, how()),
+        ),
+      );
     },
     answer: (run: number, address: string): Promise<void> => step(() => asked[run]?.resolve({ address })),
     /** The feed lists these terminals. */
@@ -199,6 +205,8 @@ async function openPage() {
     adopt: (address: string) => here.doc.edit((doc) => adoptLoose(doc, [live(address)]), "once saved"),
     /** The person went to the terminal at `address` (its tab picked): its view takes the keyboard and focusin notes it. */
     wentTo: (address: string): void => void went.set(address, next),
+    /** On a phone the person went to another screen (usePhoneRoute's moves). */
+    move: (): void => void (moved += 1),
     inView: (): string | null => now().focused?.address ?? now().focused?.mod ?? null,
   };
 }
@@ -245,6 +253,16 @@ describe("a run that answers after the person went to something else", () => {
     page.wentTo("t1");
     await page.answer(0, "t3");
     expect(page.here.spaces()).toEqual([["t1", "t2", "t3"]]);
+    expect(page.inView()).toBe("t1");
+  });
+
+  test("opens its tab behind the screen they went to on a phone", async () => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t1"));
+    await page.ask();
+    page.move();
+    await page.answer(0, "t2");
+    expect(page.here.spaces()).toEqual([["t1", "t2"]]);
     expect(page.inView()).toBe("t1");
   });
 
@@ -372,5 +390,30 @@ describe("terminals asked for one after another", () => {
     expect(page.inView()).toBe("t2");
     await page.answer(1, "s1");
     expect(page.inView()).toBe("t2");
+  });
+});
+
+describe("the keyboard, when a run answers", () => {
+  const starts = [
+    ["new tab", (page: Awaited<ReturnType<typeof openPage>>) => page.ask()],
+    ["split", (page: Awaited<ReturnType<typeof openPage>>) => page.split()],
+  ] as const;
+
+  test.each(starts)("goes to a %s the person waited for", async (_name, start) => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t1"));
+    await start(page);
+    await page.answer(0, "t2");
+    expect(page.inView()).toBe("t2");
+    expect(page.now().claimed).toBe(page.now().focused?.id ?? null);
+  });
+
+  test.each(starts)("stays where the person turned to while a %s was starting", async (_name, start) => {
+    const page = await openPage(false);
+    await page.step(() => page.now().openTerminal("t1"));
+    await start(page);
+    await page.answer(0, "t2");
+    expect(page.inView()).toBe("t2");
+    expect(page.now().claimed).toBeNull();
   });
 });
