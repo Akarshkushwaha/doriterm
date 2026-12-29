@@ -28,9 +28,15 @@ export interface TypeAhead {
   /**
    * Whether the person went to a pane since the hold was taken, other than the one of the terminal at `address`: they
    * moved the keyboard into it, typed into it where a hold leaves the keyboard alone, or had another view shown there (a
-   * panel takes no keyboard). A tab that opens now would hide that pane and take the keyboard along.
+   * panel takes no keyboard), or a newer start put its terminal in front. A tab that opens now would hide that pane and
+   * take the keyboard along.
    */
   readonly left: (hold: number, address: string) => boolean;
+  /**
+   * Notes that the start which took `hold` had its terminal at `address` shown in view: the app moved the view, not the
+   * person. A newer start's terminal in front keeps older starts behind; an older one's is no move the person made.
+   */
+  readonly placed: (hold: number, address: string) => void;
   /**
    * The terminal in view is gone, and not by the person's doing: keeps the keyboard from the one that comes into view, until the person
    * clicks it or has not typed for {@link PAUSE_MS}. What they type meanwhile was meant for the closed one, so it goes
@@ -103,10 +109,41 @@ function waitForInput(address: string, hand: (input: HTMLTextAreaElement) => voi
   };
 }
 
+/** What the view shows, as `left` compares it: a terminal by its address (its tab may be rewritten), a panel by its pane. */
+export type ViewPane = Pick<LayoutPane, "id" | "address"> | null;
+
+/** The key `left` compares a view by. */
+export function viewKey(pane: ViewPane): string | null {
+  if (pane === null) return null;
+  return pane.address === null ? `panel:${pane.id}` : `terminal:${pane.address}`;
+}
+
+/** What `left` reads: the panes the person went to, the view at each hold, and the terminals starts put in view. */
+export interface LeftState {
+  readonly went: ReadonlyMap<string, number>;
+  readonly heldAt: ReadonlyMap<number, string | null>;
+  readonly placed: ReadonlyMap<string, number>;
+}
+
+/**
+ * Whether the person went to a pane other than the one of the terminal at `address` since `hold`: they focused or typed
+ * there, or a newer start put its terminal in front. A start that showed its own (older) terminal is the app moving the
+ * view, not the person.
+ */
+export function wentLeft(state: LeftState, hold: number, address: string, now: ViewPane): boolean {
+  if ([...state.went].some(([pane, at]) => pane !== address && at >= hold)) return true;
+  if ([...state.placed.values()].some((ask) => ask > hold)) return true;
+  const key = viewKey(now);
+  if (key === (state.heldAt.get(hold) ?? null)) return false;
+  if (now === null || now.address === address) return false;
+  const ask = now.address === null ? undefined : state.placed.get(now.address);
+  return ask === undefined || ask >= hold;
+}
+
 export function useTypeAhead(
   dropped: (reason: DropReason) => void,
   /** The pane the person is looking at now: a view shown there since a hold counts as going to it (`left`). */
-  view: () => Pick<LayoutPane, "id" | "address"> | null = () => null,
+  view: () => ViewPane = () => null,
 ): TypeAhead {
   const narrow = useWidthTier() === "compact";
   const mouseOnly = useMouseOnly();
@@ -118,8 +155,10 @@ export function useTypeAhead(
   const catcher = useRef<HTMLTextAreaElement | null>(null);
   const held = useRef(new Map<number, HeldInput[]>());
   const before = useRef(new Map<number, Element | null>());
-  /** The pane in view when each hold was taken. */
+  /** The view when each hold was taken (`viewKey`). */
   const heldAt = useRef(new Map<number, string | null>());
+  /** The terminals starts showed in view, by address: the hold of the start that placed each. */
+  const placedBy = useRef(new Map<string, number>());
   const waits = useRef(new Map<number, () => void>());
   const next = useRef(0);
   const newest = useRef<number | null>(null);
@@ -233,7 +272,7 @@ export function useTypeAhead(
     const id = next.current;
     held.current.set(id, []);
     before.current.set(id, document.activeElement);
-    heldAt.current.set(id, viewNow.current()?.id ?? null);
+    heldAt.current.set(id, viewKey(viewNow.current()));
     newest.current = id;
     if (taking.current) {
       resume(false);
@@ -249,6 +288,7 @@ export function useTypeAhead(
     held.current.delete(id);
     before.current.delete(id);
     heldAt.current.delete(id);
+    if (held.current.size === 0) placedBy.current.clear();
     waits.current.get(id)?.();
     waits.current.delete(id);
     if (newest.current === id) {
@@ -296,18 +336,22 @@ export function useTypeAhead(
   );
 
   const left = useCallback(
-    (id: number, address: string): boolean => {
-      if ([...went.current].some(([pane, at]) => pane !== address && at >= id)) return true;
-      // The view moved to another pane since the hold: a panel takes no keyboard, so no focus event notes it. The pane
-      // of the terminal at `address` showing up is not the person going elsewhere.
-      const now = viewNow.current();
-      return now !== null && now.id !== (heldAt.current.get(id) ?? null) && now.address !== address;
-    },
+    (id: number, address: string): boolean =>
+      wentLeft(
+        { went: went.current, heldAt: heldAt.current, placed: placedBy.current },
+        id,
+        address,
+        viewNow.current(),
+      ),
     [viewNow],
   );
 
+  const placed = useCallback((id: number, address: string): void => {
+    placedBy.current.set(address, id);
+  }, []);
+
   return useMemo(
-    () => ({ hold, deliver, release, holds, left, pause, catcher }),
-    [hold, deliver, release, holds, left, pause],
+    () => ({ hold, deliver, release, holds, left, placed, pause, catcher }),
+    [hold, deliver, release, holds, left, placed, pause],
   );
 }

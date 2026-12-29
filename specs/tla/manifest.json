@@ -58,7 +58,7 @@
         "apps/web/src/workspace/use-tab-opening.ts",
         "apps/web/src/workspace/use-type-ahead.ts"
       ],
-      "description": "A view opened before the first terminal's run answers shares its space and stays in view"
+      "description": "A view opened before the first terminal's run answers shares its space and stays in view, and of two starts the newest stays in front"
     },
     {
       "id": "skill-undo-pane-move",

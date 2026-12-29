@@ -11,7 +11,7 @@ import { adoptLoose } from "./layout-model.ts";
 import { type Layout, useLayout } from "./use-layout.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
 import { type MachineRuns, useMachineRuns } from "./use-machine-runs.ts";
-import type { TypeAhead } from "./use-type-ahead.ts";
+import { type TypeAhead, type ViewPane, viewKey, wentLeft } from "./use-type-ahead.ts";
 
 // A run answers after it was asked for, however long that takes, and the feed can list its terminal before that: on an
 // empty layout it is then shown in a tab no document has yet. What the person opens or picks meanwhile stays in view,
@@ -100,13 +100,22 @@ async function openPage() {
   let listed: readonly Terminal[] = [];
   let layout: Layout | undefined;
   let runs: MachineRuns | undefined;
-  /** Whether the person went to another view (`TypeAhead.left`): they opened a panel or picked a tab. */
-  let went = false;
-  /** The keyboard as the page has it: still the new terminal's hold until the person goes elsewhere. */
+  let held = 0;
+  const went = new Map<string, number>();
+  const heldAt = new Map<number, string | null>();
+  const placed = new Map<string, number>();
+  /** The view the page shows: a terminal shown alone in a tab no document holds is not a view the person picked. */
+  const viewShown = (): ViewPane => (layout?.active?.transient === true ? null : (layout?.focused ?? null));
+  /** The page's keyboard, its `left` the page's own on this page's view. */
   const keys: TypeAhead = {
-    hold: () => 1,
-    holds: () => !went,
-    left: () => went,
+    hold: () => {
+      held += 1;
+      heldAt.set(held, viewKey(viewShown()));
+      return held;
+    },
+    holds: () => true,
+    left: (hold, address) => wentLeft({ went, heldAt, placed }, hold, address, viewShown()),
+    placed: (hold, address) => void placed.set(address, hold),
     deliver: quiet,
     release: quiet,
     pause: quiet,
@@ -147,19 +156,7 @@ async function openPage() {
   await draw();
   const now = (): Layout => {
     if (layout === undefined) throw new Error("the page did not render");
-    const shown = layout;
-    // A panel opened or a tab picked is the person going elsewhere, as `TypeAhead.left` sees it in the page.
-    return {
-      ...shown,
-      selectTab: (key) => {
-        went = true;
-        shown.selectTab(key);
-      },
-      openPanel: (mod, name, props, options) => {
-        went = true;
-        return shown.openPanel(mod, name, props, options);
-      },
-    };
+    return layout;
   };
   /** Does something, and draws what the documents hold afterwards. */
   const step = async (work: () => unknown): Promise<void> => {
@@ -175,6 +172,13 @@ async function openPage() {
     ask: (params: TerminalRunParams = {}, newSpace = false): Promise<void> => {
       const { openTerminal } = now();
       return step(() => runs?.start(params, (address, behind) => openTerminal(address, newSpace, undefined, !behind)));
+    },
+    /** Asks for a split of the focused pane in its tab, as the split command places it when its terminal answers. */
+    split: (): Promise<void> => {
+      const tab = now().active;
+      const pane = now().focused;
+      if (tab === null || pane === null) throw new Error("the page has no pane to split");
+      return step(() => runs?.start({}, (address) => now().split("row", address, { tab: tab.key, pane: pane.id })));
     },
     answer: (run: number, address: string): Promise<void> => step(() => asked[run]?.resolve({ address })),
     /** The feed lists these terminals. */
@@ -268,6 +272,81 @@ describe("a run that answers while the person waited for it", () => {
     await page.ask();
     await page.answer(0, "t1");
     await page.answer(1, "t2");
+    expect(page.inView()).toBe("t2");
+  });
+});
+
+describe("terminals asked for one after another", () => {
+  test("shows the newest when the answers arrive in reverse order", async () => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t0"));
+    await page.ask();
+    await page.ask();
+    await page.answer(1, "t2");
+    expect(page.inView()).toBe("t2");
+    await page.answer(0, "t1");
+    expect(page.here.spaces()).toEqual([["t0", "t2", "t1"]]);
+    expect(page.inView()).toBe("t2");
+  });
+
+  test("shows the newest of three when the second answers first", async () => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t0"));
+    await page.ask();
+    await page.ask();
+    await page.ask();
+    await page.answer(1, "t2");
+    await page.answer(0, "t1");
+    await page.answer(2, "t3");
+    expect(page.here.spaces()).toEqual([["t0", "t2", "t1", "t3"]]);
+    expect(page.inView()).toBe("t3");
+  });
+
+  test("keeps a panel opened after two starts in front when both answers arrive", async () => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t0"));
+    await page.ask();
+    await page.ask();
+    await page.step(() => page.now().openPanel(SESSIONS, "Sessions"));
+    await page.answer(0, "t1");
+    await page.answer(1, "t2");
+    expect(page.here.spaces()).toEqual([["t0", SESSIONS, "t1", "t2"]]);
+    expect(page.inView()).toBe(SESSIONS);
+  });
+
+  test("shows a start asked while the person looks at a panel, in front of an older start", async () => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t0"));
+    await page.ask();
+    await page.step(() => page.now().openPanel(SESSIONS, "Sessions"));
+    await page.ask();
+    await page.answer(1, "t2");
+    expect(page.inView()).toBe("t2");
+    await page.answer(0, "t1");
+    expect(page.here.spaces()).toEqual([["t0", SESSIONS, "t2", "t1"]]);
+    expect(page.inView()).toBe("t2");
+  });
+
+  test("a new tab asked after a split takes the front once the split lands", async () => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t1"));
+    await page.split();
+    await page.ask();
+    await page.answer(0, "s1");
+    expect(page.inView()).toBe("s1");
+    await page.answer(1, "t2");
+    expect(page.inView()).toBe("t2");
+    expect(page.here.spaces()).toEqual([["t1", "t2"]]);
+  });
+
+  test("a split asked before a new tab stays behind once the new tab is in front", async () => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t1"));
+    await page.ask();
+    await page.split();
+    await page.answer(0, "t2");
+    expect(page.inView()).toBe("t2");
+    await page.answer(1, "s1");
     expect(page.inView()).toBe("t2");
   });
 });
