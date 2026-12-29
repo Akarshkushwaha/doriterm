@@ -1,4 +1,4 @@
-import { asksAccount, asksSecret, isPersonsMatter } from "./approval-person-words.ts";
+import { asksAccount, asksSecret, canSpend, isPersonsMatter } from "./approval-person-words.ts";
 import { lastIndex, ruleAt, type ScreenPrompt } from "./approval-rows.ts";
 
 /** Codex heads each page of its sign-in with this, and nothing else. */
@@ -39,9 +39,18 @@ function entryShown(lines: readonly string[]): boolean {
 export const personOnlyShown = (screen: string): boolean =>
   signInShown(screen) || entryShown(screen.split("\n").map((line) => line.trimEnd()));
 
+/** The part of a permission's row that repeats the command it is about. */
+const REPEATED = /(?:don['’]t ask again|always allow).*/i;
+
 /**
- * Whether a prompt an agent drew asks for one of these, or to buy something. Its question and its rows say so; the
- * command, file or plan it is about may hold any words.
+ * Whether a prompt an agent drew asks for one of these, or can mean spending money. A permission or a plan has a fixed
+ * form: its question and its rows say so, and the command, file or plan it is about may hold any words. A question holds
+ * the agent's own words throughout, so all of it counts, with what stands above it.
  */
-export const personOnlyPrompt = ({ question, options }: Pick<ScreenPrompt, "question" | "options">): boolean =>
-  [question, ...options.flatMap(({ label, detail }) => [label, detail ?? ""])].some(isPersonsMatter);
+export function personOnlyPrompt(prompt: Omit<ScreenPrompt, "block">): boolean {
+  const { kind, question, options, body, context, step } = prompt;
+  const words = [question, ...options.flatMap(({ label, detail }) => [label, detail ?? ""])];
+  if (words.some(isPersonsMatter)) return true;
+  if (kind !== "question") return words.some((text) => canSpend(text.replace(REPEATED, "")));
+  return [...words, ...(step?.titles ?? []), body, context.join(" ")].some(canSpend);
+}

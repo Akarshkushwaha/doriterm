@@ -19,6 +19,7 @@ export * from "./mesh-status.ts";
 export * from "./push.ts";
 export * from "./push-mutes.ts";
 export * from "./notice-text.ts";
+export { type NoticeHit, NoticeTrigger, REPEAT_MS } from "./notice-trigger.ts";
 export * from "./space-name.ts";
 export { isMeshName, meshRevokeCommand } from "./mesh-name.ts";
 export { meshLeaveWords, type MeshLeaveWords } from "./mesh-leave-words.ts";

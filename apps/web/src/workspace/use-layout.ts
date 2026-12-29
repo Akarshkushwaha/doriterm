@@ -112,6 +112,11 @@ export interface Layout extends PaneMoves, TerminalDrops {
    * starts. A pane only another device's layout edit brought or moved here is not one (#332).
    */
   readonly claimed: string | null;
+  /**
+   * Gives up the claim: the keyboard is held for a terminal asked for since. A pane whose view was still loading then
+   * would take it back, as if the person had gone there, and the new terminal would open behind it (#5676).
+   */
+  readonly yieldKeyboard: () => void;
   /** Moves a tab so it ends at index `to` of `shown`, in its space's document; panes and focus stay as they are. */
   readonly moveTab: (key: string, to: number) => void;
   /**
@@ -203,6 +208,8 @@ export function useLayout(
   machinesListed = true,
   /** This core's name, for the layout-unread notice (#2446). */
   thisMachine = "",
+  /** Notes a panel the person opened (`TypeAhead.wentToPanel`), so a start still waiting opens behind it. */
+  wentToPanel: () => void = () => undefined,
 ): Layout {
   const [view, setView] = useState<View>(() => loadView(core));
   const ids = useMemo(() => layoutIds(layouts), [layouts]);
@@ -463,7 +470,7 @@ export function useLayout(
     keepHere,
     setLoose,
   });
-  const panels = usePanels({ active, tabs, layoutOf, show, focused, told });
+  const panels = usePanels({ active, tabs, layoutOf, show, focused, told, wentToPanel });
   // A split whose pane closed while its terminal started opens it in a new tab, in view only while the person is still on
   // the tab it was asked from (`asked`, null once that tab closed too): a tab picked meanwhile stays in view (#1763).
   const tabInstead = useCallback(
@@ -610,6 +617,7 @@ export function useLayout(
   });
   const selectTab = useCallback((key: string): void => show(key, null), [show]);
   const focusPane = useCallback((tab: string, pane: string): void => show(tab, pane), [show]);
+  const yieldKeyboard = useCallback((): void => setClaimed(null), []);
   const { moveTab, lastMove } = useTabMoves(shown, layoutOf);
   const renameTab = useCallback(
     async (key: string, name: string): Promise<void> => {
@@ -670,6 +678,7 @@ export function useLayout(
     closeTabSet,
     fresh,
     claimed,
+    yieldKeyboard,
     seen,
     remember,
     ...moves,

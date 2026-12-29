@@ -57,7 +57,7 @@ test("a terminal event beside a machine read that found nothing new leaves the m
   const typeAhead = {} as TypeAhead;
   const seen: Machines[] = [];
   function Workspace({ terminals }: { readonly terminals: readonly Terminal[] }) {
-    const runs = useMachineRuns(connection, nothing, nothing, typeAhead, terminals, lineUp);
+    const runs = useMachineRuns(connection, nothing, nothing, typeAhead, terminals, lineUp, nothing);
     seen.push(useWorkspaceDevices(stateNow(), route, runs).machines as Machines);
     return null;
   }

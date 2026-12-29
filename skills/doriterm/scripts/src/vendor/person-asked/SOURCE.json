@@ -15,17 +15,17 @@
     "approval-codex-titles.ts": "063fd7ac9600379fd142806ae8f58217cf6962b9d25049332daa66e285f9d346",
     "approval-codex.ts": "426b2f9c6fdf8d74b7a082d15b74715618e4f95c93e79b7e74e8ad7910f37e60",
     "approval-live.ts": "621cf9b2b3416b32a6add5b25e5cfac8262024053ceb852ed9a1816626f28e77",
-    "approval-person-words.ts": "710e88e9b17863d27c882ad54116de40802b7bc8c9834ff32d710b528166f915",
+    "approval-person-words.ts": "a0d25abda9636f361676535f5a67ec4f2aeb711d017b07a4a7fd0c9ac37d9395",
     "approval-prompt.ts": "8fdbafd39d59cfa9c22fcb563c08c300345e23659e349a8436f54debd925bd42",
     "approval-records.ts": "8361adef532e894066f4474396997ac5ddb7316440a0ca7f9bd63d67ba69b8fa",
     "approval-reply.ts": "8cdc2659d212641525d7e941baf62f574fe76fbcc5e08a5903624b44400e0687",
     "approval-rows.ts": "5b4c3c19a35078f008404420187748a0a007b77865f0d0f2b835cd36c3d482de",
     "approval-screen.ts": "0d2419a8322f4e27ff50eb4de97ce74a3707928fffcd918a40d32b91add7e0fa",
-    "approval-sign-in.ts": "8812f6e522023475fed654cfb106669103dd07af4b5ddee2b579279178d77fc5",
+    "approval-sign-in.ts": "09acc878a10ad9413d7ef023b320bdd8b459f032f47e6fa23c4a57fe7386e11e",
     "index.ts": "b4eb24943285548d5b8aaba6490879656ce4d98c48e9c7bdbcd79c5b365f0472",
     "json.ts": "b6e2af9b8f63e8721a2d18d249f49fb06da0ad0075675ae3ae27524bf43cd1e5",
     "jsonrpc.ts": "e8696790c3aa62d12705dbb1971e7cf4d9f74359baeed54b1421c96a3d0900a7",
-    "person-asked.ts": "e4ecc6100fa22decf72da4e7d7dc2fe379b18faf6e8313a7adcd5aa534c42f5c",
-    "terminal-opener.ts": "3bc52aa21e951da568ca83f4c94fc3e67082276d6ef8c5ded1bebd6e9b51342d"
+    "person-asked.ts": "d5a11771d839e09d5bc723fec7121562c967646f2c8d3dcd92a5198dad670093",
+    "terminal-opener.ts": "6cfb78cfb15a90b803e1574e0b27fe6f17872efddaa9e91a546cce1b96e55cea"
   }
 }

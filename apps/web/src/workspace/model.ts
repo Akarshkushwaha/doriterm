@@ -287,12 +287,6 @@ export function layoutSpaces(
   });
 }
 
-/** A tab's place among its space's tabs that show a live terminal, counted from 1 in tab order; a split tab is one. */
-export interface TabPosition {
-  readonly index: number;
-  readonly count: number;
-}
-
 /**
  * The live terminals each tab of a space shows, in tab order; a tab with none is left out. The phone's sheet lists one
  * row per entry, the one its first live pane stands for.
@@ -318,17 +312,4 @@ export function liveTabsOf(space: ListedSpace, liveAt: ReadonlySet<string>): rea
  */
 export function spaceOfAddress(spaces: readonly ListedSpace[], address: string): ListedSpace | undefined {
   return spaces.find((each) => each.addresses.includes(address));
-}
-
-/** Where a terminal sits in the listed space whose tabs show it; none when it is finished or in no space's tab. */
-export function tabPosition(
-  spaces: readonly ListedSpace[],
-  terminals: readonly Terminal[],
-  address: string,
-): TabPosition | undefined {
-  const space = spaceOfAddress(spaces, address);
-  if (space === undefined) return undefined;
-  const live = liveTabs(space, terminals);
-  const index = live.findIndex((panes) => panes.includes(address));
-  return index === -1 ? undefined : { index: index + 1, count: live.length };
 }

@@ -39,6 +39,23 @@ export type UpdateNotice =
       readonly drive: string | null;
     };
 
+/** The updater's part of the shell. */
+export interface UpdateBridge {
+  /** What the updater is doing now, then every change, until the answered function is called; null outside a packaged app. */
+  onUpdateStatus(listener: (status: UpdateStatus | null) => void): () => void;
+  /** The update channel, and choosing one; resolves false when the choice was not kept. */
+  updateChannel(): Promise<UpdateChannel | null>;
+  setUpdateChannel(channel: UpdateChannel): Promise<boolean>;
+  /** Checks for an update now; the answer arrives as a status. */
+  checkForUpdates(): Promise<void>;
+  /** Whether a staged update restarts the app on its own after time away; null in a build without an updater. */
+  autoInstallUpdates(): Promise<boolean | null>;
+  /** Turns Install updates automatically on or off for this and every later launch; resolves false when refused. */
+  setAutoInstallUpdates(enabled: boolean): Promise<boolean>;
+  /** Calls `listener` with each update notice, at once with one already waiting, until the answered function is called. */
+  onUpdateNotice(listener: (notice: UpdateNotice) => void): () => void;
+}
+
 export function isUpdateNotice(value: unknown): value is UpdateNotice {
   if (typeof value !== "object" || value === null) return false;
   const field = (name: string): unknown => Reflect.get(value, name);
@@ -56,9 +73,10 @@ export function isUpdateNotice(value: unknown): value is UpdateNotice {
         typeof field("freeMb") === "number" &&
         (field("drive") === null || typeof field("drive") === "string")
       );
+    case "not-installed":
+      return field("why") === undefined || typeof field("why") === "string";
     case "postponed":
     case "installed":
-    case "not-installed":
       return true;
     default:
       return false;

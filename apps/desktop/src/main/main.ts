@@ -122,7 +122,7 @@ import { registerTelemetryIpc } from "./ipc-telemetry.ts";
 import { desktopSentryBuild, startDesktopCrashReporting } from "./crash-reporting.ts";
 import { isPanePage } from "./browser-views.ts";
 import { browserPanes } from "./browser-panes.ts";
-import { isUpdateChannel, type UpdateChannel } from "../shared/update.ts";
+import { isUpdateChannel, type UpdateChannel } from "@doriface/protocol/desktop";
 
 const platform = parsePlatform(process.platform);
 /** macOS: the installed app this program lies in. */
