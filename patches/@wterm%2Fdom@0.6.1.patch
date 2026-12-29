@@ -1795,7 +1795,8 @@ index 78a86ff..1f1959e 100644
              const sel = window.getSelection();
 @@ -338,13 +567,16 @@ export class InputHandler {
          }
-         if (!delivered && (e.metaKey || e.ctrlKey) && e.key === "v") {
+-        if (!delivered && (e.metaKey || e.ctrlKey) && e.key === "v") {
++        if (!delivered && (e.metaKey || e.ctrlKey) && (e.key === "v" || (e.key === "V" && !e.shiftKey))) {
              this.suppressedKeyUps.add(keyId);
 -            this.textarea.focus();
 +            this.textarea.focus({ preventScroll: true });
