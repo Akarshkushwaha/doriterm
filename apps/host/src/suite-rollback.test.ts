@@ -11,7 +11,7 @@ import {
   suiteFor,
 } from "@doriface/crypto";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateToken } from "./auth.ts";
@@ -167,4 +167,27 @@ describe("signed host PQ rollback (--rollback-pq)", () => {
     );
     expect(new HybridDevices(stateDir).has(device.publicKey)).toBe(true);
   });
+
+  test.skipIf(process.platform === "win32")(
+    "keeps the host's own pins when the key file is refused and no record can be published",
+    async () => {
+      await start();
+      const { hostId } = loadHostIdentity(stateDir);
+      const first = await dial({ suite: suiteFor(undefined, hostId, Date.now()) });
+      const pin = pinAfter(undefined, first.suiteRecord, hostId).record;
+      first.close();
+      (await dial({ suite: suiteFor(pin, hostId, Date.now()) })).close();
+      await stopHost();
+
+      const keys = join(stateDir, "suite-keys.json");
+      chmodSync(keys, 0o644);
+      await start({ rollbackPq: true });
+      expect((await fetch(suiteUrl(lanUrl()))).ok).toBe(false);
+      await stopHost();
+
+      chmodSync(keys, 0o600);
+      await start();
+      expect(await refusedCode(dial({ suite: { kind: "opt-in" } }))).toBe(CloseCode.UnknownDevice);
+    },
+  );
 });

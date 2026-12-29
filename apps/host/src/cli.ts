@@ -237,7 +237,6 @@ async function serve(args: readonly string[]): Promise<void> {
   if (!installed)
     log("started by hand from source: installed agent skills are left as they are; `skill install` updates them");
   if (localOnly) log("local-only: no relay; only this computer reaches this host");
-  if (values["rollback-pq"]) log("rollback-pq: publishing a signed X25519-only suite record so pinned devices unpin");
   if (values["print-token"]) process.stdout.write(`${token}\n`);
   else if (given === "") log("generated a token; pass --print-token to see it");
 

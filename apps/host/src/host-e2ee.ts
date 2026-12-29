@@ -34,8 +34,13 @@ export function e2eeDeps(
   });
   const hybridDevices = new HybridDevices(stateDir);
   if (suiteKeys.rollbackPq) {
-    suiteKeys.available();
-    hybridDevices.clear();
+    if (suiteKeys.available() === undefined) {
+      // Without a published record the devices keep their pin, so this host keeps its own as well.
+      options.log("rollback-pq: no suite record could be published, so pinned devices stay pinned");
+    } else {
+      hybridDevices.clear();
+      options.log("rollback-pq: publishing a signed X25519-only suite record so pinned devices unpin");
+    }
   }
   const mcp = new McpSwitch(stateDir);
   const policy = options.policy ?? policyFromEnv(process.env);
