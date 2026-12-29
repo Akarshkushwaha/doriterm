@@ -39,6 +39,7 @@ export const USAGE = `usage: doriface-host [options]
   --no-resume           bring no program back after a restart, and give terminals no OSC 7577 token
   --require-pq          refuse every X25519 handshake: devices connect only with the hybrid key exchange
   --no-shape-gzip       send HC replies in the original format: neither echo a client's "gzShape":1 nor offer it when dialing
+  --rollback-pq         publish a signed suite record without the hybrid suite so pinned devices unpin, and accept X25519
   --version             print this host's version
   -h, --help            show this help
 

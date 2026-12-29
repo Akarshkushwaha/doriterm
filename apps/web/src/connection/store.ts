@@ -37,6 +37,7 @@ import {
 } from "./visibility-watch.ts";
 import { resumeOnWake, unprovenLinks } from "./wake.ts";
 import { WakeProbe, type WakeProbing } from "./wake-probe.ts";
+import { Listeners } from "../storage/listeners.ts";
 
 /** How a live link ended: the close code its socket gave, and whether this client closed it itself (a wake check). */
 export interface LinkDrop {
@@ -109,7 +110,7 @@ export interface LocalHostStarter {
 export class ConnectionStore {
   #settings: ConnectionSettings;
   #state: ConnectionState = { phase: "unconfigured" };
-  #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   #abort: AbortController | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #stale: HcConnection | null = null;
@@ -185,10 +186,7 @@ export class ConnectionStore {
     return this.#state;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   /** Saves and connects with `settings`; a release build keeps the production relay whatever relay they name. */
   update(settings: ConnectionSettings): void {
@@ -618,7 +616,7 @@ export class ConnectionStore {
 
   #set(state: ConnectionState): void {
     this.#state = state;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
 
