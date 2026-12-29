@@ -64,6 +64,17 @@
       "description": "The paste probe accepts a printed marker across rows, never the command echo, and settles once"
     },
     {
+      "id": "layout-first-view",
+      "spec": "specs/tla/layout-first-view.tla.ts",
+      "watch": [
+        "apps/web/src/workspace/use-machine-runs.ts",
+        "apps/web/src/panels/use-panels.ts",
+        "apps/web/src/workspace/use-tab-opening.ts",
+        "apps/web/src/workspace/use-type-ahead.ts"
+      ],
+      "description": "A view opened before the first terminal's run answers shares its space and stays in view, and of two starts the newest stays in front"
+    },
+    {
       "id": "skill-undo-pane-move",
       "spec": "specs/tla/skill-undo-pane-move.tla.ts",
       "watch": ["skills/doriterm/scripts/src/replay.ts", "skills/doriterm/scripts/src/commit.ts"],
