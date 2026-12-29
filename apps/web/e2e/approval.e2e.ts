@@ -126,15 +126,21 @@ test("a link that drops between the claim and the key press shows the failure, p
   const link = await routeHcSocket(page);
   await page.goto("/");
   await openAsking(page);
-  // The claim reaches the core; the re-read of the screen is held, then the link drops under it. The banner's own first
-  // read already sent a terminal.read; the re-read is the next one, sent only once the claim's doc.set was answered.
-  const reads = () => link.sent().filter((frame) => frame.includes('"method":"terminal.read"')).length;
-  const readsBefore = reads();
-  link.hold("terminal.read");
+  // The claim reaches the core; the re-read of the screen is held, then the link drops under it. The card shows before the
+  // read that confirms it is on its way, and a tap waits for that read: so the claim is held first, and once it is here
+  // the next terminal.read can only be the re-read, sent when the claim's doc.set is answered.
+  const sent = (...parts: string[]) =>
+    link.sent().filter((frame) => parts.every((part) => frame.includes(part))).length;
+  const reads = () => sent('"method":"terminal.read"');
+  const claim = link.hold("doc.set");
   await yes(page).click();
+  await expect.poll(() => sent('"method":"doc.set"', '"name":"approval.', "claimed"), { timeout: 10_000 }).toBe(1);
+  const readsBefore = reads();
+  claim();
+  link.hold("terminal.read");
   await expect.poll(reads, { timeout: 10_000 }).toBeGreaterThan(readsBefore);
   expect(agent.records()).toMatchObject([{ answer: "allow", outcome: "claimed" }]);
-  const attaches = () => link.sent().filter((frame) => frame.includes('"method":"terminal.attach"')).length;
+  const attaches = () => sent('"method":"terminal.attach"');
   const attachesBefore = attaches();
   await link.drop(true);
   link.hold();
