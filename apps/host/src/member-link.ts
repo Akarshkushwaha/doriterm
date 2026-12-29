@@ -1,6 +1,17 @@
-import { encodeFrame, FrameKind, HcRpcError, HEADER_BYTES, type HcMethod, RPC_CHANNEL } from "@doriface/protocol";
+import {
+  type AcceptMark,
+  acceptMarkOf,
+  AcceptRefused,
+  encodeFrame,
+  FrameKind,
+  HcRpcError,
+  HEADER_BYTES,
+  type HcMethod,
+  RPC_CHANNEL,
+} from "@doriface/protocol";
 import { basename } from "node:path";
 import { afterHello } from "./after-hello.ts";
+import type { CoreLook } from "./core-look.ts";
 import { FrameCutter } from "./late-input/frame-cutter.ts";
 import type { DataHandler, Link } from "./link.ts";
 import { FILE_SCRIPTS } from "./mcp/file-tools.ts";
@@ -21,6 +32,8 @@ export interface MemberRules {
   readonly own?: OwnState | undefined;
   /** Whether what stands in a terminal of this core is for a person to answer; one that cannot be looked at throws. */
   readonly asksPerson: (terminal: string) => Promise<boolean>;
+  /** Judges keys or text that come with the mark of an accept, by this core alone; throws when they do not go in. */
+  readonly accepts: CoreLook["accepts"];
   /** Presses the keys of a `terminal.keys` call's params on this core; throws when it does not. */
   readonly press: (params: object) => Promise<void>;
   /** Waits for a program to draw what a key did; a test passes its own. */
@@ -80,7 +93,8 @@ export function typedBy({ method, params }: Rpc): string | undefined {
 
 /**
  * Whether a call is one this host cannot judge: its params are no object by name, or it types, or may type, without a
- * plain terminal, or its keys are no list of words, at most {@link MAX_KEYS}. An answer has no method and is no call.
+ * plain terminal, or its keys are no list of words, at most {@link MAX_KEYS}, or its `accept` is no mark. An answer has no
+ * method and is no call.
  */
 export function isUnclear({ method, params }: Rpc): boolean {
   if (method === undefined) return false;
@@ -88,6 +102,8 @@ export function isUnclear({ method, params }: Rpc): boolean {
     return true;
   const terminal = field(params, "terminal");
   if (method === "terminal.keys" && !isKeys(field(params, "keys"))) return true;
+  const accept = field(params, "accept");
+  if (accept !== undefined && acceptMarkOf(accept) === undefined) return true;
   if (typeof terminal === "string") return false;
   return typesBy(method) ?? (method.startsWith("terminal.") || terminal != null);
 }
@@ -126,12 +142,17 @@ interface Typing {
   readonly call: Rpc;
   readonly terminal: string;
   readonly keys: readonly unknown[];
+  /** The mark of an accept: the call goes in whole, once {@link MemberRules.accepts} lets it. */
+  readonly accept?: AcceptMark | undefined;
 }
 
 function typingOf(call: Rpc): Typing | undefined {
   const terminal = typedBy(call);
   if (terminal === undefined) return undefined;
-  const keys = call.method === "terminal.keys" ? field(call.params, "keys") : undefined;
+  const { accept, ...params } = Object(call.params) as Record<string, unknown>;
+  const mark = acceptMarkOf(accept);
+  if (mark !== undefined) return { call: { ...call, params }, terminal, keys: [], accept: mark };
+  const keys = call.method === "terminal.keys" ? params["keys"] : undefined;
   return { call, terminal, keys: Array.isArray(keys) ? keys : [] };
 }
 
@@ -171,11 +192,12 @@ export function judgeCall(call: Rpc, { dirs, place }: OwnState): "refused" | Rpc
 /**
  * Wraps another machine's link to a core: a file command for this host's own state, and keys or text for a terminal that
  * waits for a person, are answered here, and so is a frame of calls this host cannot read; the core never sees them. A
- * person's app types into the terminal it has open instead. Several keys of one call go in one by one, each after a look.
+ * person's app types into the terminal it has open instead. Several keys of one call go in one by one, each after a look;
+ * those that accept an option by its label go in whole, once this host itself found that they may.
  * Everything else passes as it came, in the order it came.
  */
 export function memberLink(core: Link, rules: MemberRules, log: (line: string) => void): Link {
-  const { own, asksPerson, press, pause = drawPause } = rules;
+  const { own, asksPerson, accepts, press, pause = drawPause } = rules;
   let up: Mode = "lines";
   let down: Mode = "lines";
   let upLines: Uint8Array = EMPTY;
@@ -200,9 +222,23 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
     answers.push(frame({ jsonrpc: "2.0", id: call.id ?? null, error }));
     speak();
   };
+  const isAcceptRefused = async (typed: Typing, mark: AcceptMark): Promise<boolean> => {
+    const { terminal, call } = typed;
+    const keys = field(call.params, "keys");
+    try {
+      await accepts(terminal, mark, Array.isArray(keys) ? { keys } : String(field(call.params, "text") ?? ""));
+      return false;
+    } catch (error) {
+      const said = error instanceof Error ? error.message : String(error);
+      log(`refused an accept from another machine for ${logged(terminal)}: ${logged(said)}`);
+      refuse(typed, errorOf(error instanceof AcceptRefused ? error.code : "unread", said, 0));
+      return true;
+    }
+  };
   /** Whether nothing may be typed for this call now; its caller is told, with what went in before. */
   const isRefused = async (typed: Typing, done = 0): Promise<boolean> => {
-    const { terminal, keys } = typed;
+    const { terminal, keys, accept } = typed;
+    if (accept !== undefined) return isAcceptRefused(typed, accept);
     const refused = await asksPerson(terminal).catch((error: unknown) => {
       log(`could not look at ${logged(terminal)} for a call from another machine: ${logged(error)}`);
       return true;
