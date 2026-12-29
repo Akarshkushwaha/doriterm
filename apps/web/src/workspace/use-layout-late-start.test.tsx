@@ -100,6 +100,7 @@ async function openPage() {
   let listed: readonly Terminal[] = [];
   let layout: Layout | undefined;
   let runs: MachineRuns | undefined;
+  let frozen: string | null = null;
   let held = 0;
   let next = 0;
   const went = new Map<string, number>();
@@ -127,7 +128,7 @@ async function openPage() {
     coreId: machine === null ? "core" : `${machine}-id`,
     doc: doc.state.phase === "ready" ? doc.state.doc : null,
     loaded: true,
-    readOnly: null,
+    readOnly: frozen,
     edit: (change, shown) => doc.edit(change, shown),
   });
   function Page(): null {
@@ -187,6 +188,11 @@ async function openPage() {
     /** The feed lists these terminals. */
     list: (...addresses: string[]): Promise<void> => {
       listed = addresses.map(live);
+      return draw();
+    },
+    /** Says why the layouts can't be written now, or null when they can. */
+    freeze: (why: string | null): Promise<void> => {
+      frozen = why;
       return draw();
     },
     adopt: (address: string) => here.doc.edit((doc) => adoptLoose(doc, [live(address)]), "once saved"),
@@ -270,6 +276,17 @@ describe("a run that answers while the person waited for it", () => {
     await page.ask({ on: "box" }, true);
     await page.answer(1, "box/t9");
     expect(page.inView()).toBe("box/t9");
+  });
+
+  test("shows its tab when a panel they asked for could not open", async () => {
+    const page = await openPage();
+    await page.step(() => page.now().openTerminal("t0"));
+    await page.ask();
+    await page.freeze("The line is away.");
+    await page.step(() => page.now().openPanel(SESSIONS, "Sessions"));
+    await page.freeze(null);
+    await page.answer(0, "t1");
+    expect(page.inView()).toBe("t1");
   });
 
   test("shows the second of two terminals asked for one after the other", async () => {

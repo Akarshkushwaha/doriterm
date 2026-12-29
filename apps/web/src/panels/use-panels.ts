@@ -143,22 +143,26 @@ export function usePanels({ active, tabs, layoutOf, show, focused, told, wentToP
 
   const openPanel = useCallback(
     (mod: string, name: string, props?: JsonObject, options?: OpenPanelOptions): Promise<unknown> => {
-      wentToPanel();
       const feature = PANE_FEATURES.get(mod);
       if (feature !== undefined) trackFeatureUsed(feature);
       if (options?.beside === true) {
         const opened = openBeside(mod, props, (each) => each.mod === mod);
-        if (opened !== null) return opened;
+        if (opened !== null) {
+          wentToPanel();
+          return opened;
+        }
       }
       const same = (each: LayoutPane): boolean => each.mod === mod && samePanelTarget(each.props, props);
       const found = tabs.find((tab) => tab.machine === null && tab.panes.some(same));
       const pane = found?.panes.find(same);
       if (found !== undefined && pane !== undefined) {
+        wentToPanel();
         show(found.key, pane.id);
         return Promise.resolve();
       }
       const layout = layoutOf(null);
       if (layout === undefined || layout.readOnly !== null) return Promise.resolve(false);
+      wentToPanel();
       const id = freshId("tb");
       const paneId = freshId("p");
       const tab: JsonObject = {
