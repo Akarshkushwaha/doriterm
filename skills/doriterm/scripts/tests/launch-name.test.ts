@@ -15,27 +15,27 @@ const launches = () => {
 };
 const NAMED = /^spawned-[0-9a-f]{12}$/;
 
-test("one from no terminal and without a name gets one, by which it is an agent's", async () => {
+test("one without a name gets one, by which it is an agent's, also from a terminal", async () => {
   const { rpc, sent } = launches();
   await runTerminal(rpc, ["claude"]);
   await runTerminal(rpc, ["claude"], { noParent: true }, "t1");
+  await runTerminal(rpc, ["claude"], {}, "t1");
+  await runTerminal(rpc, ["claude"], { parent: "t2" });
   await hcClient(rpc)
     .terminal.run({ argv: ["claude"] })
     .catch(() => undefined);
   expect(sent.map(({ name }) => name)).toEqual(sent.map(() => expect.stringMatching(NAMED)));
-  expect(sent).toHaveLength(3);
+  expect(sent).toHaveLength(5);
   for (const { name } of sent)
     expect(openedByAgent({ name: String(name), template: "claude", argv: ["claude"] })).toBe(true);
 });
 
-test("one that has a name or a parent keeps what it has", async () => {
+test("one that has a name keeps it", async () => {
   const { rpc, sent } = launches();
   await runTerminal(rpc, ["claude"], { name: "review" });
-  await runTerminal(rpc, ["claude"], {}, "t1");
-  await runTerminal(rpc, ["claude"], { parent: "t2" });
-  expect(sent.map(({ name, parent, caller }) => [name, parent, caller])).toEqual([
-    ["review", undefined, undefined],
-    [undefined, undefined, "t1"],
-    [undefined, "t2", undefined],
+  await runTerminal(rpc, ["claude"], { name: "build", parent: "t2" });
+  expect(sent.map(({ name, parent }) => [name, parent])).toEqual([
+    ["review", undefined],
+    ["build", "t2"],
   ]);
 });

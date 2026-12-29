@@ -24,7 +24,6 @@ const statusOf = (said: unknown): NonNullable<Terminal["status"]> | null => {
 
 const startFacts = (raw: Raw): StartFacts => ({
   name: text(raw, "name") ?? null,
-  parent: text(raw, "parent") ?? null,
   template: text(raw, "template") ?? null,
   argv: list(raw, "argv").filter((word) => typeof word === "string"),
 });

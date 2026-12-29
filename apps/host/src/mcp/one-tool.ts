@@ -221,10 +221,9 @@ export function planCall(args: readonly string[], context: PlanContext): Plan {
     const words = head(args.slice(1));
     const own = new Set(words.slice(0, words.includes("--") ? words.indexOf("--") : undefined));
     const missing = ["--no-notify", "--outlive-parent"].filter((option) => !own.has(option));
-    // Hc records no opener, and one started from here has no parent: without a name nothing would show later that it is
-    // an agent's (openedByAgent).
-    const isKnown = [...own].some((word) => /^--(?:name|parent)(?:=|$)/.test(word));
-    const name = isKnown ? [] : ["--name", `spawned-${crypto.randomUUID().slice(-12)}`];
+    // Hc records no opener: without a name nothing would show later that it is an agent's (openedByAgent).
+    const isNamed = [...own].some((word) => /^--name(?:=|$)/.test(word));
+    const name = isNamed ? [] : ["--name", `spawned-${crypto.randomUUID().slice(-12)}`];
     return { kind: "hc", argv: ["run", ...missing, ...name, ...args.slice(1)], scope: "act" };
   }
   if (READ_VERBS.has(verb)) return { kind: "hc", argv: args, scope: "read" };

@@ -12,7 +12,7 @@ import { codeOf, waitingMachine } from "./support/waiting-machine.ts";
 
 const LEAVE = {
   address: "t1",
-  parent: "t0",
+  name: "spawned-aa",
   status: blocked("claude-code", "permission"),
   screen: PERMISSION,
 };
@@ -71,8 +71,8 @@ describe("a terminal an agent opened", () => {
 });
 
 test("a terminal a person opened, or nobody is known to have, takes no accept in any form", async () => {
-  const { parent: _parent, ...LONE } = LEAVE;
-  for (const opener of [{ name: "opened-aa", parent: "t0" }, { name: "restored-1" }, {}]) {
+  const { name: _name, ...LONE } = LEAVE;
+  for (const opener of [{ name: "opened-aa" }, { name: "restored-1" }, { parent: "t0" }, {}]) {
     using box = waitingMachine([{ ...LONE, ...opener }]);
     const term = box.terminal("t1");
     for (const call of [
@@ -90,7 +90,8 @@ describe("the look before keys that carry a mark", () => {
   const core = (row: Raw, screen: string) => {
     const sent: Raw[] = [];
     const rpc: Rpc = async (method, params = {}) => {
-      if (method === "terminal.get") return { address: "t1", state: "live", parent: "t0", ...row };
+      if (method === "terminal.get")
+        return { address: "t1", state: "live", name: "spawned-aa", ...row };
       if (method === "terminal.read") return { text: screen };
       return void sent.push(params);
     };

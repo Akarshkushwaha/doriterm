@@ -272,10 +272,14 @@ test("run starts a terminal that outlives the agent's own, unless the args alrea
   expect(hcArgv(["run", "echo", "--outlive-parent"]).slice(0, 3)).toEqual(["run", "--no-notify", "--outlive-parent"]);
 });
 
-test("run names a terminal that nothing else would show to be an agent's, and no other", () => {
-  for (const own of [["--name", "review"], ["--name=review"], ["--parent", "t3"]])
+test("run names a terminal that has no name, also one with a parent", () => {
+  for (const own of [["--name", "review"], ["--name=review"]])
     expect(hcArgv(["run", ...own, "claude"]).join(" ")).not.toContain("spawned-");
-  expect(hcArgv(["run", "echo", "--name", "x"]).join(" ")).toContain("--name spawned-");
+  for (const own of [
+    ["--parent", "t3", "claude"],
+    ["echo", "--name", "x"],
+  ])
+    expect(hcArgv(["run", ...own]).join(" ")).toContain("--name spawned-");
 });
 
 const planned = (...words: string[]) => planCall(["accept", ...words], CONTEXT);
@@ -338,6 +342,7 @@ describe("the terminal a command types into", () => {
 });
 
 test("a terminal started here types no notes into another, whatever the args say", () => {
+  const name = ["--name", expect.stringMatching(/^spawned-/)];
   for (const args of [
     ["claude"],
     ["--bg", "--name", "x", "ls"],
@@ -350,6 +355,7 @@ test("a terminal started here types no notes into another, whatever the args say
     "run",
     "--no-notify",
     "--outlive-parent",
+    ...name,
     "--bg",
     "--parent",
     "t3",
@@ -360,6 +366,7 @@ test("a terminal started here types no notes into another, whatever the args say
   expect(hcArgv(["run", "--no-notify", "--parent", "t3", "ls"])).toEqual([
     "run",
     "--outlive-parent",
+    ...name,
     "--no-notify",
     "--parent",
     "t3",

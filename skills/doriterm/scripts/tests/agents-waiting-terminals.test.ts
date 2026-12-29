@@ -15,10 +15,10 @@ const CODEX_ASKS = [
   "  tab to add notes | enter to submit answer | esc to interrupt",
 ].join("\n");
 const GO = { app: "claude-code", state: "blocked", kind: "question", msg: "Go?" };
-const ASKS_CHOICE = { address: "t1", parent: "t0", status: GO, screen: CLAUDE_ASKS };
+const ASKS_CHOICE = { address: "t1", name: "spawned-aa", status: GO, screen: CLAUDE_ASKS };
 const ASKS_LEAVE = {
   address: "t1",
-  parent: "t0",
+  name: "spawned-aa",
   status: { app: "claude-code", state: "blocked", kind: "permission", msg: "approve Bash" },
   screen: PERMISSION,
 };
@@ -52,6 +52,7 @@ describe("blocked terminals", () => {
 
   test.each([
     ["the app opened for a person", { name: "opened-aa", parent: "t0" }],
+    ["a person started from another, by hc run", { parent: "t0" }],
     ["nobody is known to have opened", {}],
   ])("a terminal %s takes no answer, whatever asked says", async (_, opener) => {
     using box = waitingMachine([{ address: "t1", ...opener, status: GO, screen: CLAUDE_ASKS }]);
@@ -98,7 +99,7 @@ describe("blocked terminals", () => {
     ["names no reason", { app: "claude-code", state: "blocked", msg: "Go?" }, PERMISSION],
     ["shows nothing that can be read", GO, "Go? [Y/n]"],
   ])("a terminal that %s is answered by a person: nothing is typed", async (_, status, screen) => {
-    using box = waitingMachine([{ address: "t1", parent: "t0", status, screen }]);
+    using box = waitingMachine([{ address: "t1", name: "spawned-aa", status, screen }]);
     for (const said of ["Yes", "1", "Claude account with subscription"])
       expect(await codeOf(box.api.answer("t1", said, { asked: "answer it" }))).toBe("person_only");
     expect([box.pressed, box.typed]).toEqual([[], []]);
@@ -109,7 +110,9 @@ describe("blocked terminals", () => {
     async (kind) => {
       const app = kind === "claude" ? "claude-code" : kind;
       const screen = kind === "codex" ? CODEX_ASKS : CLAUDE_ASKS;
-      using box = waitingMachine([{ address: "t1", parent: "t0", status: { ...GO, app }, screen }]);
+      using box = waitingMachine([
+        { address: "t1", name: "spawned-aa", status: { ...GO, app }, screen },
+      ]);
       const readable = kind === "claude" || kind === "codex";
 
       const code = await codeOf(box.api.answer("t1", "Postgres"));

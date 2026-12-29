@@ -83,8 +83,8 @@ Without `act` a terminal is shown with its program's name, not its arguments.
 a question the host cannot read whole on the screen. A sign-in is known by its screen, and a state the host does not
 know counts as waiting. They answer `person_only`, and the person answers in the app or its terminal. The host looks
 at the terminal's status and its screen before each such call, and before each key of one; what a program says of
-itself never lets keys through. A whole question to choose from (Claude Code, Codex) takes keys, and `interrupt`
-always works. `exec` and `run` do not take `hc send` or `hc keys`: those are commands of the tool. A terminal started
+itself never lets keys through. A question to choose from takes no plain keys either: `accept` chooses its option by the
+label. `interrupt` always works. `exec` and `run` do not take `hc send` or `hc keys`: those are commands of the tool. A terminal started
 over MCP types no notes into another one, and `kill` answers `person_only` while a person is asked in the parent that
 gets notes about the terminal.
 
@@ -93,10 +93,11 @@ exact label on the live screen, presses the prompt's own keys while that prompt 
 (`answerApproval`), and answers when it closed. No such label: `option_missing`, nothing typed. `--text` goes into the row
 the label names, when that row takes words. A sign-in, a password, an account and a purchase stay a person's in every
 terminal, and so does every prompt in a terminal the app opened or whose opener nothing shows. herdr-core records no
-opener: `openedByAgent` (`packages/protocol/src/terminal-opener.ts`) goes by the parent and the name it fixes at the start,
-never by a label or `keep`, which any call may change. The app names every terminal it starts `opened-<hex>`, a template's
-too, and `run` gives a terminal without a name one (`spawned-<hex>`). What may only stand in for a lost program (a shell
-without a command, the host's `resume-exec`) counts as nobody's, unless a parent or `spawned-` says otherwise. The host
+opener: `openedByAgent` (`packages/protocol/src/terminal-opener.ts`) goes by the name, which the core takes only at the
+start, never by a label or `keep`, which any call may change, nor by the parent: a person types `hc run` in a terminal
+too. One a person starts with `hc run --name x` counts as an agent's, since the core keeps no word of who started it (#5585). The app names every terminal it starts `opened-<hex>`, a template's too, and `run` and the SDK give one without a name
+one (`spawned-<hex>`). What may only stand in for a lost program (a shell without a command, the host's `resume-exec`)
+counts as nobody's, unless `spawned-` says otherwise. The host
 notes at the first look whose a terminal is: when it starts the program again, an agent's goes on as `spawned-<name>` and
 another's as `restored-<hex>`. For a terminal of another machine the keys carry the label and the prompt they were chosen
 on, and that machine's host judges them again on its own core.

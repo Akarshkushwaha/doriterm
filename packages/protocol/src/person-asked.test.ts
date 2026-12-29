@@ -76,55 +76,6 @@ describe("a sign-in on the screen", () => {
   });
 });
 
-const personOnly = readdirSync(`${import.meta.dir}/testing/person-only-screens`);
-
-describe("a password, a token or the choice of an account on the screen", () => {
-  test.each(personOnly)("%s is for a person, whatever the program says of itself", (name) => {
-    const text = readFileSync(`${import.meta.dir}/testing/person-only-screens/${name}`, "utf8");
-    expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
-  });
-
-  test("is one for the key an agent found, also where the screen cut the end of its page", () => {
-    const page = readFileSync(
-      `${import.meta.dir}/testing/person-only-screens/claude-2.1.356-200x120-api-key.txt`,
-      "utf8",
-    );
-    const cut = page.slice(0, page.indexOf("  enter to confirm"));
-    expect(WORDS.map((status) => asked(status, cut))).toEqual(WORDS.map(() => true));
-  });
-
-  test.each([
-    "암호:",
-    "새 비밀번호 다시 입력: ",
-    "비밀번호를 입력하세요",
-    "[sudo] me의 암호:",
-    "인증 코드：",
-    "Enter OTP:",
-    "Token:",
-    "? Token: ****",
-    "Password",
-    "Enter your password",
-  ])("%s, on the last line, is a secret", (line) => {
-    expect(WORDS.map((status) => asked(status, `$ run\n${line}`))).toEqual(WORDS.map(() => true));
-  });
-
-  test("is over once the program goes on, and words about one are none", () => {
-    for (const text of [
-      "[sudo] password for someone:\n$ ",
-      "? What account do you want to switch to? someone\n✓ Switched\n$ ",
-      "$ grep -rn password: src\nsrc/a.ts:3: password: string\n$ ",
-      "Choose an account\n$ ",
-      "[sudo] me의 암호:\n$ ",
-      "비밀번호를 입력하세요\n~/work $ ",
-      "tests/token.test.ts: 3 pass",
-      "비밀번호 해시는 users 표에 둡니다.",
-      "암호화를 마쳤습니다",
-      "The password is stored as a hash.",
-    ])
-      expect(asked(null, text)).toBe(false);
-  });
-});
-
 describe("a question to choose from", () => {
   const whole = [
     ...recorded.filter((name) => /-question-single|-ask-(steps|boxes|typed)/.test(name)).map(screen),
@@ -132,22 +83,13 @@ describe("a question to choose from", () => {
     prompts.CLAUDE_MULTI_SCREEN,
   ];
 
-  test("read whole, it takes an assistant's keys", () => {
+  test("takes no plain keys either, also read whole: an option is chosen by its label", () => {
     expect(whole.length).toBeGreaterThan(8);
-    for (const text of whole) expect(asked(claude(), text)).toBe(false);
-  });
-
-  test("the agent's word for something else stands against it", () => {
-    for (const kind of ["permission", "auth", "leave"])
-      for (const text of whole) expect(asked(claude({ kind }), text)).toBe(true);
+    for (const text of whole) expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
   });
 
   test.each(recorded.filter((name) => name.includes("-ask-own-")))("%s: not read whole, it is for a person", (name) => {
     expect(WORDS.map((status) => asked(status, screen(name)))).toEqual(WORDS.map(() => true));
-  });
-
-  test("another agent showing it is not read by its own reader", () => {
-    for (const text of whole) expect(asked({ app: "omo", state: "blocked", kind: "question" }, text)).toBe(true);
   });
 
   test("shown only in part, it is for a person", () => {

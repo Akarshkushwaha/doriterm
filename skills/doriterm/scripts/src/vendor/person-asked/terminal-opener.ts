@@ -22,17 +22,17 @@ const mayStandIn = ([program = "", ...rest]: Terminal["argv"]): boolean =>
   rest.includes(RESUMED) || program === "" || (SHELL.test(program) && !rest.some((word) => ONE_COMMAND.test(word)));
 
 /** What the core fixes when a terminal starts, as far as it tells who started it. */
-export type StartFacts = Pick<Terminal, "name" | "parent" | "template" | "argv">;
+export type StartFacts = Pick<Terminal, "name" | "template" | "argv">;
 
 /**
- * Whether an agent, or a program, started this terminal. The core records nobody as its opener, so this goes by what it
- * fixes at the start and shows in `terminal.get`: another terminal started it (`parent`), or its starter gave it a name
- * of its own. An app before this one gave a person's template the template's name, which therefore says nothing. Labels
- * are no proof: any call may change them. What none of this tells is not an agent's.
+ * Whether an agent, or a program, started this terminal. The core records nobody as its opener, so this goes by its name:
+ * the core takes one only at the start, and no call changes it after. Doriterm's tools name what an agent starts, and the
+ * app names what a person opens. The terminal that started it (`parent`) says nothing: a person types `hc run` in one too.
+ * An app before this one gave a person's template the template's name, which therefore says nothing either. Labels are no
+ * proof: any call may change them. What none of this tells is not an agent's.
  */
-export function openedByAgent({ name, parent, template, argv }: StartFacts): boolean {
+export function openedByAgent({ name, template, argv }: StartFacts): boolean {
   const own = name ?? "";
   if (NOT_AN_AGENTS.test(own)) return false;
-  if ((parent ?? "") !== "" || AN_AGENTS.test(own)) return true;
-  return own !== "" && own !== template && !mayStandIn(argv);
+  return AN_AGENTS.test(own) || (own !== "" && own !== template && !mayStandIn(argv));
 }
