@@ -5,6 +5,8 @@ import { type Gate, MemberGates } from "./member-gates.ts";
 /** Section 8.2's constants, production values. */
 export const DIAL_LIMITS = {
   budget: 12,
+  /** A round's dials in one window: four returns in a mesh of ROUND_MACHINES. */
+  roundBudget: 28,
   windowMs: 60_000,
   halvedForMs: 600_000,
   probeFirstMs: 30_000,
@@ -30,8 +32,10 @@ export type DialLimits = { readonly [K in keyof typeof DIAL_LIMITS]: number };
 export const ADD_UPGRADES = 2;
 
 /** Highest priority first: a revoke push, then other pushes and sweeps, then hc lines, then probes. */
-export type DialPurpose = "revoke-push" | "push" | "sweep" | "line" | "probe";
-const PRIORITY: Readonly<Record<DialPurpose, number>> = { "revoke-push": 0, push: 1, sweep: 1, line: 2, probe: 3 };
+type BudgetPurpose = "revoke-push" | "push" | "sweep" | "line" | "probe";
+/** `round` is a dial of this host's round after its return (Round): it has its own allowance and never waits for a token. */
+export type DialPurpose = BudgetPurpose | "round";
+const PRIORITY: Readonly<Record<BudgetPurpose, number>> = { "revoke-push": 0, push: 1, sweep: 1, line: 2, probe: 3 };
 
 export type DueReason = "presence" | "probe" | "added" | "settle" | "budget" | "pass";
 
@@ -72,6 +76,8 @@ export class DialPolicy {
   readonly #onDue: (member: string, reason: DueReason) => void;
   readonly #limits: DialLimits;
   readonly #charged: number[] = [];
+  /** The rounds' own window: what a round dials never holds back a line. */
+  readonly #rounds: number[] = [];
   readonly #waiters: Waiter[] = [];
   readonly #members: MemberGates;
   readonly #present = new Set<string>();
@@ -129,6 +135,7 @@ export class DialPolicy {
     const refused = this.#refusal(member, purpose);
     if (refused !== undefined) return Promise.resolve(refused);
     if (options.direct === true) return Promise.resolve({ ok: true, chargedAt: undefined });
+    if (purpose === "round") return Promise.resolve(this.#takeRound());
     const taken = this.#take(PRIORITY[purpose], options.waitMs);
     if (purpose !== "line") return taken;
     return taken.then((grant) => {
@@ -157,7 +164,7 @@ export class DialPolicy {
     const now = this.#clock.now();
     const gate = this.#members.get(member);
     const probeDue = gate !== undefined && now >= gate.nextAt;
-    if (gate !== undefined && purpose !== "sweep" && !probeDue) {
+    if (gate !== undefined && purpose !== "sweep" && purpose !== "round" && !probeDue) {
       const nextInMs = gate.nextAt - now;
       if (gate.cause === "rate-limited") return { ok: false, reason: "rate-limited", nextInMs };
       if (gate.cause === "full") return { ok: false, reason: "full", nextInMs };
@@ -269,6 +276,15 @@ export class DialPolicy {
     this.#clock.after(uniform(this.#random, 0, this.#limits.presenceJitterMs), () => this.#onDue(member, "presence"));
   }
 
+  /**
+   * `member` opened a sync session: it is online. While this host settles after its own return, the others ask it all at
+   * once, so its lines to them still wait for the settle's end; at any other time this is presence.
+   */
+  asked(member: string): void {
+    if (this.#clock.now() < this.#settleUntil) this.#members.reached(member);
+    else this.presence(member);
+  }
+
   /** A newly admitted member is added after 0-5 s. */
   added(member: string): void {
     this.#clock.after(uniform(this.#random, 0, this.#limits.addJitterMs), () => this.#onDue(member, "added"));
@@ -277,7 +293,7 @@ export class DialPolicy {
   /**
    * This host's uplink answered after a drop that began at `downSince`. The misses it saw while it was itself offline
    * say nothing about the members, so the gates they set go, and so does a first miss inside the drop. Gates set
-   * before the drop stay, with their backoff. Members without presence are dialed after a 10-20 s settle: the members
+   * before the drop stay, with their backoff. What it dialed since `downSince` leaves the budget. Members without presence are dialed after a 10-20 s settle: the members
    * at its end, so one admitted meanwhile is not left to a later probe.
    */
   uplinkReturned(members: () => readonly string[], downSince: number): void {
@@ -285,15 +301,37 @@ export class DialPolicy {
     this.#settleUntil = this.#clock.now() + delay;
     this.#present.clear();
     this.#members.forgetSince(downSince);
+    // A start passes -Infinity: it is no outage, so what it already dialed still counts.
+    if (Number.isFinite(downSince)) this.#forgetCharges(downSince);
     this.#clock.after(delay, () => {
       for (const member of members()) if (!this.#present.has(member)) this.#onDue(member, "settle");
     });
+  }
+
+  /**
+   * The redials of lost lines while this host was offline stop counting, so the window is for the lines that come back.
+   * Should the relay have counted them (only the uplink was cut), a window holds at most a second budget, still under the
+   * relay's per-source limit.
+   */
+  #forgetCharges(downSince: number): void {
+    const before = this.#charged.filter((chargedAt) => chargedAt < downSince);
+    if (before.length === this.#charged.length) return;
+    this.#charged.splice(0, this.#charged.length, ...before);
+    this.#serve();
   }
 
   #used(): number {
     const since = this.#clock.now() - this.#limits.windowMs;
     while (this.#charged.length > 0 && (this.#charged[0] ?? 0) <= since) this.#charged.shift();
     return this.#charged.length;
+  }
+
+  #takeRound(): Grant {
+    const now = this.#clock.now();
+    while (this.#rounds.length > 0 && (this.#rounds[0] ?? 0) <= now - this.#limits.windowMs) this.#rounds.shift();
+    if (this.#rounds.length >= this.#limits.roundBudget) return { ok: false, reason: "budget" };
+    this.#rounds.push(now);
+    return { ok: true, chargedAt: undefined };
   }
 
   #take(priority: number, waitMs: number | undefined, need = 1): Promise<Grant> {

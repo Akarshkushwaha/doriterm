@@ -4,12 +4,14 @@
 // SDK where omo unpacks its runtime. The stand-in's send() records its arguments and lands as the
 // engine records a delivery, unless HOME holds `swallow` (delivered, never recorded), `hold` (held
 // behind the person's hold) or `refuse`;
-// its list() answers the threads in HOME/threads.json, or refuses when HOME holds `unlisted`.
+// its list() answers the threads in HOME/threads.json (at first the session, held by an engine that
+// takes an answer), or refuses when HOME holds `unlisted`.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitingApi } from "../../src/agents-waiting.ts";
-import { DoritermError } from "../../src/errors.ts";
+import { ANSWER_ENGINE_SINCE } from "../../src/omo-engine.ts";
+import { coreError, DoritermError } from "../../src/errors.ts";
 import { fromBase64, rawOf, text, toBase64, type Raw } from "../../src/json.ts";
 import type { Rpc } from "../../src/rpc.ts";
 
@@ -80,7 +82,14 @@ export const createThreadSdk = async ({ agentDir }) => ({
 });
 `;
 
-export type Term = { readonly address: string; readonly name?: string; readonly status?: Raw };
+export type Term = {
+  readonly address: string;
+  readonly name?: string;
+  readonly status?: Raw;
+  readonly statusMs?: number;
+  /** What it is once a message is typed; by default at work, `gone` when it exits and is removed. */
+  readonly then?: Omit<Term, "address"> | "gone";
+};
 
 const wire = (term: Term): Raw => ({
   address: term.address,
@@ -89,7 +98,7 @@ const wire = (term: Term): Raw => ({
   labels: {},
   cwd: "/w",
   argv: ["omo"],
-  ...(term.status === undefined ? {} : { status: term.status }),
+  ...(term.status === undefined ? {} : { status: term.status, status_ms: term.statusMs ?? 1 }),
 });
 
 const stringsOf = (raw: Raw): Record<string, string> =>
@@ -106,6 +115,9 @@ export const waitingMachine = (terms: readonly Term[] = []) => {
   const sdkDir = join(home, ".omo", "binary-runtime", "9.9.9", "plugin", "runtime", "thread-sdk");
   mkdirSync(sdkDir, { recursive: true });
   writeFileSync(join(sdkDir, "sdk.js"), THREAD_SDK);
+  const lists = (...threads: readonly Raw[]): void =>
+    writeFileSync(join(home, "threads.json"), JSON.stringify(threads));
+  lists({ thread: THREAD, state: "idle", engine_version: ANSWER_ENGINE_SINCE });
   const typed: string[] = [];
   const live = new Map(terms.map((each) => [each.address, each]));
   const rpc: Rpc = async (method, params = {}) => {
@@ -113,10 +125,16 @@ export const waitingMachine = (terms: readonly Term[] = []) => {
     if (method === "terminal.list")
       return { terminals: [...live.values()].map(wire), machines: [] };
     const term = live.get(address);
+    if (method.startsWith("terminal.") && term === undefined)
+      throw coreError("not_found", `hc ${method}: no terminal "${address}"`);
     if (method === "terminal.get" && term !== undefined) return wire(term);
-    if (method === "terminal.send") {
+    if (method === "terminal.send" && term !== undefined) {
+      if (text(term.status ?? {}, "state") === "blocked" && params["force"] !== true)
+        throw coreError("blocked", `hc terminal.send: ${address} is blocked`);
       typed.push(`${address}:${text(params, "text") ?? ""}`);
-      live.set(address, { ...term, address, status: { state: "working" } });
+      const next = term.then ?? { status: { state: "working" }, statusMs: 2 };
+      if (next === "gone") live.delete(address);
+      else live.set(address, { name: term.name ?? address, ...next, address });
       return { started: true, turn: 1 };
     }
     if (method === "machine.exec") {
@@ -141,10 +159,15 @@ export const waitingMachine = (terms: readonly Term[] = []) => {
     record,
     typed,
     api,
+    lists,
     firstRow: async () => {
       const [row] = (await api.waiting()).rows;
       if (row === undefined) throw new Error("nothing waits");
       return row;
+    },
+    /** The program moves on by itself, as when the person answers it. */
+    becomes: (term: Term): void => {
+      live.set(term.address, term);
     },
     sdkSends: (): string => {
       try {
