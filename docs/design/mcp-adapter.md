@@ -88,6 +88,15 @@ always works. `exec` and `run` do not take `hc send` or `hc keys`: those are com
 over MCP types no notes into another one, and `kill` answers `person_only` while a person is asked in the parent that
 gets notes about the terminal.
 
+`accept <terminal> <label>` is the way in for an agent, in a terminal an agent opened: the host finds the option by its
+exact label on the live screen, presses the prompt's own keys while that prompt still stands, once across every client
+(`answerApproval`), and answers when it closed. No such label: `option_missing`, nothing typed. `--text` goes into the row
+the label names, when that row takes words. A sign-in, a password, an account and a purchase stay a person's in every
+terminal, and so does every prompt in a terminal the app opened or whose opener nothing shows. herdr-core records no
+opener: `openedByAgent` (`packages/protocol/src/terminal-opener.ts`) goes by the parent and the name it fixes at the start,
+never by a label, and `run` gives a terminal without a name one (`spawned-<hex>`). For a terminal of another machine the
+keys carry the label and the prompt they were chosen on, and that machine's host judges them again on its own core.
+
 `read` is always held, and alone for a device no pairing gave more to. A device paired with `--mcp` opens the MCP stream
 only. A mesh client (`mcp join`) may do what a member may. A refused call names the scope it needs and how to pair again,
 and the host logs it.

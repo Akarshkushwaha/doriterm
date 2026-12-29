@@ -3,9 +3,9 @@ import { isOpeningName } from "../terminal/opening-attach.ts";
 import { TITLE_LABEL } from "./session-actions.ts";
 
 /** Names a client or an agent gave a terminal only to find it again (#1351): never a name a person reads. */
-const HANDLE = /^(?:opened|restored|moved|mv)-|^t\d+$|^[0-9a-f]{8,}$/i;
+const HANDLE = /^(?:opened|restored|moved|mv|spawned)-|^t\d+$|^[0-9a-f]{8,}$/i;
 
-/** Whether a name is an internal handle (`opened-…`, `restored-…`, `mv-…`, `moved-…`, a raw address or id). */
+/** Whether a name is an internal handle (`opened-…`, `restored-…`, `mv-…`, `moved-…`, `spawned-…`, a raw address or id). */
 const PROMPT = /^[\w.-]+@[\w.-]+[: ]/;
 
 export const isHandle = (name: string): boolean => isOpeningName(name) || HANDLE.test(name.split("/").at(-1) ?? name);
@@ -44,7 +44,7 @@ export function tabName(saved: string, sole: Terminal | undefined): string {
 /**
  * The one name a terminal goes by on every surface (tab, Agents card, Spaces, phone header, notifications), as Ovis
  * reads it: the rename a person gave it (the `herdr.name` label), else its agent's conversation title, else the name it
- * was started with, else `program · folder`. Internal handles (`opened-`, `restored-`, `mv-`, raw ids) never show.
+ * was started with, else `program · folder`. Internal handles (`opened-`, `restored-`, `spawned-`, raw ids) never show.
  */
 export function terminalTitle(terminal: Terminal): string {
   const renamed = terminal.labels[TITLE_LABEL];

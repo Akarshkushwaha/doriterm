@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
 import { AcceptRefused, approvalKey, markApproval } from "@doriface/protocol";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import { scenario } from "./support/mesh/present.ts";
 const AGENT = join(import.meta.dir, "../../apps/host/src/testing/trust-agent.ts");
 const YES = "Yes, I trust this folder";
 let mesh: Mesh | undefined;
+setDefaultTimeout(30_000);
 let fake: FakeRelay | undefined;
 
 // Two real hosts: a's core sends the keys of an accept, and b's own host judges them before its core gets them (#5574).
@@ -51,7 +52,7 @@ scenario("a prompt on another mesh member, accepted by its option's label", ["jo
     expect(await look.screen(terminal)).toContain(" ❯ No, exit");
     expect(await accept(terminal, YES)).toEqual({ terminal, labels: [YES] });
     expect(await look.screen(terminal)).toContain("● Trusted");
-  }, 60_000);
+  });
 
   test("is refused by b itself in a person's terminal, whatever a sends", async () => {
     const terminal = await asking("opened-0a1b2c");
@@ -63,5 +64,5 @@ scenario("a prompt on another mesh member, accepted by its option's label", ["jo
       kind: "person_only",
     });
     expect(await look.screen(terminal)).toContain(" ❯ No, exit");
-  }, 60_000);
+  });
 });

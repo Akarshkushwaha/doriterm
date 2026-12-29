@@ -346,7 +346,7 @@ describe("terminalTitle", () => {
   });
 
   test("internal handles never show: the program and folder stand in", () => {
-    for (const name of ["opened-a1b2c3d4e5f6", "restored-t12", "mv-x", "moved-y", "t42"])
+    for (const name of ["opened-a1b2c3d4e5f6", "restored-t12", "mv-x", "moved-y", "spawned-a1b2c3d4e5f6", "t42"])
       expect(terminalTitle(terminal({ name, argv: ["zsh"], title: "lo@box: ~/w" }))).toBe("zsh · doriface");
     expect(terminalTitle(terminal({ labels: { "herdr.name": "restored-t3" }, argv: ["htop"] }))).toBe(
       "htop · doriface",
