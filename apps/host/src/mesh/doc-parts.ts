@@ -77,12 +77,21 @@ const pairedPart = (value: PairedDevicesDoc | undefined): JsonValue | undefined 
     : asJson({ devices: value.devices, recent: value.recent });
 
 /** `leases` answers undefined until this host has reached its core, and then each document is only this host's own. */
-export function sharedDocs(own: OwnDocs, leases: () => DocLeases | undefined): SharedDocs {
+export function sharedDocs(
+  own: OwnDocs,
+  leases: () => DocLeases | undefined,
+  now: () => number = Date.now,
+): SharedDocs {
   const unpatched = new Set<string>();
+  let heard = "";
+  // A host that is paused keeps its part and cannot take it back, so an expired join is dropped by whoever reads it.
+  const waits = (join: MeshPendingJoin): boolean => !(Date.parse(join.expiresAt) <= now());
   const theirs = <T extends object>(doc: string, field: string): readonly (readonly T[])[] =>
     (leases()?.others(doc) ?? []).map((part) => listOf(part, field) as unknown as readonly T[]);
+  const theirJoins = (docs: readonly string[]): readonly (readonly MeshPendingJoin[])[] =>
+    docs.flatMap((doc) => theirs<MeshPendingJoin>(doc, "pending").map((list) => list.filter(waits)));
   const pending = (mine: readonly MeshPendingJoin[], docs: readonly string[]): readonly MeshPendingJoin[] =>
-    union([mine, ...docs.flatMap((doc) => theirs<MeshPendingJoin>(doc, "pending"))], "nonce", "expiresAt");
+    union([mine, ...theirJoins(docs)], "nonce", "expiresAt");
   const paired = <T extends object>(mine: readonly T[], field: string): readonly T[] =>
     union([mine, ...theirs<T>(PAIRED_DEVICES_DOC, field)], "id", "pairedAt");
 
@@ -120,6 +129,13 @@ export function sharedDocs(own: OwnDocs, leases: () => DocLeases | undefined): S
       // A status lists the joins of a host in no mesh too.
       if (held.share(SOLO_JOINS_DOC, pendingPart(own.joins()))) unpatched.add(SOLO_JOINS_DOC).add(MESH_STATUS_DOC);
       if (held.share(PAIRED_DEVICES_DOC, pairedPart(own.devices()))) unpatched.add(PAIRED_DEVICES_DOC);
+      // Another host's list changes without this one's doing so: a join of its expires, or it stops.
+      const listed = theirJoins([MESH_STATUS_DOC, SOLO_JOINS_DOC])
+        .flat()
+        .map((join) => join.nonce)
+        .join(" ");
+      if (listed !== heard) unpatched.add(MESH_STATUS_DOC).add(SOLO_JOINS_DOC);
+      heard = listed;
     },
     async patch(store) {
       await Promise.all(
@@ -135,7 +151,9 @@ export function sharedDocs(own: OwnDocs, leases: () => DocLeases | undefined): S
       const mine = [...(own.status()?.pending ?? []), ...(own.joins()?.pending ?? [])];
       return (
         !mine.some((join) => join.nonce === nonce) &&
-        docs.flatMap((doc) => theirs<MeshPendingJoin>(doc, "pending").flat()).some((join) => join.nonce === nonce)
+        theirJoins(docs)
+          .flat()
+          .some((join) => join.nonce === nonce)
       );
     },
   };
