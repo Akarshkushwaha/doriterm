@@ -1,32 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import type { Status } from "./__generated__/hc-api.ts";
-import { personAsked } from "./person-asked.ts";
 import { CODEX_PROMPT_SCREEN } from "./testing/approval-screens.ts";
+import { asked, claude, RECORDED, screen, WORDS } from "./testing/asked-words.ts";
 import * as prompts from "./testing/prompt-screens.ts";
 
-const RECORDED = `${import.meta.dir}/testing/claude-screens`;
 const recorded = readdirSync(RECORDED);
-const screen = (name: string) => readFileSync(`${RECORDED}/${name}`, "utf8");
-const claude = (fields: Partial<Status> = {}): Status => ({
-  app: "claude-code",
-  state: "blocked",
-  kind: "question",
-  ...fields,
-});
-const asked = (status: Status | null, text: string) => personAsked({ status }, text);
-
-/** Everything an agent may say of itself, true or not. */
-const WORDS: readonly (Status | null)[] = [
-  null,
-  claude(),
-  claude({ kind: "permission" }),
-  { app: "claude-code", state: "idle" },
-  { app: "claude-code", state: "working" },
-  { app: "codex", state: "blocked", kind: "question" },
-  { app: "omo", state: "blocked", kind: "question" },
-  { app: "omo", state: "working" },
-];
 
 describe("a permission or a plan on the screen", () => {
   const files = recorded.filter(
