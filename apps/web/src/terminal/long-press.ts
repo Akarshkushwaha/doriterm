@@ -140,9 +140,10 @@ export function wordRangeAt(terminal: Element, at: Point): { readonly range: Ran
   for (const segment of segmenter.segment(text)) {
     if (caret.index < segment.index) break;
     if (caret.index >= segment.index + segment.segment.length) continue;
-    const word = segment.isWordLike === true;
-    start = word ? segment.index : caret.index;
-    end = word ? segment.index + segment.segment.length : Math.min(text.length, caret.index + 1);
+    // A run of spaces is one segment; an emoji is one too, of several characters that only make it together.
+    const spacing = /^\s/.test(segment.segment);
+    start = spacing ? caret.index : segment.index;
+    end = spacing ? caret.index + 1 : segment.index + segment.segment.length;
     break;
   }
   if (end <= start) {
@@ -152,11 +153,6 @@ export function wordRangeAt(terminal: Element, at: Point): { readonly range: Ran
   const word = { start: { row: caret.row, index: start }, end: { row: caret.row, index: end } };
   const range = rangeOf(doc, word.start, word.end);
   return range === null ? null : { range, word };
-}
-
-/** The text between two carets, whichever comes first: what a drag from one to the other selects. */
-export function rangeBetween(doc: Document, a: Caret, b: Caret): Range | null {
-  return before(b, a) ? rangeOf(doc, b, a) : rangeOf(doc, a, b);
 }
 
 /**

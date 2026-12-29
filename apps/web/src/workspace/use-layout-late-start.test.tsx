@@ -53,14 +53,6 @@ const live = (address: string): Terminal => ({
 });
 const quiet = (): void => undefined;
 const SESSIONS = "doriterm.sessions";
-/** The keyboard has left the new terminal's hold, as it has once the person opened something else. */
-const noKeys: TypeAhead = {
-  hold: () => 1,
-  holds: () => false,
-  deliver: quiet,
-  release: quiet,
-  catcher: { current: null },
-};
 
 /** One machine's layout document, empty at first, on a core that answers at once. */
 async function emptyLayout() {
@@ -108,6 +100,18 @@ async function openPage() {
   let listed: readonly Terminal[] = [];
   let layout: Layout | undefined;
   let runs: MachineRuns | undefined;
+  /** Whether the person went to another view (`TypeAhead.left`): they opened a panel or picked a tab. */
+  let went = false;
+  /** The keyboard as the page has it: still the new terminal's hold until the person goes elsewhere. */
+  const keys: TypeAhead = {
+    hold: () => 1,
+    holds: () => !went,
+    left: () => went,
+    deliver: quiet,
+    release: quiet,
+    pause: quiet,
+    catcher: { current: null },
+  };
   const machineLayout = ({ doc }: typeof here, machine: string | null): MachineLayout => ({
     machine,
     machineId: machine === null ? null : `${machine}-id`,
@@ -118,7 +122,7 @@ async function openPage() {
     edit: (change, shown) => doc.edit(change, shown),
   });
   function Page(): null {
-    layout = useLayout(
+    const shown = useLayout(
       "core",
       [machineLayout(here, null), machineLayout(box, "box")],
       listed,
@@ -127,7 +131,15 @@ async function openPage() {
       quiet,
       quiet,
     );
-    runs = useMachineRuns(connection, layout.openTerminal, quiet, noKeys, listed, layout.picks);
+    layout = shown;
+    runs = useMachineRuns(
+      connection,
+      (address, behind) => shown.openTerminal(address, false, undefined, !behind),
+      quiet,
+      keys,
+      listed,
+      () => false,
+    );
     return null;
   }
   const draw = (): Promise<void> =>
@@ -135,7 +147,19 @@ async function openPage() {
   await draw();
   const now = (): Layout => {
     if (layout === undefined) throw new Error("the page did not render");
-    return layout;
+    const shown = layout;
+    // A panel opened or a tab picked is the person going elsewhere, as `TypeAhead.left` sees it in the page.
+    return {
+      ...shown,
+      selectTab: (key) => {
+        went = true;
+        shown.selectTab(key);
+      },
+      openPanel: (mod, name, props, options) => {
+        went = true;
+        return shown.openPanel(mod, name, props, options);
+      },
+    };
   };
   /** Does something, and draws what the documents hold afterwards. */
   const step = async (work: () => unknown): Promise<void> => {
@@ -150,7 +174,9 @@ async function openPage() {
     /** Asks for a terminal; the n-th one asked for is answered by `answer(n, …)`. */
     ask: (params: TerminalRunParams = {}, newSpace = false): Promise<void> => {
       const { openTerminal } = now();
-      return step(() => runs?.start(params, (address) => openTerminal(address, newSpace)));
+      return step(() =>
+        runs?.start(params, (address, behind) => openTerminal(address, newSpace, undefined, !behind)),
+      );
     },
     answer: (run: number, address: string): Promise<void> => step(() => asked[run]?.resolve({ address })),
     /** The feed lists these terminals. */

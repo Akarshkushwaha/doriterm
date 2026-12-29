@@ -1,5 +1,6 @@
 import { parsePairingLink } from "@doriface/crypto";
 import { JoinRefused } from "@doriface/mesh/join";
+import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
 import { type Context, type Hono, type Next } from "hono";
 import { checkBearer } from "./auth.ts";
 import { AmbiguousDeviceError, type DeviceSurface, UnknownDeviceError } from "./device-surface.ts";
@@ -25,9 +26,12 @@ export type PairAnswer =
   | { readonly state: "expired" }
   | { readonly state: "none" };
 
-/** This computer's host joining another host's mesh as a machine, as `mesh join --yes` with a one-line invite does. */
+/**
+ * This computer's host joining another host's mesh as a machine, as `mesh join --yes` with a one-line invite does. `show`
+ * hears the digits to type on the inviting machine; without it, an invite that asks for them is refused.
+ */
 export interface MeshJoinRoute {
-  join(link: string, name: string | undefined): Promise<MeshJoinAnswer>;
+  join(link: string, name: string | undefined, show?: (digits: string) => void): Promise<MeshJoinAnswer>;
 }
 
 /** A mesh member's revoke from the app that runs the host: the preview first, then the write it showed (design 6.1). */
@@ -53,6 +57,8 @@ export interface MeshJoinAnswer {
   readonly meshId: string;
   readonly hostId: string;
   readonly withdrewOffer: boolean;
+  readonly already?: true;
+  readonly leave?: string;
 }
 
 /** Far above a real invite link (about 250 characters). */
@@ -76,6 +82,7 @@ export function machineInviteOf(
 
 export interface OwnerRoutes {
   readonly token: string;
+  readonly log: (line: string) => void;
   readonly pair?: PairRoute | undefined;
   readonly meshJoin?: MeshJoinRoute | undefined;
   readonly meshRevoke?: MeshRevokeRoute | undefined;
@@ -116,7 +123,7 @@ function parseTelemetryUpdate(body: unknown): HostTelemetryUpdate | { readonly e
  */
 export function mountOwnerRoutes(
   app: Hono,
-  { token, pair, meshJoin, meshRevoke, devices, mcpSurface, telemetrySurface }: OwnerRoutes,
+  { token, log, pair, meshJoin, meshRevoke, devices, mcpSurface, telemetrySurface }: OwnerRoutes,
 ): void {
   if ([pair, meshJoin, meshRevoke, devices, mcpSurface, telemetrySurface].every((route) => route === undefined)) return;
   const pairGate = async (c: Context, next: Next) => {
@@ -129,7 +136,11 @@ export function mountOwnerRoutes(
     // `?agent=1` opens an agent offer, whose device waits for an owner's approval before it is paired (#2939).
     app.post("/v1/pair", pairGate, async (c) => {
       try {
-        return c.json(await pair.open(c.req.query("agent") === "1"));
+        const agent = c.req.query("agent") === "1";
+        const answer = await pair.open(agent);
+        // Without its link or code, as the control socket's opens are logged: a replaced offer left no trace (#5180).
+        log(`pair: opened a single-use ${agent ? "agent" : "device"} offer for the app that runs this host`);
+        return c.json(answer);
       } catch (error) {
         if (error instanceof LocalOnlyError) return c.json({ error: error.message }, 409);
         throw error;
@@ -138,15 +149,26 @@ export function mountOwnerRoutes(
   }
   if (meshJoin !== undefined) {
     // The desktop app joins its own host to another host's mesh with an invite pasted or opened there (#3416).
+    // An app that says `digits` can show them: it reads them here while its join waits.
+    let digits: string | null = null;
+    const show = (shown: string): void => void (digits = shown);
+    app.get("/v1/mesh/join", pairGate, (c) => c.json({ digits }));
     app.post("/v1/mesh/join", pairGate, async (c) => {
-      const invite = machineInviteOf(await c.req.json().catch(() => undefined));
+      const body: unknown = await c.req.json().catch(() => undefined);
+      const invite = machineInviteOf(body);
       if ("error" in invite) return c.json({ error: invite.error }, 400);
+      const shows = Reflect.get(Object(body), "digits") === true;
       try {
-        return c.json(await meshJoin.join(invite.link, invite.name));
+        return c.json(await meshJoin.join(invite.link, invite.name, shows ? show : undefined));
       } catch (error) {
         if (error instanceof JoinRefused || error instanceof LocalOnlyError)
-          return c.json({ error: error.message }, 409);
+          return c.json(
+            { error: error.message, ...(error instanceof InMeshRefused ? { leave: error.leave } : {}) },
+            409,
+          );
         throw error;
+      } finally {
+        digits = null;
       }
     });
   }

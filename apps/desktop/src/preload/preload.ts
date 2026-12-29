@@ -7,6 +7,7 @@ import {
   isDictationStartAnswer,
   isDirectForward,
   isDirectForwardRefused,
+  isLoopbackSupport,
   isRemoteForward,
   isLocalHostEndpoint,
   isLocalHostStartFailed,
@@ -114,8 +115,18 @@ const bridge: DorifaceBridge = {
     if (!isLocalHostEndpoint(answer)) throw new Error("the main process returned no local host endpoint");
     return { url: answer.url, token: answer.token };
   },
+  async startOwnHost(hostIds) {
+    const answer: unknown = await ipcRenderer.invoke(Channel.startOwnHost, hostIds);
+    if (isLocalHostStartFailed(answer)) return { failure: answer.failure };
+    if (!isLocalHostEndpoint(answer)) return null;
+    const hostId: unknown = Reflect.get(answer, "hostId");
+    return typeof hostId === "string" ? { url: answer.url, token: answer.token, hostId } : null;
+  },
   async restartLocalHost() {
     await ipcRenderer.invoke(Channel.restartLocalHost);
+  },
+  async admitThisApp(digits) {
+    return (await ipcRenderer.invoke(Channel.admitThisApp, digits)) === true;
   },
   async pairOffer(request) {
     const answer: unknown = await ipcRenderer.invoke(Channel.pairOffer, request);
@@ -275,6 +286,10 @@ const bridge: DorifaceBridge = {
     if (isRemoteForward(answer)) return answer;
     if (isDirectForwardRefused(answer)) return { refused: answer.refused };
     return { refused: "the main process returned no loopback forward" };
+  },
+  async loopbackSupport() {
+    const answer: unknown = await ipcRenderer.invoke(Channel.loopbackSupport);
+    return isLoopbackSupport(answer) ? answer : null;
   },
   async closeLoopback(machine, localPort) {
     const closed: unknown = await ipcRenderer.invoke(Channel.remoteForwardClose, machine, localPort);
