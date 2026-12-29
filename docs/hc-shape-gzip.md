@@ -2,7 +2,7 @@
 
 ## Negotiation
 
-The client may offer `"gzShape":1` on a session's HC stream (including the implicit default). A supporting host may echo it only for this offer. The exact numeric value must be present in both authenticated handshake lines. Pairing, early bytes, other streams and both mixed-version directions use the existing format. LAN hints still have to fit the handshake line. There is no relay capability or additional message.
+The client offers `"gzShape":1` on a session's HC stream (including the implicit default), and this is on by default for everyone between updated peers: no setting turns it on. A supporting host echoes it only for this offer. A host turns it off with `--no-shape-gzip`: it then neither echoes a client's offer nor offers `"gzShape":1` itself when it dials. The exact numeric value must be present in both authenticated handshake lines. Pairing, early bytes, other streams and both mixed-version directions use the existing format. LAN hints still have to fit the handshake line. There is no relay capability or additional message.
 
 This feature affects only host-to-client transport records. Client input, including a paste, never enters a compressor, marker parser, new queue or timer. A resumed session retains the negotiated mode and replays the same sealed records. A fresh connection starts with no agreement.
 

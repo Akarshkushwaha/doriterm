@@ -122,7 +122,7 @@ Message sizes: a client's first message is at most 6769 bytes for kind `0x05`, 1
 
 ### Handshake payloads
 
-An HC session may negotiate [per-record schema compression](hc-shape-gzip.md) with `"gzShape":1` in both authenticated lines. No other stream uses it. Unknown extensions do not enable compression.
+An HC session negotiates [per-record schema compression](hc-shape-gzip.md) with `"gzShape":1` in both authenticated lines; it is on by default between updated peers. A host started with `--no-shape-gzip` neither echoes a client's offer nor offers it when it dials. No other stream uses it. Unknown extensions do not enable compression.
 
 - Every handshake payload starts with one JSON line: a UTF-8 JSON object followed by LF (0x0A), at most 256 bytes including the LF, whose `v` member is the number `1`. Receivers ignore unknown members. A payload that breaks a rule below fails the handshake with 4400.
 - Message 1 may carry `stream`. On a session (`0x01`): absent or `"hc"` (the plaintext after the handshake is the `hc connect` byte stream; up to 4096 early stream bytes), `"mesh"` (the mesh stream; no early bytes, else 4400), `"push"` (a device's push stream, see "Push stream"; no early bytes, else 4400) or `"mcp"` (the MCP stream, see "MCP stream"; no early bytes, else 4400). On a pairing (`0x02`, `0x03`): absent (a device pairing) or `"mesh"` (a machine join). Any other value, or `"hc"` or `"push"` on a pairing, is 4400.
@@ -469,7 +469,7 @@ A line can go silent for minutes and then deliver what was sent into it. A key t
 
 ## Change log
 
-- v1.17 (wire, opt-in): `gzShape:1` compresses only the public structure of eligible HC replies before encryption. An old peer in either role keeps the existing record format.
+- v1.17 (wire, on by default for everyone between updated peers): `gzShape:1` compresses only the public structure of eligible HC replies before encryption, and updated peers agree on it with no setting. An old peer in either role keeps the existing record format; a host started with `--no-shape-gzip` neither echoes the offer nor offers it when it dials.
 - v1.16 (wire, opt-in): `?first=1`, the text `f:1` and the subprotocol `doriface.first.v1`: a session's first message, or a resume request, travels with the dial.
 - v1.16 (host behaviour, no wire change for a client that does not know it; #1271): the early `hello` is answered from what the host already knows of its core, and close code 4415 says that this answer was out of date.
 - v1.15 (wire, opt-in): the mark before a person's input (frame kind 200), the clock a host answers itself, and the CLOSE reason `late_input`. A client or host that does not know them works as before.
