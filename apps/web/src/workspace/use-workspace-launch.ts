@@ -26,7 +26,7 @@ export function useWorkspaceLaunch(
     },
     [openInLayout, showOnPhone],
   );
-  const runs = useMachineRuns(connection, opened, refresh, typeAhead, terminals, lines.refused);
+  const runs = useMachineRuns(connection, opened, refresh, typeAhead, terminals, lines.refused, layout.yieldKeyboard);
   const [splits] = useState(() => new SplitChain());
   // A split key reads focus from the last render; the chain hands a landed split's pane on until this render shows it.
   const shownTab = layout.active?.key;
