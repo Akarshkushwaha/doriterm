@@ -1,3 +1,4 @@
+import { Listeners } from "../storage/listeners.ts";
 import {
   type EntryRead,
   holderMemory,
@@ -170,7 +171,7 @@ function marksOf(held: VaultContext): { readonly ctx: VaultContext; readonly kee
  */
 export class MeshVault {
   readonly #deps: MeshVaultDeps;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   #snapshot: MeshVaultSnapshot = INITIAL;
   #doc: VaultDoc | undefined;
   #docMesh: string | undefined;
@@ -191,10 +192,7 @@ export class MeshVault {
     return this.#snapshot;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   sync(): Promise<void> {
     return this.#round(async (doc, ctx) => maintain(doc, ctx));
@@ -359,6 +357,6 @@ export class MeshVault {
 
   #set(next: MeshVaultSnapshot): void {
     this.#snapshot = next;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }
