@@ -1,8 +1,9 @@
 import { type Answerer, type AnswerResult, answerApproval, type ApprovalClock } from "./approval-answer.ts";
 import { CANCELS } from "./approval-claude-rows.ts";
+import { NO_KEY } from "./approval-cursor.ts";
 import { type ApprovalCore, liveScreen } from "./approval-live.ts";
 import { type ApprovalMark, approvalKey, markApproval, screenHash } from "./approval-prompt.ts";
-import { MAX_TYPED_ANSWER, type PromptReply, replyKeys, typedAnswer } from "./approval-reply.ts";
+import { MAX_TYPED_ANSWER, type PromptReply, replyKeys, replySteps, typedAnswer } from "./approval-reply.ts";
 import { personOnlyPrompt, personOnlyShown } from "./approval-sign-in.ts";
 import { readAnyPrompts, type ScreenPrompt } from "./approval-screen.ts";
 import { isJsonObject } from "./json.ts";
@@ -36,7 +37,7 @@ export interface AcceptMark {
 /**
  * Why nothing was accepted. `person_only`: a person answers it. `option_missing`: no such row. `not_open`: no prompt, or
  * another one by now. `unread`: the terminal could not be read or claimed. In all of them, and in `usage`, nothing was
- * typed. `not_closed`: keys went in, and the prompt was not seen to close.
+ * typed. `not_closed`: keys went in, and the option was not seen to be chosen or the prompt not seen to close.
  */
 export type AcceptCode = "person_only" | "option_missing" | "not_open" | "unread" | "usage" | "not_closed";
 
@@ -150,7 +151,10 @@ function missing(prompt: ScreenPrompt, { labels, text }: Acceptance): AcceptRefu
   );
 }
 
-/** Whether these keys, or this text, are what the mark's labels stand for on the screen as it is now. */
+/**
+ * Whether these keys, or this text, are what the mark's labels stand for on the screen as it is now. Where the cursor has
+ * to go to the row first, that is all that may go in: the key that chooses it is judged by a look of its own.
+ */
 function fits(now: ApprovalMark, mark: AcceptMark, typed: { readonly keys: readonly string[] } | string): boolean {
   const { prompt } = now;
   if (typeof typed === "string") {
@@ -161,7 +165,9 @@ function fits(now: ApprovalMark, mark: AcceptMark, typed: { readonly keys: reado
   const { labels } = mark;
   const reply = replyOf(prompt, { labels }) ?? replyOf(prompt, { labels, text: "typed next" });
   if (reply === undefined) return false;
-  if (approvalKey(now) === mark.prompt && isSame(typed.keys, replyKeys(prompt, reply))) return true;
+  const steps = replySteps(prompt, reply);
+  const next = steps !== undefined && steps.keys.length > 0 && steps.moves.length > 0 ? steps.moves : steps?.keys;
+  if (approvalKey(now) === mark.prompt && isSame(typed.keys, next)) return true;
   const checked = prompt.options.filter((option) => option.checked === true).map((option) => option.id);
   return (
     reply.kind === "checked" &&
@@ -203,8 +209,13 @@ export interface AcceptOptions {
 const CLOSE_WAITS_MS = [50, 100, 200, 400, 800, 1600, 3200, 3200];
 const timer = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Whether the prompt is seen to go: answered, another one, or its terminal ended. */
-async function isClosed(core: AcceptCore, asked: string, address: string, pause: (ms: number) => Promise<void>) {
+/** What became of the prompt: it went and its program is still there, its program ended, or it stands. */
+async function afterKeys(
+  core: AcceptCore,
+  asked: string,
+  address: string,
+  pause: (ms: number) => Promise<void>,
+): Promise<"went" | "ended" | "stands"> {
   for (const ms of CLOSE_WAITS_MS) {
     // oxlint-disable-next-line no-await-in-loop -- the program takes a moment to go on
     await pause(ms);
@@ -212,16 +223,17 @@ async function isClosed(core: AcceptCore, asked: string, address: string, pause:
       // oxlint-disable-next-line no-await-in-loop -- as above
       const { terminal, screen } = await liveScreen(core, address);
       const now = markApproval(terminal, screen);
-      if (now === undefined || askedIn(now) !== asked) return true;
+      if (terminal.state !== "live") return "ended";
+      if (now === undefined || askedIn(now) !== asked) return "went";
     } catch (error) {
-      if (error instanceof HcRpcError && error.kind === "not_found") return true;
+      if (error instanceof HcRpcError && error.kind === "not_found") return "ended";
       throw new AcceptRefused(
         "not_closed",
         `the keys went in, but the terminal could not be read back: ${String(error)}`,
       );
     }
   }
-  return false;
+  return "stands";
 }
 
 const REFUSALS: readonly AcceptCode[] = ["person_only", "not_open", "unread"];
@@ -243,6 +255,11 @@ function sentOrThrow(result: AnswerResult, labels: readonly string[], refusal: A
     case "lost":
       throw new AcceptRefused("not_open", `${result.record.by} answers this prompt already; ${NOTHING}`);
     case "failed":
+      if (result.moved === true)
+        throw new AcceptRefused(
+          "not_closed",
+          `${quoted(labels)} was not chosen, though keys went in: ${result.reason.replace(`; ${NOTHING}`, "")}`,
+        );
       throw refusal ?? new AcceptRefused("unread", `${result.reason}; ${NOTHING}`);
     case "unknown":
       throw new AcceptRefused("not_closed", `the keys may have gone in: ${result.reason}`);
@@ -267,6 +284,8 @@ export async function acceptPrompt(
   const approval = acceptable(terminal, screen);
   const reply = replyOf(approval.prompt, acceptance);
   if (reply === undefined) throw missing(approval.prompt, acceptance);
+  const steps = replySteps(approval.prompt, reply);
+  if (steps?.keys.length === 0) throw new AcceptRefused("person_only", `${NO_KEY}; ${NOTHING}`);
   if (keys !== undefined && !isSame(keys, replyKeys(approval.prompt, reply)))
     throw new AcceptRefused("usage", `these keys do not choose ${quoted(labels)}; ${NOTHING}`);
   const mark = markAccept(approval, labels);
@@ -291,7 +310,11 @@ export async function acceptPrompt(
   };
   const options = { pause, ...(clock === undefined ? {} : { clock }) };
   sentOrThrow(await answerApproval(answering, approval, reply, who, Date.now(), options), labels, refusal);
-  if (!(await isClosed(core, mark.asked, approval.terminal, pause)))
-    throw new AcceptRefused("not_closed", `the keys for ${quoted(labels)} went in, but the prompt still stands`);
-  return { terminal: approval.terminal, labels };
+  const accepted = { terminal: approval.terminal, labels };
+  // Such a row was seen to be followed by what fits it (approval-cursor.ts).
+  if (reply.kind === "option" && steps?.isFollowed === true) return accepted;
+  const after = await afterKeys(core, mark.asked, approval.terminal, pause);
+  if (after === "went") return accepted;
+  const why = after === "stands" ? "the prompt still stands" : "its program ended";
+  throw new AcceptRefused("not_closed", `the keys for ${quoted(labels)} went in, but ${why}`);
 }
