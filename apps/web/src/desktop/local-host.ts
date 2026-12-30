@@ -1,6 +1,6 @@
 import { type ConnectionSettings, isConfigured } from "../connection/settings.ts";
 import { loadPairing, type PairedConnections, type Pairing, type PairingWaitOptions } from "../pair/load-handshake.ts";
-import { deviceName } from "../pair/device-name.ts";
+import { deviceName } from "../device/device-name.ts";
 import { parsePairingFragment } from "../pair/fragment.ts";
 import { type DesktopBridge, HostStartError, type HostStartFailure } from "./bridge.ts";
 

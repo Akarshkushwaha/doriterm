@@ -1,3 +1,4 @@
+import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal, TerminalRunParams } from "@doriface/protocol";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
@@ -8,7 +9,6 @@ import { graceEnds, graceViews } from "./machine-grace.ts";
 import { machineEntries, type MachineEntry } from "./machine-entries.ts";
 import type { Session } from "../workspace/model.ts";
 import { withReach } from "../workspace/reach.ts";
-import { useSteady } from "../workspace/steady.ts";
 import { useMachineName } from "../connection/attached-name.ts";
 
 export { MACHINE_REFRESH_MS };

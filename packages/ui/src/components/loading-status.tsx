@@ -1,4 +1,6 @@
-import { cn, Spinner, useShownAfter } from "@doriface/ui";
+import { cn } from "../lib/cn.ts";
+import { useShownAfter } from "../lib/use-shown-after.ts";
+import { Spinner } from "./spinner.tsx";
 
 export interface LoadingStatusProps {
   readonly label: string;

@@ -1,4 +1,4 @@
-import { TransitionOrigin } from "@doriface/ui";
+import { TransitionOrigin, LoadingStatus } from "@doriface/ui";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet } from "@tanstack/react-router";
 import { type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,7 +16,6 @@ import { preloadable } from "./routes/preloadable.tsx";
 import { WorkspaceRoute } from "./routes/workspace-route.tsx";
 import { guardedSessionStorage } from "./storage/guarded.ts";
 import { firstQuestion } from "./telemetry/first-question.ts";
-import { LoadingStatus } from "./terminal/loading-status.tsx";
 import { RouteStack } from "./workspace/push-stack.tsx";
 import { Background, usePresentation } from "./transitions/presentation.ts";
 import { SourceView, useTransitionSources } from "./transitions/source.ts";

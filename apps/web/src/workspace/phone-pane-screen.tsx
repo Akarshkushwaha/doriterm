@@ -1,8 +1,7 @@
-import { useStableCallback } from "./use-stable-callback.ts";
 import type { HcConnection } from "@doriface/client";
 import type { JsonObject } from "@doriface/protocol";
 import { PANEL_MODS } from "@doriface/protocol/panels";
-import { IconButton } from "@doriface/ui";
+import { IconButton, useStableCallback } from "@doriface/ui";
 import { X } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { type PanelActions, paneKindOf } from "./pane-kinds.tsx";

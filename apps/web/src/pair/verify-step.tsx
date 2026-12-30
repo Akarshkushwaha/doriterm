@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { BROWSER_DEPS } from "../connection/relay-deps.ts";
 import { connectionStore } from "../connection/store.ts";
-import { deviceName } from "./device-name.ts";
+import { deviceName } from "../device/device-name.ts";
 import type { OfferSecret, PairingOffer } from "./fragment.ts";
 import { pairAndOpen } from "./handshake.ts";
 import { guideStore } from "./first-run-guide.ts";

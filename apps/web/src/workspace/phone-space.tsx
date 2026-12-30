@@ -1,6 +1,6 @@
 import { useLines } from "../roster/line-wait.ts";
 import type { HcConnection } from "@doriface/client";
-import { Button, ScrollArea } from "@doriface/ui";
+import { Button, ScrollArea, useNow } from "@doriface/ui";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptySpace } from "./empty-space.tsx";
@@ -17,7 +17,6 @@ import { EndedLine } from "./ended-line.tsx";
 import { ConnectionLine } from "./reconnect-status.tsx";
 import { useSpaceClosing } from "./space-close-context.ts";
 import { PushedScreen } from "./pushed-screen.tsx";
-import { useNow } from "./use-now.ts";
 import { useKeptScroll } from "./kept-scroll.ts";
 import { NotNowLine } from "./not-now-line.tsx";
 

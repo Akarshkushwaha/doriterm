@@ -1,3 +1,4 @@
+import { useStableCallback } from "@doriface/ui";
 import { DEVICES_MOD } from "@doriface/protocol/layout";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import { homeOf } from "../browser/browser-route.ts";
@@ -5,7 +6,6 @@ import { CHANGES_MOD } from "../changes/changes-kind.ts";
 import { fileName, VIEWER_MODS, viewerKind } from "../viewer/viewer-kind.ts";
 import { samePanelTarget } from "./layout-model.ts";
 import type { Layout } from "./use-layout.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
 
 /**
  * Where each kind of pane opens, by one rule (#3330): from a pane (a link in a terminal's output, a file in Files) it goes

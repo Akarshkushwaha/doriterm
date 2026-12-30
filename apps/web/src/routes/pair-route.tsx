@@ -1,11 +1,10 @@
-import { buttonVariants, EmptyState } from "@doriface/ui";
+import { buttonVariants, EmptyState, LoadingStatus } from "@doriface/ui";
 import { Link2Off } from "lucide-react";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { linkTarget, parsePairingFragment } from "../pair/fragment.ts";
 import { pairingLink } from "../pair/link-capture.ts";
 import { MeshInvite } from "../pair/mesh-invite.tsx";
 import { VerifyStep } from "../pair/verify-step.tsx";
-import { LoadingStatus } from "../terminal/loading-status.tsx";
 
 const JoinLanding = lazy(() => import("../pair/join-landing.tsx").then((module) => ({ default: module.JoinLanding })));
 

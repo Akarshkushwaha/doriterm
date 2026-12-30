@@ -1,4 +1,11 @@
 export { cn } from "./lib/cn.ts";
+export { formatAge } from "./lib/age.ts";
+export { focusInPlace } from "./lib/focus-in-place.ts";
+export { samePlain, useSteady } from "./lib/steady.ts";
+export { useNow } from "./lib/use-now.ts";
+export { useStableCallback } from "./lib/use-stable-callback.ts";
+export { LoadingStatus, type LoadingStatusProps } from "./components/loading-status.tsx";
+export { RetryButton, type RetryButtonProps } from "./components/retry-button.tsx";
 export { ROW_FEEL } from "./lib/row-feel.ts";
 export {
   DURATION,

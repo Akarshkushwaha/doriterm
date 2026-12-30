@@ -224,12 +224,9 @@
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/desktop/local-host.ts": {
-    "eslint/no-restricted-imports": 4
+    "eslint/no-restricted-imports": 3
   },
   "apps/web/src/desktop/telemetry-bridge.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/files/files-view.tsx": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/files/phone-files-place.ts": {
@@ -247,14 +244,11 @@
   "apps/web/src/inspector/use-inspector.ts": {
     "eslint/no-restricted-imports": 2
   },
-  "apps/web/src/mesh/attention.tsx": {
-    "eslint/no-restricted-imports": 2
-  },
   "apps/web/src/mesh/join-request-card.tsx": {
-    "eslint/no-restricted-imports": 3
+    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/mesh/mesh-rows.tsx": {
-    "eslint/no-restricted-imports": 2
+    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/mesh/this-computer.ts": {
     "eslint/no-restricted-imports": 1
@@ -263,9 +257,6 @@
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/pair/first-run.tsx": {
-    "eslint/no-restricted-imports": 2
-  },
-  "apps/web/src/pair/invite-field.tsx": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/pair/join-entry.tsx": {
@@ -273,9 +264,6 @@
   },
   "apps/web/src/panels/use-panels.ts": {
     "eslint/no-restricted-imports": 3
-  },
-  "apps/web/src/problems/problem.ts": {
-    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/push/push-route.test.ts": {
     "doriterm-testing/no-flake-masking": 3
@@ -287,15 +275,12 @@
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/roster/use-machines.ts": {
-    "eslint/no-restricted-imports": 3
+    "eslint/no-restricted-imports": 2
   },
   "apps/web/src/terminal/file-send.ts": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/terminal/grid-hold.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/terminal/hand-back.ts": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/terminal/hangul-width-parity.hc.test.ts": {
@@ -316,9 +301,6 @@
   "apps/web/src/terminal/use-terminal-input.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/terminal/use-terminal-sizing.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/transitions/overlay.ts": {
     "eslint/no-restricted-imports": 1
   },
@@ -329,9 +311,6 @@
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/viewer/phone-viewer-screen.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/voice/voice-dock.tsx": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/workspace/join-command.test.ts": {

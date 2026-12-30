@@ -8,7 +8,7 @@ import {
   terminalSpaceName,
 } from "@doriface/protocol";
 import { panesOf, spaceEntries, tabEntries, type EntrySpot } from "@doriface/protocol/layout";
-import { hasAgentMark, STATUS_ORDER, type Agent, type AgentStatus, type Space } from "@doriface/ui";
+import { formatAge, hasAgentMark, STATUS_ORDER, type Agent, type AgentStatus, type Space } from "@doriface/ui";
 import { spaceKey, tabKey } from "../layout/view.ts";
 import { byName, idOfMachine } from "../roster/machine-entries.ts";
 import { agentKind, commandWords } from "./agent-kind.ts";
@@ -133,15 +133,6 @@ export const phoneTabTitle = (name: string): string | null => (name === "" ? nul
 export const machineId = (address: string): string => idOfMachine(machineOf(address));
 
 const spaceDir = (terminal: Terminal): string => terminal.foreground?.cwd ?? terminal.cwd;
-
-/** "<1m", "6m", "2h", "3d" since a moment, for agent rows. */
-export function formatAge(sinceMs: number, nowMs: number): string {
-  const minutes = Math.floor((nowMs - sinceMs) / 60_000);
-  if (minutes < 1) return "<1m";
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
 
 /** Every live terminal as a row: its reported state, what it said, where it runs and since when. */
 export function toAgent(terminal: Terminal, nowMs: number): Agent {
