@@ -52,9 +52,10 @@ let relay: FakeRelay;
 let bridge: RelayClientBridge;
 const running: Running[] = [];
 
-async function start(name: string, withRelay: boolean): Promise<Running> {
-  const dir = mkdtempSync(join(tmpdir(), `dh-join-host-${name}-`));
-  const session = createHcSession(`mesh-${name}`);
+/** `before`: a host that stopped, whose state folder and core this one goes on with. */
+async function start(name: string, withRelay: boolean, before?: Running): Promise<Running> {
+  const dir = before?.dir ?? mkdtempSync(join(tmpdir(), `dh-join-host-${name}-`));
+  const session = before?.session ?? createHcSession(`mesh-${name}`);
   const logs: string[] = [];
   const waiters = new Set<(line: string) => void>();
   const logged = (pattern: RegExp): Promise<string> => {
@@ -82,7 +83,8 @@ async function start(name: string, withRelay: boolean): Promise<Running> {
     },
   });
   const started = { dir, session, host, token, logs, logged };
-  running.push(started);
+  if (before === undefined) running.push(started);
+  else running[running.indexOf(before)] = started;
   return started;
 }
 
@@ -532,6 +534,25 @@ const neverAsked = async (): Promise<boolean> => {
   throw new Error("asked for digits");
 };
 
+/** The app's own request to `on`, as its page makes it, and what the host answered. */
+const appAsks = async (on: Running, request: string): Promise<JsonValue> => {
+  const page = await openWsClient(on.host.url, on.token);
+  page.socket.send(HELLO);
+  await page.reader.line();
+  const app = await coreClient(on.session);
+  try {
+    await app.request(request, true, true);
+    return await app.until(
+      (value) =>
+        field(value, "request") === request &&
+        (field(value, "link") !== undefined || field(value, "error") !== undefined),
+    );
+  } finally {
+    await app.close();
+    page.socket.close();
+  }
+};
+
 describe("an invite somebody was sent (#5398)", () => {
   test("the app's own request to join this mesh leaves it good, and replaces only the app's own", async () => {
     const a = await start("sharing", true);
@@ -568,6 +589,23 @@ describe("an invite somebody was sent (#5398)", () => {
       await app.close();
       page.socket.close();
     }
+  });
+
+  test("a host that restarted still knows the app's own invite, and still keeps the one somebody was sent", async () => {
+    const again = async (on: Running): Promise<Running> => {
+      await on.host.stop();
+      return start("restarted", true, on);
+    };
+    const first = await start("restarted", true);
+    expect(typeof field(await appAsks(first, "before the restart"), "link")).toBe("string");
+    const second = await again(first);
+    const after = await appAsks(second, "after the restart");
+    expect(field(after, "error")).toBeUndefined();
+    expect(typeof field(after, "link")).toBe("string");
+
+    await askingInvite(second);
+    const third = await again(second);
+    expect(field(await appAsks(third, "beside an invite somebody was sent"), "error")).toBe(INVITE_OPEN);
   });
 
   test("a join on a link that a newer one replaced, or with no invite open, says that it ended and what to do", async () => {

@@ -61,16 +61,12 @@ export const INVITE_OPEN = "An invite is open on this computer: this device is a
 
 /**
  * Why the app's own invite request must not replace the live offer: somebody opened it to show or send (#3520, #5398).
- * `ownSecret` is the link secret of the app's own invite before, which nobody else holds, so that one may be replaced.
+ * The app's own invite before may be replaced: nobody else was shown it.
  */
-export function shownOffer(
-  pending: PendingPairing | undefined,
-  now: number,
-  ownSecret: Uint8Array | undefined,
-): string | undefined {
+export function shownOffer(pending: PendingPairing | undefined, now: number): string | undefined {
   if (pending === undefined || now >= pending.expiresAt) return undefined;
   if (!pending.mesh) return DEVICE_OFFER_OPEN;
-  return pending.linkSecret.toHex() === ownSecret?.toHex() ? undefined : INVITE_OPEN;
+  return pending.own === true ? undefined : INVITE_OPEN;
 }
 
 /**
@@ -109,7 +105,6 @@ export function coreWriters({
   if (options.skillAtStart === "update") void skill?.refreshOutdated();
   // A one-line join command (Connect a device > Computer, #668, #2949): a client asks for a mesh offer through a core document, and the host answers it.
   // It always asks: a client is there to ask, whether the records hold it yet or not.
-  let ownSecret: Uint8Array | undefined;
   const meshOffer = async ({ own }: { readonly own: boolean }) => {
     if (e2ee === undefined) throw new Error("this host keeps no state, so it cannot open a mesh offer");
     e2ee.devices.noteApp();
@@ -120,11 +115,11 @@ export function coreWriters({
     // for the last time (`ADMIT_RETRY_MS`).
     const offer = await e2ee.hostMesh.pair(undefined, own ? SHORT_OFFER_TTL_MS : undefined, undefined, () => {
       if (!own) return;
-      const shown = shownOffer(e2ee.pairing.read(), Date.now(), ownSecret);
+      const shown = shownOffer(e2ee.pairing.read(), Date.now());
       if (shown !== undefined) throw new Error(shown);
       if (waitsForOwner(e2ee.hostMesh.pending.list())) throw new Error(DEVICE_OFFER_OPEN);
     });
-    if (own) ownSecret = offer.linkSecret;
+    if (own) e2ee.pairing.markOwn(offer);
     const keys = e2ee.identity;
     const link = pairingArtifact(
       {
