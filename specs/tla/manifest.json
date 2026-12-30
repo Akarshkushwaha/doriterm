@@ -240,6 +240,17 @@
       "description": "Every TLA-ts run ends with one outcome per model, a time-out blamed on the model that was running"
     },
     {
+      "id": "approval-again",
+      "spec": "specs/tla/approval-again.tla.ts",
+      "watch": [
+        "packages/protocol/src/approval-answer.ts",
+        "packages/protocol/src/approval-close.ts",
+        "packages/protocol/src/approval-probe.ts",
+        "packages/protocol/src/approval-settle.ts"
+      ],
+      "description": "A prompt that still stood after an answer takes another one only once its program was seen to read on: a slow program never gets a second answer, and one arrow at most is on its way"
+    },
+    {
       "id": "approval-claim",
       "spec": "specs/tla/approval-claim.tla.ts",
       "watch": [
@@ -328,8 +339,13 @@
     {
       "id": "skill-agent-answer",
       "spec": "specs/tla/skill-agent-answer.tla.ts",
-      "watch": ["packages/protocol/src/approval-accept.ts", "packages/protocol/src/terminal-opener.ts"],
-      "description": "An option accepted by its label is pressed only in a terminal an agent opened, never on a sign-in, only on the prompt that was read, once across every client, and never reported accepted while that prompt stands"
+      "watch": [
+        "packages/protocol/src/approval-accept.ts",
+        "packages/protocol/src/approval-close.ts",
+        "packages/protocol/src/approval-cursor.ts",
+        "packages/protocol/src/terminal-opener.ts"
+      ],
+      "description": "An option accepted by its label is pressed only in a terminal an agent opened, never on a sign-in, only on the prompt that was read, once across every client, on no other row than the one named, and never reported accepted while that prompt stands or its program ended"
     },
     {
       "id": "skill-ask-person",
