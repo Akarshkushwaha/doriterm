@@ -19,6 +19,7 @@ import { meshCommand } from "../commands/mesh.ts";
 import { meshJoinCommand, OFFER_WITHDRAWN_NOTICE } from "../commands/mesh-join.ts";
 import { HostRefused, requestControl } from "../control.ts";
 import { type Host, startHost } from "../host.ts";
+import { INVITE_OPEN } from "../host-writers.ts";
 import { parseRecord } from "@doriface/mesh";
 import { loadHostIdentity } from "../state/host-keys.ts";
 import { DeviceStore } from "../state/devices.ts";
@@ -29,9 +30,10 @@ import { INVITES, PairingStore, pendingFromWire } from "../state/pairing.ts";
 import { FakeRelay } from "../testing/fake-relay.ts";
 import { createHcSession, HELLO, type HcSession } from "../testing/hc-session.ts";
 import { RelayClientBridge } from "../testing/relay-client-bridge.ts";
+import { client as coreClient, field } from "../testing/offer-doc-client.ts";
 import { unaskedLink } from "../testing/unasked-link.ts";
 import { openWsClient } from "../testing/ws-client.ts";
-import { meshLeaveCommand } from "./join-dial.ts";
+import { LINK_ENDED, meshLeaveCommand } from "./join-dial.ts";
 import { spawnHcLink } from "./hc-machines.ts";
 
 setDefaultTimeout(60_000);
@@ -523,6 +525,61 @@ describe("J-1: a link join run by the joiner's running host", () => {
     expect(refused).toBeInstanceOf(HostRefused);
     expect((refused as HostRefused).message).toContain("a mesh of its own already");
     expect((refused as HostRefused).leave).toBe(meshLeaveCommand(b.dir));
+  });
+});
+
+const neverAsked = async (): Promise<boolean> => {
+  throw new Error("asked for digits");
+};
+
+describe("an invite somebody was sent (#5398)", () => {
+  test("the app's own request to join this mesh leaves it good, and replaces only the app's own", async () => {
+    const a = await start("sharing", true);
+    await relay.answers.next();
+    const b = await start("invited", false);
+    const sent = await askingInvite(a);
+    // The host answers its core's documents from its first client on.
+    const page = await openWsClient(a.host.url, a.token);
+    page.socket.send(HELLO);
+    await page.reader.line();
+    const app = await coreClient(a.session);
+    const answered = async (request: string): Promise<JsonValue> => {
+      await app.request(request, true, true);
+      return app.until(
+        (value) =>
+          field(value, "request") === request &&
+          (field(value, "link") !== undefined || field(value, "error") !== undefined),
+      );
+    };
+    try {
+      expect(field(await answered("beside the invite"), "error")).toBe(INVITE_OPEN);
+      let shown = "";
+      const outcome = await joinAsking(b, sent, async (digits) => {
+        shown = digits;
+        return false;
+      });
+      expect(shown).toMatch(/^\d{3} \d{3}$/);
+      expect(outcome).toContain("not joined");
+      new PairingStore(a.dir).withdrawMesh();
+      const first = field(await answered("nothing open"), "link");
+      const second = field(await answered("the next attempt"), "link");
+      expect([typeof first, typeof second, first === second]).toEqual(["string", "string", false]);
+    } finally {
+      await app.close();
+      page.socket.close();
+    }
+  });
+
+  test("a join on a link that a newer one replaced, or with no invite open, says that it ended and what to do", async () => {
+    const a = await start("replacing", true);
+    await relay.answers.next();
+    const b = await start("late", false);
+    const replaced = await askingInvite(a);
+    const newer = await askingInvite(a);
+    expect(await joinAsking(b, replaced, neverAsked)).toContain(LINK_ENDED);
+    expect(records(b.dir)).toBeUndefined();
+    new PairingStore(a.dir).withdrawMesh();
+    expect(await joinAsking(b, newer, neverAsked)).toContain(LINK_ENDED);
   });
 });
 
