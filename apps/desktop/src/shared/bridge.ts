@@ -1,12 +1,15 @@
-import type { CoreUpdateBridge } from "./core-update.ts";
-import type { UpdateChannel, UpdateNotice, UpdateStatus } from "./update.ts";
+import type {
+  CoreUpdateBridge,
+  DictationBridge,
+  LocalFilesBridge,
+  OpenPathBridge,
+  UpdateBridge,
+} from "@doriface/protocol/desktop";
 import type { BrowserBridge } from "./browser.ts";
 import type { NoticeContext } from "@doriface/protocol";
 import type { PasteInviteAnswer, PasteTextAnswer } from "./paste-invite.ts";
-import type { LocalFilesBridge } from "./local-files.ts";
 import type { MeshJoinBridge } from "./mesh-join.ts";
 import type { MeshRevokeBridge } from "./mesh-revoke.ts";
-import type { OpenPathBridge } from "./open-path.ts";
 import type { TelemetryBridge } from "./telemetry.ts";
 
 /** IPC channels between the preload and the main process. */
@@ -15,8 +18,12 @@ export const Channel = {
   /** A link a terminal printed, opened in the system browser (http, https, mailto). */
   openLink: "doriface:open-link",
   startLocalHost: "doriface:start-local-host",
+  /** Renderer to main: start this computer's own host when it is one of these and does not run (#5208). */
+  startOwnHost: "doriface:start-own-host",
   /** Renderer to main: end this computer's doriface-host; the page's next retry starts a new one (#2378). */
   restartLocalHost: "doriface:restart-local-host",
+  /** Renderer to main: the digits of this app's own pairing with the host that already runs here. */
+  admitThisApp: "doriface:admit-this-app",
   setWindowBackground: "doriface:set-window-background",
   /** Renderer to main: the workspace's opacity over the window's material, from Settings > Appearance (#3459 U7). */
   setWindowOpacity: "doriface:set-window-opacity",
@@ -86,6 +93,8 @@ export const Channel = {
   /** Renderer to main: ask the host mesh to expose a remote loopback port on this machine. */
   remoteForward: "doriface:remote-forward",
   remoteForwardClose: "doriface:remote-forward-close",
+  /** Renderer to main: which core would open such a port now, and whether it can (#5048). */
+  loopbackSupport: "doriface:loopback-support",
   /** Renderer to main: where this Mac recognizes a language: on the device, only on Apple's servers, or nowhere. */
   dictationAvailable: "doriface:dictation-available",
   /**
@@ -116,85 +125,6 @@ export const MATERIAL_ARG = "--doriface-window-material";
 
 /** Present only when DORIFACE_RELAY_TRAFFIC=test|internal is set in the main process (#3463). */
 export const RELAY_TRAFFIC_ARG = "--doriface-relay-traffic=";
-
-/** Why a dictation did not start: a system setting, no on-device model, another session or prompt, or anything else. */
-export const DICTATION_REFUSALS = [
-  "mic-system",
-  "speech-system",
-  "device-mac",
-  "mic-windows",
-  "device-windows",
-  "busy",
-  "start-failed",
-  "service",
-] as const;
-export type DictationRefusal = (typeof DICTATION_REFUSALS)[number];
-
-/** `detail` comes with `start-failed` only: the native addon's own error message. */
-export type DictationStartAnswer =
-  { readonly session: number } | { readonly refused: DictationRefusal; readonly detail?: string };
-
-export const MAX_START_DETAIL = 200;
-
-/** Where macOS can recognize a language: on this Mac, only on Apple's servers (no on-device download), or nowhere. */
-export const DICTATION_REACHES = ["device", "server", "none"] as const;
-export type DictationReach = (typeof DICTATION_REACHES)[number];
-export const isDictationReach = (value: unknown): value is DictationReach =>
-  DICTATION_REACHES.some((known) => known === value);
-
-/**
- * One event of a dictation session, as the system recognizer reports it. Never carries audio. An error's `detail` is
- * the system's own error domain and code (`kAFAssistantErrorDomain 1101`), shown when the code names no reason.
- */
-export type DictationEvent =
-  | { readonly session: number; readonly kind: "speechstart" | "speechend" | "end" }
-  | { readonly session: number; readonly kind: "result"; readonly text: string; readonly final: boolean }
-  | { readonly session: number; readonly kind: "error"; readonly code: string; readonly detail?: string };
-
-/** An error domain and code: letters, digits, dots, dashes and underscores, a space, then a number. */
-export const isDictationDetail = (value: unknown): value is string =>
-  typeof value === "string" && value.length < 96 && /^[A-Za-z0-9._-]+ -?\d{1,20}$/.test(value);
-
-/** A BCP 47 tag of the shape the recognizer takes (`en-US`, `ko-KR`, `zh-Hant-TW`); nothing else reaches native code. */
-export const isDictationLanguage = (value: unknown): value is string =>
-  typeof value === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/.test(value);
-
-export const isDictationSession = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-
-const MAX_DICTATION_TEXT = 10_000;
-
-export function isDictationEvent(value: unknown): value is DictationEvent {
-  if (typeof value !== "object" || value === null) return false;
-  const kind: unknown = Reflect.get(value, "kind");
-  if (!isDictationSession(Reflect.get(value, "session"))) return false;
-  if (kind === "speechstart" || kind === "speechend" || kind === "end") return true;
-  if (kind === "result") {
-    const text: unknown = Reflect.get(value, "text");
-    return (
-      typeof text === "string" && text.length <= MAX_DICTATION_TEXT && typeof Reflect.get(value, "final") === "boolean"
-    );
-  }
-  if (kind === "error") {
-    const code: unknown = Reflect.get(value, "code");
-    const detail: unknown = Reflect.get(value, "detail");
-    return (
-      typeof code === "string" && /^[a-z-]{1,32}$/.test(code) && (detail === undefined || isDictationDetail(detail))
-    );
-  }
-  return false;
-}
-
-export function isDictationStartAnswer(value: unknown): value is DictationStartAnswer {
-  if (typeof value !== "object" || value === null) return false;
-  if (isDictationSession(Reflect.get(value, "session"))) return true;
-  const refused: unknown = Reflect.get(value, "refused");
-  const detail: unknown = Reflect.get(value, "detail");
-  return (
-    DICTATION_REFUSALS.some((known) => known === refused) &&
-    (detail === undefined || (typeof detail === "string" && detail.length <= MAX_START_DETAIL))
-  );
-}
 
 export type DesktopPlatform = "darwin" | "linux" | "win32";
 
@@ -246,6 +176,10 @@ export function isDesktopNotice(value: unknown): value is DesktopNotice {
   );
 }
 
+export interface OwnHostEndpoint extends LocalHostEndpoint {
+  readonly hostId: string;
+}
+
 export interface LocalHostEndpoint {
   /** The loopback gateway, e.g. `ws://127.0.0.1:52011/v1/hc`. */
   readonly url: string;
@@ -269,6 +203,12 @@ export interface PairOffer {
   readonly slot: "pending" | "registered" | "unavailable";
   /** False once the code was used up or has no relay slot. */
   readonly codeUsable: boolean;
+  /** Whether the host asks for the six digits of whoever uses the offer; false for a host too old to say so. */
+  readonly asks: boolean;
+  /** Set when the offer pairs a device for MCP only: the scopes its sessions hold. */
+  readonly mcp?: readonly string[];
+  /** Every scope the host knows; absent from one that knows no `machines` scope. */
+  readonly mcpScopes?: readonly string[];
 }
 
 export interface PairedDevice {
@@ -277,13 +217,14 @@ export interface PairedDevice {
   readonly pairedAt: string;
 }
 
-/** What `pairOffer` answers: the offer to show, the device that used it, or why this app cannot ask its host
- * (`unavailable`, which is never a transient offer state).
+/**
+ * What `pairOffer` answers: the offer to show, the device that used it, or why this app cannot ask its host
+ * (`unavailable`, which is never a transient offer state). `approval`: an agent redeemed an agent offer and waits for an
+ * owner's approval (#2939).
  */
 export type PairOfferAnswer =
   | { readonly state: "pending"; readonly offer: PairOffer }
   | { readonly state: "paired"; readonly device: PairedDevice | null }
-  /** An agent redeemed an agent offer and waits for an owner's approval (#2939). */
   | { readonly state: "approval" }
   | { readonly state: "expired" }
   | { readonly state: "none" }
@@ -368,11 +309,12 @@ export function isRevokeDeviceAnswer(value: unknown): value is RevokeDeviceAnswe
   return state === "not-found";
 }
 
-export function isPairOfferAnswer(value: unknown): value is PairOfferAnswer {
-  if (typeof value !== "object" || value === null) return false;
-  const state: unknown = Reflect.get(value, "state");
-  if (state === "pending") {
-    const offer: unknown = Reflect.get(value, "offer");
+const always = (): boolean => true;
+
+/** What each state must carry to be shown. A state the type gains has to be added here before this compiles. */
+const PAIR_OFFER_ANSWERS: Readonly<Record<PairOfferAnswer["state"], (answer: object) => boolean>> = {
+  pending: (answer) => {
+    const offer: unknown = Reflect.get(answer, "offer");
     return (
       typeof offer === "object" &&
       offer !== null &&
@@ -381,9 +323,19 @@ export function isPairOfferAnswer(value: unknown): value is PairOfferAnswer {
       typeof Reflect.get(offer, "fingerprint") === "string" &&
       typeof Reflect.get(offer, "expiresAt") === "number"
     );
-  }
-  if (state === "unavailable") return typeof Reflect.get(value, "reason") === "string";
-  return state === "none" || state === "expired" || state === "paired";
+  },
+  paired: always,
+  approval: always,
+  expired: always,
+  none: always,
+  unavailable: (answer) => typeof Reflect.get(answer, "reason") === "string",
+};
+
+export function isPairOfferAnswer(value: unknown): value is PairOfferAnswer {
+  if (typeof value !== "object" || value === null) return false;
+  const state: unknown = Reflect.get(value, "state");
+  if (typeof state !== "string" || !Object.hasOwn(PAIR_OFFER_ANSWERS, state)) return false;
+  return PAIR_OFFER_ANSWERS[state as PairOfferAnswer["state"]](value);
 }
 
 /**
@@ -438,6 +390,17 @@ export const isRemoteForward = (value: unknown): value is RemoteForward =>
   typeof Reflect.get(value, "localPort") === "number" &&
   typeof Reflect.get(value, "machine") === "string";
 
+/** This computer's core, by its id, and whether it can open another machine's ports (#5048). */
+export interface LoopbackSupport {
+  readonly core: string;
+  readonly net: boolean;
+}
+export const isLoopbackSupport = (value: unknown): value is LoopbackSupport =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "core") === "string" &&
+  typeof Reflect.get(value, "net") === "boolean";
+
 export const isDirectForwardRefused = (value: unknown): value is DirectForwardRefused =>
   typeof value === "object" && value !== null && typeof Reflect.get(value, "refused") === "string";
 
@@ -469,7 +432,15 @@ export interface LocalHostStartFailed {
 
 /** What the desktop shell exposes to the renderer as `window.doriface`. */
 export interface DorifaceBridge
-  extends CoreUpdateBridge, LocalFilesBridge, OpenPathBridge, MeshJoinBridge, MeshRevokeBridge, TelemetryBridge {
+  extends
+    CoreUpdateBridge,
+    LocalFilesBridge,
+    OpenPathBridge,
+    MeshJoinBridge,
+    MeshRevokeBridge,
+    TelemetryBridge,
+    UpdateBridge,
+    DictationBridge {
   readonly version: string;
   /** The mesh vault keyholder in the main process; its answers carry handles, never a key. */
   readonly vaultKeyholder: { call(request: unknown): Promise<unknown>; context(input: unknown): Promise<void> };
@@ -484,11 +455,15 @@ export interface DorifaceBridge
   openLink(url: string): Promise<boolean>;
   /** Starts (or reuses) doriface-host + hc on this machine; resolves with why it did not start otherwise. */
   startLocalHost(): Promise<LocalHostEndpoint | LocalHostStartFailed>;
+  /** Starts this computer's own host when it is one of `hostIds` and does not run; null when there is nothing to start. */
+  startOwnHost(hostIds: readonly string[]): Promise<OwnHostEndpoint | LocalHostStartFailed | null>;
   /**
    * Ends this computer's doriface-host once it has exited: the page's link to it drops, and its retry starts a new host
    * and reattaches (#515), so a host the mesh cannot reach gets a fresh uplink (#2378).
    */
   restartLocalHost(): Promise<void>;
+  /** Answers the host that already runs here with the digits of this app's own pairing; whether it was let in. */
+  admitThisApp(digits: string): Promise<boolean>;
   /**
    * This computer's pairing offer: `open` replaces a pending one, `state` reads what stands. Never throws; a host that
    * cannot answer is an `unavailable` answer.
@@ -531,19 +506,6 @@ export interface DorifaceBridge
   onUpdateReady(listener: (update: UpdateReady) => void): void;
   /** Quits and installs the staged update; resolves false when none is staged. */
   installUpdate(): Promise<boolean>;
-  /** What the updater is doing now, then every change, until the answered function is called; null outside a packaged app. */
-  onUpdateStatus(listener: (status: UpdateStatus | null) => void): () => void;
-  /** The update channel, and choosing one; resolves false when the choice was not kept. */
-  updateChannel(): Promise<UpdateChannel | null>;
-  setUpdateChannel(channel: UpdateChannel): Promise<boolean>;
-  /** Checks for an update now; the answer arrives as a status. */
-  checkForUpdates(): Promise<void>;
-  /** Whether a staged update restarts the app on its own after time away; null in a build without an updater. */
-  autoInstallUpdates(): Promise<boolean | null>;
-  /** Turns Install updates automatically on or off for this and every later launch; resolves false when refused. */
-  setAutoInstallUpdates(enabled: boolean): Promise<boolean>;
-  /** Calls `listener` with each update notice, at once with one already waiting, until the answered function is called. */
-  onUpdateNotice(listener: (notice: UpdateNotice) => void): () => void;
   /** Whether this system shows native notifications at all (a Linux desktop may run no notification service). */
   noticesSupported(): Promise<boolean>;
   /** The OS's standing answer about this app's notifications; `unknown` where this shell cannot read one. */
@@ -564,14 +526,11 @@ export interface DorifaceBridge
   /** Asks the mesh host to expose `machine`'s loopback port through a local listener. */
   forwardLoopback(machine: string, port: number): Promise<RemoteForwardAnswer>;
   closeLoopback(machine: string, localPort: number): Promise<boolean>;
-  /** Dictation through the system recognizer: present only on a Mac build where it loaded (#726). */
-  dictationAvailable?(lang: string): Promise<DictationReach>;
-  /** `server`: the person said yes to Apple's servers for this language. */
-  dictationStart?(lang: string, server: boolean): Promise<DictationStartAnswer>;
-  dictationStop?(session: number): Promise<boolean>;
-  dictationAbort?(session: number): Promise<boolean>;
-  /** Calls `listener` with every event of the sessions this page started. */
-  onDictationEvent?(listener: (event: DictationEvent) => void): void;
+  /**
+   * The core forwardLoopback would ask, which can be another than the one the page is connected to, and whether it can
+   * open such ports; null when nothing is known because no core answers (#5048).
+   */
+  loopbackSupport(): Promise<LoopbackSupport | null>;
   /**
    * Paste invite: the shell reads the clipboard itself, only right after the person's own click or key in this page,
    * and answers only an invite link; the page holds no clipboard read permission (#2656).

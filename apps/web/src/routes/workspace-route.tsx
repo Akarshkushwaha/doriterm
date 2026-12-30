@@ -3,10 +3,10 @@ import { Button, EmptyState, Notice } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { PlugZap } from "lucide-react";
 import { hostFailure } from "../connection/host-failure.ts";
-import { heldOffline, isConfigured } from "../connection/settings.ts";
+import { heldOffline } from "../connection/settings.ts";
 import { type ConnectionState, connectionStore, useConnection } from "../connection/store.ts";
 import { desktopBridge, type HostStartFailure } from "../desktop/bridge.ts";
-import { startFailure, startThisComputer } from "../desktop/local-host.ts";
+import { opensOnWorkspace, startFailure, startThisComputer } from "../desktop/local-host.ts";
 import { FirstRun } from "../pair/first-run.tsx";
 import { HostStartNotice } from "../pair/host-start-notice.tsx";
 import { useOnline } from "../pwa/use-online.ts";
@@ -31,8 +31,8 @@ const Workspace = workspace.Component;
 const RemovedMembership = lazy(() =>
   import("../settings/membership-device.tsx").then((module) => ({ default: module.RemovedMembership })),
 );
-const JoinRequestCard = lazy(() =>
-  import("../mesh/join-request-card.tsx").then((module) => ({ default: module.JoinRequestCard })),
+const WaitingRequest = lazy(() =>
+  import("../workspace/waiting-request.tsx").then((module) => ({ default: module.WaitingRequest })),
 );
 const RestoreMemberNotices = lazy(() =>
   import("../restore/member-notices.tsx").then((module) => ({ default: module.RestoreMemberNotices })),
@@ -41,11 +41,7 @@ const RestoreMemberNotices = lazy(() =>
 // not suspend and then wait out React's 300 ms Suspense fallback throttle (#3459 S5, a desktop launch's largest step).
 // The desktop app restarts its local host on boot for a saved loopback link (bootConnection, desktop/local-host.ts), even
 // after the old URL and token were cleared, so that launch preloads too.
-if (
-  isConfigured(connectionStore.settings) ||
-  (connectionStore.settings.mode === "loopback" && desktopBridge() !== null)
-)
-  void workspace.preload();
+if (opensOnWorkspace(connectionStore.settings, desktopBridge() !== null)) void workspace.preload();
 
 /** This computer's host did not start at launch: why, with Retry to start it again and Settings to choose another. */
 function HostStartFailed({ failure }: { readonly failure: HostStartFailure }) {
@@ -130,7 +126,7 @@ export function WorkspaceRoute() {
         <Workspace connection={shown} />
         {state.phase === "open" ? (
           <Suspense fallback={null}>
-            <JoinRequestCard connection={state.connection} />
+            <WaitingRequest connection={state.connection} />
           </Suspense>
         ) : null}
         {notices}
@@ -170,11 +166,14 @@ export function WorkspaceRoute() {
               The app works offline, but reaching your host needs a network.
             </Notice>
           ) : null}
-          {state.phase === "connecting" ? (
+          {state.phase === "failed" ? (
+            <FailedConnection error={state.error} retryInMs={state.retryInMs} />
+          ) : state.phase !== "connecting" ? null : state.lastFailure === undefined ? (
             <ConnectingState />
-          ) : state.phase === "failed" ? (
-            <FailedConnection state={state} />
-          ) : null}
+          ) : (
+            // A redial keeps what was said: Open settings stays where it is, with the keyboard on it (#5578).
+            <FailedConnection error={state.lastFailure} retryInMs={0} />
+          )}
         </div>
       </main>
       {notices}
@@ -182,7 +181,9 @@ export function WorkspaceRoute() {
   );
 }
 
-function FailedConnection({ state }: { readonly state: Extract<ConnectionState, { phase: "failed" }> }) {
+/** Why the host cannot be reached. `retryInMs`: when it is tried again, 0 while it is, null when no retry can help. */
+function FailedConnection({ error, retryInMs }: { readonly error: Error; readonly retryInMs: number | null }) {
+  const seconds = Math.round((retryInMs ?? 0) / 1000);
   const settings = (
     <Button render={<Link to="/settings" />} variant="secondary">
       Open settings
@@ -193,12 +194,12 @@ function FailedConnection({ state }: { readonly state: Extract<ConnectionState, 
       icon={<PlugZap aria-hidden className="size-5" />}
       title="Cannot reach your host"
       description={
-        state.retryInMs === null
-          ? hostFailure(state.error)
-          : `${hostFailure(state.error)} Trying again in ${Math.round(state.retryInMs / 1000)} s.`
+        retryInMs === null
+          ? hostFailure(error)
+          : `${hostFailure(error)} Trying again ${seconds === 0 ? "now" : `in ${seconds} s`}.`
       }
       actions={
-        state.retryInMs === null ? (
+        retryInMs === null ? (
           settings
         ) : (
           <>
