@@ -13,9 +13,10 @@ export interface Answerer {
 
 /**
  * `claimed`: the claimer is checking the screen and pressing. `sent`: the agent's key was delivered. `stale`: the prompt
- * had gone; nothing was pressed. `failed`: the answer stopped before any key press (a dropped connection, a claim that
- * lapsed); anyone may answer again, through the same re-check. `unknown`: the key press itself failed, so it may have
- * reached the agent; the prompt is held until the screen moves, and no client answers it again.
+ * had gone; nothing was pressed. `failed`: the answer stopped before a key that answers went in (a dropped connection, a
+ * claim that lapsed, a cursor that did not stay on the row); anyone may answer again, through the same re-check.
+ * `unknown`: the press itself failed, or the key went in and the choice was not seen, so it may have reached the agent; the
+ * prompt is held until the screen moves, and no client answers it again.
  */
 export type ApprovalOutcome = "claimed" | "sent" | "stale" | "failed" | "unknown";
 
@@ -130,6 +131,16 @@ export async function readRecords(core: ApprovalCore, address: string): Promise<
   const { name, on } = docOf(address);
   const doc = await core.doc(name, on);
   return { records: recordsIn(doc.value), version: doc.version };
+}
+
+/** Starts the read beside that of the screen. Its failure is thrown only where the records are asked for. */
+export function prefetchRecords(core: ApprovalCore, address: string): () => Promise<RecordsRead> {
+  const settled = Promise.allSettled([readRecords(core, address)]);
+  return async () => {
+    const [read] = await settled;
+    if (read.status === "rejected") throw read.reason;
+    return read.value;
+  };
 }
 
 /** What was recorded for the marked prompt, by whichever client answered it. */

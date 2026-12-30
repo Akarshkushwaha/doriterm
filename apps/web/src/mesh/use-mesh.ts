@@ -52,7 +52,7 @@ export function useMesh(connection: HcConnection): Mesh {
     const stops = [
       roster.onGap(refresh),
       roster.onChange((change) => (change.kind.startsWith("machine-") ? refresh() : undefined)),
-      roster.onDoc((_machine, name) => (MESH_DOCS.has(name) ? refresh() : undefined)),
+      roster.onDoc((machine, name) => (MESH_DOCS.has(name) ? reader.changed(machine) : undefined)),
     ];
     return () => {
       for (const each of stops) each();

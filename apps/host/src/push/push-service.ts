@@ -20,12 +20,13 @@ import {
   type PushSubscriptionKeys,
   type RouteCores,
   type Terminal,
+  NoticeTrigger,
+  type NoticeHit,
 } from "@doriface/protocol";
 import { deliverPush, type PushFetch, pushEndpointAllowed } from "./deliver.ts";
 import { readNotice, type Schedule } from "./notice-read.ts";
 import { type NoticeEntry, NoticeBook } from "./notices.ts";
 import { LOOPBACK_OWNER, type StoredSubscription, type SubscriptionStore } from "./subscriptions.ts";
-import { NoticeTrigger, type Trigger } from "./trigger.ts";
 import type { VapidKey } from "./web-push.ts";
 import type { UsageRecorder } from "../telemetry/usage-counts.ts";
 
@@ -198,8 +199,7 @@ export class PushService {
 
   /**
    * One claim per prompt across every client, then the live screen re-read, and the keys only if the marked prompt is
-   * still up. `failed`: it did not go through and nothing was pressed; `unknown`: the key press failed after it was
-   * sent, so it may have landed; anything else is `stale` and sends nothing.
+   * still up. `failed`: it did not go through and nothing was chosen; `unknown`: the key may have landed; anything else is `stale` and sends nothing.
    */
   async #press(entry: NoticeEntry | undefined, reply: PromptReply | undefined, owner: string): Promise<PushHostLine> {
     const stale: PushHostLine = { t: "stale", terminal: entry?.terminal ?? null };
@@ -221,7 +221,7 @@ export class PushService {
         case "sent":
           return { t: "answered", terminal };
         case "failed":
-          this.#options.log(`push: an answer to ${terminal} did not go through, nothing was pressed: ${result.reason}`);
+          this.#options.log(`push: an answer to ${terminal} did not go through, nothing was chosen: ${result.reason}`);
           return { t: "failed", terminal, reason: result.reason };
         case "unknown":
           this.#options.log(`push: an answer to ${terminal} may have reached the agent: ${result.reason}`);
@@ -232,12 +232,12 @@ export class PushService {
       }
     } catch (error) {
       // The claim itself could not be read or written: nothing was pressed.
-      this.#options.log(`push: an answer to ${terminal} did not go through, nothing was pressed: ${String(error)}`);
+      this.#options.log(`push: an answer to ${terminal} did not go through, nothing was chosen: ${String(error)}`);
       return { t: "failed", terminal, reason: String(error) };
     }
   }
 
-  async #notify(hit: Trigger): Promise<void> {
+  async #notify(hit: NoticeHit): Promise<void> {
     const known = this.#cores;
     const cores =
       known !== undefined && coreOfMachine(hit.machine, known) !== undefined

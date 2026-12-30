@@ -1,4 +1,4 @@
-import { type ByteLink, CloseCode, type Unsubscribe } from "@doriface/crypto";
+import { type ByteLink, CloseCode, concatBytes, type Unsubscribe } from "@doriface/crypto";
 import type { MachineView } from "@doriface/protocol";
 import type { CoreLook } from "../core-look.ts";
 import { withoutLateInput } from "../late-input/late-input.ts";
@@ -53,7 +53,7 @@ export interface AttachedServeOptions {
   readonly shareable: (machine: MachineView) => boolean;
   readonly spawn: (argv: readonly string[]) => ByteLink;
   /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
-  readonly look: Pick<CoreLook, "asksPerson" | "press">;
+  readonly look: Pick<CoreLook, "asksPerson" | "accepts" | "press">;
   /** Why this member's hello may not name that core, as on its line to this host's own core; undefined when it may. */
   readonly refusal: (coreId: string | undefined) => string | undefined;
   readonly log: (line: string) => void;
@@ -67,13 +67,6 @@ function nameOf(line: Uint8Array): string | undefined {
     return undefined;
   }
 }
-
-const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
-  const out = new Uint8Array(a.byteLength + b.byteLength);
-  out.set(a);
-  out.set(b, a.byteLength);
-  return out;
-};
 
 /** The spawned line as the filter takes it. A send on a closed one rejects. */
 const linkTo = (child: ByteLink): Link => ({
@@ -167,6 +160,8 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
       const there = (terminal: unknown): string => `${name}/${String(terminal)}`;
       const rules = {
         asksPerson: (terminal: string) => options.look.asksPerson(there(terminal)),
+        accepts: ((terminal, mark, typed) =>
+          options.look.accepts(there(terminal), mark, typed)) satisfies CoreLook["accepts"],
         press: (params: object) => options.look.press({ ...params, terminal: there(field(params, "terminal")) }),
       };
       link = withoutLateInput(memberLink(linkTo(options.spawn(reachOf(machine))), rules, options.log), options.log);
@@ -187,7 +182,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     secure.onData((bytes) => {
       if (!open) return;
       if (head === undefined) return void fromMember?.(bytes);
-      head = concat(head, bytes);
+      head = concatBytes(head, bytes);
       const end = head.indexOf(0x0a);
       if (end === -1) {
         if (head.byteLength > MAX_NAME_LINE) refuse("an attached line starts with one JSON line {v:1,name}");

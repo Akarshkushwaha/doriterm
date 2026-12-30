@@ -25,6 +25,8 @@ export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   readonly dialLine: (member: MemberEntry, attached?: string) => Promise<ByteLink>;
   /** This core's documents: with them, machines attached to one member's core are listed on every member's (#2997). */
   readonly docs?: DocStore;
+  /** Whether the attached document is this host's to write (#5583); it is where none is given. */
+  readonly writesAttached?: (machines: number) => Promise<boolean>;
   /** Runs the reach to a machine attached here, for a member's line to it; a child process by default. */
   /** This core's own look at a terminal: what a member types into a machine attached here is held to it. */
   readonly look: AttachedServeOptions["look"];
@@ -78,7 +80,7 @@ export class MeshRuntime {
       selfHostId: options.identity.hostId,
       clock,
       log,
-      reserve: (hostId) => this.lines.reserveAdd(hostId),
+      reserve: (hostId, replacing) => this.lines.reserveAdd(hostId, replacing),
       reachedCore: (hostId) => this.lines.reachedCore(hostId),
     });
     this.driver = new MeshDriver({
@@ -87,11 +89,20 @@ export class MeshRuntime {
       policy: this.policy,
       view: this.gossip.view,
     });
-    const { docs, machines, program, stateDir } = options;
+    const { docs, machines, program, stateDir, writesAttached: writes } = options;
     this.attached =
       docs === undefined
         ? undefined
-        : new AttachedMirror({ machines, docs, program, stateDir, selfHostId: options.identity.hostId, clock, log });
+        : new AttachedMirror({
+            machines,
+            docs,
+            program,
+            stateDir,
+            selfHostId: options.identity.hostId,
+            clock,
+            log,
+            ...(writes === undefined ? {} : { writes }),
+          });
   }
 
   start(): Promise<void> {

@@ -2,7 +2,7 @@ import { type MeshStatus, PAIRED_DEVICES_DOC } from "@doriface/protocol";
 import { expect, test } from "bun:test";
 import { meshFixture } from "../testing/mesh-fixture.ts";
 import { meshStatus } from "./status.ts";
-import { docMatches } from "./status-publisher.ts";
+import { docMatches, restoreLimit } from "./status-publisher.ts";
 
 const NOW = new Date("2026-11-03T12:00:00.000Z");
 const status: MeshStatus = meshStatus(meshFixture(NOW).sources, NOW);
@@ -26,4 +26,14 @@ test("a list of paired devices that another client rewrote is seen as changed, a
 test("a status document that matches the current status needs no publish", async () => {
   const store = { get: () => Promise.resolve({ value: status, version: 1 }) };
   expect(await docMatches(store, () => status, status.self)).toBe(true);
+});
+
+test("restores past the limit wait until the window has moved on (#5583)", () => {
+  let now = 0;
+  const may = restoreLimit(3, 10_000, () => now);
+  expect([may(), may(), may(), may()]).toEqual([true, true, true, false]);
+  now = 9_999;
+  expect(may()).toBe(false);
+  now = 10_000;
+  expect(may()).toBe(true);
 });

@@ -1,13 +1,14 @@
 import { type ApprovalClock, CLAIM_TTL_MS, clockOf, FENCE_MARGIN_MS, holds } from "./approval-clock.ts";
+import { chooseFollowed } from "./approval-cursor.ts";
 import { livePrompt, liveScreen, type ApprovalCore } from "./approval-live.ts";
 import { type ApprovalMark, approvalKey, waitsOnApproval } from "./approval-prompt.ts";
 import {
   type PromptReply,
   replyClass,
-  replyKeys,
   replyLabel,
   replyMarked,
   replyShown,
+  replySteps,
   typedAnswer,
 } from "./approval-reply.ts";
 import { isJsonObject } from "./json.ts";
@@ -16,7 +17,7 @@ import {
   type Answerer,
   type ApprovalOutcome,
   type ApprovalRecord,
-  readRecords,
+  prefetchRecords,
   type RecordsRead,
   update,
 } from "./approval-records.ts";
@@ -29,11 +30,15 @@ export type AnswerResult =
   | { readonly kind: "sent" }
   | { readonly kind: "stale" }
   /**
-   * Nothing was pressed: the re-check failed, or the claim lapsed before the press; anyone may answer again. `attempt`
-   * names this answer's claim, which the same client may pass as `retake` if the `failed` record could not be written.
+   * No key that answers went in: the re-check failed, or the claim lapsed before the press; anyone may answer again.
+   * `attempt` names this answer's claim, which the same client may pass as `retake` if the `failed` record could not be
+   * written. `moved`: the arrows to a row only the cursor reaches went in, and the cursor was not seen to stay there.
    */
-  | { readonly kind: "failed"; readonly reason: string; readonly attempt: string }
-  /** The key press failed and may have reached the agent; the prompt stays held, so nobody presses again. */
+  | { readonly kind: "failed"; readonly reason: string; readonly attempt: string; readonly moved?: true }
+  /**
+   * The key that answers may have reached the agent: its press failed, or it went in and the choice was not seen. The
+   * prompt stays held, so nobody presses again.
+   */
   | { readonly kind: "unknown"; readonly reason: string }
   /** Another answer holds this prompt; its record says who and what. */
   | { readonly kind: "lost"; readonly record: ApprovalRecord };
@@ -70,16 +75,6 @@ const ENTRY_WAITS_MS = [50, 100, 200, 400, 800, 1600];
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Start the read beside the screen. Observe its rejection immediately, but use its result only if input is needed. */
-function prefetchFence(core: ApprovalCore, address: string) {
-  const settled = Promise.allSettled([readRecords(core, address)]);
-  return async () => {
-    const [read] = await settled;
-    if (read.status === "rejected") throw read.reason;
-    return read.value;
-  };
-}
-
 /**
  * Waits until the live screen shows what the keys were pressed for (the agent still waits, and `ready` accepts its
  * prompt), returning the document read alongside that screen for the caller's fence before it goes on.
@@ -95,7 +90,7 @@ async function screenReady(
   if (ms === undefined) return undefined;
   await pause(ms);
   const checking = liveScreen(core, address);
-  const fence = prefetchFence(core, address);
+  const fence = prefetchRecords(core, address);
   const { terminal, screen } = await checking;
   if (!waitsOnApproval(terminal)) return undefined;
   const now = readScreenPrompt(terminal.status?.app ?? "", screen);
@@ -118,12 +113,18 @@ async function screenReady(
  *    monotonic and wall clocks both say the claim is younger than CLAIM_TTL_MS - FENCE_MARGIN_MS (a sleeping page's
  *    monotonic clock may stand still). Otherwise nothing is pressed (`failed`). Read the document beside the screen
  *    in step 2, but check ownership and age after both replies: a slow screen can outlive the claim.
- * 4. Press the keys, then record `sent`. Boxes with no review after them are sent by a key of its own, pressed only once
+ * 4. Press the keys, then record `sent`. A row only the cursor reaches is chosen in steps (approval-cursor.ts): the
+ *    arrows, then, only once the live screen shows the cursor staying on it, the key that chooses it. A row that ends the
+ *    program is chosen with its own key. Of both, what follows is looked for before `sent` is told. Boxes with no review after them are sent by a key of its own, pressed only once
  *    the live screen shows them as chosen and the fence still holds. A press that throws is `unknown`: it may have landed, so the prompt stays held
  *    until the screen moves. For typed text, the keys open its row; the text is pasted (one line, no control
  *    characters) only once the live screen shows that row open and the fence of step 3 still holds (read beside that
  *    screen read), and is `unknown` otherwise, since keys were pressed. `sent` is written at the version of the last
  *    fence's read, without reading the document again.
+ *
+ * The fences assume every client writing the document keeps live claims (`retained` in approval-records.ts). A client
+ * older than v0.1.23 trims it with `slice(-16)` and can evict a live claim after a fence's read (in step 2, before the
+ * screen reply), and this answer still presses on that read. The gap closes once no such client writes to the core.
  *
  * `wallMs` is only shown to people. Two limits stay: a key already on the wire when its claim lapses, and someone
  * typing in the terminal itself; both need a conditional `terminal.keys` in hc (herdrdev/herdr-core#122).
@@ -186,16 +187,21 @@ export async function answerApproval(
     );
   };
   let press: RecordsRead | undefined;
-  let keys: readonly string[] | undefined;
-  let confirm: string | undefined;
+  let steps: ReturnType<typeof replySteps>;
+  let shown: ScreenPrompt | undefined;
   try {
     const checking = livePrompt(core, mark);
-    const fence = prefetchFence(core, mark.terminal);
+    const fence = prefetchRecords(core, mark.terminal);
     const live = await checking;
     // The keys are worked out on the live screen, and only for rows that still carry the words the card showed.
-    keys = live.now === undefined || !replyShown(mark.prompt, live.now, reply) ? undefined : replyKeys(live.now, reply);
-    confirm = live.now?.confirm;
-    if (live.check !== "pending" || keys === undefined || (reply.kind === "text" && text === undefined)) {
+    shown = live.now;
+    steps = shown === undefined || !replyShown(mark.prompt, shown, reply) ? undefined : replySteps(shown, reply);
+    if (
+      live.check !== "pending" ||
+      shown === undefined ||
+      steps === undefined ||
+      (reply.kind === "text" && text === undefined)
+    ) {
       await settle(core, mark, claim, "stale");
       return { kind: "stale" };
     }
@@ -215,24 +221,49 @@ export async function answerApproval(
       attempt: claim.attempt ?? "",
     };
   }
-  try {
+  const { confirm } = shown;
+  const pause = options.pause ?? wait;
+  let moved: { readonly moved?: true } = {};
+  let hasAnswered = false;
+  const move = async (keys: readonly string[]) => {
     await core.keys(mark.terminal, keys);
+    moved = { moved: true };
+  };
+  const choose = async (keys: readonly string[]) => {
+    await core.keys(mark.terminal, keys);
+    hasAnswered = true;
+  };
+  try {
+    if (steps.isFollowed && "option" in reply) {
+      const isHeld = (read: RecordsRead): boolean => {
+        press = read;
+        return holdsFence(read);
+      };
+      const why = await chooseFollowed({ core, mark, reply, pause, move, choose, isHeld }, shown, steps);
+      if (why !== undefined) {
+        await settle(core, mark, claim, "failed").catch(() => undefined);
+        return { kind: "failed", reason: why, attempt: claim.attempt ?? "", ...moved };
+      }
+    }
+    if (!steps.isFollowed || reply.kind === "text") await choose(steps.keys);
   } catch (error) {
-    // The host there takes no keys by a call while a person is asked. Where it says that none went in, the prompt is let go.
+    // The host there takes no keys by a call while a person is asked. Where it says that none went in, the prompt is let go,
+    // unless one that answers went in before.
     const refused =
+      !hasAnswered &&
       error instanceof HcRpcError &&
       error.kind === PERSON_ONLY &&
       isJsonObject(error.data) &&
       error.data["pressed"] === 0;
     await settle(core, mark, claim, refused ? "failed" : "unknown").catch(() => undefined);
     return refused
-      ? { kind: "failed", reason: failure(error), attempt: claim.attempt ?? "" }
+      ? { kind: "failed", reason: failure(error), attempt: claim.attempt ?? "", ...moved }
       : { kind: "unknown", reason: failure(error) };
   }
   try {
     if (reply.kind === "text" && text !== undefined) {
       const opened = (now: ScreenPrompt) => now.typing === true && now.cursor === reply.option;
-      const open = await screenReady(core, mark.terminal, opened, options.pause ?? wait);
+      const open = await screenReady(core, mark.terminal, opened, pause);
       if (open === undefined)
         throw new Error("the row for a typed answer did not open; its keys were pressed, the text was not sent");
       // The row took time to open: the claim is checked again, as before the keys, right before the text goes in.
@@ -245,7 +276,7 @@ export async function answerApproval(
     }
     if (reply.kind === "checked" && confirm !== undefined) {
       const chosen = (now: ScreenPrompt) => now.ready === true && replyMarked(mark.prompt, now, reply);
-      const marked = await screenReady(core, mark.terminal, chosen, options.pause ?? wait);
+      const marked = await screenReady(core, mark.terminal, chosen, pause);
       if (marked === undefined || !holdsFence(marked))
         throw new Error("the boxes were not seen as chosen; their keys were pressed, the answer was not sent");
       press = marked;

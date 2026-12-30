@@ -1,5 +1,6 @@
 import { type ByteLink, closeCodeOf } from "@doriface/crypto";
 import { HcRpcError } from "@doriface/protocol";
+import { messageOf } from "./add-refusal.ts";
 import type { HcMachines } from "./hc-machines.ts";
 import { type Clock, monotonicClock } from "./clock.ts";
 import { dialFailure } from "./dial-outcome.ts";
@@ -96,9 +97,10 @@ export class LineGrants {
    * Takes both upgrades of a `machine.add` of `hostId` ahead (herdr's probe and the line, section 8.2), so its next two
    * grants spend them: the add starts only when the window has room for both, and a refusal spends nothing (#106,
    * M-E3). What herdr does not ask for within ADD_RESERVATION_MS is dropped; its charge leaves the window as any does.
-   * A gated or settling member reserves nothing, and its add goes ahead for herdr's grant to refuse, as before.
+   * A gated or settling member reserves nothing, and its add goes ahead for herdr's grant to refuse, as before; not
+   * when it is `replacing` an earlier machine, which would be removed for an add that the settle can only refuse.
    */
-  async reserveAdd(hostId: string): Promise<AddReservation> {
+  async reserveAdd(hostId: string, replacing = false): Promise<AddReservation> {
     const member = this.#member(hostId);
     if (!("signPub" in member)) return member;
     // A retried add whose pair is still held (unexpired, not fully spent) reuses it rather than charging a second pair.
@@ -107,9 +109,10 @@ export class LineGrants {
       return { ok: true, failed: () => this.#dropReserved(member.signPub) };
     }
     const grant = await this.#options.policy.acquireAdd(member.signPub);
-    // Only the budget holds an add back: a gated or settling member is left to herdr's own grant, refused as before.
-    if (!grant.ok)
-      return grant.reason === "budget" ? this.#refused(member, grant) : { ok: true, failed: () => undefined };
+    if (!grant.ok) {
+      const holdsBack = grant.reason === "budget" || (replacing && grant.reason === "settling");
+      return holdsBack ? this.#refused(member, grant) : { ok: true, failed: () => undefined };
+    }
     this.#reserved.set(member.signPub, {
       left: ADD_UPGRADES,
       until: this.#now() + ADD_RESERVATION_MS,
@@ -164,7 +167,7 @@ export class LineGrants {
       return {
         ok: false,
         code: code ?? 4404,
-        reason: `${member.name}: ${error instanceof Error ? error.message : String(error)}`,
+        reason: `${member.name}: ${messageOf(error)}`,
       };
     }
   }
