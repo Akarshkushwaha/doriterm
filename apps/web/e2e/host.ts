@@ -49,6 +49,7 @@ const env = {
   // Web e2e hosts are test fixtures. They must not contact the signed release mirror in the
   // background while browser workers are measuring terminal behavior.
   DORIFACE_HC_AUTO_UPDATE: "0",
+  DORIFACE_SYSTEM_LOG: "off",
 };
 const coreDir = join(dir, "state", "herdr-core", session);
 mkdirSync(coreDir, { recursive: true });
@@ -88,9 +89,9 @@ const host = Bun.spawn(
 
 async function stopCore(): Promise<void> {
   const control = Bun.spawn([hc ?? "hc", "connect", "--session", session], { env, stdin: "pipe", stdout: "pipe" });
-  control.stdin.write('{"jsonrpc":"2.0","id":1,"method":"server.stop"}\n');
+  await control.stdin.write('{"jsonrpc":"2.0","id":1,"method":"server.stop"}\n');
   await control.stdin.flush();
-  void control.stdin.end();
+  await control.stdin.end();
   await control.exited;
 }
 

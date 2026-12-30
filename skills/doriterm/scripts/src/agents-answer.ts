@@ -1,17 +1,19 @@
 // Answering one agent that waits on a person (#93): exactly the request it names, after a fresh
 // read shows it is still open, then read back closed. A session gets the engine's own later-answer
-// message through omo's thread SDK; a terminal gets the words typed. An agent a person opened takes
-// an answer only under their words (`asked`).
+// message through omo's thread SDK, and one a person opened takes an answer only under their words
+// (`asked`). In a terminal the answer is the exact label of an option of the prompt on its screen
+// (src/accept-prompt.ts): only where an agent opened it, whatever `asked` says.
 import type { WaitingList, WaitingOptions, WaitingRow } from "./agents-waiting.ts";
+import { acceptOption } from "./accept-prompt.ts";
 import { agentTree } from "./agents.ts";
 import { checkOptions } from "./dialect/refusals.ts";
 import { DoritermError, fail, hasCode } from "./errors.ts";
-import { count, rawOf } from "./json.ts";
-import { answerMessage, type Answer, type OpenQuestion } from "./question-records.ts";
+import { answerMessage, type Answer } from "./question-records.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
 import { readSessions } from "./session-records.ts";
 import { wordsOf } from "./targets.ts";
-import { sendToThread } from "./omo-thread-sdk.ts";
+import { ANSWER_ENGINE_SINCE, takesAnswers } from "./omo-engine.ts";
+import { listedThreads, sendToThread } from "./omo-thread-sdk.ts";
 
 export type AnswerOptions = { readonly asked?: string; readonly comment?: string };
 /** Returned only once the read-back shows the request closed; otherwise answer throws not_closed. */
@@ -91,23 +93,60 @@ export const answerApi = (
     return row;
   };
 
-  const stillOpen = async (row: WaitingRow): Promise<OpenQuestion | undefined> => {
+  const sessionOf = async (row: WaitingRow) => {
     const [read] = await readSessions(rpc, caller, row.machine, { record: row.record });
-    return read?.open.find((each) => each.requestId === row.requestId);
+    const open = read?.open.find((each) => each.requestId === row.requestId);
+    return { open, blocked: read?.blocked ?? true };
   };
 
-  /** Since when the terminal asks the row's question; undefined once it asks another or none. */
-  const asking = async (row: WaitingRow, terminal: string) => {
+  /** Whether the terminal still asks what the row tells. */
+  const isAsking = async (row: WaitingRow, terminal: string): Promise<boolean> => {
     try {
       const reply = await rpc("terminal.get", { terminal: hcAddress(terminal) });
       const [now] = agentTree({ terminals: [reply] });
-      const same =
-        now?.status === "blocked" && (now.why ?? "blocked") === row.why && now.message === row.text;
-      return same ? { since: count(rawOf(reply), "status_ms") } : undefined;
+      return (
+        now?.status === "blocked" && (now.why ?? "blocked") === row.why && now.message === row.text
+      );
     } catch (error) {
-      if (hasCode(error, "not_found")) return undefined;
+      if (hasCode(error, "not_found")) return false;
       throw error;
     }
+  };
+
+  const answerTerminal = async (
+    row: WaitingRow,
+    terminal: string,
+    given: Answer,
+    comment: string | undefined,
+  ): Promise<AnswerOutcome> => {
+    if (typeof given !== "string" && !Array.isArray(given))
+      throw new DoritermError(
+        "usage",
+        "a terminal takes one answer, not one per header",
+        "pass an option's label",
+      );
+    if (comment !== undefined)
+      throw new DoritermError(
+        "usage",
+        "an option of a terminal's prompt takes no comment; nothing was sent",
+        "answer with the label alone, then term.send(comment) once it is at work",
+      );
+    if (!(await isAsking(row, terminal)))
+      throw refusal(
+        "not_open",
+        `${terminal} no longer waits; nothing was sent`,
+        "list again with dt.agents.waiting()",
+      );
+    const labels = typeof given === "string" ? [given] : given;
+    await acceptOption(rpc, terminal, { labels }, { pause: deps.sleep });
+    return {
+      delivered: true,
+      closed: true,
+      machine: row.machine,
+      target: terminal,
+      requestId: undefined,
+      message: labels.join(", "),
+    };
   };
 
   const readBack = async (where: string, open: () => Promise<boolean>): Promise<true> => {
@@ -131,56 +170,36 @@ export const answerApi = (
     const row = await resolve(target);
     const where = row.terminal ?? row.thread ?? "";
     const asked = wordsOf(options.asked);
+    if (row.terminal !== undefined)
+      return answerTerminal(row, row.terminal, given, options.comment);
     if (row.opener === "person" && asked === undefined) {
       throw new DoritermError(
         "protected",
         `${where} (${row.name ?? "unnamed"}) was opened by a person; refusing to answer for them`,
-        "answer only when the person asked: pass their words in { asked }",
+        "answer its question only when the person asked: pass their words in { asked }",
       );
     }
-    if (row.terminal !== undefined) {
-      const terminal = row.terminal;
-      const question = await asking(row, terminal);
-      if (question === undefined)
-        throw refusal(
-          "not_open",
-          `${row.terminal} no longer waits; nothing was sent`,
-          "list again with dt.agents.waiting()",
-        );
-      const words =
-        typeof given === "string" ? given : Array.isArray(given) ? given.join(", ") : undefined;
-      if (words === undefined)
-        throw new DoritermError(
-          "usage",
-          "a terminal takes one answer, not one per header",
-          "pass a label or text",
-        );
-      const message = options.comment === undefined ? words : `${words}\n${options.comment}`;
-      await rpc("terminal.send", {
-        terminal: hcAddress(row.terminal),
-        text: message,
-        force: true,
-        ...(caller === undefined ? {} : { caller }),
-      });
-      const closed = await readBack(terminal, async () => {
-        const now = await asking(row, terminal);
-        return now !== undefined && now.since === question.since;
-      });
-      return {
-        delivered: true,
-        closed,
-        machine: row.machine,
-        target: row.terminal,
-        requestId: undefined,
-        message,
-      };
-    }
-    const open = await stillOpen(row);
+    const engine = (await listedThreads(rpc, caller, row.machine)).get(row.thread ?? "");
+    if (!takesAnswers(engine))
+      throw new DoritermError(
+        "person_only",
+        `${where} is held by ${engine === undefined ? "no engine that names its version" : `engine ${engine}`}; nothing was sent`,
+        `a person answers it in the app; this call does from omo's engine ${ANSWER_ENGINE_SINCE} on`,
+      );
+    // Read last, so that as little as possible can happen between this and the send.
+    const { open, blocked } = await sessionOf(row);
     if (open === undefined || row.thread === undefined) {
       throw refusal(
         "not_open",
         `request ${row.requestId ?? "?"} of ${where} is no longer open; nothing was sent`,
         "list again with dt.agents.waiting()",
+      );
+    }
+    if (blocked) {
+      throw refusal(
+        "not_open",
+        `${where} now waits on a later question, which would take this answer; nothing was sent`,
+        "the later question is answered first, then answer this one",
       );
     }
     const message = answerMessage(open.requestId, open.questions, given, options.comment);
@@ -197,7 +216,10 @@ export const answerApi = (
         "leave it: the person releases the session, then it reads the answer; never resend",
       );
     }
-    const closed = await readBack(row.thread, async () => (await stillOpen(row)) !== undefined);
+    const closed = await readBack(
+      row.thread,
+      async () => (await sessionOf(row)).open !== undefined,
+    );
     return {
       delivered: true,
       closed,

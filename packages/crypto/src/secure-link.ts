@@ -10,6 +10,7 @@ import { SessionKind } from "./kinds.ts";
 import { type ByteLink, CloseCode, closeCodeOf, LAST_WORD_MS, SecureLinkError } from "./link.ts";
 import type { Handshake } from "./noise/handshake.ts";
 import { PayloadError, type Stream } from "./payloads.ts";
+import type { ShapeCodec } from "./shape-gzip.ts";
 import { MAX_DIALER_BATCH_BYTES, type RecordBatchingOptions, resolveBatchingOptions } from "./record-batch.ts";
 import { MAX_HELD_BYTES, type SecureLink, SecuredLink, type SecureSession } from "./secured-link.ts";
 import type { SessionInfo } from "./session-info.ts";
@@ -33,6 +34,8 @@ interface CommonOptions {
    * 256 KiB from the initiator, 512 KiB from the responder.
    */
   readonly recordBatching?: boolean | RecordBatchingOptions | undefined;
+  /** Offer or accept independent gzip members for public HC frame structure only. */
+  readonly shapeGzip?: boolean | undefined;
 }
 
 export interface InitiatorOptions extends CommonOptions {
@@ -58,6 +61,8 @@ export interface ClientHello {
   readonly name: string | undefined;
   /** The `stream` member of message 1. */
   readonly stream: Stream | undefined;
+  /** A pairing hello whose device waits for the owner's approval. */
+  readonly wait: boolean;
   /** Which key exchange message 1 used, so the host can refuse X25519 from a device that has gone hybrid. */
   readonly suite: "x25519" | "hybrid";
 }
@@ -147,12 +152,16 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
   const establish = (
     kind: SessionKind,
     handshake: Handshake,
-    info: Pick<SessionInfo, "peerName" | "lanUrls" | "stream" | "recordBatching" | "suite" | "suiteRecord">,
+    info: Pick<
+      SessionInfo,
+      "peerName" | "lanUrls" | "stream" | "recordBatching" | "suite" | "suiteRecord" | "shapeGzip"
+    >,
+    codec?: ShapeCodec,
   ): SecuredLink => {
     const { send, receive, handshakeHash, sessionSecret, remoteStatic } = handshake.finish(rekeyInterval);
     return new SecuredLink(
       link,
-      new Transport(send, receive, options.role === "initiator" ? DIALER_PLAINTEXT : MAX_PLAINTEXT),
+      new Transport(send, receive, options.role === "initiator" ? DIALER_PLAINTEXT : MAX_PLAINTEXT, codec),
       {
         kind,
         remoteStatic,
@@ -220,15 +229,23 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
     const start = guarded(async () => {
       const flight = await clientFlight({ ...opts, recordBatching: batching.enabled }, opts.testRandomness);
       step = guarded(async (bytes) => {
-        const { handshake, lanUrls, recordBatching, suiteRecord } = await flight.reply(bytes);
-        const secured = establish(flight.kind, handshake, {
-          peerName: undefined,
-          lanUrls,
-          stream: opts.stream,
-          recordBatching,
-          ...(flight.suite === "hybrid" ? { suite: "hybrid" } : {}),
-          ...(suiteRecord === undefined ? {} : { suiteRecord }),
-        });
+        const { handshake, lanUrls, recordBatching, suiteRecord, shapeGzip } = await flight.reply(bytes);
+        const codec = shapeGzip ? (await import("./shape-gzip.ts")).shapeCodec(opts.role) : undefined;
+        if (done) return;
+        const secured = establish(
+          flight.kind,
+          handshake,
+          {
+            peerName: undefined,
+            lanUrls,
+            stream: opts.stream,
+            recordBatching,
+            ...(shapeGzip ? { shapeGzip } : {}),
+            ...(flight.suite === "hybrid" ? { suite: "hybrid" } : {}),
+            ...(suiteRecord === undefined ? {} : { suiteRecord }),
+          },
+          codec,
+        );
         resolve(secured);
         secured.sendImmediate(EMPTY);
       });
@@ -249,13 +266,27 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
       const flight = await readClientFlight(bytes, opts.hostId, opts.staticKey, opts.testRandomness, opts.suite);
       const { role, suite, handshake, hello, remoteStatic } = flight;
       const name = hello.kind === "pairing" ? hello.name : undefined;
-      const verdict = opts.authorize({ kind: role, remoteStatic, name, stream: hello.stream, suite });
+      const verdict = opts.authorize({
+        kind: role,
+        remoteStatic,
+        name,
+        stream: hello.stream,
+        wait: hello.kind === "pairing" && hello.wait === true,
+        suite,
+      });
       if (!verdict.accept) throw failure(verdict.closeCode ?? CloseCode.UnknownDevice, verdict.reason ?? "refused");
       if (role !== SessionKind.Session && verdict.secret === undefined) {
         throw failure(CloseCode.UnknownDevice, "no pairing is pending");
       }
       const lanUrls = opts.lanUrls ?? [];
       const recordBatching = batching.enabled && hello.recordBatching === true;
+      const shapeGzip =
+        opts.shapeGzip === true &&
+        hello.kind === "session" &&
+        hello.shapeGzip === true &&
+        (hello.stream === undefined || hello.stream === "hc");
+      const codec = shapeGzip ? (await import("./shape-gzip.ts")).shapeCodec(opts.role) : undefined;
+      if (done) return;
       const reply = await answerClientFlight(
         flight,
         opts.hostId,
@@ -265,14 +296,21 @@ export function secureLink(link: ByteLink, options: SecureLinkOptions): Promise<
         opts.testRandomness,
         recordBatching,
         opts.suite?.record,
+        shapeGzip,
       );
-      pending = establish(role, handshake, {
-        peerName: name,
-        lanUrls: [],
-        stream: hello.stream,
-        recordBatching,
-        ...(suite === "hybrid" ? { suite: "hybrid" } : {}),
-      });
+      pending = establish(
+        role,
+        handshake,
+        {
+          peerName: name,
+          lanUrls: [],
+          stream: hello.stream,
+          recordBatching,
+          ...(shapeGzip ? { shapeGzip } : {}),
+          ...(suite === "hybrid" ? { suite: "hybrid" } : {}),
+        },
+        codec,
+      );
       if (hello.kind === "session") pending.hold(hello.early);
       step = confirm;
       // Nobody would hear an early answer on a link that is ending.
