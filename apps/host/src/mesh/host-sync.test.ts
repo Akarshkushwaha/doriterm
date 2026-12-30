@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { type SecureLink, SessionKind } from "@doriface/crypto";
 import { memoryLinkPair } from "@doriface/crypto/testing";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -169,7 +169,9 @@ function leavingHost() {
     },
     join: (mesh: "old" | "next") => {
       current = mesh === "old" ? old : next;
-      sync.adopt(keptSession((mesh === "old" ? a : c).machine.identity.noise.publicKey, false));
+      const kept = keptSession((mesh === "old" ? a : c).machine.identity.noise.publicKey, false);
+      sync.adopt(kept);
+      return kept;
     },
     found: () => {
       current = next;
@@ -225,14 +227,15 @@ describe("a join while this host still removes the machines of the mesh it left 
     await sync.stop();
   });
 
-  test("starts nothing once the host stops", async () => {
+  test("starts nothing once the host stops, and closes the join's session", async () => {
     const { sync, leave, join: joinMesh, removed, starts } = leavingHost();
     const leaving = leave();
-    joinMesh("next");
+    const closed = spyOn(joinMesh("next"), "close");
     const stopping = sync.stop();
     removed();
     await Promise.all([leaving, stopping]);
     expect(starts()).toBe(1);
+    expect(closed).toHaveBeenCalledWith(1000, "host stopping");
   });
 });
 

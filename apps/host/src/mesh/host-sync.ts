@@ -155,7 +155,7 @@ export class HostSync {
   }
 
   #sync(secure: SecureLink | undefined): void {
-    if (this.#stopped) return;
+    if (this.#stopped) return secure?.close(1000, "host stopping");
     if (this.#running?.runtime.gossip.stopped === true) {
       // This host is leaving that mesh, and its machines are still being removed: leave() goes on from here.
       if (secure !== undefined) this.#held.push(secure);
