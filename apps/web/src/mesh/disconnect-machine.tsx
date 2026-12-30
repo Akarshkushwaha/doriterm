@@ -1,4 +1,4 @@
-import { Button, Dialog, Notice, Skeleton, TechnicalDetails } from "@doriface/ui";
+import { Button, ConfirmDialog, Notice, Skeleton, TechnicalDetails } from "@doriface/ui";
 import { useEffect, useState } from "react";
 import { useMachineName } from "../connection/attached-name.ts";
 import { useConnection } from "../connection/store.ts";
@@ -60,7 +60,8 @@ export interface DisconnectMachineDialogProps {
  * the default, and Disconnect writes exactly that plan. A refusal stays in the question, in the host's words.
  */
 export function DisconnectMachineDialog({ name, member, revoke, onClose, onDone }: DisconnectMachineDialogProps) {
-  // A row passes its member whether or not it is asked about: a closed question asks the host nothing.
+  // A row passes its member whether or not it is asked about: only an open question asks the host, and every time it opens,
+  // as who leaves with the machine may have changed.
   const ref = name === null ? null : (member ?? name);
   const [step, setStep] = useState<Step>({ kind: "previewing" });
   const connection = useConnection();
@@ -96,30 +97,16 @@ export function DisconnectMachineDialog({ name, member, revoke, onClose, onDone 
   };
   const leaving = plan === undefined ? [] : others(plan, name, ref);
   return (
-    <Dialog
-      open
+    <ConfirmDialog
       alert
-      onOpenChange={(open) => {
-        // A revoke on its way cannot be taken back: the question stays until the host answers.
-        if (!open && step.kind !== "writing") onClose();
-      }}
       title={`Disconnect ${name}?`}
       description={`${name} leaves this mesh at once and can't reconnect until it's paired again.`}
-      actions={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={step.kind === "writing"}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            loading={step.kind === "writing" || step.kind === "previewing"}
-            disabled={plan === undefined}
-            onClick={submit}
-          >
-            Disconnect
-          </Button>
-        </>
-      }
+      action="Disconnect"
+      busy={step.kind === "writing"}
+      loading={step.kind === "writing" || step.kind === "previewing"}
+      disabled={plan === undefined}
+      onConfirm={submit}
+      onCancel={onClose}
     >
       {step.kind === "previewing" ? <Skeleton className="h-5 w-2/3 rounded-md" /> : null}
       {leaving.length === 0 ? null : (
@@ -128,7 +115,7 @@ export function DisconnectMachineDialog({ name, member, revoke, onClose, onDone 
         </p>
       )}
       {step.kind === "refused" ? <RefusedNotice name={name} through={through} refusal={step.refusal} /> : null}
-    </Dialog>
+    </ConfirmDialog>
   );
 }
 

@@ -2,6 +2,15 @@ import { join } from "node:path";
 
 export const CONTROL_SOCKET_NAME = "host.sock";
 
+/**
+ * `doriface-host control-request <state dir>`, started by the desktop app on Windows, where its Node cannot open this
+ * socket (#5370): one request line on stdin, the running host's reply on stdout.
+ */
+export const CONTROL_REQUEST = "control-request";
+
+/** What `control-request` prints instead of a reply when no host listens. */
+export const NO_HOST_LINE = '{"noHost":true}';
+
 /** The control socket in a host's state folder: how the desktop app and the host's commands reach a running host. */
 export const controlSocketPath = (stateDir: string): string => join(stateDir, CONTROL_SOCKET_NAME);
 

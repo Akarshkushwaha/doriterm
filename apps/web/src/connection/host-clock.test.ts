@@ -274,3 +274,81 @@ test("after a short one the old time is good until the new one comes: a slow lin
   it.clock.recheck(true);
   expect(it.clock.time?.of(momentNow())).toBe(53_000);
 });
+
+/** Reads a clock that is read `readAt` (0 to 1) into the answer's way of `wayMs`, and has stood still for `stoodMs` so far. */
+async function read({ answer }: ReturnType<typeof rig>, wayMs: number, readAt: number, stoodMs: number): Promise<void> {
+  jest.advanceTimersByTime(wayMs * readAt);
+  const now = performance.now() - stoodMs + 50_000;
+  jest.advanceTimersByTime(wayMs * (1 - readAt));
+  await answer(at(now));
+}
+
+test("how long a clock stood still is never said too short, whenever in the two answers' ways it was read, nor by more than those ways", async () => {
+  const wrong: string[] = [];
+  for (const stoodMs of [0, 200, 1_100, 5_000])
+    for (const [firstWay, nextWay] of [
+      [20, 20],
+      [400, 30],
+      [30, 400],
+    ] as const)
+      for (const firstAt of [0, 1])
+        for (const nextAt of [0, 1]) {
+          const it = rig();
+          it.clock.ask();
+          // oxlint-disable-next-line no-await-in-loop -- one after the other
+          await read(it, firstWay, firstAt, 0);
+          jest.advanceTimersByTime(5_000);
+          const key = momentNow();
+          jest.advanceTimersByTime(12_000);
+          const stood = it.clock.stoodFor(key);
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          await read(it, nextWay, nextAt, stoodMs);
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          const { atMostMs, surely } = await stood;
+          if (
+            atMostMs < stoodMs ||
+            atMostMs > stoodMs + 2 * (firstWay + nextWay) + 60 ||
+            (surely && stoodMs < 1_000) ||
+            (!surely && stoodMs === 5_000)
+          )
+            wrong.push(JSON.stringify({ stoodMs, firstWay, nextWay, firstAt, nextAt, atMostMs, surely }));
+        }
+  expect(wrong).toEqual([]);
+});
+
+const NOT_KNOWN = { atMostMs: Number.POSITIVE_INFINITY, surely: false };
+for (const [what, then] of [
+  ["its line is gone", async (it) => (it.questions.at(-1)?.reject(rpcError("unavailable")), settled())],
+  ["the connection ends", async (it) => (it.clock.end(), settled())],
+  ["another core answers", async (it) => it.answer({ v: 1, core: "22d1f2a3b4c5d6e7", now: 63_000 })],
+] as [string, (it: ReturnType<typeof rig>) => Promise<void>][])
+  test(`how long the clock stood still is asked, and ${what}: nobody knows, and whoever asked hears that`, async () => {
+    const it = rig();
+    await answered(it, 20, 50_000);
+    const key = momentNow();
+    jest.advanceTimersByTime(13_000);
+    const stood = it.clock.stoodFor(key);
+    await then(it);
+    expect(await stood).toEqual(NOT_KNOWN);
+  });
+
+test("a clock never read before the key: nobody knows how long it stood still", async () => {
+  const it = rig();
+  const key = momentNow();
+  jest.advanceTimersByTime(13_000);
+  const stood = it.clock.stoodFor(key);
+  await it.answer(at(63_000));
+  expect(await stood).toEqual(NOT_KNOWN);
+});
+
+test("an answer that stood on the line itself says too little of how long the clock stood still: it is asked once more", async () => {
+  const it = rig();
+  await answered(it, 20, 50_000);
+  const key = momentNow();
+  it.clock.ask();
+  jest.advanceTimersByTime(13_000);
+  const stood = it.clock.stoodFor(key);
+  await it.answer(at(50_010));
+  await answered(it, 30, 63_030);
+  expect((await stood).atMostMs).toBeLessThan(150);
+});

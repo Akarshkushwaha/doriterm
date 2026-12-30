@@ -1,12 +1,19 @@
 import { HcConnection, HcHandshakeTimeoutError } from "@doriface/client";
 import type { ByteLink } from "@doriface/client";
 import { type ClientSuite, earlyAllowed, type SecureSession } from "@doriface/crypto";
-import { clientSocketCount, connectRelayClient } from "@doriface/relay-client";
+import {
+  type ClientConnectOptions,
+  clientSocketCount,
+  connectRelayClient,
+  FirstLink,
+  openWithFirst,
+} from "@doriface/relay-client";
 import { directDial, type PageAccess, pageAccess, parseDirectAddress } from "./direct-address.ts";
 import { attemptDirect, DIRECT_BUDGET_MS, DirectFailure, type DirectReason, openDirectLink } from "./direct-attempt.ts";
 import { directBudgetProbe } from "./direct-budget-probe.ts";
 import { canForwardPlainWs, openForwardedLink } from "./direct-forward.ts";
 import { DIRECT_PATH_ENABLED } from "./direct-switch.ts";
+import { pageFirstMessages } from "./first-messages.ts";
 import { type DialPlace, relayUpgrades } from "./relay-dial-budget.ts";
 import { BROWSER_DEPS, type RelayDeps } from "./relay-deps.ts";
 import { resolveRelayTraffic } from "./relay-traffic.ts";
@@ -178,7 +185,7 @@ async function openHostPaths(
     // A resume carries a session on, so it needs no race for the nearest socket: one socket, one upgrade of the budget.
     session: {
       secure: relayed,
-      redial: (again) => dialRelay(settings, again, deps, { bestOf: 1, place: options.place }),
+      redial: relayDial(settings, deps, { bestOf: 1, place: options.place }).next,
     },
     ...(direct.reason === undefined ? {} : { directReason: direct.reason }),
   };
@@ -276,25 +283,41 @@ function directFailureReason(error: unknown): DirectReason {
  * A relay socket to the host: the session's first (the first to open of up to 3), and each one a resume carries it on over
  * (`bestOf` 1: one socket, since the relay charges every socket of an unproven dial to the page's source, #2928 review).
  * Every dial first takes its sockets from the page's upgrade budget, so fresh connects and resumes together stay under
- * the relay's per-source limit (#2933 review).
+ * the relay's per-source limit (#2933 review), and tells it whether the relay was reached (#5381).
  */
-async function dialRelay(
+function relayDial(
   settings: ConnectionSettings,
-  signal: AbortSignal | undefined,
-  { dials = relayUpgrades, createSocket }: RelayDeps,
+  { dials = relayUpgrades, createSocket, firstMessages = pageFirstMessages }: RelayDeps,
   { bestOf, place }: Pick<OpenOptions, "bestOf" | "place">,
-): Promise<ByteLink> {
-  const traffic = resolveRelayTraffic();
-  const options = {
-    relayUrl: settings.relayUrl,
-    hostId: settings.hostId,
-    ...(signal === undefined ? {} : { signal }),
-    ...(bestOf === undefined ? {} : { bestOf }),
-    ...(traffic === undefined ? {} : { traffic }),
-    ...(createSocket === undefined ? {} : { createSocket }),
+) {
+  const { relayUrl, hostId } = settings;
+  const spend = async (signal: AbortSignal | undefined): Promise<ClientConnectOptions> => {
+    const traffic = resolveRelayTraffic();
+    const options = {
+      relayUrl,
+      hostId,
+      firstMessages,
+      ...(signal === undefined ? {} : { signal }),
+      ...(bestOf === undefined ? {} : { bestOf }),
+      ...(traffic === undefined ? {} : { traffic }),
+      ...(createSocket === undefined ? {} : { createSocket }),
+    };
+    await dials.acquire(clientSocketCount(options), signal, { relayUrl, place });
+    return options;
   };
-  await dials.acquire(clientSocketCount(options), signal, { relayUrl: settings.relayUrl, place });
-  return dials.watch(settings.relayUrl, connectRelayClient(options), signal);
+  const ordinary = (options: ClientConnectOptions): Promise<ByteLink> =>
+    dials.watch(relayUrl, connectRelayClient(options), options.signal);
+  return {
+    ordinary: async (signal?: AbortSignal): Promise<ByteLink> => ordinary(await spend(signal)),
+    /** The next dial; where the relay takes it, the first message sent on it travels with it (#1271). */
+    next: async (signal?: AbortSignal): Promise<ByteLink> => {
+      const options = await spend(signal);
+      if (!firstMessages.has(relayUrl)) return ordinary(options);
+      const link = new FirstLink(options);
+      dials.watch(relayUrl, link.opening, signal).catch(() => undefined);
+      return link;
+    },
+  };
 }
 
 async function openRelaySession(
@@ -304,5 +327,8 @@ async function openRelaySession(
   options: OpenOptions,
   suite: ClientSuite,
 ): Promise<SecureSession> {
-  return openSessionOn(await dialRelay(settings, signal, deps, options), settings, deps, suite);
+  const dial = relayDial(settings, deps, options);
+  const open = (link: ByteLink): Promise<SecureSession> => openSessionOn(link, settings, deps, suite);
+  const link = await dial.next(signal);
+  return link instanceof FirstLink ? openWithFirst(link, open, () => dial.ordinary(signal)) : open(link);
 }

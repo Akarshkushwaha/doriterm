@@ -1,3 +1,5 @@
+import { CloseCode } from "@doriface/crypto";
+
 /**
  * How many relay upgrades the page opens in any minute, across every dial it makes: fresh connects and session resumes,
  * for every machine it reaches (#2933 review). A web page's dials carry no pass proof, so the relay charges each socket to
@@ -10,6 +12,8 @@
  * When the relay itself is not reached, as when the network goes, one asks for all of them (#5381, {@link DialBudget.acquire}).
  */
 export const RELAY_UPGRADES_PER_MINUTE = 45;
+/** Dials the page can do without, on top of the machines' own: together they stay within the relay's 60 a minute. */
+export const SPARE_DIALS_PER_MINUTE = 15;
 /** While a relay is not reached, one of the machines out of view dials it this often. */
 export const UNREACHED_TURN_MS = 10_000;
 
@@ -23,6 +27,8 @@ interface Spent {
 /** Whether a machine is the one the workspace shows; a dial that waits hears when that changes. */
 export class DialPlace {
   #inView = true;
+  /** Its dial waits for the page's own limit. */
+  limited = false;
   readonly #listeners = new Set<() => void>();
 
   get inView(): boolean {
@@ -41,6 +47,12 @@ export class DialPlace {
   }
 }
 
+/** A connect ran out of time while its dial waited for the page's own limit: the host was not even asked. */
+export class DialLimitError extends Error {
+  override readonly name = "DialLimitError";
+  readonly code = CloseCode.RateLimited;
+}
+
 /** Where a dial goes, and for which machine. */
 export interface DialTarget {
   readonly relayUrl: string;
@@ -52,6 +64,7 @@ export class DialBudget {
   readonly #perMinute: number;
   readonly #now: () => number;
   #spent: Spent[] = [];
+  #spared: number[] = [];
   /** The relays the last dial did not reach, and when the turn of the machines out of view began. */
   readonly #unreached = new Map<string, number>();
   readonly #waiting = new Set<() => void>();
@@ -83,13 +96,29 @@ export class DialBudget {
    * wait for the first dial that opens ({@link watch}) or for their turn ({@link UNREACHED_TURN_MS}).
    */
   async acquire(cost: number, signal?: AbortSignal, to?: DialTarget): Promise<void> {
+    const place = to?.place;
     for (let wait = this.#waitFor(cost, to); wait > 0; wait = this.#waitFor(cost, to)) {
+      if (place !== undefined) place.limited = this.waitMs(cost) > 0;
       // oxlint-disable-next-line no-await-in-loop -- the budget is asked again once the wait is over
-      await this.#sleep(wait, signal, to?.place);
+      await this.#sleep(wait, signal, place);
     }
+    if (place !== undefined) place.limited = false;
     signal?.throwIfAborted();
     this.#spent.push({ at: this.#now(), cost });
     if (to?.place?.inView === false && this.#unreached.has(to.relayUrl)) this.#unreached.set(to.relayUrl, this.#now());
+  }
+
+  /**
+   * One socket for a question that can wait for another time, or false when there is none to spare. A machine's dial never
+   * waits for these: they are counted apart, and they give way to it.
+   */
+  takeSpare(relayUrl: string): boolean {
+    const now = this.#now();
+    this.#spared = this.#spared.filter((at) => now - at < MINUTE_MS);
+    const taken = this.#spared.length;
+    if (this.#unreached.has(relayUrl) || taken >= SPARE_DIALS_PER_MINUTE || this.waitMs(taken + 1) > 0) return false;
+    this.#spared.push(now);
+    return true;
   }
 
   /** Learns from a dial whether the relay is reached. Its refusals come on an open socket, so one that refuses is. */

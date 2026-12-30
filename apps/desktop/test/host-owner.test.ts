@@ -169,6 +169,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
         throw new Error("should not start a second host");
       },
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
     });
 
@@ -189,7 +190,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
     }
   });
 
-  test("an older service host whose offer is not for MCP only shows no invite for an assistant, and still pairs a phone", async () => {
+  test("an older service host, whose offer does not say that it asks, shows no invite for an assistant or a phone", async () => {
     const stateDir = makeStateDir("dh-agent-old-");
     const offer = {
       code: "AB3K9XQZ",
@@ -205,11 +206,13 @@ describe("Settings owner surfaces against an already-running doriface-host servi
     const owner = createHostOwner({
       startWithoutOffer: () => Promise.reject(new Error("should not start a second host")),
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
     });
-    const refused = await owner.pairOffer("open-agent");
-    expect(refused).toMatchObject({ state: "unavailable", reason: expect.stringContaining("too old") });
-    expect(await owner.pairOffer("open")).toEqual({ state: "pending", offer });
+    const tooOld = { state: "unavailable", reason: expect.stringContaining("too old") };
+    expect(await owner.pairOffer("open-agent")).toMatchObject(tooOld);
+    expect(await owner.pairOffer("open")).toMatchObject(tooOld);
+    expect(await owner.pairOffer("state")).toMatchObject(tooOld);
   });
 
   test("a stale host.sock falls through cleanly to starting the bundled host", async () => {
@@ -273,6 +276,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
         });
       },
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
     });
 
@@ -292,6 +296,7 @@ describe("Settings owner surfaces against an already-running doriface-host servi
         throw new Error("should not start a host with an unusable socket path");
       },
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => long.dir,
     });
     const problem = controlSocketPathProblem(long.dir);
@@ -319,6 +324,7 @@ const joining = async (failure: LocalHostStartError) => {
   const owner = createHostOwner(
     {
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
       startWithoutOffer: async () => {
         calls.push("start");
@@ -359,6 +365,7 @@ describe("adding this computer to a mesh (#5262)", () => {
     await listenStubControl(stateDir, () => ({ ok: true, result }));
     const owner = createHostOwner({
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
       startWithoutOffer: async () => {
         throw new Error("should not start a second host");
@@ -382,6 +389,7 @@ describe("adding this computer to a mesh (#5262)", () => {
     await listenStubControl(stateDir, () => reply);
     const owner = createHostOwner({
       runningEndpoint: () => undefined,
+      command: { file: "never-started", args: [] },
       stateDir: () => stateDir,
       startWithoutOffer: async () => {
         throw new Error("should not start a second host");
@@ -398,7 +406,12 @@ describe("adding this computer to a mesh (#5262)", () => {
 });
 
 const outside = (stateDir: string, start: () => Promise<never>) =>
-  createHostOwner({ startWithoutOffer: start, runningEndpoint: () => undefined, stateDir: () => stateDir });
+  createHostOwner({
+    startWithoutOffer: start,
+    runningEndpoint: () => undefined,
+    command: { file: "never-started", args: [] },
+    stateDir: () => stateDir,
+  });
 
 describe("Disconnect a machine on a computer outside the mesh shown (#5259)", () => {
   test("a computer that never joined a mesh starts no host to be refused by", async () => {
