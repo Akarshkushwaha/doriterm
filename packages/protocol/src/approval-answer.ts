@@ -122,6 +122,10 @@ async function screenReady(
  *    screen read), and is `unknown` otherwise, since keys were pressed. `sent` is written at the version of the last
  *    fence's read, without reading the document again.
  *
+ * The fences assume every client writing the document keeps live claims (`retained` in approval-records.ts). A client
+ * older than v0.1.23 trims it with `slice(-16)` and can evict a live claim after a fence's read (in step 2, before the
+ * screen reply), and this answer still presses on that read. The gap closes once no such client writes to the core.
+ *
  * `wallMs` is only shown to people. Two limits stay: a key already on the wire when its claim lapses, and someone
  * typing in the terminal itself; both need a conditional `terminal.keys` in hc (herdrdev/herdr-core#122).
  */
