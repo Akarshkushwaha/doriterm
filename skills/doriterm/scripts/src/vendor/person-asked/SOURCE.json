@@ -3,7 +3,7 @@
   "files": {
     "__generated__/hc-api.ts": "dbe53cee56de242af0e0402c752d4b140426caab5226f7843e0e12667cf407d6",
     "address.ts": "848b03ddc3953afb2ad9e6479611f561799c021d7c83f1cfc45f0361777268fb",
-    "approval-accept.ts": "55476248954c6f8d14892c971404127be2596590bb4c208c0798355f63cb23d9",
+    "approval-accept.ts": "7e6b5a75b325f58eab2815b7f1fa3a0e45ed192a963cd995e75ba0502b83d5ec",
     "approval-answer.ts": "1cecb99961a5d5c931755c1fd3e4da97868232ac293685b696163321cd97903e",
     "approval-claude-ask.ts": "01c56c9500d465633db4ec16f76ed5258d809b2661348519af58bbff29750aec",
     "approval-claude-plan.ts": "ea1bab26b70baf3e0ad250785fc7284929bc12a47de435feded368908499cd46",

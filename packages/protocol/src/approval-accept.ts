@@ -92,13 +92,14 @@ function unknownLastLine(terminal: Terminal, screen: string): string | undefined
   if (!CANCELS.test(last) || markApproval(terminal, [...lines, " esc to cancel"].join("\n")) === undefined)
     return undefined;
   const line = last.replaceAll(/\s+/g, " ").replaceAll(/\p{C}/gu, "").trim();
-  return line.length > MAX_LINE_TOLD ? `${line.slice(0, MAX_LINE_TOLD - 1)}…` : line;
+  const characters = [...line];
+  return characters.length > MAX_LINE_TOLD ? `${characters.slice(0, MAX_LINE_TOLD - 1).join("")}…` : line;
 }
 
 /** Why a person answers what is asked here and cannot be read. */
 function unreadWhy(terminal: Terminal, screen: string): string {
   const line = unknownLastLine(terminal, screen);
-  const why = line === undefined ? "," : `: its last line "${line}" is not one Doriterm knows,`;
+  const why = line === undefined ? "," : `: its last line ${JSON.stringify(line)} is not one Doriterm knows,`;
   return `what this terminal asks cannot be read whole${why} so a person answers it`;
 }
 
