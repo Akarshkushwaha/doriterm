@@ -2,7 +2,7 @@ import { useCommittedRef, focusInPlace } from "@doriface/ui";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useMouseOnly } from "../terminal/keyboard-inset.ts";
 import { HOLDS_KEYBOARD } from "../terminal/may-take-focus.ts";
-import { useWidthTier } from "../layout/width-tier.ts";
+import { useWidthTier } from "../device/width-tier.ts";
 import { focusedInput } from "./focus-targets.ts";
 import { type HeldInput, keyInit, replay, terminalInput } from "./type-ahead.ts";
 

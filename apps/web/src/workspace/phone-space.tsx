@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { EmptySpace } from "./empty-space.tsx";
 import type { ListedSpace, Session } from "./model.ts";
 import { useShown } from "./use-shown.ts";
-import type { PhoneSection } from "./phone-route.ts";
+import type { PhoneSection } from "../layout/phone-route.ts";
 import { spaceSummary, spaceTabRows } from "./phone-space-rows.ts";
 import { TabMap } from "./phone-tab-map.tsx";
 import { keepPanes, shapeKey, shapePanes, type TabShape } from "./tab-shape.ts";
@@ -16,7 +16,7 @@ import { TerminalsLoadError } from "./terminals-load-error.tsx";
 import { EndedLine } from "./ended-line.tsx";
 import { ConnectionLine } from "./reconnect-status.tsx";
 import { useSpaceClosing } from "./space-close-context.ts";
-import { PushedScreen } from "./pushed-screen.tsx";
+import { PushedScreen } from "../transitions/pushed-screen.tsx";
 import { useKeptScroll } from "./kept-scroll.ts";
 import { NotNowLine } from "./not-now-line.tsx";
 

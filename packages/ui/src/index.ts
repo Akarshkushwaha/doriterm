@@ -1,5 +1,5 @@
 export { cn } from "./lib/cn.ts";
-export { formatAge } from "./lib/age.ts";
+export { ago, formatAge } from "./lib/age.ts";
 export { focusInPlace } from "./lib/focus-in-place.ts";
 export { samePlain, useSteady } from "./lib/steady.ts";
 export { useNow } from "./lib/use-now.ts";

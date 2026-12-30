@@ -3,7 +3,7 @@ import type { HcConnection } from "@doriface/client";
 import { type ApprovalMark, waitsOnApproval } from "@doriface/protocol";
 import { ApprovalBanner, type ApprovalPrompt, approvalAnnouncement } from "@doriface/ui";
 import { type ReactNode, useEffect, useState } from "react";
-import { useCoarsePointer } from "../layout/width-tier.ts";
+import { useCoarsePointer } from "../device/width-tier.ts";
 import { useAnswerable } from "./answer-ready.ts";
 import { FileView } from "./file-view.tsx";
 import { useApproval } from "./use-approval.ts";

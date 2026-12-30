@@ -26,7 +26,7 @@ import { TOGGLE_INSPECTOR, useInspector } from "../inspector/use-inspector.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { actionChosen, runAction } from "../keys/dispatcher.ts";
 import { useActionKeys } from "../keys/use-action-keys.ts";
-import { useCoarsePointer, useWidthTier } from "../layout/width-tier.ts";
+import { useCoarsePointer, useWidthTier } from "../device/width-tier.ts";
 import { WORKTREES_TAB } from "../worktrees/worktrees-tab.tsx";
 import { DictateButton } from "../voice/dictate-button.tsx";
 import { useDictation } from "../voice/use-dictation.ts";

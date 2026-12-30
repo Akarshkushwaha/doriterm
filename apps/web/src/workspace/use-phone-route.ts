@@ -13,7 +13,7 @@ import {
   phoneHref,
   phoneParent,
   spaceBackDepth,
-} from "./phone-route.ts";
+} from "../layout/phone-route.ts";
 import { type SpaceTab, lastSpaceTab, rememberSpaceTab, spaceTabRoute } from "./space-segment-memory.ts";
 import { type MachineIds, storedTerminalKey, tabAddress, tabKey } from "../layout/tab-keys.ts";
 import type { Showing } from "./showing.ts";

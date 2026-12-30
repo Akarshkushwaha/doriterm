@@ -1,5 +1,3 @@
-import type { HoldSignal } from "../terminal/grid-hold.ts";
-
 /**
  * How long the window's width must stay put before a resize counts as over. iPadOS Split View, Slide Over and Stage
  * Manager, and a desktop window dragged by its edge, resize the page step by step with no event at the end (#3459 P1).
@@ -136,10 +134,3 @@ export function windowResize(): WindowResize {
   shared = made;
   return made;
 }
-
-/** A window width change as a terminal's grid hold (grid-hold.ts): the grid and the host size wait for its settle. */
-export const WINDOW_RESIZE: HoldSignal = {
-  kind: "span",
-  active: () => windowResize().moving,
-  subscribe: (listener) => windowResize().subscribe(listener),
-};

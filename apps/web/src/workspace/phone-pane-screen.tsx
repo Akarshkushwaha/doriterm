@@ -7,11 +7,11 @@ import { type ReactNode, useMemo } from "react";
 import { type PanelActions, paneKindOf } from "./pane-kinds.tsx";
 import type { PaneSends } from "./pane-sends.ts";
 import type { ListedSpace, Session } from "./model.ts";
-import type { PanelPlace, PhoneSection } from "./phone-route.ts";
+import type { PanelPlace, PhoneSection } from "../layout/phone-route.ts";
 import { holdTyping } from "./pending-typing.ts";
 import type { Layout } from "./use-layout.ts";
-import { PushedScreen } from "./pushed-screen.tsx";
-import { PhoneNavBar } from "./phone-nav-bar.tsx";
+import { PushedScreen } from "../transitions/pushed-screen.tsx";
+import { PhoneNavBar } from "../transitions/phone-nav-bar.tsx";
 import { PhoneDevicesScreen } from "../devices/phone-devices-screen.tsx";
 
 /**

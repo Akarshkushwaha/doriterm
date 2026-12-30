@@ -217,23 +217,11 @@
   "apps/web/src/desktop/local-host.ts": {
     "eslint/no-restricted-imports": 3
   },
-  "apps/web/src/files/phone-files-place.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/files/phone-files-screen.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/files/phone-files.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/inspector/phone-inspector.tsx": {
     "eslint/no-restricted-imports": 2
   },
   "apps/web/src/inspector/use-inspector.ts": {
     "eslint/no-restricted-imports": 2
-  },
-  "apps/web/src/mesh/join-request-card.tsx": {
-    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/mesh/mesh-rows.tsx": {
     "eslint/no-restricted-imports": 1
@@ -278,12 +266,6 @@
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/terminal/use-terminal-input.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/transitions/overlay.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/transitions/presentation.ts": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/transitions/source.ts": {
