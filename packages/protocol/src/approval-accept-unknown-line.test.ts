@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AcceptRefused, checkAccept, markAccept } from "./approval-accept.ts";
 import { markApproval } from "./approval-prompt.ts";
-import { agents, BASH, CHOICE, machine, QUESTION, recorded, TRUST } from "./testing/accepting.ts";
+import { agents, BASH, CHOICE, machine, QUESTION, recorded } from "./testing/accepting.ts";
 import { MemoryApprovalCore } from "./testing/approval-core.ts";
 
 const HINT = "ctrl+x r to report unwanted prompt";
@@ -78,7 +78,7 @@ test("a question of another kind, and a program with no reader of its own, are t
 
 test("every other window is accepted as it was", async () => {
   for (const [terminal, screen, label, keys] of [
-    [agents(), TRUST, "Yes, I trust this folder", ["down", "enter"]],
+    [agents(), BASH, "Yes", ["1"]],
     [agents(QUESTION), CHOICE, "SQLite", ["2"]],
   ] as const) {
     const box = machine(terminal, screen);
