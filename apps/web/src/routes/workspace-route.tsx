@@ -1,5 +1,5 @@
 import ghosttyWasmUrl from "@doriface/ghostty-wasm/ghostty-vt.wasm?url";
-import { Button, EmptyState, Notice } from "@doriface/ui";
+import { Button, EmptyState, Notice, LoadingStatus } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { PlugZap } from "lucide-react";
 import { hostFailure } from "../connection/host-failure.ts";
@@ -9,8 +9,7 @@ import { desktopBridge, type HostStartFailure } from "../desktop/bridge.ts";
 import { opensOnWorkspace, startFailure, startThisComputer } from "../desktop/local-host.ts";
 import { FirstRun } from "../pair/first-run.tsx";
 import { HostStartNotice } from "../pair/host-start-notice.tsx";
-import { useOnline } from "../pwa/use-online.ts";
-import { LoadingStatus } from "../terminal/loading-status.tsx";
+import { useOnline } from "../device/use-online.ts";
 import { trackManualRetry } from "../telemetry/track.ts";
 import { ConnectingState } from "./connecting-state.tsx";
 import { useBootSettled } from "../connection/boot-state.ts";

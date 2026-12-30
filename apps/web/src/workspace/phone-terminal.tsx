@@ -34,7 +34,7 @@ import { afterGrace } from "./use-dead-panes.ts";
 import { useQuietKeyboard } from "./use-quiet-keyboard.ts";
 import { recordFinished } from "./ended-notice.ts";
 import { useStickyKeys } from "./use-sticky-keys.ts";
-import { useEdgeSwipeBack } from "./edge-swipe-back.ts";
+import { useEdgeSwipeBack } from "../transitions/edge-swipe-back.ts";
 import { takeTyping } from "./pending-typing.ts";
 
 export interface PhoneTerminalProps {

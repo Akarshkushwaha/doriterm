@@ -1,5 +1,5 @@
-import type { MachineView, Terminal } from "@doriface/protocol";
-import { machineOf, type Session } from "./model.ts";
+import { machineOf, type MachineView, type Terminal } from "@doriface/protocol";
+import type { Session } from "./session.ts";
 
 const AWAY = new Set(["unreachable", "needs_login"]);
 

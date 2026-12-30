@@ -6,9 +6,8 @@ import {
   standingNotices,
 } from "@doriface/protocol";
 import type { ReactNode } from "react";
-import { Button, Fingerprint, Notice, SettingRow, cn } from "@doriface/ui";
-import { rowValueClass } from "../settings/row-classes.ts";
-import { formatAge } from "../workspace/model.ts";
+import { Button, Fingerprint, Notice, SettingRow, cn, formatAge } from "@doriface/ui";
+import { rowValueClass } from "../appearance/row-classes.ts";
 import {
   type Disagreement,
   actMeans,

@@ -1,3 +1,4 @@
+import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import { useMemo } from "react";
 import type { JsonObject, MachineView } from "@doriface/protocol";
@@ -14,7 +15,6 @@ import { docCalls } from "../roster/doc-calls.ts";
 import type { Roster } from "../roster/roster.ts";
 import { useRoster } from "../roster/use-roster.ts";
 import { offlineReason, stateReason } from "../roster/machine-state.ts";
-import { useSteady } from "./steady.ts";
 
 export { docCalls };
 
