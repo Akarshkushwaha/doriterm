@@ -36,7 +36,7 @@ function runtime(spawnReach?: MeshRuntimeOptions["spawnReach"]): {
     program: PROGRAM,
     stateDir: STATE,
     log: () => undefined,
-    look: { asksPerson: async () => false, press: async () => undefined },
+    look: { asksPerson: async () => false, accepts: async () => undefined, press: async () => undefined },
     ...(spawnReach === undefined ? {} : { spawnReach }),
   });
   return { clock, machines, mesh, store };
