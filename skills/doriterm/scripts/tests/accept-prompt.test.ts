@@ -26,6 +26,24 @@ describe("a terminal an agent opened", () => {
     expect([box.pressed, box.typed]).toEqual([["t1:2"], []]);
   });
 
+  test("a window whose last line is not known is refused by that line's name, in every form", async () => {
+    const line = "tab to amend · ctrl+x z to do something new · esc to cancel";
+    const screen = PERMISSION.replace("tab to amend · esc to cancel", line);
+    using box = waitingMachine([{ ...LEAVE, screen }]);
+    const term = box.terminal("t1");
+    for (const call of [
+      () => term.accept("Yes"),
+      () => term.keys("1", { accept: "Yes" }),
+      () => box.api.answer("t1", "Yes"),
+    ])
+      // oxlint-disable-next-line no-await-in-loop -- one call after the other
+      expect(await call().catch((error: unknown) => error)).toMatchObject({
+        code: "person_only",
+        message: `t1: what this terminal asks cannot be read whole: its last line "${line}" is not one Doriterm knows, so a person answers it; nothing was typed`,
+      });
+    expect([box.pressed, box.typed]).toEqual([[], []]);
+  });
+
   test("keys with accept go in as they are, and only when they choose that option", async () => {
     using box = waitingMachine([LEAVE]);
     const term = box.terminal("t1");

@@ -1,4 +1,5 @@
 import { type Answerer, type AnswerResult, answerApproval, type ApprovalClock } from "./approval-answer.ts";
+import { CANCELS } from "./approval-claude-rows.ts";
 import { type ApprovalCore, liveScreen } from "./approval-live.ts";
 import { type ApprovalMark, approvalKey, markApproval, screenHash } from "./approval-prompt.ts";
 import { MAX_TYPED_ANSWER, type PromptReply, replyKeys, typedAnswer } from "./approval-reply.ts";
@@ -79,6 +80,27 @@ export const markAccept = (approval: ApprovalMark, labels: readonly string[]): A
   asked: askedIn(approval),
 });
 
+const MAX_LINE_TOLD = 160;
+/**
+ * The last line of the dialog on the screen, when that line alone keeps it from being read: with a known one in its place
+ * it is read whole. A line that offers no cancel is no dialog's last one, and no other line of the screen is ever told.
+ */
+function unknownLastLine(terminal: Terminal, screen: string): string | undefined {
+  const lines = screen.trimEnd().split("\n");
+  const last = lines.pop() ?? "";
+  if (!CANCELS.test(last) || markApproval(terminal, [...lines, " esc to cancel"].join("\n")) === undefined)
+    return undefined;
+  const line = last.replaceAll(/\s+/g, " ").replaceAll(/\p{C}/gu, "").trim();
+  return line.length > MAX_LINE_TOLD ? `${line.slice(0, MAX_LINE_TOLD - 1)}…` : line;
+}
+
+/** Why a person answers what is asked here and cannot be read. */
+function unreadWhy(terminal: Terminal, screen: string): string {
+  const line = unknownLastLine(terminal, screen);
+  const why = line === undefined ? "," : `: its last line "${line}" is not one Doriterm knows,`;
+  return `what this terminal asks cannot be read whole${why} so a person answers it`;
+}
+
 /** The prompt that stands in a terminal, when an agent may answer it there; else it throws why not. */
 function acceptable(terminal: Terminal, screen: string): ApprovalMark {
   const persons = (why: string): AcceptRefused => new AcceptRefused("person_only", `${why}; ${NOTHING}`);
@@ -91,7 +113,7 @@ function acceptable(terminal: Terminal, screen: string): ApprovalMark {
     throw new AcceptRefused("unread", `the program has not said yet that it waits; ${NOTHING}`);
   if (mark === undefined)
     throw personAsked(terminal, screen)
-      ? persons("what this terminal asks cannot be read whole, so a person answers it")
+      ? persons(unreadWhy(terminal, screen))
       : new AcceptRefused("not_open", `this terminal shows no prompt; ${NOTHING}`);
   if (personOnlyPrompt(mark.prompt))
     throw persons("a sign-in, a password, the choice of an account or a purchase is a person's");
