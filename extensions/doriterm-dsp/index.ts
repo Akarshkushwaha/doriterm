@@ -285,7 +285,7 @@ export default function (pi: ExtensionAPI) {
   let currentTurn: string | null = null;
   const structural: Op[] = [];
   const propUpdates = new Map<string, Record<string, unknown>>();
-  const textUpdates = new Map<string, string>();
+  const textUpdates = new Map<string, { mode: "append" | "replace"; text: string }>();
   const toolIds = new Map<string, string>();
   const thoughts = new Set<string>();
   const surface: Held = { id: SURFACE, k: "col", p: {}, c: [] };
@@ -437,7 +437,7 @@ export default function (pi: ExtensionAPI) {
     const ops: Op[] = structural.splice(0);
     for (const [id, props] of propUpdates) ops.push(["set", id, props]);
     propUpdates.clear();
-    for (const [id, text] of textUpdates) ops.push(["text", id, "replace", text]);
+    for (const [id, { mode, text }] of textUpdates) ops.push(["text", id, mode, text]);
     textUpdates.clear();
     if (ops.length === 0) return;
     inflight = true;
@@ -460,8 +460,13 @@ export default function (pi: ExtensionAPI) {
     idle = null;
   };
 
-  const acked = (): void => {
+  /**
+   * Any answer is a sign of life. An answer covers its frame and every one before it, and they come in order: only one
+   * that reaches the newest frame ends the wait for it, while an older one arrived past its own wait.
+   */
+  const acked = (s: unknown): void => {
     sight.answered();
+    if (typeof s !== "number" || s < seq) return;
     releaseFrame();
     schedule();
   };
@@ -492,8 +497,17 @@ export default function (pi: ExtensionAPI) {
 
   const setText = (id: string, text: string): void => {
     const node = find(id);
-    if (node !== undefined) node.p["text"] = text;
-    textUpdates.set(id, text);
+    if (node === undefined) return;
+    const held = typeof node.p["text"] === "string" ? node.p["text"] : "";
+    if (text === held) return;
+    node.p["text"] = text;
+    const unsent = textUpdates.get(id);
+    textUpdates.set(
+      id,
+      text.startsWith(held)
+        ? { mode: unsent?.mode ?? "append", text: (unsent?.text ?? "") + text.slice(held.length) }
+        : { mode: "replace", text },
+    );
     schedule();
   };
 
@@ -1184,7 +1198,7 @@ export default function (pi: ExtensionAPI) {
       void open();
     } else if (verb === "e" && json["ev"] === "ack") {
       for (const [what, frame] of undrawn) if (Number(json["s"]) >= frame) undrawn.delete(what);
-      acked();
+      acked(json["s"]);
     } else if (verb === "e" && json["ev"] === "gone" && opened) {
       sight.answered();
       // A page loaded anew, or another device: it has drawn no card yet.
