@@ -5,11 +5,10 @@
 // (src/accept-prompt.ts): only where an agent opened it, whatever `asked` says.
 import type { WaitingList, WaitingOptions, WaitingRow } from "./agents-waiting.ts";
 import { acceptOption } from "./accept-prompt.ts";
-import { agentTree } from "./agents.ts";
 import { checkOptions } from "./dialect/refusals.ts";
-import { DoritermError, fail, hasCode } from "./errors.ts";
+import { DoritermError, fail } from "./errors.ts";
 import { answerMessage, type Answer } from "./question-records.ts";
-import { hcAddress, type Rpc } from "./rpc.ts";
+import type { Rpc } from "./rpc.ts";
 import { readSessions } from "./session-records.ts";
 import { wordsOf } from "./targets.ts";
 import { ANSWER_ENGINE_SINCE, takesAnswers } from "./omo-engine.ts";
@@ -31,6 +30,14 @@ export type WaitingDeps = {
   readonly readBackMs?: number;
 };
 
+/** What waits now: everywhere or on some machines, and in one terminal. */
+type Reads = {
+  readonly waiting: (options?: WaitingOptions) => Promise<WaitingList>;
+  readonly waitingIn: (terminal: string) => Promise<WaitingRow | undefined>;
+};
+
+/** A terminal's address, `t7` or `box/t7`; no request or thread id looks like one. */
+const ADDRESS = /^(?:[^/]+\/)?t\d[0-9a-z]*$/;
 /** Wide enough to reach every session record a machine keeps. */
 const ALL_RECORDS_DAYS = 36_500;
 
@@ -43,17 +50,20 @@ const refusal = (
 export const answerApi = (
   rpc: Rpc,
   caller: string | undefined,
-  waiting: (options?: WaitingOptions) => Promise<WaitingList>,
+  { waiting, waitingIn }: Reads,
   deps: WaitingDeps = {},
 ) => {
   const sleep = deps.sleep ?? Bun.sleep;
 
   const resolve = async (target: string | WaitingRow): Promise<WaitingRow> => {
-    // A row may be stale: it is read again from the current list, over every record its machine
-    // keeps, and who opened it comes from that read, never from the caller's copy. One no longer
-    // listed waits on nobody, so it is refused before anything is sent.
+    // A row may be stale: a terminal is read again, a session over every record its machine keeps,
+    // and who opened it comes from that read, never from the caller's copy. One that no longer
+    // waits is refused before anything is sent.
     if (typeof target !== "string") {
-      const { rows } = await waiting({ on: target.machine, days: ALL_RECORDS_DAYS });
+      const rows =
+        target.terminal === undefined
+          ? (await waiting({ on: target.machine, days: ALL_RECORDS_DAYS })).rows
+          : [await waitingIn(target.terminal)].filter((row) => row !== undefined);
       const same = (row: WaitingRow) =>
         target.requestId !== undefined
           ? row.requestId === target.requestId
@@ -70,13 +80,13 @@ export const answerApi = (
         );
       return current;
     }
-    const { rows } = await waiting();
-    const found = rows.filter(
-      (row) =>
-        (row.terminal !== undefined && hcAddress(row.terminal) === hcAddress(target)) ||
-        row.requestId === target ||
-        (row.thread !== undefined && target.length >= 8 && row.thread.startsWith(target)),
-    );
+    const found = ADDRESS.test(target)
+      ? [await waitingIn(target)].filter((row) => row !== undefined)
+      : (await waiting()).rows.filter(
+          (row) =>
+            row.requestId === target ||
+            (row.thread !== undefined && target.length >= 8 && row.thread.startsWith(target)),
+        );
     const [row, ...more] = found;
     if (row === undefined)
       throw refusal(
@@ -99,20 +109,6 @@ export const answerApi = (
     return { open, blocked: read?.blocked ?? true };
   };
 
-  /** Whether the terminal still asks what the row tells. */
-  const isAsking = async (row: WaitingRow, terminal: string): Promise<boolean> => {
-    try {
-      const reply = await rpc("terminal.get", { terminal: hcAddress(terminal) });
-      const [now] = agentTree({ terminals: [reply] });
-      return (
-        now?.status === "blocked" && (now.why ?? "blocked") === row.why && now.message === row.text
-      );
-    } catch (error) {
-      if (hasCode(error, "not_found")) return false;
-      throw error;
-    }
-  };
-
   const answerTerminal = async (
     row: WaitingRow,
     terminal: string,
@@ -130,12 +126,6 @@ export const answerApi = (
         "usage",
         "an option of a terminal's prompt takes no comment; nothing was sent",
         "answer with the label alone, then term.send(comment) once it is at work",
-      );
-    if (!(await isAsking(row, terminal)))
-      throw refusal(
-        "not_open",
-        `${terminal} no longer waits; nothing was sent`,
-        "list again with dt.agents.waiting()",
       );
     const labels = typeof given === "string" ? [given] : given;
     await acceptOption(rpc, terminal, { labels }, { pause: deps.sleep });

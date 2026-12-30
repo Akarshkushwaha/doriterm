@@ -79,6 +79,20 @@ describe("blocked terminals", () => {
     expect([box.pressed, box.typed]).toEqual([["t1:1"], []]);
   });
 
+  test.each(["t1", "local/t1", "its row"])(
+    "an answer to %s reads that terminal alone: no list, and no session record of any machine",
+    async (target) => {
+      using box = waitingMachine([ASKS_CHOICE]);
+      const row = await box.firstTerminal();
+      box.called.length = 0;
+
+      await box.api.answer(target === "its row" ? row : target, "Postgres");
+
+      expect(box.pressed).toEqual(["t1:1"]);
+      expect(box.called.filter((method) => /^(terminal\.list|machine\.)/.test(method))).toEqual([]);
+    },
+  );
+
   test("a permission takes its option's label, and no other words", async () => {
     using box = waitingMachine([{ ...ASKS_LEAVE }]);
 
