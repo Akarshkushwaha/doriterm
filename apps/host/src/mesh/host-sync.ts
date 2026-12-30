@@ -21,9 +21,10 @@ import { type HostRuntime, startHostRuntime } from "./host-runtime.ts";
 import { machinesOf, meshViewOf } from "./mesh-view.ts";
 import { dialMember } from "./member-dial.ts";
 import { NoUplinkError } from "./no-uplink.ts";
+import { Round, ROUND_MACHINES } from "./round.ts";
 import type { MeshRuntime } from "./runtime.ts";
 import { StoredMesh } from "./stored-mesh.ts";
-import { liveFactsOf, NOT_RUNNING, type SyncFacts } from "./live-facts.ts";
+import { liveFactsOf, NOT_RUNNING, type SyncFacts, wallDates } from "./live-facts.ts";
 
 export interface HostSyncOptions {
   readonly identity: HostIdentity;
@@ -53,6 +54,8 @@ export interface HostSyncOptions {
   readonly log: (line: string) => void;
   readonly clock?: Clock;
   readonly random?: Random;
+  /** Offer the HC reply-shape compression (`"gzShape":1`) when dialing a member's hc line; on unless false. */
+  readonly shapeGzip?: boolean | undefined;
 }
 
 /**
@@ -65,6 +68,9 @@ export class HostSync {
   readonly #seen = new Set<string>();
   readonly #formats: FormatAnswers;
   readonly #pins: SuitePins;
+  readonly #wallAt: (at: number) => Date;
+  /** Members' sessions wait for it: this host serves them from the mesh's current records. */
+  readonly round: Round;
   #droppedAt: number | undefined;
   #running: HostRuntime | undefined;
   #stopped = false;
@@ -74,6 +80,11 @@ export class HostSync {
     this.#options = options;
     this.#formats = new FormatAnswers({ path: join(options.stateDir, FORMATS_FILE), log: options.log });
     this.#pins = new SuitePins(options.stateDir);
+    this.round = new Round(this.#clock());
+    this.#wallAt = wallDates(this.#clock());
+    if (options.relay.url !== undefined && options.mesh.read() !== undefined) {
+      if (machinesOf(new StoredMesh(options.mesh).view()).length <= ROUND_MACHINES) this.round.await();
+    }
     this.#stopPasses = options.relay.proofs?.onPass(() => this.#running?.runtime.policy.passRenewed()) ?? (() => {});
   }
 
@@ -86,7 +97,7 @@ export class HostSync {
     const runtime = this.#running?.runtime;
     return runtime === undefined
       ? NOT_RUNNING
-      : liveFactsOf({ ...runtime, openFrom: this.#options.openFrom }, this.#clock());
+      : liveFactsOf({ ...runtime, openFrom: this.#options.openFrom }, this.#wallAt);
   }
 
   /** The running mesh (sync, reconciler, lines) once this host has a mesh.json. */
@@ -187,11 +198,19 @@ export class HostSync {
     this.#droppedAt ??= this.#clock().now();
   }
 
-  /** The uplink answered again: the misses seen while it was down go, and a long drop sweeps (section 5.1). */
+  /**
+   * The uplink answered: a round asks the other machines for what this host lacks. One that runs while the mesh changes
+   * ends as it began.
+   * After a drop, the misses seen while it was down go too, and a long drop sweeps (section 5.1).
+   */
   uplinkAnswered(): void {
     const since = this.#droppedAt;
     this.#droppedAt = undefined;
-    if (since !== undefined) this.gossip?.uplinkReturned(this.#clock().now() - since);
+    const { gossip } = this;
+    if (gossip === undefined || this.#stopped) return;
+    // The round first: a sweep to the same member then shares its dial.
+    this.round.run(gossip.toAsk(), (member) => gossip.ask(member));
+    if (since !== undefined) gossip.uplinkReturned(this.#clock().now() - since);
   }
 
   /** A member's line to a machine attached to this core (#2997): served by the running mesh, refused without one. */
@@ -208,12 +227,25 @@ export class HostSync {
   /** Any authenticated session from a current member, an hc line included, is its presence (section 8.2). */
   presence(secure: SecureLink): void {
     const member = this.#memberOf(secure);
-    if (member !== undefined) this.#running?.runtime.presence(member.signPub);
+    if (member !== undefined) this.#running?.runtime.presence(member.signPub, secure.stream);
+  }
+
+  /**
+   * This host left its mesh: what ran for it ends, and the next join starts anew (#5263). Stopping for good instead left
+   * a host that joined again without sync, its machine list empty, until it was restarted.
+   */
+  async leave(): Promise<void> {
+    await this.#running?.stop();
+    this.#running = undefined;
+    this.#seen.clear();
+    // A join that came in while the old runtime closed.
+    this.changed();
   }
 
   async stop(): Promise<void> {
     this.#stopped = true;
     this.#stopPasses();
+    this.round.stop();
     await this.#running?.stop();
   }
 
@@ -259,6 +291,10 @@ export class HostSync {
 
   #dial(member: MemberEntry, stream: Stream): Promise<SecureLink> {
     const { identity, relay } = this.#options;
-    return dialMember({ identity, relay, clock: this.#clock(), pins: this.#pins }, member, stream);
+    return dialMember(
+      { identity, relay, clock: this.#clock(), pins: this.#pins, shapeGzip: this.#options.shapeGzip },
+      member,
+      stream,
+    );
   }
 }

@@ -2,7 +2,7 @@
 // prompt. A step is what runs between two awaits. A claim holds for three ticks and the fence stops one tick
 // early; the code's margin is a quarter of CLAIM_TTL_MS, not a third.
 // Assumed, as the code's own comment does: a key lands within the margin of the fence that let it go. Left out: typed
-// text, `retake`, history trimming, and a clock that stands still while a page sleeps.
+// text, boxes sent by a key of their own, `retake`, history trimming, and a clock that stands still while a page sleeps.
 type Client = "a" | "b";
 type Phase = "idle" | "write" | "look" | "fence" | "wire" | "record" | "done";
 const TTL = 3;
@@ -94,6 +94,13 @@ export function keyLands(id: Client) {
   landed++;
   shown = false;
   phase[id] = "record";
+}
+
+// The host takes no key by a call while a person is asked there, and says that none went in: the prompt is let go.
+export function keyRefused(id: Client) {
+  if (phase[id] !== "wire") return;
+  settle(id, "failed");
+  phase[id] = "done";
 }
 
 export function recordSent(id: Client) {
