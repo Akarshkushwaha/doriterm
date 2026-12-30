@@ -2,6 +2,32 @@
   "version": 1,
   "models": [
     {
+      "id": "hc-shape-gzip",
+      "spec": "specs/tla/hc-shape-gzip.tla.ts",
+      "watch": [
+        "packages/crypto/src/payloads.ts",
+        "packages/crypto/src/client-flight.ts",
+        "packages/crypto/src/host-flight.ts",
+        "packages/crypto/src/secure-link.ts",
+        "packages/crypto/src/transport.ts",
+        "packages/crypto/src/shape-gzip.ts",
+        "packages/crypto/src/session-resume.ts"
+      ],
+      "description": "Only mutually capable HC peers use gzip, retaining it on resume but not on a fresh dial"
+    },
+    {
+      "id": "mesh-traffic",
+      "spec": "specs/tla/mesh-traffic.tla.ts",
+      "watch": [
+        "apps/host/src/mesh/status-publisher.ts",
+        "apps/host/src/mesh/doc-parts.ts",
+        "apps/host/src/mesh/doc-leases.ts",
+        "apps/web/src/mesh/mesh-reader.ts",
+        "apps/web/src/mesh/use-mesh.ts"
+      ],
+      "description": "Unchanged shared status stays quiet and each viewer reads only invalidated peers without losing the final change"
+    },
+    {
       "id": "file-pieces",
       "spec": "specs/tla/file-pieces.tla.ts",
       "watch": ["apps/web/src/terminal/file-pieces.ts", "apps/web/src/terminal/file-send.ts"],
@@ -36,6 +62,17 @@
       "spec": "specs/tla/paste-completion.tla.ts",
       "watch": ["apps/web/perf/typing.ts"],
       "description": "The paste probe accepts a printed marker across rows, never the command echo, and settles once"
+    },
+    {
+      "id": "layout-first-view",
+      "spec": "specs/tla/layout-first-view.tla.ts",
+      "watch": [
+        "apps/web/src/workspace/use-machine-runs.ts",
+        "apps/web/src/panels/use-panels.ts",
+        "apps/web/src/workspace/use-tab-opening.ts",
+        "apps/web/src/workspace/use-type-ahead.ts"
+      ],
+      "description": "A view opened before the first terminal's run answers shares its space and stays in view, and of two starts the newest stays in front"
     },
     {
       "id": "skill-undo-pane-move",
@@ -241,8 +278,8 @@
     {
       "id": "skill-agent-answer",
       "spec": "specs/tla/skill-agent-answer.tla.ts",
-      "watch": ["skills/doriterm/scripts/src/agents-answer.ts"],
-      "description": "The SDK's answer to a blocked terminal is taken, only for the words that were listed, and never reported closed while its question is open"
+      "watch": ["packages/protocol/src/approval-accept.ts", "packages/protocol/src/terminal-opener.ts"],
+      "description": "An option accepted by its label is pressed only in a terminal an agent opened, never on a sign-in, only on the prompt that was read, once across every client, and never reported accepted while that prompt stands"
     },
     {
       "id": "skill-ask-person",
