@@ -236,8 +236,13 @@ for (const renderer of ["dom", "webgl"] as const) {
     // Typed by a program, since a key of the person ends the selection: two hundred lines while the button is down.
     hcOn("host", ["send", address, "x"]);
     await expect(page.getByRole("region", { name: /gone/ })).toBeVisible({ timeout: 15_000 });
-    // On a canvas the page's text comes after the pixels.
-    await expect(terminal.locator(".term-row").filter({ hasText: /^line-229-/ })).toBeAttached({ timeout: 10_000 });
+    // On a canvas the page's text comes after the pixels. It is all there once an empty row stands under the last line;
+    // before that every line still has to move up by one.
+    await expect
+      .poll(async () => (await terminal.locator(".term-row").allTextContents()).slice(-2).map((row) => row.trim()), {
+        timeout: 10_000,
+      })
+      .toEqual(["line-230-", ""]);
     const to = await on(terminal, "line-229-", 8.8);
     await page.mouse.move(to.x, to.y, { steps: 3 });
     await page.mouse.up();
