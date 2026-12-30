@@ -1,7 +1,6 @@
 import type { Holder } from "../desktop/local-files.ts";
 import { HcTimeoutError } from "@doriface/client";
-import { HcRpcError } from "@doriface/protocol";
-import { machineOf } from "../workspace/model.ts";
+import { HcRpcError, machineOf } from "@doriface/protocol";
 import { decide, type FilePlan, fileRefToken, MAX_PUT_BYTES, megabytesUp, type Reach } from "./file-plan.ts";
 import { type PieceCalls, putFile } from "./file-pieces.ts";
 import { browserToPng, type Sendable, sendable, type ToPng } from "./paste-files.ts";

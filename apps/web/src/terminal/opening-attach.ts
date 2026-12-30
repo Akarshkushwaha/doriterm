@@ -10,6 +10,7 @@ import {
 import {
   type Display,
   HcRpcError,
+  machineOf,
   type OutputPosition,
   type TerminalAttachParams,
   type TerminalRunParams,
@@ -38,10 +39,6 @@ export function historyLinesLimit(): number {
 /** The grid a view last fitted to; null until one has, and then nothing is attached ahead (#4695). */
 let lastSize: { readonly cols: number; readonly rows: number } | null = null;
 const opening = new WeakMap<object, Map<string, OpeningAttach>>();
-const machineOfAddress = (address: string): string | null => {
-  const slash = address.indexOf("/");
-  return slash === -1 ? null : address.slice(0, slash);
-};
 
 /** The two calls a run with its attach makes, on one connection. */
 export interface OpeningCalls {
@@ -176,8 +173,8 @@ export function takeOpeningAttach(
   name?: string | null,
 ): OpeningAttach | undefined {
   const byAddress = opening.get(connection);
-  const machine = machineOfAddress(address);
-  const named = machine === null ? name : `${machine}/${name}`;
+  const machine = machineOf(address);
+  const named = machine === undefined ? name : `${machine}/${name}`;
   for (const key of [address, named]) {
     const found = key == null ? undefined : byAddress?.get(key);
     if (key == null || found === undefined) continue;
