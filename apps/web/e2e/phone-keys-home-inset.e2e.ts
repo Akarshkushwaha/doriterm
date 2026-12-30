@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { key, keyboardFromTap, keysBar, openPhoneTerminal } from "./phone-key-bar.ts";
 
@@ -19,6 +19,13 @@ const barBottom = async (page: Page): Promise<number> => {
   return box.y + box.height;
 };
 
+/** The empty strip between the terminal's end and the keys bar. */
+const gapAbove = async (page: Page): Promise<number> => {
+  const [terminal, bar] = [await page.locator("[data-terminal]").boundingBox(), await keysBar(page).boundingBox()];
+  if (terminal === null || bar === null) throw new Error("the terminal or the keys bar is not laid out");
+  return bar.y - (terminal.y + terminal.height);
+};
+
 for (const width of [390, 430]) {
   test(`${width}: the keys sit on the keyboard with no home inset under them, and keep it with the keyboard down`, async ({
     page,
@@ -30,11 +37,9 @@ for (const width of [390, 430]) {
     await expect(key(page, "Hide keyboard")).toBeVisible();
     // The keyboard covers the home indicator: the bar's bottom edge is the keyboard's top edge.
     await expect.poll(() => barBottom(page)).toBeGreaterThanOrEqual(height - 1);
-    // The terminal ends where the bar begins, with no strip of empty page between them.
-    const terminal = await page.locator("[data-terminal]").boundingBox();
-    const bar = await keysBar(page).boundingBox();
-    if (terminal === null || bar === null) throw new Error("terminal or bar not laid out");
-    expect(bar.y - (terminal.y + terminal.height)).toBeLessThanOrEqual(4);
+    // The terminal ends where the bar begins, with no strip of empty page between them, once the bar has told it the
+    // height it has without the home inset: a frame or so after the keyboard (#5592).
+    await expect.poll(() => gapAbove(page)).toBeLessThanOrEqual(4);
 
     await key(page, "Hide keyboard").click();
     await page.setViewportSize({ width, height: 844 });
@@ -43,3 +48,22 @@ for (const width of [390, 430]) {
     await expect.poll(() => barBottom(page)).toBeLessThanOrEqual(844 - HOME_INDICATOR + 1);
   });
 }
+
+test("in landscape the open keys and the input card stay between the safe edges, as the terminal does (#706)", async ({
+  page,
+}) => {
+  // What an iPhone in landscape keeps clear on both sides for its camera and rounded corners.
+  const [side, width] = [47, 844];
+  await openPhoneTerminal(page);
+  await page.addStyleTag({
+    content: `:root { --safe-left: ${side}px !important; --safe-right: ${side}px !important; }`,
+  });
+  await page.setViewportSize({ width, height: 390 });
+  await key(page, "Type in a field").click();
+  const card = page.getByRole("group", { name: "Input card", exact: true });
+  const inside = async (part: Locator): Promise<boolean> => {
+    const box = await part.boundingBox();
+    return box !== null && box.x >= side && box.x + box.width <= width - side;
+  };
+  await expect.poll(async () => Promise.all([inside(keysBar(page)), inside(card)])).toEqual([true, true]);
+});

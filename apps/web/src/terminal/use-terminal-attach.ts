@@ -1,6 +1,6 @@
 import { remoteCopy } from "./remote-copy.ts";
-import type { HcConnection, TerminalStream } from "@doriface/client";
-import type { OutputPosition, SizeControlNotice } from "@doriface/protocol";
+import type { HcConnection, StreamClose, TerminalStream } from "@doriface/client";
+import { HcRpcError, machineOf, type OutputPosition, type SizeControlNotice } from "@doriface/protocol";
 import { useCommittedRef, useToastManager } from "@doriface/ui";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
@@ -11,22 +11,22 @@ import { CursorResets } from "./cursor-reset.ts";
 import { readDisplay } from "./display.ts";
 import { reattachClear, useRepaintingCore } from "./reattach-clear.ts";
 import { countReattach } from "../perf/reattach-counts.ts";
-import { type Backfill, backfillBytes, catchUp, viewHistoryLines } from "./history-backfill.ts";
+import { type Backfill, backfillBytes, catchUp, leftOffOf, viewHistoryLines } from "./history-backfill.ts";
 import { clearHistoryGap, noteHistoryGap } from "./history-gap-notice.ts";
 import { RepaintLines } from "./repaint-lines.ts";
-import { unsentInput } from "./unsent-notice.ts";
 import { type EndHolder, fromEndOf, holdFromEnd, readerInputOn } from "./hold-view-from-end.ts";
-import { type HeldEntry, streamSink } from "./held-input.ts";
+import type { HeldEntry, HeldInput } from "./held-input.ts";
 import type { KittyPngTranscoder } from "./kitty-png.ts";
 import { nativeSurfacesStore } from "../dsp/native-surfaces.ts";
 import type { DspSession } from "../dsp/session.ts";
+import { machineLines } from "./machine-lines.ts";
 import { openFailure } from "./open-failure.ts";
 import { screenText } from "./screen-text.ts";
 import { afterLeaving, leaveUnopened, noteLeaving } from "./leaving-attach.ts";
 import { historyLinesLimit, noteViewSize, viewAttach } from "./opening-attach.ts";
 import { CreditCoalescer } from "./credit-coalescer.ts";
 import type { OutputPacer, ReplayOptions } from "./output-pacer.ts";
-import { type TerminalEnd, terminalEnd } from "./terminal-end.ts";
+import { endFacts, type TerminalEnd, type TerminalEndFacts, terminalEnd } from "./terminal-end.ts";
 import {
   type CoreAnswer,
   restartOnReattach,
@@ -54,6 +54,16 @@ interface AttachSources {
   readonly setWt: (wt: WTerm | null) => void;
   readonly stream: RefObject<TerminalStream | null>;
   readonly pending: RefObject<HeldEntry[]>;
+  /** The connection ended: the last input may not have arrived (HeldInput.ended). */
+  readonly connectionEnded: () => void;
+  /** The program is lost, and its terminal may get another one (HeldInput.programLost). */
+  readonly programLost: () => void;
+  /** Hands what waits to the stream that has just opened (HeldInput.drainTo). */
+  readonly drainTo: (stream: TerminalStream) => void;
+  /** The stream ended while its pane is here (TerminalInputPath.streamEnded). */
+  readonly streamEnded: (stream: TerminalStream, close: StreamClose) => void;
+  /** What waited is gone unwritten (HeldInput.lost). */
+  readonly lost: HeldInput["lost"];
   readonly pacer: OutputPacer;
   readonly output: KittyPngTranscoder;
   /** Reads the live output for a program's surfaces while the native-surfaces setting is on. */
@@ -61,7 +71,7 @@ interface AttachSources {
   readonly isFocused: RefObject<boolean>;
   /** The view in use takes keyboard focus once it is ready, unless a modal is open over it. */
   readonly focusWhenFree: (ready: WTerm) => void;
-  readonly onEnd: ((address: string, end: TerminalEnd) => void) | undefined;
+  readonly onEnd: ((address: string, end: TerminalEnd, facts?: TerminalEndFacts) => void) | undefined;
   readonly onEnded: (() => void) | undefined;
   /** Called as each stream (first attach or reattach) starts, before what was typed meanwhile is written to it. */
   readonly onStream?: RefObject<(() => void) | null>;
@@ -92,12 +102,6 @@ export function replayOnAttach(pacer: OutputPacer, options: ReplayOptions, fresh
   pacer.replay(options);
 }
 
-/** What was typed while no stream was open goes to the new one, in order, each input as typed or as an answer. */
-export function writeQueued(pending: HeldEntry[], stream: Pick<TerminalStream, "write" | "writeAutomatic">): void {
-  const sink = streamSink(stream);
-  for (const { data, person } of pending.splice(0)) sink.write(data, person);
-}
-
 export interface Attachment {
   /** The first attach is unanswered: the pane says it is opening, not a ready shell with nothing in it (#483). */
   readonly opening: boolean;
@@ -112,13 +116,34 @@ export interface Attachment {
   readonly unopened: string | null;
   readonly clearUnopened: () => void;
   /** The view's onEnd as it is now: an end acts on the tabs as they are by then. */
-  readonly onEndNow: RefObject<((address: string, end: TerminalEnd) => void) | undefined>;
+  readonly onEndNow: RefObject<((address: string, end: TerminalEnd, facts?: TerminalEndFacts) => void) | undefined>;
 }
+
+/** How long after an attach that its machine's line did not take the machine is asked: longer each time, up to the second. */
+const AWAY_AGAIN_MS = 1_000;
+const AWAY_AGAIN_MAX_MS = 30_000;
+
+/** The core has no line to the terminal's machine. */
+const isAway = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "unavailable";
 
 /** What a pane does when a connection arrives: attach, replay, settle what the core says is left, and report unsent input. */
 export function useTerminalAttach(sources: AttachSources): Attachment {
   const { connection, address, pid, live, shown, wt, setWt, stream, pending, pacer, output } = sources;
-  const { isFocused, focusWhenFree, onEnd, onEnded, onStream, holdPaint, hostSize, dsp } = sources;
+  const {
+    isFocused,
+    focusWhenFree,
+    onEnd,
+    onEnded,
+    onStream,
+    holdPaint,
+    hostSize,
+    dsp,
+    connectionEnded,
+    programLost,
+    drainTo,
+    streamEnded,
+    lost,
+  } = sources;
   const toasts = useToastManager();
   // Read when a reattach is answered: the core's version as it is then, not when the effect last ran.
   const repaintingCore = useCommittedRef(useRepaintingCore(connection, address));
@@ -127,6 +152,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   /** Counts the streams the core ended with the program still running; each is re-attached by the effect below. */
   const [lostStreams, setLostStreams] = useState(0);
   const reattachedFor = useRef(0);
+  /** How many attaches this view has sent. */
+  const attaches = useRef(0);
+  /** How often in a row its machine was not reached. */
+  const refusedAway = useRef(0);
   const endHold = useRef<EndHolder | null>(null);
   const [unopened, setUnopened] = useState<string | null>(null);
   const unopenedAt = useReopenWhenMoved(address, unopened, () => {
@@ -138,7 +167,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
 
   const unmounted = useRef(false);
   const unsent = useRef<() => void>(() => undefined);
-  /** The last attach sent, settled once answered (and closed, when its view has gone by then). */
+  /**
+   * The last attach sent, settled once answered (and closed, when its view has gone by then). It owns the pane: whatever
+   * an earlier one still brings (its answer, its history, why it was refused) is for a line this view has left.
+   */
   const answering = useRef<{ connection: HcConnection; address: string; answered: Promise<unknown> } | null>(null);
   useEffect(
     () => () => {
@@ -161,12 +193,12 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   /** Where the last stream left off in the terminal's output, on a core that counts positions; null on any other. */
   const leftAt = useRef<OutputPosition | null>(null);
   const program = useRef(pid);
-  // A restarted program keeps its terminal, so the note stays with it (unsent-notice.ts); an ended one has no terminal
+  // A restarted program keeps its terminal, whose own notice says it (held-notice.tsx); an ended one has no terminal
   // left to say it beside, so a toast says it.
   const reportUnsent = (why: Unsent): void => {
+    if (why === "restarted") return;
     const title = why === null ? "Typed input was not sent" : `Typed input was not sent because the program ${why}`;
-    if (why === "restarted") unsentInput.note(address, title);
-    else toasts.add({ type: "warning", title });
+    toasts.add({ type: "warning", title });
   };
   /** The core's answer about this terminal over `over`, as a CoreAnswer. */
   const askCore = (over: HcConnection): Promise<CoreAnswer> =>
@@ -178,11 +210,16 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   // sent; say so once the core says which, unless the reattach below already did.
   useEffect(() => {
     unsent.current = () => {
-      const queued = pending.current.splice(0).length;
+      const queued = pending.current.splice(0);
+      lost(queued, "left");
       const latest = attachedTo.current;
-      if (queued === 0 || latest.closed) return;
+      if (queued.length === 0 || latest.closed) return;
       // A question the dropped line cannot answer still reports, without a reason.
-      void askCore(latest).then((answer) => reportUnsent(unsentReason(answer, program.current)));
+      void askCore(latest).then((answer) => {
+        const why = unsentReason(answer, program.current);
+        if (why === "restarted") lost([], why);
+        return reportUnsent(why);
+      });
     };
   });
   // Read when the stream ends, not when it attached, so an end acts on the tabs as they are by then.
@@ -192,10 +229,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
   }, [onEnd]);
 
   /** The core ended the stream, or refused an attach, with the program not known to be over: ask it what is left. */
-  const settle = (refusal: { readonly cause: unknown } | null): void => {
+  const settle = (refusal: { readonly cause: unknown } | null, isCurrent: () => boolean): void => {
     void askCore(connection).then((answer) => {
       // The line dropped again: the next connection attaches anew.
-      if (connection.closed || unmounted.current) return undefined;
+      if (connection.closed || !isCurrent()) return undefined;
       const then: Record<Settled, () => void> = {
         finished: () => onEndNow.current?.(address, "finished"),
         ended: () => {
@@ -206,8 +243,35 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         reattach: () => setLostStreams((count) => count + 1),
         replaced: () => undefined,
         error: () => {
-          unopenedAt(address);
-          setUnopened(openFailure(address, "error" in answer ? answer.error : refusal?.cause));
+          const cause = "error" in answer ? answer.error : refusal?.cause;
+          const machine = machineOf(address);
+          const away = machine !== undefined && isAway(cause);
+          // It had opened, and keeps its picture: the pane says that its machine is away (reconnect-status.tsx).
+          const waits = away && attachedBefore.current;
+          if (!waits) {
+            unopenedAt(address);
+            setUnopened(openFailure(address, cause));
+          }
+          if (!away) return;
+          const attempt = attaches.current;
+          const later = (): void => {
+            setTimeout(() => void again(), Math.min(AWAY_AGAIN_MS * 2 ** refusedAway.current, AWAY_AGAIN_MAX_MS));
+            refusedAway.current += 1;
+          };
+          // The machine's core is asked first: a refused attach would swap this pane's words for an empty one each time.
+          const again = async (): Promise<void> => {
+            const over = (): boolean => connection.closed || unmounted.current || attaches.current !== attempt;
+            if (over()) return;
+            if (machineLines.down(connection, machine)) return void setTimeout(() => void again(), AWAY_AGAIN_MS);
+            const heard = await askCore(connection);
+            // Another attach has been sent since, as by "Try again".
+            if (over()) return;
+            if ("error" in heard && isAway(heard.error)) return later();
+            if (waits) return setLostStreams((count) => count + 1);
+            setWt(null);
+            setUnopened(null);
+          };
+          later();
         },
       };
       return then[settled(answer, program.current, !attachedBefore.current, refusal !== null)]();
@@ -220,6 +284,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
 
   // A new render updates the callbacks used by the next attach. Only a new connection, view or stream starts one.
   const attach = useCommittedRef((ready: WTerm): void => {
+    attaches.current += 1;
     setWt(ready);
     // The same connection attaching again means the core ended this terminal's stream while the line stayed up.
     const sameConnection = attachedTo.current === connection;
@@ -258,7 +323,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
     const display = readDisplay(ready.element);
     // A reattach after a reconnect says so: the core applies its size only once this viewer is active again.
     // A touch view only watching joins the same way, so the device in use keeps its size (D1, host-size.ts).
-    const resumed = attachedBefore.current || hostSize.attachDeferred() ? { resumed: true } : {};
+    // So does the first attach of a page nobody is using: a browser that only loads must not size the terminal the
+    // person has in another window (#4794).
+    const unused = !attachedBefore.current && !hostSize.attachDeferred() && !document.hasFocus();
+    const resumed = attachedBefore.current || hostSize.attachDeferred() || unused ? { resumed: true } : {};
     // A reattach to a view the core has painted keeps the history it holds and asks for the screen alone, as hc does
     // when it reattaches a viewer on another core: 2,000 lines again played the history back, over a MiB that a slow
     // link hands over for longer than the replay's paint hold, so the view climbed through all of it (#1997). What
@@ -267,11 +335,11 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
     // (Try again after a refused reattach) holds no history, so it asks for it as a first attach does.
     const keepsHistory = paintedView.current === ready;
     const history = keepsHistory ? 0 : historyLinesLimit();
-    // The view's history as it stands before the reattach writes anything: where it left off. The old stream's output
+    // The view's history and screen as they stand before the reattach writes anything: where it left off. The old stream's output
     // still waiting to be written is part of it: written first, so the view's place counts it and the core's history is
     // not taken twice (#2033).
     if (keepsHistory) pacer.writePending();
-    const leftOff = keepsHistory && ready.bridge?.usingAltScreen() !== true ? viewHistoryLines(ready) : null;
+    const leftOff = keepsHistory && ready.bridge?.usingAltScreen() !== true ? leftOffOf(ready) : null;
     // A reattach after a reconnect keeps its screen and has the connection's own status; only a first attach says so.
     if (!attachedBefore.current) setOpening(true);
     // A view gone while it waited sends no attach of its own, which would only resize the pty to its size (#2496
@@ -290,13 +358,15 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         });
       return leaveUnopened(connection, address, !attachedBefore.current);
     });
-    const answered = asked.then<unknown, void>(
+    const isCurrent = (): boolean => !unmounted.current && answering.current?.answered === answered;
+    const answered: Promise<unknown> = asked.then<unknown, void>(
       (opened) => {
         if (opened === null) return;
         const { stream: attached, cols: askedCols, rows: askedRows, fresh, exact } = opened;
-        if (unmounted.current) return attached.close();
+        if (!isCurrent()) return attached.close();
         setOpening(false);
         // The program restarted while the line was down: what was typed for it must not reach the new one.
+        const queued = [...pending.current];
         const restart = restartOnReattach(
           attachedBefore.current,
           attached.terminal.pid,
@@ -304,6 +374,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           pending.current,
         );
         if (restart.close) {
+          lost(queued, "restarted");
           void attached.close();
           if (restart.unsent !== null) reportUnsent(restart.unsent);
           return undefined;
@@ -326,15 +397,15 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         let repaint: RepaintLines | null = null;
         if (attachedBefore.current && keepsHistory && leftOff !== null && !exact) {
           repaint = new RepaintLines(attached.terminal);
-          catchingUp = catchUp(connection, address, leftOff, repaint.lines, attached);
+          catchingUp = catchUp(connection, address, leftOff, repaint.lines);
         }
         // A watching view draws at the pty's grid (D1), before its first paint; later changes come from the stream's
         // SIZE_CONTROL notices where the attach negotiated them (#4098), else from the core's size events (usePtySize). The roster holds the newest size this page has heard: hc writes the size events an attach
         // causes ahead of its answer, and one heard since, as another viewer leaving, is newer than the answer (#2390).
-        // A reattach says whether this view is the one in use.
+        // A reattach says whether this view is the one in use, as does a first attach that joined without the size.
         const heard = rosterFor(connection).live.get(address);
         const inUse = isFocused.current && document.hasFocus() && ready.element.contains(document.activeElement);
-        const reattach = attachedBefore.current ? (inUse ? "in use" : "background") : null;
+        const reattach = attachedBefore.current || unused ? (inUse ? "in use" : "background") : null;
         hostSize.attached(attached, ready, {
           asked: { cols: askedCols, rows: askedRows },
           size: heard === undefined ? attached.size : { cols: heard.cols, rows: heard.rows },
@@ -371,6 +442,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         // history played back: nothing it shows is missing any more (#2279 review).
         if (!keepsHistory) clearHistoryGap(address);
         attachedBefore.current = true;
+        refusedAway.current = 0;
         paintedView.current = ready;
         setPainted(ready);
         // Every attach's first paint is its replay: written as it arrives with the paint held, then drawn once it has
@@ -462,7 +534,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           // A taller view has already pulled rows out of history. Clearing it now would erase those rows and
           // put the old, shorter repaint at the top. Grow after the paint, before any live bytes that follow it.
           if (ready.rows > attached.terminal.rows && repaint?.reading) await repaint.lines;
-          if (unmounted.current || (stream.current !== null && stream.current !== attached)) return;
+          if (!isCurrent()) return;
           catchingUp = null;
           const begin = (): void => {
             writeBack(found);
@@ -487,33 +559,40 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           repaint?.close();
           stopCreditFlush();
           if (stream.current === attached) {
-            leftAt.current = attached.position;
+            // Output still waiting for the history read is counted in the position and may never be drawn.
+            leftAt.current = catchingUp === null ? attached.position : null;
             stream.current = null;
             // A core paint this stream was bringing will not close now: it is drawn as it stands (#2794).
             pacer.streamClosed();
+            if (close.by === "connection") connectionEnded();
+            if (!unmounted.current) streamEnded(attached, close);
             // A viewer detached while its pane is still mounted is being renewed for held input.
             // The next attach checks the program identity before releasing the queue (#4113).
-            if (close.by === "viewer" && !unmounted.current && !connection.closed) {
+            if (close.by === "viewer" && isCurrent() && !connection.closed) {
               setLostStreams((count) => count + 1);
               return;
             }
           }
           const end = terminalEnd(close);
-          onEndNow.current?.(address, end);
-          if (end === "lost") settle(null);
+          if (end === "lost") programLost();
+          onEndNow.current?.(address, end, close.by === "core" ? endFacts(close) : undefined);
+          if (end === "lost") settle(null, isCurrent);
         });
-        writeQueued(pending.current, attached);
+        drainTo(attached);
         focusWhenFree(ready);
         return attached;
       },
       (cause: unknown) => {
         // The connection dropped mid-attach: the next one attaches again (below).
-        if (connection.closed || unmounted.current) return;
+        if (connection.closed || !isCurrent()) return;
         setOpening(false);
-        settle({ cause });
+        settle({ cause }, isCurrent);
       },
     );
     answering.current = { connection, address, answered };
+    // One core can be reached over two open lines (a machine in two meshes): the viewer on the line left behind goes, or
+    // it would keep drawing here and keep its size at the core.
+    stream.current?.retireForReconnect();
   });
 
   useEffect(() => {

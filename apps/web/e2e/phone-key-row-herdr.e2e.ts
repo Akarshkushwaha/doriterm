@@ -67,6 +67,7 @@ test("the card toggle opens the input card above the row, and Send keeps the #27
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(card(page)).toBeVisible();
   await expect(field(page)).toBeFocused();
+  await atRest(page);
   expect((await box(card(page))).y + (await box(card(page))).height).toBeLessThanOrEqual((await box(keysPill(page))).y);
 
   await field(page).fill("echo card-");
@@ -76,6 +77,9 @@ test("the card toggle opens the input card above the row, and Send keeps the #27
   await expect(field(page)).toHaveValue("echo card-\n$((6*7))");
   await page.screenshot({ path: testInfo.outputPath("card.png") });
   await card(page).getByRole("button", { name: "Send", exact: true }).click();
+  const paste = page.getByRole("dialog", { name: "Paste 2 lines?" });
+  await expect(paste).toBeVisible();
+  await paste.getByRole("button", { name: "Paste" }).click();
   await expect(field(page)).toHaveValue("");
 
   await toggle.click();

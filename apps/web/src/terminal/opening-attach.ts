@@ -86,7 +86,7 @@ export function isOpeningName(name: string | null | undefined): boolean {
   return name?.startsWith(OPENING_NAME_PREFIX) === true;
 }
 
-function openingName(): string {
+export function openingName(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return OPENING_NAME_PREFIX + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
