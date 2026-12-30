@@ -107,20 +107,16 @@ function offerIn(mesh: boolean, at: number) {
 describe("a client's own invite request and an open offer (#3520, #5398)", () => {
   test("a live offer for a device or a computer is not replaced by a client's own invite request", () => {
     const now = Date.now();
-    const before = offerIn(true, now).linkSecret;
-    for (const ownSecret of [undefined, before]) {
-      expect(shownOffer(offerIn(false, now), now + 1_000, ownSecret)).toBe(DEVICE_OFFER_OPEN);
-      expect(shownOffer(offerIn(true, now), now + 1_000, ownSecret)).toBe(INVITE_OPEN);
-    }
+    expect(shownOffer(offerIn(false, now), now + 1_000)).toBe(DEVICE_OFFER_OPEN);
+    expect(shownOffer(offerIn(true, now), now + 1_000)).toBe(INVITE_OPEN);
   });
 
   test("the client's own invite before, an expired offer or no offer leaves the request to open its invite", () => {
     const now = Date.now();
-    const own = offerIn(true, now);
-    expect(shownOffer(own, now + 1_000, own.linkSecret)).toBeUndefined();
+    expect(shownOffer({ ...offerIn(true, now), own: true }, now + 1_000)).toBeUndefined();
     for (const offer of [offerIn(false, now), offerIn(true, now)])
-      expect(shownOffer(offer, offer.expiresAt, undefined)).toBeUndefined();
-    expect(shownOffer(undefined, now, undefined)).toBeUndefined();
+      expect(shownOffer(offer, offer.expiresAt)).toBeUndefined();
+    expect(shownOffer(undefined, now)).toBeUndefined();
   });
 
   test("a device, an assistant or a machine that waits for the owner stays; the app's own attempt before does not count", () => {
