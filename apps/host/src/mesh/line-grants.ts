@@ -1,5 +1,6 @@
 import { type ByteLink, closeCodeOf } from "@doriface/crypto";
 import { HcRpcError } from "@doriface/protocol";
+import { messageOf } from "./add-refusal.ts";
 import type { HcMachines } from "./hc-machines.ts";
 import { type Clock, monotonicClock } from "./clock.ts";
 import { dialFailure } from "./dial-outcome.ts";
@@ -11,6 +12,8 @@ import { tapHelloCore } from "./line-hello.ts";
 
 /** The bridge's refusal when no dial token freed in time; the reconciler re-adds on the budget's due, not a backoff. */
 export const BUDGET_REFUSAL = "waiting for the dial budget";
+/** How a line refused while this host settles after its own return is told apart from one its member refused. */
+export const SETTLING = "the mesh settles";
 
 const REVOKED = "revoked from the mesh";
 
@@ -162,7 +165,7 @@ export class LineGrants {
       return {
         ok: false,
         code: code ?? 4404,
-        reason: `${member.name}: ${error instanceof Error ? error.message : String(error)}`,
+        reason: `${member.name}: ${messageOf(error)}`,
       };
     }
   }
@@ -206,7 +209,7 @@ export class LineGrants {
       return {
         ok: false,
         code: 4404,
-        reason: `${member.name}: the mesh settles for ${next} s after this host reconnected`,
+        reason: `${member.name}: ${SETTLING} for ${next} s after this host reconnected`,
       };
     if (grant.reason === "rate-limited") {
       const reason = `${member.name}: the relay is rate limiting this host (4429); next try in ${next} s`;

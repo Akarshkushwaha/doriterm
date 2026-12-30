@@ -7,7 +7,9 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channel.openExternal, (event, candidate: unknown) => handlers.openExternal(event, candidate));
   ipcMain.handle(Channel.openLink, (event, candidate: unknown) => handlers.openLink(event, candidate));
   ipcMain.handle(Channel.startLocalHost, (event) => handlers.startLocalHost(event));
+  ipcMain.handle(Channel.startOwnHost, (event, hostIds: unknown) => handlers.startOwnHost(event, hostIds));
   ipcMain.handle(Channel.restartLocalHost, (event) => handlers.restartLocalHost(event));
+  ipcMain.handle(Channel.admitThisApp, (event, digits: unknown) => handlers.admitThisApp(event, digits));
   ipcMain.handle(Channel.pairOffer, (event, candidate: unknown) => handlers.pairOffer(event, candidate));
   ipcMain.handle(Channel.pairedDevices, (event) => handlers.pairedDevices(event));
   ipcMain.handle(Channel.revokeDevice, (event, candidate: unknown) => handlers.revokeDevice(event, candidate));
@@ -41,6 +43,7 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(Channel.remoteForwardClose, (event, machine: unknown, localPort: unknown) =>
     handlers.closeLoopback(event, machine, localPort),
   );
+  ipcMain.handle(Channel.loopbackSupport, (event) => handlers.loopbackSupport(event));
   ipcMain.handle(Channel.dictationAvailable, (event, candidate: unknown) =>
     handlers.dictationAvailable(event, candidate),
   );

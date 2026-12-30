@@ -14,10 +14,11 @@ import { useConnection } from "../connection/store.ts";
 import { type DesktopNotices, desktopNotices } from "../push/desktop-notices.ts";
 import { pushSettings, type PushView } from "../push/push-settings.ts";
 import { useMachineOrder } from "../workspace/use-machine-order.ts";
-import { useMachines } from "../workspace/use-machines.ts";
+import { useMachines } from "../roster/use-machines.ts";
 import { noticeControls } from "./notice-controls.ts";
 import { sectionStackClass } from "./row-classes.ts";
 import { Subgroup } from "./settings-layout.tsx";
+import { SwitchRow } from "./switch-row.tsx";
 
 const NO_TERMINALS: readonly Terminal[] = [];
 
@@ -228,20 +229,14 @@ export function NotificationsSection() {
       )}
       <Subgroup id="push-events" title="Notify me when">
         {NOTICE_EVENTS.map((event) => (
-          <SettingRow
+          <SwitchRow
             key={event}
-            inline
             title={EVENT_ROWS[event].title}
             description={EVENT_ROWS[event].description}
-            control={
-              <Switch
-                aria-label={EVENT_ROWS[event].title}
-                data-push-event={event}
-                disabled={off}
-                checked={view.prefs.events[event]}
-                onCheckedChange={(on) => setEvent(event, on)}
-              />
-            }
+            data-push-event={event}
+            disabled={off}
+            checked={view.prefs.events[event]}
+            onCheckedChange={(on) => setEvent(event, on)}
           />
         ))}
       </Subgroup>
