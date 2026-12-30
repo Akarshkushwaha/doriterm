@@ -293,7 +293,7 @@ test("4 (#1541): an unnamed tab that runs an agent reads the agent's title; a sh
   page,
 }, info) => {
   const folder = mkdtempSync(join(tmpdir(), "tabs-parity-agent-"));
-  const report = "printf '\\033]7501;state=blocked\\033\\\\'; exec sleep 600";
+  const report = "printf '\\033]7501;state=blocked\\033\\\\'; sleep 600; :";
   const started: unknown = JSON.parse(
     hcOn("host", ["run", "--bg", "--name", "reviewer", "--cwd", folder, "--", "sh", "-c", report]),
   );

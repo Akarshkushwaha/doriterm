@@ -36,7 +36,7 @@ test("an agent from the new menu opens in the selected space, not a new one, whe
   const templates = join(config, "herdr-core", "templates");
   const script = join(config, `${TEMPLATE}.sh`);
   mkdirSync(templates, { recursive: true });
-  writeFileSync(script, `sleep ${READY_AFTER_S}\nprintf '\\033]7501;state=idle\\033\\\\'\nexec sleep 600\n`);
+  writeFileSync(script, `sleep ${READY_AFTER_S}\nprintf '\\033]7501;state=idle\\033\\\\'\nsleep 600; :\n`);
   writeFileSync(
     join(templates, `${TEMPLATE}.md`),
     // A body is a first message, which hc sends once the agent is ready, and answers the run only then.
