@@ -5,7 +5,9 @@ import { createHcSession, type HcSession } from "../../../host/src/testing/hc-se
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
 import { InputMarks } from "./input-marks.ts";
-import { answering, sessionLink } from "./session-link.test-support.ts";
+import { answering, endLines, sessionLink } from "./session-link.test-support.ts";
+
+afterAll(endLines);
 
 // A paste refused in the middle, against a real shell in paste mode: what is typed next must not land in the paste.
 let session: HcSession;

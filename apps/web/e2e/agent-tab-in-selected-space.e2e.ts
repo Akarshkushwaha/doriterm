@@ -23,9 +23,9 @@ const READY_AFTER_S = 8;
 const docSpaces = (): readonly DocSpace[] =>
   (getCoreDoc(LAYOUT_DOC) as { spaces?: readonly DocSpace[] } | null)?.spaces ?? [];
 const agentAddress = (): string | undefined =>
-  (JSON.parse(hcOn("host", ["ls", "--json"])) as { terminals: { address: string; name?: string }[] }).terminals.find(
-    (terminal) => terminal.name === TEMPLATE,
-  )?.address;
+  (
+    JSON.parse(hcOn("host", ["ls", "--json"])) as { terminals: { address: string; template?: string }[] }
+  ).terminals.find((terminal) => terminal.template === TEMPLATE)?.address;
 
 test("an agent from the new menu opens in the selected space, not a new one, when its run answers late", async ({
   page,
@@ -67,6 +67,7 @@ test("an agent from the new menu opens in the selected space, not a new one, whe
       timeout: (READY_AFTER_S + 30) * 1_000,
     });
 
+    await expect(await tabOf(page, agent)).toContainText(TEMPLATE);
     expect(docSpaces().map((space) => space.id)).toEqual(before);
     await expect.poll(() => spacesShowing(agent), { timeout: 20_000 }).toEqual([selected.name]);
     expect(docSpaces().find((space) => space.id === selected.id)?.tabs).toHaveLength(2);
