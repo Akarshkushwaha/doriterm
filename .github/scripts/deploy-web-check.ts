@@ -56,18 +56,20 @@ class NoAnswer extends Error {}
 
 export async function api(io: Io, target: Pick<CiTarget, "repository" | "token">, path: string): Promise<unknown> {
   const url = `https://api.github.com/repos/${target.repository}/${path}`;
-  const response = await io
-    .fetch(url, {
-      headers: { authorization: `Bearer ${target.token}`, accept: "application/vnd.github+json" },
-    })
-    .catch((cause: unknown) => {
-      throw new NoAnswer(`deploy-web-check.ts: ${url} -> ${String(cause)}`, { cause });
-    });
+  const headers = { authorization: `Bearer ${target.token}`, accept: "application/vnd.github+json" };
+  const read = async () => {
+    const response = await io.fetch(url, { headers });
+    return { response, body: await response.text() };
+  };
+  // The connection can break while the answer is read, too.
+  const { response, body } = await read().catch((cause: unknown) => {
+    throw new NoAnswer(`deploy-web-check.ts: ${url} -> ${String(cause)}`, { cause });
+  });
   if (!response.ok) {
     const Failure = response.status >= 500 ? NoAnswer : Error;
-    throw new Failure(`deploy-web-check.ts: ${url} -> ${response.status} ${await response.text()}`);
+    throw new Failure(`deploy-web-check.ts: ${url} -> ${response.status} ${body}`);
   }
-  return response.json();
+  return JSON.parse(body);
 }
 
 const status = (value: unknown): { status: string; conclusion: string | null } => ({

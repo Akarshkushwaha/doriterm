@@ -117,12 +117,16 @@ const waitUnanswered = (until: number) => {
   const fetch: Io["fetch"] = async (url) => {
     if (clock() >= until) return io.fetch(url);
     if (clock() === 0) throw new TypeError("ECONNRESET: The socket connection was closed unexpectedly");
+    if (clock() === MINUTE) {
+      const cut = new ReadableStream({ start: (body) => body.error(new Error("the connection broke")) });
+      return new Response(cut);
+    }
     return new Response("bad gateway", { status: 502 });
   };
   return waitForCheck({ ...io, fetch }, target, wait);
 };
 
 test("a read that GitHub does not answer is made again, and one that stays unanswered fails the check job", async () => {
-  expect((await waitUnanswered(2 * MINUTE)).kind).toBe("pass");
+  expect((await waitUnanswered(3 * MINUTE)).kind).toBe("pass");
   expect(waitUnanswered(Infinity)).rejects.toThrow("502");
 });
