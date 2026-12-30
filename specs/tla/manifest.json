@@ -154,6 +154,12 @@
       "description": "After a restart, a machine refreshes its membership records before it accepts sessions of members"
     },
     {
+      "id": "mesh-leave-join",
+      "spec": "specs/tla/mesh-leave-join.tla.ts",
+      "watch": ["apps/host/src/mesh/host-sync.ts", "apps/host/src/mesh/sync-hooks.ts"],
+      "description": "A join after or during a leave runs the new mesh, and the old mesh's removal never touches it"
+    },
+    {
       "id": "mesh-stop-retry",
       "spec": "specs/tla/mesh-stop-retry.tla.ts",
       "watch": ["apps/host/src/mesh/reconciler.ts", "apps/host/src/mesh/runtime.ts"],
