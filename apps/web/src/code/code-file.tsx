@@ -75,12 +75,13 @@ export default function CodeFile({
     if (handle !== null) markLines(handle, span);
   }, [from, to, items]);
 
-  // A new selection brings its first line into view, so its mark is on screen. A reload keeps the scroll the person left.
+  // A new first line brings the selection into view, so its mark is on screen. A reload keeps the scroll the person left,
+  // also when it changes where a range past the end is clipped.
   useEffect(() => {
     const handle = view.current;
     if (handle === null || from === undefined) return;
     handle.scrollTo({ type: "line", id: ITEM, lineNumber: from, align: "center" });
-  }, [from, to]);
+  }, [from]);
 
   useEffect(() => {
     const handle = view.current;
