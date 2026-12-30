@@ -27,7 +27,7 @@ awk -v n=${LINES} 'BEGIN {
   for (k = 0; k < 26; k++) fill = fill "."
   for (i = 1; i <= n; i++) printf "line %05d %s%s", i, fill, (i < n ? "\r\n" : "")
 }'
-exec sleep 600
+sleep 600; :
 `;
 
 /** hc's wire frame header: channel (u32), kind (u8), payload length (u32), little-endian; channel 0 carries the RPC. */
