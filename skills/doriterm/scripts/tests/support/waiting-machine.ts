@@ -128,10 +128,13 @@ export const waitingMachine = (terms: readonly Term[] = []) => {
   const pressed: string[] = [];
   /** The mark that went to the core with each press. */
   const marks: unknown[] = [];
+  /** The methods asked of the core, in order. */
+  const called: string[] = [];
   const docs = new Map<string, { readonly value: unknown; readonly version: number }>();
   const live = new Map(terms.map((each) => [each.address, each]));
   const rpc: Rpc = async (method, params = {}) => {
     const address = text(params, "terminal") ?? "";
+    called.push(method);
     if (method === "terminal.list")
       return { terminals: [...live.values()].map(wire), machines: [] };
     const term = live.get(address);
@@ -188,6 +191,7 @@ export const waitingMachine = (terms: readonly Term[] = []) => {
     typed,
     pressed,
     marks,
+    called,
     api,
     /** The same core with its guard, for calls beside the answer. */
     rpc: guarded,

@@ -171,6 +171,10 @@ export class HostSync {
     const joiner = secure !== undefined && this.#attach(gossip, secure);
     if (created) {
       running.start();
+      // The start settles as after an outage, which forgets every presence; this session's peer is online now, and it
+      // is the only one, so its line need not wait as those to members that ask all at once do (DialPolicy.asked).
+      const online = secure === undefined ? undefined : this.#memberOf(secure);
+      if (online !== undefined) running.runtime.policy.presence(online.signPub);
       this.#options.log(`mesh: sync started for mesh ${file.meshId}`);
     } else if (fresh.length > 0) gossip.stored(fresh);
     if (joiner) gossip.ackAdmission();

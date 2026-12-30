@@ -24,7 +24,7 @@ export const MACHINE_CONNECT = fileURLToPath(new URL("./machine-connect.ts", imp
 const agent = (state: string, msg: string, line: string): string[] => [
   "sh",
   "-c",
-  `printf '\\033]7501;state=${state}:msg=${btoa(msg)}\\033\\\\'; printf '%s\\n' '${line}'; exec sleep 3600`,
+  `printf '\\033]7501;state=${state}:msg=${btoa(msg)}\\033\\\\'; printf '%s\\n' '${line}'; sleep 3600; :`,
 ];
 
 /** One demo terminal: `hc run` arguments before `--`, then its program. */
