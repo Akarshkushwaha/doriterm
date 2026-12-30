@@ -40,6 +40,17 @@ describe("a dialog whose last line alone is not known", () => {
     expect(read.keys()).toEqual(["1"]);
   });
 
+  test.each(["bash", "edit", "write"])(
+    "%s: with the report hint on another key it is answered (#5696)",
+    async (what) => {
+      const moved = recorded(`report-hint-${what}-no-phone-yet`).replace(HINT, "ctrl+x z to report unwanted prompt");
+      expect(moved).toContain("tab to amend · ctrl+x z to report unwanted prompt · esc to cancel");
+      const box = machine(agents(), moved);
+      await box.accept(["Yes"]);
+      expect(box.keys()).toEqual(["1"]);
+    },
+  );
+
   test("a quote in it does not close the quotes around it", async () => {
     const line = 'tab to amend · ctrl+x z to say "yes" · esc to cancel';
     expect(await refusalOf(machine(agents(), withLast(BASH, line)).accept(["Yes"]))).toEqual([
