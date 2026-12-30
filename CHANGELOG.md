@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Agents
+
+- When an agent asks for permission or asks a question, its card no longer loses its options right after it appears. (#5712)
+
 ## v0.1.174 - 2026-12-30
 
 ### Agents
