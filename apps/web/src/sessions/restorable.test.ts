@@ -19,6 +19,16 @@ describe("sessions a restart stopped", () => {
     ]);
   });
 
+  test("a row goes by what was started, never by a name this app gave only to find it", () => {
+    const opened = listed("t1", { name: "opened-a1b2c3d4e5f6", argv: ["sh", "-c", "claude"], reason: "server_stop" });
+    const named = restorable([
+      { ...opened, template: "claude" },
+      { ...opened, title: "api" },
+      { ...opened, name: "lane" },
+    ]);
+    expect(named.map((row) => row.name)).toEqual(["claude", "api", "lane"]);
+  });
+
   test("re-runs a shell or an agent session, never another command", () => {
     expect(rerunsSafely(["/bin/zsh"])).toBe(true);
     expect(rerunsSafely(["omo"])).toBe(true);
@@ -26,5 +36,20 @@ describe("sessions a restart stopped", () => {
     expect(rerunsSafely([])).toBe(false);
     expect(rerunsSafely(["env", "PS1=$ ", "sh"])).toBe(true);
     expect(rerunsSafely(["/usr/bin/env", "-i", "TERM=x", "bun", "run", "deploy"])).toBe(false);
+  });
+
+  test("a shell re-runs only when it was given nothing to run", () => {
+    expect(rerunsSafely(["bash", "-l"])).toBe(true);
+    expect(rerunsSafely(["sh", "-c", "omo --continue"])).toBe(true);
+    for (const argv of [
+      ["bash", "deploy.sh"],
+      ["bash", "-l", "deploy.sh"],
+      ["bash", "-lc", "./deploy.sh"],
+      ["fish", "-c./deploy.sh"],
+      ["fish", "--command=./deploy.sh"],
+      ["sh", "-c", "bash deploy.sh"],
+      ["sh", "-c", "omo && ./deploy.sh"],
+    ])
+      expect([argv, rerunsSafely(argv)]).toEqual([argv, false]);
   });
 });

@@ -98,7 +98,15 @@ test("a discarded address never initializes the native view or receives native f
   const root = createRoot(document.createElement("div"));
   const pane = (url: string, wait?: Promise<void>) => (
     <>
-      <BrowserPane id="p1" url={url} shown via={null} onFocus={() => focused.push(url)} onNavigated={() => undefined} />
+      <BrowserPane
+        id="p1"
+        core="here"
+        url={url}
+        shown
+        via={null}
+        onFocus={() => focused.push(url)}
+        onNavigated={() => undefined}
+      />
       {wait && <Pending wait={wait} />}
     </>
   );
@@ -148,7 +156,9 @@ test("a native settings dialog hides the browser view and retains the keyboard u
   document.body.append(dialog);
   try {
     await act(async () =>
-      root.render(<BrowserPane id="p1" url="https://visible.test" shown via={null} onNavigated={() => undefined} />),
+      root.render(
+        <BrowserPane id="p1" core="here" url="https://visible.test" shown via={null} onNavigated={() => undefined} />,
+      ),
     );
     await act(async () => visible.promise);
     dialog.open = true;
@@ -163,6 +173,53 @@ test("a native settings dialog hides the browser view and retains the keyboard u
   } finally {
     await act(async () => root.unmount());
     dialog.remove();
+    box.mockRestore();
+    if (prior) Object.defineProperty(globalThis, "doriface", prior);
+    else Reflect.deleteProperty(globalThis, "doriface");
+  }
+});
+
+test("an agent's open question hides the browser view, and it comes back once the question is folded away", async () => {
+  const placed: string[] = [];
+  let arrived = Promise.withResolvers<void>();
+  const place = async (kind: string): Promise<void> => {
+    placed.push(kind);
+    arrived.resolve();
+  };
+  const next = async (change: () => void): Promise<void> => {
+    arrived = Promise.withResolvers<void>();
+    await act(async () => change());
+    await act(async () => arrived.promise);
+  };
+  const browser: DesktopBrowser = {
+    show: () => place("show"),
+    hide: () => place("hide"),
+    close: async () => undefined,
+    command: async () => undefined,
+    onState: () => () => undefined,
+  };
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "doriface");
+  Object.defineProperty(globalThis, "doriface", { value: { browser }, configurable: true });
+  const box = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 640, 480));
+  const root = createRoot(document.createElement("div"));
+  const card = document.createElement("section");
+  card.dataset["ask"] = "r1";
+  const folded = document.createElement("button");
+  try {
+    await next(() =>
+      root.render(
+        <BrowserPane id="p1" core="here" url="https://visible.test" shown via={null} onNavigated={() => undefined} />,
+      ),
+    );
+    await next(() => document.body.append(card));
+    await next(() => card.replaceWith(folded));
+    await next(() => folded.replaceWith(card));
+    await next(() => card.remove());
+    expect(placed).toEqual(["show", "hide", "show", "hide", "show"]);
+  } finally {
+    await act(async () => root.unmount());
+    card.remove();
+    folded.remove();
     box.mockRestore();
     if (prior) Object.defineProperty(globalThis, "doriface", prior);
     else Reflect.deleteProperty(globalThis, "doriface");

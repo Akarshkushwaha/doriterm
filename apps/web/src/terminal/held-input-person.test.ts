@@ -1,13 +1,15 @@
-import { expect, test } from "bun:test";
-import type { HcConnection } from "@doriface/client";
+import { afterAll, expect, test } from "bun:test";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink, streamSink } from "./held-input.ts";
+import { endLines, sessionLink } from "./session-link.test-support.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+
+afterAll(endLines);
 
 // Whether the person typed an input goes with it into the queue and out to each write that tries it (#2794): the view's
 // sink lets a held replay go only for the person's input, and only as it is written.
 
-const link = {} as HcConnection;
+const link = sessionLink();
 
 /** A stream that records each write it was offered, taken or not, and refuses while `refusing`. */
 function stream() {
@@ -45,8 +47,8 @@ test("a stream's sink sends the person's input as typed input, and the terminal'
 test("each write is told whether the person typed what it writes, the terminal's answers apart", () => {
   const { sink, offered } = stream();
   const { input } = held(() => sink);
-  input.send("l", true);
-  input.send("\u001b[?62c", false);
+  input.send("l");
+  input.send("\u001b[?62c", "answer");
   expect(offered).toEqual([
     ["l", true],
     ["\u001b[?62c", false],
@@ -57,8 +59,8 @@ test("a key the stream refused is offered again, still as the person's, when it 
   const { sink, offered, state } = stream();
   const { input, links } = held(() => sink);
   links.start(link);
-  input.send("a", true);
-  input.send("\u001b[O", false);
+  input.send("a");
+  input.send("\u001b[O", "answer");
   state.refusing = true;
   links.settle(link, true);
   expect(input.pending.map(({ data, person }) => [data, person])).toEqual([

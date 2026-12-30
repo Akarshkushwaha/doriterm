@@ -219,6 +219,22 @@ describe("settle after this host's own outage (S-6)", () => {
     expect(granted(await dials.acquire("quiet", "line"))).toBe(true);
   });
 
+  test("a member's question reaches it and leaves its line for the end of the settle; after that it is presence", async () => {
+    const { clock, dials, due } = policy();
+    dials.report("m", 4404);
+    dials.uplinkReturned(() => ["m"], clock.now());
+    dials.report("m", 4404);
+    dials.asked("m");
+    expect(dials.gate("m")).toBeUndefined();
+    const waiting = await dials.acquire("m", "line");
+    expect(waiting.ok === false && waiting.reason).toBe("settling");
+    await clock.advance(20_000);
+    expect(due.map((entry) => entry.reason)).toEqual(["settle"]);
+    dials.asked("m");
+    await clock.advance(2_000);
+    expect(due.map((entry) => entry.reason)).toEqual(["settle", "presence"]);
+  });
+
   test("a member admitted during the settle is due when it ends, not on a later probe", async () => {
     const { clock, dials, due } = policy();
     const members = ["old"];
@@ -228,6 +244,48 @@ describe("settle after this host's own outage (S-6)", () => {
     expect(refused.ok === false && refused.reason).toBe("settling");
     await clock.advance(20_000);
     expect(due.filter((entry) => entry.reason === "settle").map((entry) => entry.member)).toEqual(["old", "joined"]);
+  });
+});
+
+describe("the budget after this host's own outage (#5584)", () => {
+  const members = Array.from({ length: 8 }, (_, i) => `machine${i}`);
+
+  test("dials that failed while this host was offline leave the window: every line is granted after the settle", async () => {
+    const { clock, dials } = policy();
+    for (const member of members) dials.report(member, "connected");
+    const downSince = clock.now();
+    // Each lost line is redialed at once, after 2 s and when the 5 s grace ends, and every one of those fails.
+    const redial = (): void => {
+      for (const member of members) {
+        void dials.acquire(member, "line", { waitMs: DIAL_LIMITS.lineWaitMs }).then((grant) => {
+          if (grant.ok) dials.report(member, 4404);
+          return grant;
+        });
+      }
+    };
+    redial();
+    await clock.advance(2_000);
+    redial();
+    await clock.advance(3_000);
+    redial();
+    await clock.advance(DIAL_LIMITS.lineWaitMs);
+
+    dials.uplinkReturned(() => members, downSince);
+    await clock.advance(DIAL_LIMITS.settleMaxMs);
+    const lines: Grant[] = [];
+    for (const member of members) void dials.acquire(member, "line").then((grant) => lines.push(grant));
+    await clock.advance(0);
+    expect(lines.filter(granted)).toHaveLength(members.length);
+  });
+
+  test("what was dialed before the drop still counts", async () => {
+    const { clock, dials } = policy();
+    await fill(dials, 12);
+    await clock.advance(1_000);
+    dials.uplinkReturned(() => [], clock.now());
+    const next = dials.acquire("late", "push", { waitMs: 1_000 });
+    await clock.advance(1_000);
+    expect(await next).toEqual({ ok: false, reason: "budget" });
   });
 });
 

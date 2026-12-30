@@ -48,6 +48,9 @@ export interface Setup {
   readonly hostSuite?: HostSuite;
   /** What the client offers: the `"pq":1` opt-in, or a hybrid kind. */
   readonly clientSuite?: ClientSuite;
+  /** Both ends offer Noise-record batching. */
+  readonly recordBatching?: boolean;
+  readonly shapeGzip?: { client: boolean; host: boolean };
   readonly clientRandomness?: ClientFlightTestOptions;
   readonly hostRandomness?: HostFlightTestOptions;
 }
@@ -76,6 +79,8 @@ export function connect(setup: Setup = {}) {
     answerEarly: setup.answerEarly,
     timeoutMs: setup.timeoutMs,
     suite: setup.hostSuite,
+    recordBatching: setup.recordBatching,
+    shapeGzip: setup.shapeGzip?.host,
     testRandomness: setup.hostRandomness,
   });
   const initiator = secureLink(clientEnd, {
@@ -88,6 +93,8 @@ export function connect(setup: Setup = {}) {
     rekeyInterval: setup.rekey?.[0],
     timeoutMs: setup.timeoutMs,
     suite: setup.clientSuite,
+    recordBatching: setup.recordBatching,
+    shapeGzip: setup.shapeGzip?.client,
     testRandomness: setup.clientRandomness,
   });
   return { clientEnd, hostEnd, initiator, responder };
