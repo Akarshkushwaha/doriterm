@@ -81,7 +81,7 @@ export default function CodeFile({
     const handle = view.current;
     if (handle === null || from === undefined) return;
     handle.scrollTo({ type: "line", id: ITEM, lineNumber: from, align: "center" });
-  }, [from]);
+  }, [from, shown.name]);
 
   useEffect(() => {
     const handle = view.current;
@@ -89,7 +89,10 @@ export default function CodeFile({
     handle.scrollTo({ type: "line", id: ITEM, lineNumber: line, align: "center" });
     handle.setSelectedLines({ id: ITEM, range: { start: line, end: line } });
     const clear = setTimeout(() => markLines(handle, selected.current), REVEAL_MS);
-    return () => clearTimeout(clear);
+    return () => {
+      clearTimeout(clear);
+      if (view.current !== null) markLines(view.current, selected.current);
+    };
     // A file's new text (a reload) keeps the scroll the person left; a new line or another file reveals again.
   }, [line, shown.name]);
 
