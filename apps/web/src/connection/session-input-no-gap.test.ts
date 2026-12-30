@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
 import type { SecureSession } from "@doriface/crypto";
 import { HeldInput, HOLD_MS, type InputSink } from "../terminal/held-input.ts";
@@ -7,6 +7,9 @@ import { typingOf, typingStates } from "../terminal/typing-state.ts";
 import type { OpenConnection } from "./connect.ts";
 import { wireResume } from "./resume-wiring.ts";
 import { UnprovenLinks } from "./wake.ts";
+import { endingSession, endLines } from "../terminal/session-link.test-support.ts";
+
+afterAll(endLines);
 
 // #5183: two terminals share one session. Whatever is typed and pasted into them, and however the line breaks, each
 // program gets the beginning of it in order, once; and where something is missing, the person is told in that terminal.
@@ -216,6 +219,7 @@ function shared(id: string) {
       } as unknown as OpenConnection,
       { resuming: () => undefined, links },
     );
+    endingSession(connection);
     // A program that restarted meanwhile gets nothing typed for the one before it (use-terminal-attach.ts).
     for (const nth of [0, 1] as const) {
       if (held[nth] === null) continue;
