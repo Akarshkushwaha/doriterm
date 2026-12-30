@@ -132,7 +132,7 @@ describe("an order-preserving 270-400 ms jitter at a 70 ms typing cadence, 200 k
     expect(run.drawn).toBeGreaterThan(run.typedAfterFirstEcho * 0.75);
   });
 
-  // A space falls on the last column at 80, 100, 137 and 160 (#5728).
+  // In this text a space falls on the last column at 80 and 160 (#5728).
   test.each([80, 90, 97, 100, 110, 120, 137, 150, 160])(
     "%d columns, each wrap echoed as bash does it: nothing is withdrawn",
     (cols) => {
