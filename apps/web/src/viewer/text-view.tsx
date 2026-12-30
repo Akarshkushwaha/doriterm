@@ -1,6 +1,7 @@
-import type { ViewerState } from "@doriface/protocol/panels";
+import type { ViewerSelection, ViewerState } from "@doriface/protocol/panels";
 import { Spinner } from "@doriface/ui";
 import { type ReactNode, Suspense, lazy, useEffect, useMemo, useState } from "react";
+import type { CodeSelection } from "../code/code-file.tsx";
 import { LazyCodeFile } from "../code/lazy.tsx";
 import { isMarkdown, type ReadImage } from "./markdown-links.ts";
 import {
@@ -28,6 +29,12 @@ function Loading({ path }: { readonly path: string }) {
     </p>
   );
 }
+
+/** The pane's selection clipped to the file's lines; a selection that starts past the last line marks nothing. */
+const clipSelection = (selection: ViewerSelection | undefined, lines: number): CodeSelection | undefined =>
+  selection === undefined || selection.startLine > lines
+    ? undefined
+    : { startLine: selection.startLine, endLine: Math.min(selection.endLine, lines) };
 
 /** The line the pane's props point at (`scroll: { line }`), from 1; a pixel scroll is not a line. */
 const lineOf = (state: ViewerState | null): number | undefined =>
@@ -79,12 +86,15 @@ function useTextMode(path: string, state: ViewerState | null) {
   const markdown = isMarkdown(path);
   const line = lineOf(state);
   const find = state?.find;
+  const marked = state?.selection !== undefined;
   const [box, wide] = useBoxValue(({ width }) => width >= SPLIT_MIN_PX, false);
   const [chosen, setChosen] = useState<MarkdownMode | null>(null);
   const mode: MarkdownMode = markdown ? (chosen ?? (wide ? "split" : "preview")) : "source";
   useEffect(() => {
-    if (line !== undefined || (find ?? "") !== "") setChosen((current) => (current === "split" ? current : "source"));
-  }, [line, find]);
+    if (line !== undefined || (find ?? "") !== "" || marked) {
+      setChosen((current) => (current === "split" ? current : "source"));
+    }
+  }, [line, find, marked]);
   return { box, markdown, mode, setChosen, line, find };
 }
 
@@ -93,7 +103,8 @@ function useTextMode(path: string, state: ViewerState | null) {
  * the header, and a footer naming the language, encoding, line ending and line count. A Markdown file offers Source,
  * Split and Preview (Split when the pane is wide enough). Both load with the viewer, never at app start. The pane's
  * props steer it after it opens (#3195): `scroll.line` brings a line into view and marks it, `wrap` wraps long lines,
- * `find` marks matches, `fullWidth` lays the Markdown page across the pane; a Markdown page shows its source for a line or a find, since the page has no lines.
+ * `find` marks matches, `selection` marks lines until it is cleared (#5172), and `fullWidth` lays the Markdown page
+ * across the pane. A Markdown page shows its source for a line, a find or a selection, since the page has no lines.
  */
 export function TextView({
   path,
@@ -115,6 +126,13 @@ export function TextView({
   const shown = useMemo(() => text.replace(/\r?\n$/, ""), [text]);
   const { box, markdown, mode, setChosen, line, find } = useTextMode(path, control.state);
   const { wrap = false, fullWidth = false } = control.state ?? {};
+  // Keyed by its two numbers, so the mark is redrawn when the selection changes, not on every render.
+  const startLine = control.state?.selection?.startLine;
+  const endLine = control.state?.selection?.endLine;
+  const selection = useMemo(() => {
+    const range = startLine === undefined || endLine === undefined ? undefined : { startLine, endLine };
+    return clipSelection(range, lineCount(shown));
+  }, [startLine, endLine, shown]);
 
   const source = (
     <LazyCodeFile
@@ -123,6 +141,7 @@ export function TextView({
       wrap={wrap}
       {...(line === undefined ? {} : { line })}
       {...(find === undefined ? {} : { find })}
+      {...(selection === undefined ? {} : { selection })}
     />
   );
   const page = <LazyMarkdownView path={path} text={text} readImage={readImage} fullWidth={fullWidth} />;
