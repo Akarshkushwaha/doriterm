@@ -58,6 +58,42 @@ test("a text viewer marks the selected lines until the selection is cleared, and
   await expect(viewer.locator('[data-line="400"][data-selected-line="last"]')).toBeAttached();
   await expect(marked).toHaveCount(3);
 
+  // A start past the last line marks nothing.
+  setCoreDoc("herdr-app", layout({ path, selection: { startLine: 401, endLine: 402 } }));
+  await expect(marked).toHaveCount(0, { timeout: 10_000 });
+
   setCoreDoc("herdr-app", layout({ path }));
   await expect(marked).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("a selection includes the last real blank line before trailing newlines", async ({ page }) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "viewer-selection-blank-")));
+  const path = join(dir, "blank.ts");
+  writeFileSync(path, "first\nsecond\n\n");
+  setCoreDoc("herdr-app", layout({ path, selection: { startLine: 3, endLine: 3 } }));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const viewer = page.getByRole("region", { name: "blank.ts viewer" });
+  await expect(viewer.locator('[data-line="3"][data-selected-line]')).toBeAttached({ timeout: 15_000 });
+  await expect(viewer.locator("[data-line][data-selected-line]")).toHaveCount(1);
+});
+
+test("a new Markdown selection switches Preview back to Source", async ({ page }) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "viewer-selection-markdown-")));
+  const path = join(dir, "notes.md");
+  writeFileSync(path, "# First\n\nSecond line\n\nFourth line\n");
+  setCoreDoc("herdr-app", layout({ path, selection: { startLine: 2, endLine: 2 } }));
+
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto("/");
+  const viewer = page.getByRole("region", { name: "notes.md viewer" });
+  await expect(viewer.locator('[data-line="2"][data-selected-line]')).toBeAttached({ timeout: 15_000 });
+  await viewer.getByRole("button", { name: "Preview" }).click();
+  await expect(viewer.locator('[data-slot="viewer-markdown"]')).toBeVisible();
+
+  setCoreDoc("herdr-app", layout({ path, selection: { startLine: 4, endLine: 4 } }));
+  await expect(viewer.locator('[data-slot="viewer-text"] [data-line="4"][data-selected-line]')).toBeAttached({
+    timeout: 10_000,
+  });
 });

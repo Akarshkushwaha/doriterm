@@ -86,15 +86,16 @@ function useTextMode(path: string, state: ViewerState | null) {
   const markdown = isMarkdown(path);
   const line = lineOf(state);
   const find = state?.find;
-  const marked = state?.selection !== undefined;
+  const startLine = state?.selection?.startLine;
+  const endLine = state?.selection?.endLine;
   const [box, wide] = useBoxValue(({ width }) => width >= SPLIT_MIN_PX, false);
   const [chosen, setChosen] = useState<MarkdownMode | null>(null);
   const mode: MarkdownMode = markdown ? (chosen ?? (wide ? "split" : "preview")) : "source";
   useEffect(() => {
-    if (line !== undefined || (find ?? "") !== "" || marked) {
+    if (line !== undefined || (find ?? "") !== "" || startLine !== undefined || endLine !== undefined) {
       setChosen((current) => (current === "split" ? current : "source"));
     }
-  }, [line, find, marked]);
+  }, [line, find, startLine, endLine]);
   return { box, markdown, mode, setChosen, line, find };
 }
 
@@ -131,8 +132,8 @@ export function TextView({
   const endLine = control.state?.selection?.endLine;
   const selection = useMemo(() => {
     const range = startLine === undefined || endLine === undefined ? undefined : { startLine, endLine };
-    return clipSelection(range, lineCount(shown));
-  }, [startLine, endLine, shown]);
+    return clipSelection(range, lineCount(text));
+  }, [startLine, endLine, text]);
 
   const source = (
     <LazyCodeFile
