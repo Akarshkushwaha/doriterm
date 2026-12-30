@@ -1,11 +1,11 @@
 import { type Answerer, type AnswerResult, answerApproval, type ApprovalClock } from "./approval-answer.ts";
 import { CANCELS } from "./approval-claude-rows.ts";
 import { NO_KEY } from "./approval-cursor.ts";
-import { type ApprovalCore, liveScreen } from "./approval-live.ts";
+import { type ApprovalCore, liveScreen, whenDrawn } from "./approval-live.ts";
 import { type ApprovalMark, approvalKey, markApproval, screenHash } from "./approval-prompt.ts";
 import { MAX_TYPED_ANSWER, type PromptReply, replyKeys, replySteps, typedAnswer } from "./approval-reply.ts";
 import { personOnlyPrompt, personOnlyShown } from "./approval-sign-in.ts";
-import { readAnyPrompts, type ScreenPrompt } from "./approval-screen.ts";
+import { notDrawnYet, readAnyPrompts, type ScreenPrompt } from "./approval-screen.ts";
 import { isJsonObject } from "./json.ts";
 import { HcRpcError } from "./jsonrpc.ts";
 import { personAsked } from "./person-asked.ts";
@@ -108,6 +108,7 @@ function acceptable(terminal: Terminal, screen: string): ApprovalMark {
   if (!openedByAgent(terminal))
     throw persons("nothing the core keeps shows that an agent opened this terminal, so a person answers in it");
   if (personOnlyShown(screen)) throw persons("a sign-in, a password or the choice of an account is a person's");
+  if (notDrawnYet(screen)) throw new AcceptRefused("unread", `the change it asks about is not drawn yet; ${NOTHING}`);
   const mark = markApproval(terminal, screen);
   // Claude Code draws its first question a moment before its first word about itself.
   if (mark === undefined && terminal.status == null && readAnyPrompts(screen).length > 0)
@@ -280,7 +281,7 @@ export async function acceptPrompt(
   const { labels, text } = acceptance;
   if (text !== undefined && (typedAnswer(text) === undefined || text.length > MAX_TYPED_ANSWER))
     throw new AcceptRefused("usage", `the text is empty or longer than ${MAX_TYPED_ANSWER} characters; ${NOTHING}`);
-  const { terminal, screen } = await liveScreen(core, address);
+  const { terminal, screen } = await whenDrawn(() => liveScreen(core, address), pause);
   const approval = acceptable(terminal, screen);
   const reply = replyOf(approval.prompt, acceptance);
   if (reply === undefined) throw missing(approval.prompt, acceptance);
