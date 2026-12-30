@@ -8,7 +8,7 @@ const HINT = "ctrl+x r to report unwanted prompt";
 const NEW = "ctrl+x z to do something new";
 const PLAIN = "what this terminal asks cannot be read whole, so a person answers it; nothing was typed";
 const naming = (line: string): string =>
-  `what this terminal asks cannot be read whole: its last line "${line}" is not one Doriterm knows, so a person answers it; nothing was typed`;
+  `what this terminal asks cannot be read whole: its last line ${JSON.stringify(line)} is not one Doriterm knows, so a person answers it; nothing was typed`;
 
 const refusalOf = async (work: Promise<unknown>) => {
   const error = await work.then(
@@ -38,6 +38,22 @@ describe("a dialog whose last line alone is not known", () => {
     const read = machine(agents(), known);
     await read.accept(["Yes"]);
     expect(read.keys()).toEqual(["1"]);
+  });
+
+  test("a quote in it does not close the quotes around it", async () => {
+    const line = 'tab to amend · ctrl+x z to say "yes" · esc to cancel';
+    expect(await refusalOf(machine(agents(), withLast(BASH, line)).accept(["Yes"]))).toEqual([
+      "person_only",
+      naming(line),
+    ]);
+  });
+
+  test("it is cut between two characters, never inside one", async () => {
+    const line = `${"🙂".repeat(200)} · esc to cancel`;
+    expect(await refusalOf(machine(agents(), withLast(BASH, line)).accept(["Yes"]))).toEqual([
+      "person_only",
+      naming(`${"🙂".repeat(159)}…`),
+    ]);
   });
 
   test("it is told on one line, without control characters, and cut", async () => {
