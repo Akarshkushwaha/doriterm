@@ -3,7 +3,7 @@ import type { Axis } from "@doriface/protocol/layout";
 import { useShareFocusedPanel } from "./focused-panel.ts";
 import { guideStore } from "../pair/first-run-guide.ts";
 import { useMachineRuns } from "./use-machine-runs.ts";
-import { runParamsFor, type StartSpace } from "./new-terminal.ts";
+import { runParamsFor, type StartSpace, templateRun } from "./new-terminal.ts";
 import { PICKED, type Showing } from "./showing.ts";
 import type { PaneTarget } from "./use-layout.ts";
 import { chainedSplit, SplitChain } from "./split-chain.ts";
@@ -78,7 +78,7 @@ export function terminalCommands(
     runs.start(
       {
         ...besideView(),
-        ...(template === undefined ? {} : { argv: [template], name: template }),
+        ...(template === undefined ? {} : templateRun(template)),
       },
       // The first run's agent step completes once the terminal really started, not when it was asked for (#668).
       (address, how) => {
