@@ -248,6 +248,11 @@ describe("tabTitle", () => {
     ).toBe("lane doriterm-2670");
   });
 
+  test("a pane this app started from a template reads the template", () => {
+    const started = terminal({ name: "opened-a1b2c3d4e5f6", template: "reviewer", argv: ["sh", "-c", "review --all"] });
+    expect(tabTitle("", 1, undefined, started)).toBe("reviewer");
+  });
+
   test("a bare shell keeps its number even when renamed, and a program's window title alone names no tab (#2670, #466)", () => {
     expect(
       tabTitle("", 1, undefined, terminal({ argv: ["zsh", "-l"], labels: { "herdr.name": "deploy-check" } })),
@@ -317,11 +322,17 @@ describe("terminalTitle", () => {
   });
 
   test("internal handles never show: the program and folder stand in", () => {
-    for (const name of ["opened-a1b2c3d4e5f6", "restored-t12", "mv-x", "moved-y", "t42"])
+    for (const name of ["opened-a1b2c3d4e5f6", "restored-t12", "mv-x", "moved-y", "spawned-a1b2c3d4e5f6", "t42"])
       expect(terminalTitle(terminal({ name, argv: ["zsh"], title: "lo@box: ~/w" }))).toBe("zsh · doriface");
     expect(terminalTitle(terminal({ labels: { "herdr.name": "restored-t3" }, argv: ["htop"] }))).toBe(
       "htop · doriface",
     );
+  });
+
+  test("a template this app started goes by the template, as when it had that name", () => {
+    const started = { name: "opened-a1b2c3d4e5f6", template: "claude", argv: ["sh", "-c", "claude"] };
+    expect(terminalTitle(terminal(started))).toBe("claude");
+    expect(terminalTitle(terminal({ ...started, title: "Fix login" }))).toBe("Fix login");
   });
 
   test("the subtitle says what the agent does now, never its title a second time", () => {

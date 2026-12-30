@@ -75,6 +75,18 @@ export {
 } from "./approval-prompt.ts";
 export { livePrompt, liveScreen, readApproval, type ApprovalCore } from "./approval-live.ts";
 export { personAsked, terminalAsksPerson } from "./person-asked.ts";
+export {
+  acceptMarkOf,
+  markAccept,
+  acceptPrompt,
+  AcceptRefused,
+  checkAccept,
+  type AcceptCode,
+  type AcceptCore,
+  type AcceptMark,
+  type Acceptance,
+} from "./approval-accept.ts";
+export { openedByAgent } from "./terminal-opener.ts";
 export { readTodoProgress, readsTodos, type TodoProgress } from "./todo-screen.ts";
 export {
   answerApproval,

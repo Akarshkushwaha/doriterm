@@ -18,7 +18,7 @@ import { type GitFactsOf, shownGit } from "./git-facts.ts";
 import { TITLE_LABEL } from "./session-actions.ts";
 import { tellApart } from "./space-names.ts";
 import { tabShape, type TabShape } from "./tab-shape.ts";
-import { isHandle, tabName, terminalTitle } from "./display-name.ts";
+import { isHandle, startedAs, tabName, terminalTitle } from "./display-name.ts";
 
 export { byName, idOfMachine, isHandle, machineOf, tabName, terminalTitle };
 
@@ -112,7 +112,7 @@ export function tabTitleKey(terminal: Session): string {
   return laneName(terminal) ?? terminal.labels[TITLE_LABEL] ?? "";
 }
 
-/** The name a pane started with a command was given (`hc run --name X -- cmd`, a lane's); none for a bare shell. */
+/** What a pane started with a command goes by (`hc run --name X -- cmd`, a lane's, or its template); none for a bare shell. */
 function laneName(terminal: Terminal): string | undefined {
   // `env`, `exec` and the variables they set only wrap what runs: `env PS1='$ ' sh` is a bare shell, and so is no command.
   const [program, ...args] = commandWords(terminal.argv);
@@ -120,9 +120,7 @@ function laneName(terminal: Terminal): string | undefined {
     return undefined;
   const renamed = terminal.labels[TITLE_LABEL];
   if (renamed !== undefined && renamed !== "") return renamed;
-  const given =
-    terminal.name === undefined || terminal.name === null || isHandle(terminal.name) ? undefined : terminal.name;
-  return given === undefined || given === null || given === "" ? undefined : given;
+  return startedAs(terminal);
 }
 
 /**

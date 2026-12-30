@@ -1,11 +1,13 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, expect, jest, test } from "bun:test";
 import { type HcConnection, HcTimeoutError } from "@doriface/client";
 import { DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "../connection/settings.ts";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink } from "./held-input.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { endingSession, endLines, sessionLink } from "./session-link.test-support.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
 import { silentFrames } from "../connection/silent-frames.test-support.ts";
+
+afterAll(endLines);
 
 // store.ts builds the app's store from localStorage as it loads; bun has none, so an empty one stands in for that load.
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
@@ -180,6 +182,7 @@ async function openStore(links: UnprovenLinks) {
   await Promise.resolve();
   await Promise.resolve();
   expect(store.state.phase).toBe("open");
+  endingSession(core.connection);
   return { core, store };
 }
 

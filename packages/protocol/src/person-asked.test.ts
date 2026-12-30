@@ -35,6 +35,13 @@ describe("a permission or a plan on the screen", () => {
   });
 });
 
+test("a dialog of Claude Code that nobody has recorded yet is for a person, by the keys at its foot", () => {
+  const known = screen("2.1.356-200x120-trust-folder.txt");
+  const unknown = known.replace("Trust this folder?", "Do something new?");
+  expect(unknown).not.toBe(known);
+  expect(WORDS.map((status) => asked(status, unknown))).toEqual(WORDS.map(() => true));
+});
+
 const signIns = readdirSync(`${import.meta.dir}/testing/sign-in-screens`);
 
 describe("a sign-in on the screen", () => {
@@ -76,22 +83,13 @@ describe("a question to choose from", () => {
     prompts.CLAUDE_MULTI_SCREEN,
   ];
 
-  test("read whole, it takes an assistant's keys", () => {
+  test("takes no plain keys either, also read whole: an option is chosen by its label", () => {
     expect(whole.length).toBeGreaterThan(8);
-    for (const text of whole) expect(asked(claude(), text)).toBe(false);
-  });
-
-  test("the agent's word for something else stands against it", () => {
-    for (const kind of ["permission", "auth", "leave"])
-      for (const text of whole) expect(asked(claude({ kind }), text)).toBe(true);
+    for (const text of whole) expect(WORDS.map((status) => asked(status, text))).toEqual(WORDS.map(() => true));
   });
 
   test.each(recorded.filter((name) => name.includes("-ask-own-")))("%s: not read whole, it is for a person", (name) => {
     expect(WORDS.map((status) => asked(status, screen(name)))).toEqual(WORDS.map(() => true));
-  });
-
-  test("another agent showing it is not read by its own reader", () => {
-    for (const text of whole) expect(asked({ app: "omo", state: "blocked", kind: "question" }, text)).toBe(true);
   });
 
   test("shown only in part, it is for a person", () => {

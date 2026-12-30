@@ -130,6 +130,8 @@ export class ConnectionStore {
   readonly #place = new DialPlace();
   /** The last failure was a host's prepared answer that was out of date. */
   #outdated = false;
+  /** The attempt before this one was refused for its token, so another refusal is no restart that got in between (#5578). */
+  #tokenRefused = false;
   /** Unreachable-host streak and link stability between attempts (redial-streak.ts, doriterm#4095). */
   readonly #streak = new RedialStreak();
   /** Offline retry timer is paused because the page is hidden; wakes immediately (0 ms) on return. */
@@ -492,9 +494,12 @@ export class ConnectionStore {
     const settling =
       this.#settings.viewMember === true &&
       (error instanceof DeviceNotPairedError || ("code" in error && error.code === 4401));
-    // The desktop app's own host is asked for its current token before each retry (#515), so a refused one is not final.
-    const asksForToken = error instanceof LoopbackTokenError && this.#localHost !== null;
-    if (isFinal(error) && !settling && !asksForToken) {
+    // Refused for the token twice in a row: the person has to set the new one, so the screen says so instead of holding the
+    // workspace. It is dialed on all the same. The desktop app's own host is asked for its token before each retry (#515).
+    const tokenRefused = error instanceof LoopbackTokenError;
+    if (tokenRefused && this.#tokenRefused && this.#localHost === null) this.#stale = null;
+    this.#tokenRefused = tokenRefused;
+    if (isFinal(error) && !settling) {
       this.#stale = null;
       this.#set({ phase: "failed", error, retryInMs: null, retryAt: null, stale: null, ...dropped });
       return;

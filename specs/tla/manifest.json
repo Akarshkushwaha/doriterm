@@ -284,8 +284,8 @@
     {
       "id": "skill-agent-answer",
       "spec": "specs/tla/skill-agent-answer.tla.ts",
-      "watch": ["skills/doriterm/scripts/src/agents-answer.ts"],
-      "description": "The SDK's answer to a blocked terminal is taken, only for the words that were listed, and never reported closed while its question is open"
+      "watch": ["packages/protocol/src/approval-accept.ts", "packages/protocol/src/terminal-opener.ts"],
+      "description": "An option accepted by its label is pressed only in a terminal an agent opened, never on a sign-in, only on the prompt that was read, once across every client, and never reported accepted while that prompt stands"
     },
     {
       "id": "skill-ask-person",
