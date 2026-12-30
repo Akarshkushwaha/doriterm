@@ -1,5 +1,5 @@
-import { useCommittedRef } from "@doriface/ui";
 import { useCallback } from "react";
+import { useCommittedRef } from "./use-committed-ref.ts";
 
 /**
  * A function that stays the same object for the life of the component and calls the latest committed `callback`: for a

@@ -1,6 +1,6 @@
 import { base64urlDecode } from "@doriface/crypto";
 import type { HcConnection } from "@doriface/client";
-import { Button, ConfirmDialog, Notice } from "@doriface/ui";
+import { Button, ConfirmDialog, Notice, useNow } from "@doriface/ui";
 import { useState } from "react";
 import { connectionStore, useMeshMembers } from "../connection/store.ts";
 import { runsInstalled } from "../device/install.ts";
@@ -16,7 +16,6 @@ import { sortedMachines } from "./machine-choice.ts";
 import { MeshPicker } from "./mesh-picker.tsx";
 import { useNavigate } from "@tanstack/react-router";
 import { BrowserMemberList, RevokeCommand } from "./browser-members.tsx";
-import { useNow } from "../workspace/use-now.ts";
 
 export function RemovedMembership() {
   const { replacedAt } = useBrowserMembership();

@@ -107,6 +107,10 @@ async function screenReady(
  * A prompt that still stood after an answer (`stood` on its record) takes another one, but first an arrow: the program reads
  * its keys in order, so only once the arrow is seen to work was the answer before it read, and lost (approval-probe.ts).
  *
+ * The fences assume every client writing the document keeps live claims (`retained` in approval-records.ts). A client
+ * older than v0.1.23 trims it with `slice(-16)` and can evict a live claim after a fence's read (in step 2, before the
+ * screen reply), and this answer still presses on that read. The gap closes once no such client writes to the core.
+ *
  * `wallMs` is only shown to people. Two limits stay: a key already on the wire when its claim lapses, and someone
  * typing in the terminal itself; both need a conditional `terminal.keys` in hc (herdrdev/herdr-core#122).
  */

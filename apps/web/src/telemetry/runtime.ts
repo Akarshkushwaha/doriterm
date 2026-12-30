@@ -1,3 +1,4 @@
+import type { TelemetryBackend, TelemetryForgetAnswer } from "../device/telemetry-backend.ts";
 import { takeDialFallbacks } from "@doriface/relay-client";
 import { useSyncExternalStore } from "react";
 import { bootState } from "../connection/boot-state.ts";
@@ -11,12 +12,7 @@ import { browserStorage, guardedLocalStorage, keepsWrites } from "../storage/gua
 import { storageMarkStore } from "../storage/storage-mark.ts";
 import { type BrowserTelemetryBackend, browserTelemetryBackend, followOtherTabs } from "./browser-backend.ts";
 import { observeConnectionTelemetry, type TrackEvent } from "./connection-observer.ts";
-import {
-  type TelemetryBackend,
-  TelemetryConsentStore,
-  type TelemetryConsentSnapshot,
-  type TelemetryForgetAnswer,
-} from "./consent.ts";
+import { TelemetryConsentStore, type TelemetryConsentSnapshot } from "./consent.ts";
 import { DailyOnce } from "./daily-once.ts";
 import { browserTelemetryEnv, detectAppVersion, detectChannel, detectOsType } from "./environment.ts";
 import { clampCount, clampLatencyMs, meshOutcomeFromCloseCode, pairErrorFromCloseCode } from "./event-mapping.ts";

@@ -9,6 +9,7 @@ import {
   useToastManager,
   type WorkspaceTab,
   type Waiting,
+  focusInPlace,
 } from "@doriface/ui";
 import { Columns2, PanelLeft, PanelRight, Rows2 } from "lucide-react";
 import { registerChangesTab } from "../changes/register.tsx";
@@ -25,7 +26,7 @@ import { TOGGLE_INSPECTOR, useInspector } from "../inspector/use-inspector.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { actionChosen, runAction } from "../keys/dispatcher.ts";
 import { useActionKeys } from "../keys/use-action-keys.ts";
-import { useCoarsePointer, useWidthTier } from "../layout/width-tier.ts";
+import { useCoarsePointer, useWidthTier } from "../device/width-tier.ts";
 import { WORKTREES_TAB } from "../worktrees/worktrees-tab.tsx";
 import { DictateButton } from "../voice/dictate-button.tsx";
 import { useDictation } from "../voice/use-dictation.ts";
@@ -61,7 +62,7 @@ import { tabEntry } from "./tab-entry.ts";
 import { useAppActions, type SessionVerb } from "./use-app-actions.ts";
 import { useArrivalReady, workspaceSettled } from "./use-arrival-ready.ts";
 import { behindModal, useFocusSidebar } from "./use-focus-sidebar.ts";
-import { focusInPlace, SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
+import { SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
 import { useSidebarShown, useSidebarSize } from "./layout-store.ts";
 import { findTerminal, tabInstance } from "./layout-model.ts";
 import type { MachineIds } from "../layout/tab-keys.ts";

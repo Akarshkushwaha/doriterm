@@ -1,9 +1,9 @@
-import { type PeekBack, PeekContext } from "./peek-back.ts";
+import { type PeekBack, PeekContext } from "../transitions/peek-back.ts";
 import { MOTION, reducedMotion, useCommittedRef } from "@doriface/ui";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { LeaveCommit, useLeaveCommit } from "./leave-motion.ts";
-import { motionsOf } from "./motion-target.ts";
+import { LeaveCommit, useLeaveCommit } from "../transitions/leave-motion.ts";
+import { motionsOf } from "../transitions/motion-target.ts";
 import {
   COVERED_SHADE,
   coveredAt,
@@ -13,9 +13,9 @@ import {
   readArrival,
   runMotion,
   shade,
-} from "./push-motion.ts";
+} from "../transitions/push-motion.ts";
 
-export { COVERED_SHADE, PARALLAX } from "./push-motion.ts";
+export { COVERED_SHADE, PARALLAX } from "../transitions/push-motion.ts";
 
 /** A phone screen: what it draws, the identity it keeps across renders, and the screen its Back returns to. */
 export interface PhoneScreen {

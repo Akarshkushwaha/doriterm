@@ -3,7 +3,7 @@ import type { HcConnection } from "@doriface/client";
 import type { ReactNode } from "react";
 import type { ListedSpace, Session } from "./model.ts";
 import type { PanelActions } from "./pane-kinds.tsx";
-import type { PanelPlace, PhoneSection } from "./phone-route.ts";
+import type { PanelPlace, PhoneSection } from "../layout/phone-route.ts";
 import type { SpaceTab } from "./space-segment-memory.ts";
 import type { MachineIds } from "../layout/tab-keys.ts";
 import type { SessionVerb } from "./use-app-actions.ts";

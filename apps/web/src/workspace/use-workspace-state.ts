@@ -1,10 +1,10 @@
 import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
-import { useToastManager } from "@doriface/ui";
+import { useToastManager, useStableCallback } from "@doriface/ui";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { heldOffline } from "../connection/settings.ts";
 import { connectionStore } from "../connection/store.ts";
-import { useOnline } from "../pwa/use-online.ts";
+import { useOnline } from "../device/use-online.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { usePhoneRoute } from "./use-phone-route.ts";
 import { usePanelActions } from "./use-pane-actions.ts";
@@ -35,7 +35,6 @@ import { historyGaps } from "../terminal/history-gap-notice.ts";
 import { useForgetEndedNotes } from "../terminal/terminal-notes.ts";
 import { typingStates } from "../terminal/typing-state.ts";
 import { unsentInput } from "../terminal/unsent-notice.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
 import { type DropReason, useTypeAhead } from "./use-type-ahead.ts";
 
 type WorkspaceToasts = Pick<ReturnType<typeof useToastManager>, "add" | "close">;

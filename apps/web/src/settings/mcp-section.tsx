@@ -6,7 +6,7 @@ import { desktopPairOffer } from "../desktop/pair-bridge.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import { McpConnectDialog } from "./mcp-connect-dialog.tsx";
 import { clientName, mcpView, turnOffLine, type McpView } from "./mcp-view.ts";
-import { listRowClass } from "./row-classes.ts";
+import { listRowClass } from "../appearance/row-classes.ts";
 import { SwitchRow } from "./switch-row.tsx";
 
 const DESCRIPTION =

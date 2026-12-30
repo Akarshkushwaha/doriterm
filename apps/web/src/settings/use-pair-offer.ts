@@ -1,6 +1,6 @@
+import { useNow } from "@doriface/ui";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import type { DesktopPairAnswer, PairOfferRequest } from "../desktop/pair-bridge.ts";
-import { useNow } from "../workspace/use-now.ts";
 import { pairDeviceView, type PairDeviceView } from "./pair-device.ts";
 
 const POLL_MS = 1_000;

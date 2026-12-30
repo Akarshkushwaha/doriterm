@@ -1,6 +1,6 @@
 import type { MachineView, Terminal } from "@doriface/protocol";
 import { expect, test } from "bun:test";
-import { agentGroups } from "./sidebar-model.ts";
+import { agentGroups } from "../workspace/sidebar-model.ts";
 import { withReach } from "./reach.ts";
 
 const terminal = (address: string, state = "live"): Terminal => ({

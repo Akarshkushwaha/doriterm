@@ -19,7 +19,7 @@ import { currentPlatform } from "../keys/trigger.ts";
 import { download } from "./download.ts";
 import { ImportFileButton } from "./import-file-button.tsx";
 import { KeybindingRow } from "./keybinding-row.tsx";
-import { sectionStackClass } from "./row-classes.ts";
+import { sectionStackClass } from "../appearance/row-classes.ts";
 import { SettingsToolbar, Subgroup } from "./settings-layout.tsx";
 
 function ImportPreview({ parsed, onClose }: { readonly parsed: ParsedKeybinds; readonly onClose: () => void }) {
