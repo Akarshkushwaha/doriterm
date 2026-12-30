@@ -1,8 +1,8 @@
+import { machineOf } from "@doriface/protocol";
 import type { AvatarColor } from "@doriface/ui";
 import { AVATAR_COLORS } from "@doriface/ui";
 import { docSpaces } from "@doriface/protocol/layout";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { machineOf } from "./model.ts";
 import { assignColors, type AgentSort } from "./sidebar-model.ts";
 import { guardedLocalStorage } from "../storage/guarded.ts";
 import { LocalDocStore } from "../storage/local-doc.ts";

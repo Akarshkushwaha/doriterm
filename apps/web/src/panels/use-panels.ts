@@ -12,7 +12,7 @@ import {
   replaceAt,
   splitEvenly,
 } from "@doriface/protocol/layout";
-import { isJsonObject } from "@doriface/protocol";
+import { localOf, isJsonObject } from "@doriface/protocol";
 import {
   paneAddress,
   readUiDoc,
@@ -26,13 +26,7 @@ import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import { tabKey } from "../layout/view.ts";
 import { type TelemetryFeature, trackFeatureUsed } from "../telemetry/track.ts";
 import { VIEWER_MODS } from "../viewer/viewer-kind.ts";
-import {
-  localOf,
-  samePanelTarget,
-  TAB_NOT_TOLD_APART,
-  type LayoutPane,
-  type LayoutTab,
-} from "../workspace/layout-model.ts";
+import { samePanelTarget, TAB_NOT_TOLD_APART, type LayoutPane, type LayoutTab } from "../workspace/layout-model.ts";
 import { newTabWrite, transientSplitWrite, written } from "../workspace/pane-writes.ts";
 import type { MachineLayout } from "../workspace/use-layout-docs.ts";
 

@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import { useLines } from "../roster/line-wait.ts";
 import { useMachineName } from "../connection/attached-name.ts";
 import { useConnectionSettings } from "../connection/store.ts";
@@ -16,7 +17,7 @@ import { DictateButton } from "../voice/dictate-button.tsx";
 import { useDictation } from "../voice/use-dictation.ts";
 import { VoiceDock } from "../voice/voice-dock.tsx";
 import { KeepScreenOffline } from "./machine-offline.tsx";
-import { machineOf, type Session, terminalTitle } from "./model.ts";
+import { type Session, terminalTitle } from "./model.ts";
 import { useShown } from "./use-shown.ts";
 import { PackSheet } from "./pack-sheet.tsx";
 import { PhoneHeader } from "./phone-header.tsx";

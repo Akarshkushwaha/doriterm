@@ -1,6 +1,6 @@
+import { machineOf } from "@doriface/protocol";
 import type { TerminalRunParams, Terminal } from "@doriface/protocol";
 import { openingName } from "../terminal/opening-attach.ts";
-import { machineOf } from "./model.ts";
 import { HERDR_SPACE_LABEL } from "./placement.ts";
 
 /** The space a new terminal is started for: its folder, its machine, and its id in that machine's layout document. */
