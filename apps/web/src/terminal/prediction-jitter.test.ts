@@ -37,12 +37,18 @@ interface Measured {
  * the one before it, as `HcSocket.delay` would in a jittered, order-preserving mode; the echoes that have arrived by a
  * 16 ms frame are written together on that frame, as the output pacer writes them, and the predictor ticks every frame.
  */
-function jitteredRun(layout: { readonly cols: number; readonly startRow: number }): Measured {
+function jitteredRun(layout: {
+  readonly cols: number;
+  readonly startRow: number;
+  readonly seed?: number;
+  readonly bashWraps?: boolean;
+}): Measured {
   const h = harness();
   h.link.mode = "adaptive";
   h.screen.width = layout.cols;
+  h.screen.bashWraps = layout.bashWraps === true;
   h.screen.at = { row: layout.startRow, col: 0 };
-  const random = seeded(1439);
+  const random = seeded(layout.seed ?? 1439);
   const sentAt: number[] = [];
   const arrival: number[] = [];
   for (let index = 0; index < KEYS; index += 1) {
@@ -125,4 +131,16 @@ describe("an order-preserving 270-400 ms jitter at a 70 ms typing cadence, 200 k
     expect(run.resets).toBe(0);
     expect(run.drawn).toBeGreaterThan(run.typedAfterFirstEcho * 0.75);
   });
+
+  // A space falls on the last column at 80, 100, 137 and 160 (#5728).
+  test.each([80, 90, 97, 100, 110, 120, 137, 150, 160])(
+    "%d columns, each wrap echoed as bash does it: nothing is withdrawn",
+    (cols) => {
+      for (let seed = 1; seed <= 20; seed += 1) {
+        const run = jitteredRun({ cols, startRow: 0, seed, bashWraps: true });
+        expect([seed, run.judgements]).toEqual([seed, []]);
+        expect(run.drawn).toBeGreaterThan(run.typedAfterFirstEcho * 0.75);
+      }
+    },
+  );
 });

@@ -187,6 +187,7 @@ export class Predictor {
     const cursor = screen.cursor();
     const { row, col } = cursor;
     const move = this.#beforeMove;
+    if (move === null) this.#leaveWrapped(row);
     const returned = move?.cursor.row === row && col < move.cursor.col;
     // A wrap can put predictions ahead of the host. Keep them until it catches up or moves above the wrap.
     const waiting = (each: Prediction): boolean => each.wrapFrom !== null && each.wrapFrom <= row && each.row > row;
@@ -309,6 +310,20 @@ export class Predictor {
       if (waiting.length !== this.#predictions.length) this.#predictions = waiting;
     }
     this.#gate.update(sendInterval(this.#rtt.estimate?.srtt), this.#predictions.length > 0);
+  }
+
+  /**
+   * The host is past a wrap: what still waits in the row above, up to its last column, is blanks that show already. Their
+   * echo proves nothing (`credit`), but the cursor beyond them does, so they go without a judgement (#5728).
+   */
+  #leaveWrapped(row: number): void {
+    const { screen } = this.#sources;
+    const next = this.#predictions.findIndex((each) => each.row !== row - 1);
+    const above = next === -1 ? this.#predictions : this.#predictions.slice(0, next);
+    const last = above.at(-1);
+    if (last === undefined || last.col + last.width !== screen.cols()) return;
+    if (above.every((each) => shows(screen.cell(each.row, each.col), each.text, each.width)))
+      this.#predictions = this.#predictions.slice(above.length);
   }
 
   #confirm(prediction: Prediction, now: number): void {
