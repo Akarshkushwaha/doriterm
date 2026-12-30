@@ -1,5 +1,5 @@
 import { MOTION, type MotionTiming } from "@doriface/ui";
-import type { PointerKind } from "../layout/pointer-kind.ts";
+import type { PointerKind } from "./pointer-kind.ts";
 import type { HoldSignal } from "../terminal/grid-hold.ts";
 import { Listeners } from "../storage/listeners.ts";
 

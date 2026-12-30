@@ -199,12 +199,6 @@
   "apps/web/e2e/worker-host.hc.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
-  "apps/web/src/approval/approval-overlay.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/approval/use-approval.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/connection/direct-budget.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
@@ -220,14 +214,8 @@
   "apps/web/src/desktop/bridge.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/desktop/local-files.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/desktop/local-host.ts": {
     "eslint/no-restricted-imports": 3
-  },
-  "apps/web/src/desktop/telemetry-bridge.ts": {
-    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/files/phone-files-place.ts": {
     "eslint/no-restricted-imports": 1
@@ -271,12 +259,6 @@
   "apps/web/src/push/use-push-presence.ts": {
     "eslint/no-restricted-imports": 1
   },
-  "apps/web/src/roster/doc-calls.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/roster/use-machines.ts": {
-    "eslint/no-restricted-imports": 2
-  },
   "apps/web/src/terminal/file-send.ts": {
     "eslint/no-restricted-imports": 1
   },
@@ -290,9 +272,6 @@
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/terminal/terminal-links.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/terminal/terminal-view.tsx": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/terminal/use-machine-line.ts": {

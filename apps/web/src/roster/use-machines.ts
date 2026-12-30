@@ -1,3 +1,4 @@
+import type { Session } from "./session.ts";
 import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal, TerminalRunParams } from "@doriface/protocol";
@@ -7,8 +8,7 @@ import { MACHINE_REFRESH_MS } from "./roster.ts";
 import { useRoster } from "./use-roster.ts";
 import { graceEnds, graceViews } from "./machine-grace.ts";
 import { machineEntries, type MachineEntry } from "./machine-entries.ts";
-import type { Session } from "../workspace/model.ts";
-import { withReach } from "../workspace/reach.ts";
+import { withReach } from "./reach.ts";
 import { useMachineName } from "../connection/attached-name.ts";
 
 export { MACHINE_REFRESH_MS };

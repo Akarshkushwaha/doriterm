@@ -21,7 +21,7 @@ import { answersFromAnotherMachine } from "../approval/answerer.ts";
 import { ResizeVeil } from "./resize-veil.tsx";
 import { DIVIDER_DRAG } from "../layout/pane-resizing.ts";
 import { WINDOW_RESIZE } from "../layout/window-resize.ts";
-import { LAYOUT_MOVE } from "../workspace/layout-motion.ts";
+import { LAYOUT_MOVE } from "../layout/layout-motion.ts";
 import { handBack } from "./hand-back.ts";
 import { useScreenAwake } from "../device/keep-awake.ts";
 import { rendererOptions } from "../ghostty/render-options.ts";

@@ -1,3 +1,4 @@
+import type { Session } from "../roster/session.ts";
 import {
   folderSpaceName,
   type JsonObject,
@@ -13,7 +14,6 @@ import { spaceKey, tabKey } from "../layout/view.ts";
 import { byName, idOfMachine } from "../roster/machine-entries.ts";
 import { agentKind, commandWords } from "./agent-kind.ts";
 import { agentStatus } from "./attention.ts";
-import type { Session } from "./attention.ts";
 import { type GitFactsOf, shownGit } from "./git-facts.ts";
 import { TITLE_LABEL } from "./session-actions.ts";
 import { tellApart } from "./space-names.ts";
