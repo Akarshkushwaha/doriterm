@@ -4,7 +4,7 @@ import { type JsonValue, MESH_STATUS_DOC, PAIRED_DEVICES_DOC, type RecentPairing
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PairingNotices } from "./recent-pairings.tsx";
-import { toldPairings } from "./told-pairings.ts";
+import { pairingChanges, toldPairings } from "./told-pairings.ts";
 
 const NOW = new Date("2026-11-03T12:00:00.000Z");
 const status = meshStatus(meshFixture(NOW).sources, NOW);
@@ -50,6 +50,30 @@ test("a device or an assistant paired with another member of the mesh is told he
   if (there === undefined) throw new Error("no pairing on the other member");
   const html = renderToStaticMarkup(<PairingNotices doc={there.doc} machine={there.machine} onDisconnect={null} />);
   expect(html).toContain("An assistant that calls itself &quot;claude&quot; was paired with build-box<");
+});
+
+test("remote status changes cost no pairing reads; local membership and either device list still refresh", async () => {
+  const source = calls({ [MESH_STATUS_DOC]: status });
+  const asked: string[] = [];
+  const reads: Promise<unknown>[] = [];
+  const changed = pairingChanges(() => {
+    reads.push(
+      toldPairings({
+        machines: source.machines,
+        doc: (name, on) => {
+          if (on !== undefined) asked.push(on);
+          return source.doc(name, on);
+        },
+      }),
+    );
+  });
+  for (let version = 1; version <= 40; version++) changed("build-box", MESH_STATUS_DOC, version);
+  expect(reads).toHaveLength(0);
+  changed(null, MESH_STATUS_DOC, 1);
+  changed(null, PAIRED_DEVICES_DOC, 1);
+  changed("build-box", PAIRED_DEVICES_DOC, 1);
+  await Promise.all(reads);
+  expect(asked.filter((name) => name === "build-box")).toHaveLength(3);
 });
 
 test("a computer in no mesh tells of its own pairings only", async () => {
