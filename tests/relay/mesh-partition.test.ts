@@ -18,7 +18,11 @@ const HEAL_MS = 15 * 60_000 + 60_000;
  * "Dialing"). The joins before the heal spend them, and a found change is listed within 60 s only when a host has room
  * for the lines and adds that the heal asks of it.
  */
-const { windowMs: WINDOW_MS } = DIAL_LIMITS;
+const { windowMs: WINDOW_MS, probeFirstMs, probeMaxMs } = DIAL_LIMITS;
+/** What the clocks a time went through may differ by. */
+const CLOCK_MS = 1_000;
+/** How long a host waits after so many misses in a row (section 8.2). */
+const waitAfter = (misses: number): number => Math.min(probeFirstMs * 2 ** (misses - 1), probeMaxMs);
 const SPENT_AT_HEAL = 4;
 /** A change that was found is listed within this time (section 8.2). */
 const LISTED_MS = 60_000;
@@ -124,6 +128,8 @@ scenario(
       // The view can be one long before the last line is up: records reach a host through any other, while two hosts
       // that missed each other still wait for their own next probe (#5404). Each says when that is.
       const waits = await probesAhead(hosts);
+      // A host that announces a later time than its own misses give is wrong, and would only make this test wait longer.
+      expect(waits.filter(({ misses, at }) => at - Date.now() > waitAfter(misses) + CLOCK_MS)).toEqual([]);
       const last = Math.max(Date.now(), ...waits.map(({ at }) => at));
       const said = waits.map(
         ({ line, misses, at }) => `\n  ${line}: ${misses} misses, next try ${new Date(at).toISOString()}`,
