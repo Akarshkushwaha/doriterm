@@ -34,6 +34,8 @@ export interface MarkedInputEvents {
   readonly renew: () => void;
   /** Whether the person's last input here has no answer yet. */
   readonly unanswered: () => boolean;
+  /** Whether their last key has none. */
+  readonly unansweredKey: () => boolean;
 }
 
 /** A line taken for dead is asked this often while something waits for it. */
@@ -234,8 +236,8 @@ export class MarkedInput {
       // The page's own is asked again as the line goes on (HostWatch.movesAgain).
       if (!own) this.#clock().forget();
     }
-    // The end of the page's own connection tells by itself.
-    if (own && news === "failed") return;
+    // The end of the page's own connection tells by itself, and until then a paste still arrives whole.
+    if (own && (news === "failed" || !events.unansweredKey())) return;
     doubt();
     // What waits tries again, and with that asks again.
     if (news === "failed" && this.#dead?.stream === stream) setTimeout(go, DEAD_ASK_MS);

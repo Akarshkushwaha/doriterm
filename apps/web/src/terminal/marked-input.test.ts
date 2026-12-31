@@ -131,6 +131,7 @@ function rig(machine: string | undefined) {
     doubt: () => held.ended(),
     renew: renewViewer,
     unanswered: () => held.unanswered,
+    unansweredKey: () => held.unansweredKey,
   };
   const unwatch = held.watch();
   const leave = marks.watch(events);
@@ -1302,9 +1303,11 @@ async function silentHere() {
   const it = rig(undefined);
   it.held.send("a");
   await it.answer(near);
+  // The question behind it goes out.
+  jest.advanceTimersByTime(20);
   await it.answer(near);
   it.held.send("b");
-  jest.advanceTimersByTime(11 * S);
+  jest.advanceTimersByTime(12 * S);
   return it;
 }
 
@@ -1384,4 +1387,20 @@ test("a refusal that does not say from where on leaves the doubt as it is (#5149
   const it = await silentHere();
   it.ended({ by: "core", reason: "late_input" });
   expect(it.why()).toBe("unknown");
+});
+
+test("a silence behind a paste alone holds nothing, since it still arrives, and a key typed then waits (#5149)", async () => {
+  const it = rig(undefined);
+  it.held.send("a");
+  await it.answer(near);
+  jest.advanceTimersByTime(20);
+  await it.answer(near);
+  it.held.send("pasted", "paste");
+  jest.advanceTimersByTime(12 * S);
+  const sent = it.took.length;
+  it.held.send("b");
+  expect([it.held.held, it.took.length]).toEqual([false, sent]);
+  await it.answer(near);
+  await it.answer(near);
+  expect(it.took.slice(sent)).toEqual([`1 ${NEAR} b`]);
 });

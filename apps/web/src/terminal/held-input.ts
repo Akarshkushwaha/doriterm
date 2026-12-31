@@ -141,6 +141,8 @@ export class HeldInput {
     readonly machine: string | undefined;
     readonly nth: number;
     readonly waited: number;
+    /** The number of the last key: a paste may arrive late. */
+    readonly key: number;
   } | null = null;
   /** When Ctrl+C was asked for that has not gone out. It is for the program that ran then, never for a new one. */
   #interruptAt: Moment | undefined;
@@ -395,6 +397,12 @@ export class HeldInput {
     return last !== null && !last.session.arrived(last.nth, last.machine);
   }
 
+  /** The same of the last key. */
+  get unansweredKey(): boolean {
+    const last = this.#last;
+    return last !== null && !last.session.arrived(last.key, last.machine);
+  }
+
   /**
    * The program is lost while its terminal may get another one. It can have ended before what waited here was written, or
    * before what the page had written went out once more behind a break. The core drops both, so unanswered they may not
@@ -431,15 +439,22 @@ export class HeldInput {
     // What was refused never ran, so it is not called late. What was typed before it did run.
     this.#told(refused?.nth ?? 0);
     if (refused?.pasteOpen === true) this.#typing.set({ pasteOpen: true });
-    const { hold } = this.#typing.get();
-    if (told && hold === null) return;
-    // The doubt was about this: what lies before the refusal ran, and what is refused did not.
-    if (told && refused !== null && hold?.why === "unknown") this.#typing.set({ hold: { ...hold, why, since: null } });
+    if (told && !this.held) return;
+    if (told && refused !== null) this.#knownOf(why);
     if (refused === null) this.#stop(why);
     else this.#stop(why, refused.started, refused.what);
     this.#release();
     this.pending.length = 0;
     this.#hold?.dropped("expired", undefined);
+  }
+
+  /**
+   * What was in doubt when the terminal was held did not reach it from some input on, and what lies before that did: the
+   * notice says so.
+   */
+  #knownOf(why: Hold["why"]): void {
+    const { hold } = this.#typing.get();
+    if (hold?.why === "unknown") this.#typing.set({ hold: { ...hold, why, since: null } });
   }
 
   /** What input waited for may be there: the host's clock was read. */
@@ -528,8 +543,9 @@ export class HeldInput {
       // One typed on the keyboard went out: the button's must not follow it, nor may the notice say that none was sent.
       if (this.held && isInterrupt(textOf(data))) this.#endInterrupt(null);
       const nth = session.inputs;
-      const before = this.#last?.session === session ? this.#last.waited : 0;
-      this.#last = { session, machine, nth, waited: waited === true ? nth : before };
+      const before = this.#last?.session === session ? this.#last : { waited: 0, key: 0 };
+      const last = { waited: waited === true ? nth : before.waited, key: kind === "key" ? nth : before.key };
+      this.#last = { session, machine, nth, ...last };
       this.#typing.set({ lineBegun: lineBegunAfter(textOf(data), lineBegun) });
       if (kind === "key" && isSignal(textOf(data))) this.#keepApart("signal");
     }
@@ -538,6 +554,7 @@ export class HeldInput {
 
   /** What became of input already written; when the host never got it, nothing typed behind it is sent either. */
   readonly #notSent: InputNotices["notSent"] = (lineBegun) => {
+    if (this.#last === null) this.#knownOf("not sent");
     this.#stop("not sent", lineBegun);
     // That is told now. Another terminal's input may still be on its way ahead of where the session ended.
     this.#last = null;
