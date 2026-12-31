@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
 import { HcRpcError } from "@doriface/protocol";
-import { HostClock, HostClocks } from "./host-clock.ts";
+import { HostClock, HostClocks, type Stood } from "./host-clock.ts";
 import { momentNow } from "./moment.ts";
 
 beforeEach(() => void jest.useFakeTimers());
@@ -317,11 +317,11 @@ test("how long a clock stood still is never said too short, whenever in the two 
 });
 
 const NOT_KNOWN = { atMostMs: Number.POSITIVE_INFINITY, surely: false };
-for (const [what, then] of [
+for (const [what, then, known = NOT_KNOWN] of [
   ["its line is gone", async (it) => (it.questions.at(-1)?.reject(rpcError("unavailable")), settled())],
-  ["the connection ends", async (it) => (it.clock.end(), settled())],
+  ["the connection ends", async (it) => (it.clock.end(), settled()), { ...NOT_KNOWN, over: true }],
   ["another core answers", async (it) => it.answer({ v: 1, core: "22d1f2a3b4c5d6e7", now: 63_000 })],
-] as [string, (it: ReturnType<typeof rig>) => Promise<void>][])
+] as [string, (it: ReturnType<typeof rig>) => Promise<void>, Stood?][])
   test(`how long the clock stood still is asked, and ${what}: nobody knows, and whoever asked hears that`, async () => {
     const it = rig();
     await answered(it, 20, 50_000);
@@ -329,7 +329,7 @@ for (const [what, then] of [
     jest.advanceTimersByTime(13_000);
     const stood = it.clock.stoodFor(key);
     await then(it);
-    expect(await stood).toEqual(NOT_KNOWN);
+    expect(await stood).toEqual(known);
   });
 
 test("a clock never read before the key: nobody knows how long it stood still", async () => {
