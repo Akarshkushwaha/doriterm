@@ -2,7 +2,7 @@ import { type MachineView, type MeshReplacedMachine, replacedMachineText } from 
 import type { Clock } from "./clock.ts";
 import type { HcMachines } from "./hc-machines.ts";
 import { fallbacks } from "@doriface/mesh";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 import { machinesOf } from "./mesh-view.ts";
 import { type AddReservation, BUDGET_REFUSAL, reservedAdd, SETTLING } from "./line-grants.ts";

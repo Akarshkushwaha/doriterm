@@ -11,7 +11,7 @@ import { Gossip, type GossipOptions } from "./gossip.ts";
 import type { HcMachines } from "./hc-machines.ts";
 import { LineGrants } from "./line-grants.ts";
 import { Reconciler } from "./reconciler.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 
 export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   readonly machines: HcMachines;

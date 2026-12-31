@@ -6,7 +6,7 @@ import type { ByteLink, HostIdentity } from "@doriface/crypto";
 import type { Signed } from "@doriface/mesh";
 import { join } from "node:path";
 import type { MeshStore } from "../state/mesh.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { Clock, Random } from "./clock.ts";
 import type { FormatAnswers } from "./format-answers.ts";
 import { type HcControl, type HcMachines, type HcTarget, openHcControl } from "./hc-machines.ts";

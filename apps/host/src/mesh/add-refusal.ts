@@ -1,5 +1,5 @@
 import { HcRpcError } from "@doriface/protocol";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 
 /** What the reconciler does after herdr refused a mesh line's `machine.add` under one name (design section 8.1). */
 export type AddRefusal =

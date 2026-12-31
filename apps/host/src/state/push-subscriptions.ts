@@ -1,7 +1,7 @@
 import { type PushPrefs, type PushSubscriptionKeys, parsePushClientLine } from "@doriface/protocol";
 import { join } from "node:path";
-import { ensureStateDir, isRecord, readJson, writePrivateJson } from "../state/files.ts";
-import { withStateLock } from "../state/lock.ts";
+import { ensureStateDir, isRecord, readJson, writePrivateJson } from "./files.ts";
+import { withStateLock } from "./lock.ts";
 
 const FILE = "push-subscriptions.json";
 /** A device holds one subscription per browser profile; a few cover its profiles and installed apps. */
