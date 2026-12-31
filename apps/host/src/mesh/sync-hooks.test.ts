@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { viewOf } from "@doriface/mesh";
 import { MeshCommands } from "./commands.ts";
 import { NOT_ASKED, READY } from "./format-readiness.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { Reconciler } from "./reconciler.ts";
 import { syncHooks } from "./sync-hooks.ts";
 import { NOT_RUNNING } from "./live-facts.ts";

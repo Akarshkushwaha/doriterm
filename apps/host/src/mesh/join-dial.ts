@@ -24,7 +24,7 @@ import type { RelayUsage } from "../relay/relay-usage.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defaultStateDir } from "../state/files.ts";
-import type { AuthorizeIndex } from "./authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import { runsFromSource } from "./program.ts";
 import { powerShellQuote, shellQuote } from "./via.ts";
 import { confirmFingerprint, fingerprintGiven } from "../connect/dial.ts";

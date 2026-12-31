@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOOPBACK_OWNER, MAX_PER_OWNER, SubscriptionStore } from "./subscriptions.ts";
+import { LOOPBACK_OWNER, MAX_PER_OWNER, SubscriptionStore } from "./push-subscriptions.ts";
 
 const dirs: string[] = [];
 afterEach(() => {

@@ -26,7 +26,7 @@ import {
 import { deliverPush, type PushFetch, pushEndpointAllowed } from "./deliver.ts";
 import { readNotice, type Schedule } from "./notice-read.ts";
 import { type NoticeEntry, NoticeBook } from "./notices.ts";
-import { LOOPBACK_OWNER, type StoredSubscription, type SubscriptionStore } from "./subscriptions.ts";
+import { LOOPBACK_OWNER, type StoredSubscription, type SubscriptionStore } from "../state/push-subscriptions.ts";
 import type { VapidKey } from "./web-push.ts";
 import type { UsageRecorder } from "../telemetry/usage-counts.ts";
 

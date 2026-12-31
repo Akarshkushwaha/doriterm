@@ -108,29 +108,14 @@
   "apps/host/src/state/ack-cover.test.ts": {
     "doriterm-testing/no-flake-masking": 2
   },
-  "apps/host/src/state/client-session-record.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/host/src/state/known-hosts.test.ts": {
     "doriterm-testing/no-flake-masking": 2
   },
   "apps/host/src/state/lock.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
-  "apps/host/src/state/mesh-cleanup.ts": {
-    "eslint/no-restricted-imports": 2
-  },
-  "apps/host/src/state/mesh-file.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/host/src/state/mesh-records.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/host/src/state/mesh-transact.test.ts": {
     "doriterm-testing/no-flake-masking": 1
-  },
-  "apps/host/src/state/mesh.ts": {
-    "eslint/no-restricted-imports": 1
   },
   "apps/host/src/state/pairing-store.test.ts": {
     "doriterm-testing/no-flake-masking": 1

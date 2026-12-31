@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "@doriface/protocol";
 import { ATTACHED_DOC } from "./attached-doc.ts";
 import { ATTACHED_GRACE_MS, ATTACHED_POLL_MS, AttachedMirror } from "./attached-mirror.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 import type { DocStore } from "./status-doc.ts";
 import { ATTACHED_ADD_LIMITS } from "./attached-pacing.ts";

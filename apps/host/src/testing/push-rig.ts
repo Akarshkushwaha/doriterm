@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { decryptPushBody, type ReceiverKeys, receiverKeys } from "./push-receiver.ts";
 import type { PushFetch } from "../push/deliver.ts";
 import { type PushCore, PushService } from "../push/push-service.ts";
-import { SubscriptionStore } from "../push/subscriptions.ts";
+import { SubscriptionStore } from "../state/push-subscriptions.ts";
 import { loadVapidKey } from "../push/vapid-key.ts";
 
 export const HOST_ID = "abcdefghijklmnopqrstuvwxyz";

@@ -16,7 +16,7 @@ import {
 import { HELLO_REQUEST_LINE, PAIRING_OUTDATED_LINE, pairingRefusedLine, pairingWaitLine } from "@doriface/client";
 import type { SessionClass } from "@doriface/relay-client";
 import { type PlanPolicy, requireFeature, requireWithin } from "@doriface/policy";
-import type { AuthorizeIndex } from "../mesh/authorize-index.ts";
+import type { AuthorizeIndex } from "../state/authorize-index.ts";
 import { REMOVED_READING } from "../mesh/roster-removal.ts";
 import type { DeviceStore } from "../state/devices.ts";
 import type { McpSwitch } from "../state/mcp-switch.ts";
