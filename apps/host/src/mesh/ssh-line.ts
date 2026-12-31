@@ -13,6 +13,8 @@ const GIVE_UP: Partial<
 > = {
   // TCP_USER_TIMEOUT
   linux: { library: "libc.so.6", option: 18, unitMs: 1 },
+  // TCP_RXT_CONNDROPTIME
+  darwin: { library: "libSystem.B.dylib", option: 0x80, unitMs: 1_000 },
 };
 
 /** Whether this system can cut a line off that has fallen silent. */

@@ -21,5 +21,8 @@ test("any other goes through the host's own program, whatever its path holds (#5
 });
 
 test("a system that cannot cut a silent line off keeps ssh as it was (#5322)", () => {
-  expect(ownLineOptions(PLAIN, "/host", "freebsd")).toBeNull();
+  // Windows has such a setting too; that it cuts a silent line off is not shown yet.
+  expect(
+    ["win32", "linux", "darwin"].map((each) => ownLineOptions(PLAIN, "/host", each as NodeJS.Platform) === null),
+  ).toEqual([true, false, false]);
 });
