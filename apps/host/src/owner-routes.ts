@@ -1,3 +1,4 @@
+import { field } from "./rpc-lines.ts";
 import { parsePairingLink } from "@doriface/crypto";
 import { JoinRefused } from "@doriface/mesh/join";
 import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
@@ -44,8 +45,8 @@ export interface MeshRevokeRoute {
 export function revokeAskOf(
   body: unknown,
 ): { readonly member: string; readonly expect?: readonly string[] } | { readonly error: string } {
-  const member = typeof body === "object" && body !== null ? Reflect.get(body, "member") : undefined;
-  const expect = typeof body === "object" && body !== null ? Reflect.get(body, "expect") : undefined;
+  const member = field(body, "member");
+  const expect = field(body, "expect");
   if (typeof member !== "string" || member === "" || member.length > 128) return { error: "member must be a name" };
   if (expect === undefined) return { member };
   if (!Array.isArray(expect) || !expect.every((id): id is string => typeof id === "string"))
@@ -68,8 +69,8 @@ const MAX_LINK_LENGTH = 2048;
 export function machineInviteOf(
   body: unknown,
 ): { readonly link: string; readonly name?: string } | { readonly error: string } {
-  const link = typeof body === "object" && body !== null ? Reflect.get(body, "link") : undefined;
-  const name = typeof body === "object" && body !== null ? Reflect.get(body, "name") : undefined;
+  const link = field(body, "link");
+  const name = field(body, "name");
   if (typeof link !== "string" || link.length > MAX_LINK_LENGTH) return { error: "link must be a mesh invite link" };
   if (name !== undefined && typeof name !== "string") return { error: "name must be a string" };
   try {
@@ -192,7 +193,7 @@ export function mountOwnerRoutes(
     app.get("/v1/mcp", pairGate, (c) => c.json(mcpSurface.state()));
     app.put("/v1/mcp", pairGate, async (c) => {
       const body: unknown = await c.req.json().catch(() => undefined);
-      const enabled = typeof body === "object" && body !== null ? Reflect.get(body, "enabled") : undefined;
+      const enabled = field(body, "enabled");
       if (typeof enabled !== "boolean") return c.json({ error: "enabled must be true or false" }, 400);
       return c.json(await mcpSurface.set(enabled));
     });
@@ -218,9 +219,9 @@ export function mountOwnerRoutes(
     });
     app.post("/v1/telemetry/forget", pairGate, async (c) => {
       const body: unknown = await c.req.json().catch(() => ({}));
-      const rotate = typeof body === "object" && body !== null && Reflect.get(body, "rotate") === true;
-      const localOnly = typeof body === "object" && body !== null && Reflect.get(body, "localOnly") === true;
-      const endpointRaw = typeof body === "object" && body !== null ? Reflect.get(body, "endpoint") : undefined;
+      const rotate = field(body, "rotate") === true;
+      const localOnly = field(body, "localOnly") === true;
+      const endpointRaw = field(body, "endpoint");
       if (endpointRaw !== undefined && typeof endpointRaw !== "string") {
         return c.json({ error: "endpoint must be a string" }, 400);
       }

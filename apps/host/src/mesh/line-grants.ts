@@ -1,5 +1,6 @@
 import { type ByteLink, closeCodeOf } from "@doriface/crypto";
 import { HcRpcError } from "@doriface/protocol";
+import { messageOf } from "./add-refusal.ts";
 import type { HcMachines } from "./hc-machines.ts";
 import { type Clock, monotonicClock } from "./clock.ts";
 import { dialFailure } from "./dial-outcome.ts";
@@ -166,7 +167,7 @@ export class LineGrants {
       return {
         ok: false,
         code: code ?? 4404,
-        reason: `${member.name}: ${error instanceof Error ? error.message : String(error)}`,
+        reason: `${member.name}: ${messageOf(error)}`,
       };
     }
   }

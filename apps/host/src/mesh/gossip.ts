@@ -80,6 +80,7 @@ export class Gossip implements SyncHost {
   /** Revoked members whose released revoke push did not get through yet: retried as a revoke push when they are due. */
   readonly #revokeOwed = new Set<string>();
   #view: MeshView;
+  #stopped = false;
 
   constructor(options: GossipOptions) {
     this.#options = options;
@@ -155,10 +156,15 @@ export class Gossip implements SyncHost {
   }
 
   stop(): void {
+    this.#stopped = true;
     this.#sweeps.stop();
     this.#revokedLast.stop();
     this.#claims.stop();
     for (const session of this.#sessions.values()) session.close(1000, "host stopping");
+  }
+
+  get stopped(): boolean {
+    return this.#stopped;
   }
 
   records(): readonly Signed[] {

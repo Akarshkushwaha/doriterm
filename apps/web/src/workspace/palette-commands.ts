@@ -82,7 +82,7 @@ export function paletteCommands(source: PaletteSource): Command[] {
   ];
 }
 
-/** The palette's `spaceOf`: the first listed space showing an address, as the sidebar resolves it (#1486). */
+/** The palette's `spaceOf`: the first listed space showing an address, as the phone header and tab switcher resolve it (#1486). */
 export function spaceNameOf(spaces: readonly ListedSpace[]): (address: string) => string | undefined {
   return (address) => spaceOfAddress(spaces, address)?.name;
 }
