@@ -1,9 +1,9 @@
 import {
-  HcRpcError,
   parseSkillRequestDoc,
   SKILL_REQUEST_DOC,
   type SkillDirStatus,
   type SkillStatus,
+  isConflict,
 } from "@doriface/protocol";
 import type { DocStore } from "../mesh/status-doc.ts";
 import { realTimer, type StartTimer } from "../telemetry/daily-active.ts";
@@ -137,8 +137,6 @@ export function agentSkill(
       }),
   };
 }
-
-const isConflict = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "conflict";
 
 /** What a running host does with its agent skill; its facts are written again only after the skill changed. */
 export function skillHooks(

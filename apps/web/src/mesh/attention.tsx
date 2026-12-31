@@ -29,6 +29,7 @@ import { Command, type NameOf } from "./mesh-rows.tsx";
 import type { Answered } from "./mesh-reader.ts";
 import type { Verdict } from "./use-mesh.ts";
 import { useJoinAnswer } from "./use-join-answer.ts";
+import { dayOf } from "../storage/day-of.ts";
 
 /** What an owner runs on an affected machine to found a fresh mesh after a fail-closed removal (design section 3.7). */
 const REFOUND_COMMAND = "doriface-host mesh leave && doriface-host mesh pair";
@@ -207,8 +208,6 @@ export function RemovedRows({ removal }: { readonly removal: MeshRemovedStatus }
     </>
   );
 }
-
-const dayOf = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 function stuckText(reason: MeshStuckReason, nameOf: NameOf): string {
   switch (reason.kind) {

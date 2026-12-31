@@ -11,6 +11,7 @@ import { closeCounts, closeRefusal, closeSpace, type SpaceCloseDrops, spaceWaiti
 import { SpaceCloseContext, type SpaceClosing } from "./space-close-context.ts";
 import { sessionCalls } from "./session-actions.ts";
 import type { MachineLayout } from "../layout/use-layout-docs.ts";
+import { counted } from "../storage/counted.ts";
 
 /** The space whose Close question is open: its id (`spaceKey`) and the picked entry's spot (#5388). */
 export interface SpaceAsk {
@@ -35,7 +36,6 @@ export interface SpaceCloseProps {
   readonly children: ReactNode;
 }
 
-const counted = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 /** Closing spaces for everything inside it (SpaceCloseContext), and the question for the space asked about. */
