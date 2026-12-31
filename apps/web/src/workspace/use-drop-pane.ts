@@ -10,7 +10,7 @@ import {
   tabsOf,
 } from "@doriface/protocol/layout";
 import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useRef } from "react";
-import { findTerminal, type LayoutPane, type LayoutTab, TAB_NOT_TOLD_APART } from "./layout-model.ts";
+import { findTerminal, type LayoutPane, type LayoutTab, TAB_NOT_TOLD_APART } from "../layout/layout-model.ts";
 
 /** One machine's layout as a drop needs it: whether it takes edits now, and the edit. */
 export interface DropTarget {

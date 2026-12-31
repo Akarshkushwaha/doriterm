@@ -12,7 +12,7 @@ import {
   type HostStartFailure,
 } from "../desktop/bridge.ts";
 import { installStepCopy, neverInstalled } from "../desktop/host-start-copy.ts";
-import { startFailure, startThisComputer } from "../desktop/local-host.ts";
+import { startFailure, startThisComputer } from "../connection/local-host.ts";
 import { trackHostStart, trackOnboardingStep } from "../telemetry/track.ts";
 import { HostStartNotice } from "./host-start-notice.tsx";
 

@@ -10,7 +10,7 @@ import {
   TAB_NOT_TOLD_APART,
   tabInstance,
   TRANSIENT,
-} from "./layout-model.ts";
+} from "../layout/layout-model.ts";
 import { expectToGo } from "./session-actions.ts";
 import type { SessionAsk } from "./session-context.ts";
 import type { Layout } from "./use-layout.ts";

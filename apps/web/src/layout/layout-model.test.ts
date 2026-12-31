@@ -19,9 +19,9 @@ import {
   TRANSIENT,
   type LayoutTab,
 } from "./layout-model.ts";
-import { NO_VIEW } from "../layout/view.ts";
+import { NO_VIEW } from "./view.ts";
 import { HOME_SPACE } from "./placement.ts";
-import { absentPanes, absentRemotePanes } from "./use-dead-panes.ts";
+import { absentPanes, absentRemotePanes } from "../workspace/use-dead-panes.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
 
 const here: MachineLayout = {

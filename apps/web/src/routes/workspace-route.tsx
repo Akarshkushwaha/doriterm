@@ -6,7 +6,7 @@ import { hostFailure } from "../connection/host-failure.ts";
 import { heldOffline } from "../connection/settings.ts";
 import { type ConnectionState, connectionStore, useConnection } from "../connection/store.ts";
 import { desktopBridge, type HostStartFailure } from "../desktop/bridge.ts";
-import { opensOnWorkspace, startFailure, startThisComputer } from "../desktop/local-host.ts";
+import { opensOnWorkspace, startFailure, startThisComputer } from "../connection/local-host.ts";
 import { FirstRun } from "../pair/first-run.tsx";
 import { HostStartNotice } from "../pair/host-start-notice.tsx";
 import { useOnline } from "../device/use-online.ts";
@@ -37,7 +37,7 @@ const RestoreMemberNotices = lazy(() =>
 );
 // A device that already names a host opens on the workspace: its code loads with the app, so the first draw of it does
 // not suspend and then wait out React's 300 ms Suspense fallback throttle (#3459 S5, a desktop launch's largest step).
-// The desktop app restarts its local host on boot for a saved loopback link (bootConnection, desktop/local-host.ts), even
+// The desktop app restarts its local host on boot for a saved loopback link (bootConnection, connection/local-host.ts), even
 // after the old URL and token were cleared, so that launch preloads too.
 if (opensOnWorkspace(connectionStore.settings, desktopBridge() !== null)) void workspace.preload();
 

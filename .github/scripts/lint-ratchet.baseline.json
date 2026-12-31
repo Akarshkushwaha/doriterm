@@ -211,41 +211,17 @@
   "apps/web/src/connection/relay-path.test.ts": {
     "doriterm-testing/no-flake-masking": 4
   },
-  "apps/web/src/desktop/bridge.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/desktop/local-host.ts": {
-    "eslint/no-restricted-imports": 3
-  },
-  "apps/web/src/inspector/phone-inspector.tsx": {
-    "eslint/no-restricted-imports": 2
-  },
-  "apps/web/src/inspector/use-inspector.ts": {
-    "eslint/no-restricted-imports": 2
-  },
-  "apps/web/src/mesh/this-computer.ts": {
-    "eslint/no-restricted-imports": 1
+  "apps/web/src/mesh/join-command.test.ts": {
+    "doriterm-testing/no-flake-masking": 1
   },
   "apps/web/src/pair/join-entry.tsx": {
     "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/panels/use-panels.ts": {
-    "eslint/no-restricted-imports": 3
   },
   "apps/web/src/push/push-route.test.ts": {
     "doriterm-testing/no-flake-masking": 3
   },
   "apps/web/src/terminal/hangul-width-parity.hc.test.ts": {
     "doriterm-testing/no-flake-masking": 2
-  },
-  "apps/web/src/viewer/phone-viewer-screen.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/workspace/join-command.test.ts": {
-    "doriterm-testing/no-flake-masking": 1
-  },
-  "apps/web/src/worktrees/worktrees-tab.tsx": {
-    "eslint/no-restricted-imports": 1
   },
   "packages/client/src/event-feed.test.ts": {
     "doriterm-testing/no-fixed-sleep": 1

@@ -26,7 +26,14 @@ import {
 } from "../layout/view.ts";
 import { seenOn, storedSeen, storedView, viewOn } from "../layout/view-keys.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
-import { type PaneAt, splitWrite, stillInView, transientSplitWrite, viewInstead, written } from "./pane-writes.ts";
+import {
+  type PaneAt,
+  splitWrite,
+  stillInView,
+  transientSplitWrite,
+  viewInstead,
+  written,
+} from "../layout/pane-writes.ts";
 import {
   awayCore,
   blockFor,
@@ -44,7 +51,7 @@ import {
   keepMounts,
   newMounts,
   selectionOf,
-} from "./layout-model.ts";
+} from "../layout/layout-model.ts";
 import { storedTerminalKey, tabAddress, tabKey as terminalKey, terminalKeyOn } from "../roster/tab-keys.ts";
 import { usePaneMoves, type PaneMoves } from "./use-pane-moves.ts";
 import { splitLanding } from "./split-landing.ts";
@@ -56,7 +63,7 @@ import { type Panels, usePanels } from "../panels/use-panels.ts";
 import { useTabMoves } from "./use-tab-moves.ts";
 import { type TerminalDrops, useTerminalDrops } from "./use-terminal-drops.ts";
 import { PICKED, type Showing } from "./showing.ts";
-import { layoutsRestored, type MachineLayout, type UnreadLayout, unreadLayouts } from "./use-layout-docs.ts";
+import { layoutsRestored, type MachineLayout, type UnreadLayout, unreadLayouts } from "../layout/use-layout-docs.ts";
 
 export interface Layout extends PaneMoves, TerminalDrops {
   /** Every tab of every machine's document, and this screen's own. */

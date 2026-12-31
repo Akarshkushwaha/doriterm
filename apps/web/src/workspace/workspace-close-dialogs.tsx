@@ -2,11 +2,11 @@ import { CloseTabDialog } from "./close-tab-dialog.tsx";
 import { stillClosing } from "./close-set.ts";
 import type { SessionAsk } from "./session-context.ts";
 import { SessionDialogs } from "./session-dialogs.tsx";
-import { endedWith, findTabByKeyOrInstance, findTerminal, tabInstance } from "./layout-model.ts";
+import { endedWith, findTabByKeyOrInstance, findTerminal, tabInstance } from "../layout/layout-model.ts";
 import { renameTerminalAndTab, sessionCalls } from "./session-actions.ts";
 import type { WorkspaceState } from "./use-workspace-state.ts";
 import type { TabClosing } from "./use-tab-closing.ts";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 
 interface WorkspaceCloseProps {
   readonly workspace: WorkspaceState;

@@ -1,8 +1,8 @@
-import { type ConnectionSettings, isConfigured } from "../connection/settings.ts";
+import { type ConnectionSettings, isConfigured } from "./settings.ts";
 import { loadPairing, type PairedConnections, type Pairing, type PairingWaitOptions } from "../pair/load-handshake.ts";
 import { deviceName } from "../device/device-name.ts";
 import { parsePairingFragment } from "../pair/fragment.ts";
-import { type DesktopBridge, HostStartError, type HostStartFailure } from "./bridge.ts";
+import { type DesktopBridge, HostStartError, type HostStartFailure } from "../desktop/bridge.ts";
 
 interface SettingsTarget extends PairedConnections {
   readonly settings: ConnectionSettings;

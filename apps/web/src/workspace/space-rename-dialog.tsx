@@ -2,12 +2,12 @@ import { useCommittedRef } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { useMemo, useState, type ReactNode } from "react";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { RenameDialog } from "./rename-dialog.tsx";
 import { sessionCalls } from "./session-actions.ts";
 import { SpaceRenameContext, type SpaceRenaming } from "./space-rename-context.ts";
 import { renameRefusal, renameSpace, spaceNameProblem } from "./space-rename.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 export interface SpaceRenameProps {
   readonly connection: HcConnection;

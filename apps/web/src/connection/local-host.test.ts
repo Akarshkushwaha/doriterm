@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_SETTINGS, type ConnectionSettings } from "../connection/settings.ts";
+import { DEFAULT_SETTINGS, type ConnectionSettings } from "./settings.ts";
 import {
   closeDesktopWindow,
   desktopBackgroundSetting,
@@ -10,7 +10,7 @@ import {
   type HostStartFailure,
   onDesktopNavigate,
   setDesktopBackground,
-} from "./bridge.ts";
+} from "../desktop/bridge.ts";
 import { hostIdOf } from "../pair/fragment.ts";
 import {
   bootConnection,

@@ -3,11 +3,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { Terminal } from "@doriface/protocol";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { blockFor, buildTabs, type LayoutTab, TRANSIENT } from "./layout-model.ts";
-import { newTabWrite, terminalRow } from "./pane-writes.ts";
+import { blockFor, buildTabs, type LayoutTab, TRANSIENT } from "../layout/layout-model.ts";
+import { newTabWrite, terminalRow } from "../layout/pane-writes.ts";
 import type { SessionAsk } from "./session-context.ts";
 import { heldClose, type TabClosing, useTabClosing } from "./use-tab-closing.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 let root: Root;
 

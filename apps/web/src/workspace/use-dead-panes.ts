@@ -3,7 +3,7 @@ import { machineOf, HcRpcError, type MachineView, type Terminal } from "@dorifac
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRoster } from "../roster/use-roster.ts";
 import { recordEnded } from "./ended-notice.ts";
-import type { LayoutTab } from "./layout-model.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 
 /**
  * Whether the core's record says the terminal is over for good: finished, for any reason. herdr-core keeps a kept

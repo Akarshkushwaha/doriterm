@@ -13,7 +13,7 @@ import {
   terminalBlock,
 } from "@doriface/protocol/layout";
 import { type LayoutTab } from "./layout-model.ts";
-import type { View } from "../layout/view.ts";
+import type { View } from "./view.ts";
 import { shownIn } from "./adoption.ts";
 
 /**

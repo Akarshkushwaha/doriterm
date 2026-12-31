@@ -3,7 +3,7 @@ import { useEffect, useMemo } from "react";
 import { layoutsRead } from "../browser/handed-turns.ts";
 import { marksInView, panesInView, withAttention } from "./attention.ts";
 import { withHandovers } from "./handed-pages.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 import type { Layout } from "./use-layout.ts";
 
 /**

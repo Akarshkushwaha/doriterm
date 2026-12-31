@@ -2,9 +2,9 @@ import { machineOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { useEffect, useRef, useState } from "react";
-import { type Look, looseTerminals, refused, stepAdoption } from "./adoption.ts";
-import { adoptLoose, borrowedAddresses } from "./layout-model.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import { type Look, looseTerminals, refused, stepAdoption } from "../layout/adoption.ts";
+import { adoptLoose, borrowedAddresses } from "../layout/layout-model.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /**
  * Adopts the live terminals no tab shows into their machine's layout (#404, see adoptLoose), and keeps doing so while

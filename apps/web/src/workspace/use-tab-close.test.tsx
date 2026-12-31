@@ -5,9 +5,9 @@ import { panesOf, tabsOf } from "@doriface/protocol/layout";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NO_VIEW, type View } from "../layout/view.ts";
-import { blockFor, buildTabs, type LayoutTab, tabInstance } from "./layout-model.ts";
+import { blockFor, buildTabs, type LayoutTab, tabInstance } from "../layout/layout-model.ts";
 import { type TabClose, useTabClose } from "./use-tab-close.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 let root: Root;
 

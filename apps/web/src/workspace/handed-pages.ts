@@ -2,7 +2,7 @@ import { qualify } from "@doriface/protocol";
 import type { Session } from "../roster/session.ts";
 import { handoverIn, readHandover } from "@doriface/protocol/panels";
 import { marking } from "./attention.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 const handedCopy = marking({ handed: true });
 
