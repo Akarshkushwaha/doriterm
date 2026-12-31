@@ -1,4 +1,4 @@
-import { useStableCallback } from "./use-stable-callback.ts";
+import { useStableCallback } from "@doriface/ui";
 import { useMachineName } from "../connection/attached-name.ts";
 import { type ReactNode, useRef, useState } from "react";
 import { folderPath } from "../files/phone-files-place.ts";
@@ -65,10 +65,11 @@ export function PhoneShell(props: PhoneShellProps) {
               onSection={props.onSection}
               onOpen={onOpen}
               onNew={onNew}
-              newDisabled={props.newDisabled}
+              newWaiting={props.newWaiting}
               onPalette={onPalette}
               query={query}
               onQuery={setQuery}
+              unread={props.layout.unread}
             />
           )}
         </TabPanel>

@@ -54,6 +54,10 @@ export class HostSize {
   readonly #touch: boolean;
   #watching: boolean;
   #focused = false;
+  /** Whether a stream has attached: a focus lost before the first one is nothing its program needs to hear. */
+  #joined = false;
+  /** This view lost the focus with no stream to tell the core on, so the program still takes it for focused. */
+  #lossUntold = false;
   /** The grid's latest size while a hold is on; null when nothing was held. */
   #held: GridSize | null = null;
   #holding = false;
@@ -196,8 +200,9 @@ export class HostSize {
   /**
    * The core answered an attach with the pty's size. A reattach after a reconnect names whether the view is in use (the
    * focused pane, in a focused window): that one was the active viewer before the drop, and its FOCUS makes it so again,
-   * so the core applies its size now. One in the background sends no FOCUS, which would report focus-in to its program,
-   * and no size while another viewer leads (#2390). A page opened behind the window in use names it too (#4794). A fit
+   * so the core applies its size now. One in the background sends no gained FOCUS, which would report focus-in to its
+   * program, and no size while another viewer leads (#2390); a focus it lost while the link was down is told now, since
+   * nothing else tells the program (#5148). A page opened behind the window in use names it too (#4794). A fit
    * while the attach was in flight goes as any resize does.
    */
   attached(
@@ -218,6 +223,8 @@ export class HostSize {
     this.#sent = answer.size;
     this.ptySized(stream, view, answer.size);
     if (answer.reattach === "in use") this.focus(stream, true);
+    else if (this.#lossUntold) this.focus(stream, false);
+    this.#joined = true;
     if (own.cols !== answer.asked.cols || own.rows !== answer.asked.rows) this.resize(stream, own.cols, own.rows);
   }
 
@@ -228,7 +235,10 @@ export class HostSize {
    */
   shown(stream: SizedStream | null, view: ViewGrid): void {
     this.#view = view;
-    fitGrid(view);
+    if (this.#touch && !this.#watching && this.#followingPty) {
+      this.#setFollowing(false);
+      this.#withMatchingPty(() => fitOwnBox(view));
+    } else fitGrid(view);
     if (!this.#watching) this.resize(stream, view.cols, view.rows);
   }
 
@@ -294,7 +304,29 @@ export class HostSize {
         this.#sendUnsent(stream);
       }
     }
-    if (!this.#watching || !gained) stream?.focus(gained);
+    if (this.#watching && gained) this.#lossUntold = false;
+    else this.#lossUntold = stream?.focus(gained) !== true && !gained && this.#joined;
+  }
+
+  /**
+   * A press in the terminal is use, as focus is: this view sizes the host again. With the field already focused no focus
+   * event says so, and the size says it to the core without telling the program of a focus that never changed (#5153).
+   * Without it the press is about to focus the field. A watching view still claims nothing (D1).
+   */
+  pressed(stream: SizedStream | null): void {
+    const view = this.#view;
+    if (!this.#focused || this.#watching || view === null) return;
+    this.#background = false;
+    this.#unsent = null;
+    if (this.#followingPty) {
+      this.#setFollowing(false);
+      this.#withMatchingPty(() => fitOwnBox(view));
+    }
+    const own = { cols: view.cols, rows: view.rows };
+    if (this.#holding) this.#held = own;
+    // A size the pty has already is only a sign of use: the program redraws nothing for it.
+    else if (own.cols === this.#sent?.cols && own.rows === this.#sent.rows) stream?.resize(own.cols, own.rows);
+    else this.#send(stream, own);
   }
 
   /**
@@ -308,12 +340,14 @@ export class HostSize {
     this.#view = view;
     if (stream === null) return;
     this.#sent = size;
+    const matched = this.#given.findIndex((given) => given.cols === size.cols && given.rows === size.rows);
     if (this.#touch) {
-      if (!this.#watching) return;
+      // A phone in use draws its own grid while it leads; once another viewer took the size it follows, as one that only
+      // watches does, until it is used again (#2976).
+      if (!this.#watching && !this.#followingPty && (leads ?? matched >= 0)) return;
     } else if (!this.#background && this.#focused && !this.#followingPty) {
       return;
     }
-    const matched = this.#given.findIndex((given) => given.cols === size.cols && given.rows === size.rows);
     this.#leads = leads ?? matched >= 0;
     // The core may say this view leads at a size it has not given yet (its preference applied on taking control).
     const mine = this.#leads ? Math.max(matched, 0) : matched;

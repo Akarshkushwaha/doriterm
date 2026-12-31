@@ -1,12 +1,13 @@
-import type { TerminalRunParams } from "@doriface/protocol";
-import { useCommittedRef } from "@doriface/ui";
+import { machineOf, type TerminalRunParams } from "@doriface/protocol";
+import { useCommittedRef, useSteady } from "@doriface/ui";
 import { useCallback, useMemo, useState } from "react";
-import type { ConnectDeviceTab } from "./connect-device-dialog.tsx";
+import type { ConnectDeviceTab } from "../roster/use-machines.ts";
 import { useResumeEnds } from "./resume-ends.ts";
+import { expectToGo, stays } from "./session-actions.ts";
+import type { Showing } from "./showing.ts";
 import { useOpenPanes } from "./use-open-panes.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { MachineRuns } from "./use-machine-runs.ts";
-import { useSteady } from "./steady.ts";
 
 /** Keep the machines context stable across terminal output and route changes. */
 export function useWorkspaceDevices(
@@ -32,9 +33,10 @@ export function useWorkspaceDevices(
   useResumeEnds(connection, machinesListed ? views : undefined);
   // The sidebar's runs are its New space buttons: each terminal they start is the first tab of a new space (#404).
   const inNewSpace = useCallback(
-    (address: string, behind = false): Promise<unknown> => {
-      const saving = openInLayout(address, true, undefined, !behind);
-      if (!behind) showOnPhone(address);
+    (address: string, asked: () => Showing): Promise<unknown> => {
+      const how = asked();
+      const saving = openInLayout(address, true, undefined, how);
+      showOnPhone(address, how);
       return saving;
     },
     [openInLayout, showOnPhone],
@@ -42,6 +44,20 @@ export function useWorkspaceDevices(
   // Read when a start is asked for, so the run is placed by that render's closure (see useMachineRuns), while the
   // machines context keeps its value across terminal events (#2086).
   const inNewSpaceNow = useCommittedRef(inNewSpace);
+  const inViewNow = useCommittedRef(layout.focused?.address ?? null);
+  const removeHere = useCallback(
+    async (machine: string): Promise<void> => {
+      const address = inViewNow.current;
+      if (address === null || machineOf(address) !== machine) return remove(machine);
+      // The person takes it away themselves: nobody has to tell them (useClosedElsewhere).
+      expectToGo(address);
+      return remove(machine).catch((cause: unknown) => {
+        stays(address);
+        throw cause;
+      });
+    },
+    [inViewNow, remove],
+  );
   // Not `runs`, which is new on every terminal event since `opening` reads the terminals (#2912).
   const { start } = runs;
   const machines = useMemo(
@@ -58,7 +74,7 @@ export function useWorkspaceDevices(
       openUrl,
       views,
       retry,
-      remove,
+      remove: removeHere,
       refresh,
       moveMachine,
       start: (params: TerminalRunParams) => start(params, inNewSpaceNow.current),
@@ -77,7 +93,7 @@ export function useWorkspaceDevices(
       openUrl,
       views,
       retry,
-      remove,
+      removeHere,
       refresh,
       moveMachine,
       inNewSpaceNow,

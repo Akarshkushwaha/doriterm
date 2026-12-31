@@ -1,3 +1,4 @@
+import type { TelemetryBackend, TelemetryForgetAnswer } from "../device/telemetry-backend.ts";
 import { takeDialFallbacks } from "@doriface/relay-client";
 import { useSyncExternalStore } from "react";
 import { bootState } from "../connection/boot-state.ts";
@@ -11,12 +12,7 @@ import { browserStorage, guardedLocalStorage, keepsWrites } from "../storage/gua
 import { storageMarkStore } from "../storage/storage-mark.ts";
 import { type BrowserTelemetryBackend, browserTelemetryBackend, followOtherTabs } from "./browser-backend.ts";
 import { observeConnectionTelemetry, type TrackEvent } from "./connection-observer.ts";
-import {
-  type TelemetryBackend,
-  TelemetryConsentStore,
-  type TelemetryConsentSnapshot,
-  type TelemetryForgetAnswer,
-} from "./consent.ts";
+import { TelemetryConsentStore, type TelemetryConsentSnapshot } from "./consent.ts";
 import { DailyOnce } from "./daily-once.ts";
 import { browserTelemetryEnv, detectAppVersion, detectChannel, detectOsType } from "./environment.ts";
 import { clampCount, clampLatencyMs, meshOutcomeFromCloseCode, pairErrorFromCloseCode } from "./event-mapping.ts";
@@ -125,9 +121,10 @@ export function trackAppLaunch(
 function whenStartStateKnown(use: (state: StartState | undefined) => void): void {
   const known = (): void => {
     const configured = freshInstall === false || (appConnections?.state.phase ?? "unconfigured") !== "unconfigured";
-    const readsMark = !isNativeShell() && desktopBridge() === null;
-    const cleared = storageMarkStore.value.kind === "cleared";
-    use(startStateOf(configured, readsMark ? (cleared ? "cleared" : "not_cleared") : undefined));
+    const { kind } = storageMarkStore.value;
+    // A pairing Doriterm dropped itself is neither a new device nor a wiped storage: the state is left out.
+    const readsMark = !isNativeShell() && desktopBridge() === null && kind !== "removed";
+    use(startStateOf(configured, readsMark ? (kind === "cleared" ? "cleared" : "not_cleared") : undefined));
   };
   if (freshInstall === false || bootState.settled) return known();
   const stop = bootState.subscribe(() => {

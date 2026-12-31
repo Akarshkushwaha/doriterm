@@ -2,6 +2,7 @@
  * The plain JSON-RPC lines a connection to a core starts with, read up to the framed hello (and its reply) after
  * which the connection is frames (`attachAfterRun`).
  */
+import { isJsonObject } from "@doriface/protocol";
 
 const LF = 0x0a;
 /** A plain line longer than this is not the hello this reads for: the connection is then passed through untouched. */
@@ -22,7 +23,7 @@ const decoder = new TextDecoder();
 export function rpcOf(bytes: Uint8Array): Rpc | undefined {
   try {
     const value: unknown = JSON.parse(decoder.decode(bytes));
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
+    return isJsonObject(value) ? value : undefined;
   } catch {
     return undefined;
   }
@@ -45,7 +46,12 @@ export interface LineScan {
   readonly framedAt: number | undefined;
 }
 
-export function scanLines(buffer: Uint8Array, switches: (line: Rpc) => boolean): LineScan {
+/** A line that cannot be read ends the scan (`off`), or, with `skip`, is passed over: a machine's login may greet before its core does. */
+export function scanLines(
+  buffer: Uint8Array,
+  switches: (line: Rpc) => boolean,
+  unread: "off" | "skip" = "off",
+): LineScan {
   let start = 0;
   for (;;) {
     const end = buffer.indexOf(LF, start);
@@ -54,9 +60,9 @@ export function scanLines(buffer: Uint8Array, switches: (line: Rpc) => boolean):
       return { mode: rest.byteLength > MAX_LINE_BYTES ? "off" : "lines", rest, framedAt: undefined };
     }
     const line = rpcOf(buffer.subarray(start, end));
-    if (line === undefined) return { mode: "off", rest: new Uint8Array(0), framedAt: undefined };
+    if (line === undefined && unread === "off") return { mode: "off", rest: new Uint8Array(0), framedAt: undefined };
     start = end + 1;
-    if (switches(line)) return { mode: "frames", rest: new Uint8Array(0), framedAt: start };
+    if (line !== undefined && switches(line)) return { mode: "frames", rest: new Uint8Array(0), framedAt: start };
   }
 }
 

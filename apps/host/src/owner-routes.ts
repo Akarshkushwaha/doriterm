@@ -1,5 +1,7 @@
+import { field } from "./rpc-lines.ts";
 import { parsePairingLink } from "@doriface/crypto";
 import { JoinRefused } from "@doriface/mesh/join";
+import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
 import { type Context, type Hono, type Next } from "hono";
 import { checkBearer } from "./auth.ts";
 import { AmbiguousDeviceError, type DeviceSurface, UnknownDeviceError } from "./device-surface.ts";
@@ -25,9 +27,12 @@ export type PairAnswer =
   | { readonly state: "expired" }
   | { readonly state: "none" };
 
-/** This computer's host joining another host's mesh as a machine, as `mesh join --yes` with a one-line invite does. */
+/**
+ * This computer's host joining another host's mesh as a machine, as `mesh join --yes` with a one-line invite does. `show`
+ * hears the digits to type on the inviting machine; without it, an invite that asks for them is refused.
+ */
 export interface MeshJoinRoute {
-  join(link: string, name: string | undefined): Promise<MeshJoinAnswer>;
+  join(link: string, name: string | undefined, show?: (digits: string) => void): Promise<MeshJoinAnswer>;
 }
 
 /** A mesh member's revoke from the app that runs the host: the preview first, then the write it showed (design 6.1). */
@@ -40,8 +45,8 @@ export interface MeshRevokeRoute {
 export function revokeAskOf(
   body: unknown,
 ): { readonly member: string; readonly expect?: readonly string[] } | { readonly error: string } {
-  const member = typeof body === "object" && body !== null ? Reflect.get(body, "member") : undefined;
-  const expect = typeof body === "object" && body !== null ? Reflect.get(body, "expect") : undefined;
+  const member = field(body, "member");
+  const expect = field(body, "expect");
   if (typeof member !== "string" || member === "" || member.length > 128) return { error: "member must be a name" };
   if (expect === undefined) return { member };
   if (!Array.isArray(expect) || !expect.every((id): id is string => typeof id === "string"))
@@ -53,6 +58,8 @@ export interface MeshJoinAnswer {
   readonly meshId: string;
   readonly hostId: string;
   readonly withdrewOffer: boolean;
+  readonly already?: true;
+  readonly leave?: string;
 }
 
 /** Far above a real invite link (about 250 characters). */
@@ -62,8 +69,8 @@ const MAX_LINK_LENGTH = 2048;
 export function machineInviteOf(
   body: unknown,
 ): { readonly link: string; readonly name?: string } | { readonly error: string } {
-  const link = typeof body === "object" && body !== null ? Reflect.get(body, "link") : undefined;
-  const name = typeof body === "object" && body !== null ? Reflect.get(body, "name") : undefined;
+  const link = field(body, "link");
+  const name = field(body, "name");
   if (typeof link !== "string" || link.length > MAX_LINK_LENGTH) return { error: "link must be a mesh invite link" };
   if (name !== undefined && typeof name !== "string") return { error: "name must be a string" };
   try {
@@ -143,15 +150,26 @@ export function mountOwnerRoutes(
   }
   if (meshJoin !== undefined) {
     // The desktop app joins its own host to another host's mesh with an invite pasted or opened there (#3416).
+    // An app that says `digits` can show them: it reads them here while its join waits.
+    let digits: string | null = null;
+    const show = (shown: string): void => void (digits = shown);
+    app.get("/v1/mesh/join", pairGate, (c) => c.json({ digits }));
     app.post("/v1/mesh/join", pairGate, async (c) => {
-      const invite = machineInviteOf(await c.req.json().catch(() => undefined));
+      const body: unknown = await c.req.json().catch(() => undefined);
+      const invite = machineInviteOf(body);
       if ("error" in invite) return c.json({ error: invite.error }, 400);
+      const shows = Reflect.get(Object(body), "digits") === true;
       try {
-        return c.json(await meshJoin.join(invite.link, invite.name));
+        return c.json(await meshJoin.join(invite.link, invite.name, shows ? show : undefined));
       } catch (error) {
         if (error instanceof JoinRefused || error instanceof LocalOnlyError)
-          return c.json({ error: error.message }, 409);
+          return c.json(
+            { error: error.message, ...(error instanceof InMeshRefused ? { leave: error.leave } : {}) },
+            409,
+          );
         throw error;
+      } finally {
+        digits = null;
       }
     });
   }
@@ -175,7 +193,7 @@ export function mountOwnerRoutes(
     app.get("/v1/mcp", pairGate, (c) => c.json(mcpSurface.state()));
     app.put("/v1/mcp", pairGate, async (c) => {
       const body: unknown = await c.req.json().catch(() => undefined);
-      const enabled = typeof body === "object" && body !== null ? Reflect.get(body, "enabled") : undefined;
+      const enabled = field(body, "enabled");
       if (typeof enabled !== "boolean") return c.json({ error: "enabled must be true or false" }, 400);
       return c.json(await mcpSurface.set(enabled));
     });
@@ -201,9 +219,9 @@ export function mountOwnerRoutes(
     });
     app.post("/v1/telemetry/forget", pairGate, async (c) => {
       const body: unknown = await c.req.json().catch(() => ({}));
-      const rotate = typeof body === "object" && body !== null && Reflect.get(body, "rotate") === true;
-      const localOnly = typeof body === "object" && body !== null && Reflect.get(body, "localOnly") === true;
-      const endpointRaw = typeof body === "object" && body !== null ? Reflect.get(body, "endpoint") : undefined;
+      const rotate = field(body, "rotate") === true;
+      const localOnly = field(body, "localOnly") === true;
+      const endpointRaw = field(body, "endpoint");
       if (endpointRaw !== undefined && typeof endpointRaw !== "string") {
         return c.json({ error: "endpoint must be a string" }, 400);
       }

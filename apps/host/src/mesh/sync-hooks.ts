@@ -8,7 +8,7 @@ import type { MeshHooks } from "./host-hooks.ts";
 import type { SyncFacts } from "./live-facts.ts";
 import type { PendingJoinFact } from "./status-sources.ts";
 
-/** The part of `HostSync` the mesh commands drive: its gossip and runtime once sync runs, starting it, stopping it. */
+/** The part of `HostSync` the mesh commands drive: its gossip and runtime once sync runs, starting it, ending it. */
 export interface SyncHandle {
   readonly gossip: Gossip | undefined;
   readonly runtime:
@@ -18,7 +18,8 @@ export interface SyncHandle {
       }
     | undefined;
   changed(): void;
-  stop(): void | Promise<void>;
+  /** Ends the running mesh after a leave; a later join starts the next one. */
+  leave(): void | Promise<void>;
   /** Whether every machine member reads the format a client admission needs; see `MeshHooks.formatReady`. */
   formatReady(records?: readonly Signed[], view?: View): Readiness;
   /** The running mesh's live facts. */
@@ -31,12 +32,23 @@ const NO_MEMBERS: MeshView = { members: [], revoked: [] };
 /** How often a confirmation wait looks at `owed()` again: confirmations arrive as the peers' next `hello`. */
 const CONFIRM_STEP_MS = 250;
 
+/** Takes every mesh machine of the mesh `runtime` ran out of this host's core. */
+async function remove({ gossip, reconciler }: NonNullable<SyncHandle["runtime"]>): Promise<void> {
+  gossip.stop();
+  // The reconciler logs a failed run and resolves, so what is still in the core is read back.
+  await reconciler.reconcile(NO_MEMBERS);
+  const kept = await reconciler.remaining();
+  if (kept.length > 0) throw new Error(`${kept.map((name) => JSON.stringify(name)).join(", ")} still in herdr`);
+}
+
 /**
  * The mesh commands' hooks on this host's sync (design 5.3 and 6.5). A record the store signed is pushed with
  * `gossip.stored`, which sends it on open sessions and dials every member still owed it. A member confirms once its
  * `hello` names heads that cover this host's records, which drops it out of `gossip.owed()`.
  */
 export function syncHooks(sync: SyncHandle, clock: Clock, pending: () => readonly PendingJoinFact[]): MeshHooks {
+  /** The removal each runtime's leave runs: one that comes during it, for a mesh that never started, shares it. */
+  const leaves = new WeakMap<object, Promise<void>>();
   const wait = (ms: number): Promise<void> => new Promise((resolve) => void clock.after(ms, resolve));
   return {
     push(records) {
@@ -60,18 +72,12 @@ export function syncHooks(sync: SyncHandle, clock: Clock, pending: () => readonl
       const still = owed();
       return expected.filter((key) => !still.has(key));
     },
-    async left() {
-      const runtime = sync.runtime;
-      try {
-        if (runtime === undefined) return;
-        runtime.gossip.stop();
-        // The reconciler logs a failed run and resolves, so what is still in the core is read back.
-        await runtime.reconciler.reconcile(NO_MEMBERS);
-        const kept = await runtime.reconciler.remaining();
-        if (kept.length > 0) throw new Error(`${kept.map((name) => JSON.stringify(name)).join(", ")} still in herdr`);
-      } finally {
-        await sync.stop();
-      }
+    left() {
+      const { runtime } = sync;
+      if (runtime === undefined) return Promise.resolve(sync.leave());
+      const leaving = leaves.get(runtime) ?? remove(runtime).finally(() => sync.leave());
+      leaves.set(runtime, leaving);
+      return leaving;
     },
     live: () => ({ ...sync.live(), pending: pending() }),
     refreshLines: () => sync.runtime?.reconciler.refreshLines() ?? Promise.resolve(),

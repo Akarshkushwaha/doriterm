@@ -31,9 +31,23 @@ test("select marks whole lines in the viewer's props, and copy returns them read
   await viewer.select(code.pane, { startLine: 2, endLine: 3 });
   expect((await viewer.state(code.pane)).props["selection"]).toEqual({ startLine: 2, endLine: 3 });
   expect(await viewer.copy(code.pane)).toBe("two\nthree");
+  expect((await viewer.select(code.pane, { startLine: 2, endLine: 3 })).written).toBe(false);
   expect(reads.at(-1)).toMatchObject({ path: "/srv/a.txt", on: "box" });
   expect(await viewer.copy(code.pane, { startLine: 4, endLine: 4 })).toBe("four");
   await viewer.select(code.pane, null);
+  expect((await viewer.state(code.pane)).props["selection"]).toBeUndefined();
+});
+
+test("a fractional or unsafe range is refused before anything is written", async () => {
+  const viewer = window();
+  const code = await viewer.open("/srv/a.txt");
+  for (const range of [
+    { startLine: 1.5, endLine: 2 },
+    { startLine: 1, endLine: Number.MAX_SAFE_INTEGER + 2 },
+    { startLine: Number.NaN, endLine: 2 },
+  ]) {
+    await expect(viewer.select(code.pane, range)).rejects.toMatchObject({ code: "usage" });
+  }
   expect((await viewer.state(code.pane)).props["selection"]).toBeUndefined();
 });
 

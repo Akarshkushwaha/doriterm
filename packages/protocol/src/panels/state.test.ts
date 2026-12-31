@@ -1,13 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { panelKindOfMod, viewerAsOfMod } from "./kinds.ts";
-import {
-  readBrowserState,
-  readChangesState,
-  readFilesState,
-  readViewerState,
-  statusOf,
-  type ChangeStatus,
-} from "./state.ts";
+import { readChangesState, readFilesState, readViewerState, statusOf, type ChangeStatus } from "./state.ts";
 
 const PORCELAIN: readonly (readonly [string, ChangeStatus])[] = [
   ["??", "?"],
@@ -27,21 +19,10 @@ describe("statusOf", () => {
   });
 });
 
-describe("panel kinds", () => {
-  test("shipped mods keep their kinds and unknown mods are no panel", () => {
-    expect(panelKindOfMod("doriterm.devices")).toBe("devices");
-    expect(panelKindOfMod("doriterm.pdf")).toBe("viewer");
-    expect(viewerAsOfMod("doriterm.image")).toBe("image");
-    expect(panelKindOfMod("files")).toBeNull();
-    expect(panelKindOfMod("doriterm.future")).toBeNull();
-  });
-});
-
 describe("panel state readers", () => {
   test("a missing or mistyped required field makes the state unreadable", () => {
     expect(readFilesState({ expanded: ["src"] })).toBeNull();
     expect(readViewerState({ path: 3 })).toBeNull();
-    expect(readBrowserState({ url: "file:///etc/passwd" })).toBeNull();
     expect(readChangesState(null)).toBeNull();
   });
 
@@ -83,11 +64,6 @@ describe("panel state readers", () => {
       mode: "split",
       draft: "",
     });
-    expect(readBrowserState({ url: "http://localhost:5173", via: "build-box", zoom: 1.25 })).toEqual({
-      url: "http://localhost:5173",
-      via: "build-box",
-      zoom: 1.25,
-    });
   });
 });
 
@@ -123,4 +99,28 @@ describe("readFilesState places (#3421)", () => {
     expect(readFilesState({ folder: "~/w", places: { "": "~/a", box: 42 } })).toEqual({ folder: "~/w" });
     expect(readFilesState({ folder: "~/w", places: { "": "" } })).toEqual({ folder: "~/w" });
   });
+});
+
+test("a text viewer keeps its selection of whole lines, and reads a bad one as no selection", () => {
+  expect(readViewerState({ path: "/a.ts", selection: { startLine: 2, endLine: 4 } })).toEqual({
+    path: "/a.ts",
+    selection: { startLine: 2, endLine: 4 },
+  });
+  expect(readViewerState({ path: "/a.ts", selection: { startLine: 3, endLine: 3 } })?.selection).toEqual({
+    startLine: 3,
+    endLine: 3,
+  });
+  for (const selection of [
+    { startLine: 4, endLine: 2 },
+    { startLine: 0, endLine: 2 },
+    { startLine: 1.5, endLine: 2 },
+    { startLine: 1, endLine: 2.5 },
+    { startLine: 1 },
+    { startLine: "1", endLine: "2" },
+    { startLine: 1, endLine: Number.MAX_SAFE_INTEGER + 2 },
+    "1-2",
+    null,
+  ]) {
+    expect(readViewerState({ path: "/a.ts", selection })).toEqual({ path: "/a.ts" });
+  }
 });

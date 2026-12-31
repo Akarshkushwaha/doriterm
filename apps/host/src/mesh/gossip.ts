@@ -80,6 +80,7 @@ export class Gossip implements SyncHost {
   /** Revoked members whose released revoke push did not get through yet: retried as a revoke push when they are due. */
   readonly #revokeOwed = new Set<string>();
   #view: MeshView;
+  #stopped = false;
 
   constructor(options: GossipOptions) {
     this.#options = options;
@@ -155,10 +156,15 @@ export class Gossip implements SyncHost {
   }
 
   stop(): void {
+    this.#stopped = true;
     this.#sweeps.stop();
     this.#revokedLast.stop();
     this.#claims.stop();
     for (const session of this.#sessions.values()) session.close(1000, "host stopping");
+  }
+
+  get stopped(): boolean {
+    return this.#stopped;
   }
 
   records(): readonly Signed[] {
@@ -331,10 +337,13 @@ export class Gossip implements SyncHost {
     this.#sweeps.uplinkReturned(downMs);
   }
 
-  /** The machines a round asks (ROUND_MACHINES). */
+  /** The machines a round asks (ROUND_MACHINES), in turn: from the one after this host on, by key. */
   toAsk(): readonly MemberEntry[] {
     const others = this.#members();
-    return others.length < ROUND_MACHINES ? others : [];
+    if (others.length >= ROUND_MACHINES) return [];
+    const inTurn = others.toSorted((a, b) => (a.signPub < b.signPub ? -1 : 1));
+    const after = inTurn.filter(({ signPub }) => signPub > this.self);
+    return [...after, ...inTurn.slice(0, inTurn.length - after.length)];
   }
 
   /** `peer` opened a sync session: with rounds it may be a question (DialPolicy.asked). */

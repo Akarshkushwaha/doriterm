@@ -11,7 +11,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { useWidthTier } from "../layout/width-tier.ts";
+import { useWidthTier } from "../device/width-tier.ts";
 import type { DspNode, DspProps } from "./document.ts";
 import { Glyph, hasGlyph } from "./icons.tsx";
 import { useSurface, useSurfacePreedit } from "./interaction.tsx";

@@ -1,3 +1,4 @@
+import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import { useMemo } from "react";
 import type { JsonObject, MachineView } from "@doriface/protocol";
@@ -14,7 +15,6 @@ import { docCalls } from "../roster/doc-calls.ts";
 import type { Roster } from "../roster/roster.ts";
 import { useRoster } from "../roster/use-roster.ts";
 import { offlineReason, stateReason } from "../roster/machine-state.ts";
-import { useSteady } from "./steady.ts";
 
 export { docCalls };
 
@@ -31,12 +31,14 @@ export interface MachineLayout {
   readonly coreId?: string;
   readonly doc: JsonObject | null;
   readonly loaded: boolean;
+  /** `doc` is what the machine holds now (`isCurrent`), not a kept or unsaved one. */
+  readonly current?: boolean;
   /** Why its read failed while nothing was ever read from it (`unreadOf`); absent once a read lands (#2443). */
   readonly unread?: string | undefined;
   /** Why edits are refused now, or null when they are taken. */
   readonly readOnly: string | null;
-  /** No terminal can start there now (`layoutFreeze`); a reachable machine whose layout is frozen can (#2569). */
-  readonly offline?: boolean;
+  /** Why the document parsed but this version cannot read it at all, or undefined (#5378). */
+  readonly unreadable?: string | undefined;
   readonly edit: (change: DocEdit, shown?: EditShown, sent?: SentWrite) => Promise<boolean>;
   /** The ids of its pinned tabs (#1561), from the machine's own pins document, never from herdr-app's. */
   readonly pins?: ReadonlySet<string>;
@@ -47,6 +49,21 @@ export interface MachineLayout {
   /** The `doriterm.ui` document has been read (ui before then is the empty document, not what the machine holds). */
   readonly uiLoaded?: boolean;
   readonly editUi?: (change: DocEdit) => Promise<boolean>;
+}
+
+/**
+ * Whether a document says what its machine holds now: read, with no write out, over a live link. `machineState` is
+ * undefined for this core, which has no machine row.
+ */
+export function isCurrent(
+  state: DocState | undefined,
+  saving: boolean,
+  machineState: string | undefined,
+  connectionUp: boolean,
+): boolean {
+  return (
+    state?.phase === "ready" && !saving && connectionUp && (machineState === undefined || machineState === "connected")
+  );
 }
 
 /** Why a machine's layout takes no edits while it is still being read. */
@@ -72,9 +89,23 @@ export function unreadOf(state: DocState | undefined, kept: JsonObject | null | 
   return state?.phase === "unavailable" && kept === undefined ? state.reason : undefined;
 }
 
-/** Why this screen has no saved tabs to show yet: the first never-read layout's failed read, else null (#2443). */
-export function unreadReason(layouts: readonly Pick<MachineLayout, "unread">[]): string | null {
-  return layouts.find((layout) => layout.unread !== undefined)?.unread ?? null;
+/** A connected machine whose saved tabs could not be read, with the read's own reason (#2446). */
+export interface UnreadLayout {
+  /** Its name: this core's own when `machine` is null, else the added machine's as the roster names it. */
+  readonly machine: string;
+  readonly reason: string;
+}
+
+/** Every connected machine whose layout cannot be shown, by name and why: a read that failed with nothing kept (#2446),
+ * or a document that parsed but this version cannot read (#5378). One entry per machine. */
+export function unreadLayouts(
+  layouts: readonly Pick<MachineLayout, "machine" | "unread" | "unreadable">[],
+  thisMachine: string,
+): readonly UnreadLayout[] {
+  return layouts.flatMap((layout) => {
+    const reason = layout.unread ?? layout.unreadable;
+    return reason === undefined ? [] : [{ machine: layout.machine ?? thisMachine, reason }];
+  });
 }
 
 /**
@@ -113,23 +144,19 @@ export function readOnlyOf(state: DocState | undefined, why: string, linkUp = tr
 }
 
 /**
- * Whether a machine is offline, apart from whether its layout takes edits: a machine past its reconnect grace takes no
- * edits even while its last document is still held, so every action on it is offered disabled at once, not refused
- * after the click (#2455), and so is one whose link is down while its layout says why it takes none. A reachable
- * machine whose layout is loading or unreadable is frozen but not offline, so a terminal can still start there (#2569).
- * `machineState` is undefined for this core, which has no machine row.
+ * Why a machine's layout takes no edits, or null: a machine past its reconnect grace takes none even while its last
+ * document is still held, so every edit of it is offered disabled at once, not refused after the click (#2455). Whether
+ * a terminal can start there is its line's to say (roster/line-wait.ts), not its layout's (#2569). `machineState` is
+ * undefined for this core, which has no machine row.
  */
 export function layoutFreeze(
   machineState: string | undefined,
   state: DocState | undefined,
   why: string,
   connectionUp: boolean,
-): { readonly offline: boolean; readonly readOnly: string | null } {
+): string | null {
   const gone = machineState !== undefined && machineState !== "connected" && machineState !== "reconnecting";
-  if (gone) return { offline: true, readOnly: why };
-  const linkUp = connectionUp && machineState !== "reconnecting";
-  const readOnly = readOnlyOf(state, why, linkUp);
-  return { offline: !linkUp && readOnly !== null, readOnly };
+  return gone ? why : readOnlyOf(state, why, connectionUp && machineState !== "reconnecting");
 }
 
 /**
@@ -174,21 +201,23 @@ function readMachine(
     liveUi: roster.ui.live(machineId),
     keptUi: roster.ui.kept(machineId),
     why,
-    ...layoutFreeze(machineState, state, why, !connection.closed),
+    readOnly: layoutFreeze(machineState, state, why, !connection.closed),
+    current: isCurrent(state, live?.saving ?? false, machineState, !connection.closed),
   };
 }
 
 function layoutOf(read: ReturnType<typeof readMachine>): MachineLayout {
-  const { machine, machineId, coreId, state, kept, readOnly, offline, why } = read;
+  const { machine, machineId, coreId, state, kept, readOnly, why, current } = read;
   return {
     machine,
     machineId,
     coreId,
     doc: state?.phase === "ready" ? state.doc : (kept ?? null),
     loaded: state?.phase === "ready" || kept !== undefined,
+    current,
     unread: unreadOf(state, kept),
     readOnly,
-    offline,
+    ...(state?.phase === "unreadable" ? { unreadable: state.reason } : {}),
     edit: docEdit(read.live, why),
     pins: storedPins(read.keptPins ?? null),
     editPins: docEdit(read.livePins, why),

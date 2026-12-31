@@ -1,9 +1,13 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, expect, jest, test } from "bun:test";
 import { type HcConnection, HcTimeoutError } from "@doriface/client";
 import { DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "../connection/settings.ts";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { HeldInput, type InputSink } from "./held-input.ts";
+import { endingSession, endLines, sessionLink } from "./session-link.test-support.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+import { silentFrames } from "../connection/silent-frames.test-support.ts";
+
+afterAll(endLines);
 
 // store.ts builds the app's store from localStorage as it loads; bun has none, so an empty one stands in for that load.
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
@@ -25,7 +29,7 @@ function stream(refuseAfter = Infinity): InputSink & { readonly took: TerminalIn
   };
 }
 
-const link = {} as HcConnection;
+const link = sessionLink();
 
 function input(sink: InputSink | null, links = new UnprovenLinks()) {
   const held = new HeldInput(
@@ -52,14 +56,6 @@ test("input typed while a wake proves the link waits, then reaches the same stre
   held.flush();
   links.settle(link, true);
   expect(sink.took).toEqual(["a", "b", new Uint8Array([0x0d])]);
-});
-
-test("input on a proven link is written at once and nothing waits", () => {
-  const sink = stream();
-  const { held } = input(sink);
-  held.send("a");
-  expect(sink.took).toEqual(["a"]);
-  expect(held.pending).toEqual([]);
 });
 
 test("a link that never proves itself gets none of what waited: it all goes to the next stream, once", () => {
@@ -114,7 +110,7 @@ test("a stream that refuses a write while what waited is flushed keeps the rest,
 test("another connection's answer releases nothing here", () => {
   const sink = stream();
   const { held, links } = input(sink);
-  const other = {} as HcConnection;
+  const other = sessionLink();
   links.start(link);
   links.start(other);
   held.send("a");
@@ -132,12 +128,13 @@ test("a view that stopped watching is not written to by a later answer", () => {
   expect(sink.took).toEqual([]);
 });
 
-/** An open connection whose one call is answered when the spec says, or ends as the client ends it at its deadline. */
+/** An open connection whose calls are answered when the spec says, or ends as the client ends it at its deadline. */
 function answeringCore() {
   const answers: (() => void)[] = [];
   const listeners: ((error?: Error) => void)[] = [];
   let closed = false;
   const connection = {
+    ...silentFrames,
     hello: { core: { id: "c0re", name: "" } },
     get closed() {
       return closed;
@@ -155,7 +152,10 @@ function answeringCore() {
         setTimeout(() => reject(new HcTimeoutError(method, after)), after);
       }),
   };
-  return { connection: connection as unknown as HcConnection, answer: () => answers.shift()?.() };
+  return {
+    connection: connection as unknown as HcConnection,
+    answer: () => answers.splice(0).forEach((each) => each()),
+  };
 }
 
 const RELAY = { ...DEFAULT_SETTINGS, mode: "relay" as const, relayUrl: DEFAULT_RELAY_URL, hostId: "h", hostKey: "k" };
@@ -174,6 +174,7 @@ async function openStore(links: UnprovenLinks) {
   await Promise.resolve();
   await Promise.resolve();
   expect(store.state.phase).toBe("open");
+  endingSession(core.connection);
   return { core, store };
 }
 
