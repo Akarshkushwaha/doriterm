@@ -350,10 +350,12 @@ export class InputAnswers {
    * Where it says how old the oldest key was that it took, that decides. For a host that does not, a key that would have
    * been too old at the end of the silence had come before it.
    */
-  #settle(suspects: readonly Unanswered[], { atMostMs, surely, oldestMs }: Stood): void {
+  #settle(suspects: readonly Unanswered[], { atMostMs, surely, oldestMs, over }: Stood): void {
     const late = suspects.filter(
       (key) =>
         this.#suspects.includes(key) &&
+        // Whether its core has this one is not known either: whoever hears of the end says so (HeldInput.ended).
+        !(over === true && !this.arrived(key.nth)) &&
         (oldestMs === undefined
           ? stoodTooLong(key)
             ? key.stoodMs - ANSWER_TAKES_MS <= KEY_LATE_MS + atMostMs
