@@ -5,7 +5,7 @@ import type { ListedSpace, Session } from "./model.ts";
 import type { PanelActions } from "./pane-kinds.tsx";
 import type { PanelPlace, PhoneSection } from "../layout/phone-route.ts";
 import type { SpaceTab } from "./space-segment-memory.ts";
-import type { MachineIds } from "../layout/tab-keys.ts";
+import type { MachineIds } from "../roster/tab-keys.ts";
 import type { SessionVerb } from "./use-app-actions.ts";
 import type { Layout } from "./use-layout.ts";
 

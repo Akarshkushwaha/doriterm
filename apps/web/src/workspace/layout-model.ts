@@ -17,7 +17,7 @@ import { spaceKey, tabKey, type View } from "../layout/view.ts";
 import { looseTerminals } from "./adoption.ts";
 import { offlineReason } from "../roster/machine-state.ts";
 import { placeOf } from "./placement.ts";
-import { type MachineIds, tabKey as terminalKey } from "../layout/tab-keys.ts";
+import { type MachineIds, tabKey as terminalKey } from "../roster/tab-keys.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
 
 export interface LayoutPane {

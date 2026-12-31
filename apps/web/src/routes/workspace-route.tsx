@@ -1,5 +1,5 @@
 import ghosttyWasmUrl from "@doriface/ghostty-wasm/ghostty-vt.wasm?url";
-import { Button, EmptyState, Notice, LoadingStatus } from "@doriface/ui";
+import { Button, EmptyState, LoadingStatus, Notice, preloadable } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { PlugZap } from "lucide-react";
 import { hostFailure } from "../connection/host-failure.ts";
@@ -14,11 +14,10 @@ import { trackManualRetry } from "../telemetry/track.ts";
 import { ConnectingState } from "./connecting-state.tsx";
 import { useBootSettled } from "../connection/boot-state.ts";
 import { lazy, Suspense, useContext, useState } from "react";
-import { ActionsPaused } from "../keys/dispatcher.ts";
+import { ActionsPaused } from "../device/actions-paused.ts";
 import { restoreMembership } from "../mesh/membership-lifecycle.ts";
 import { useBrowserMembership, useMembershipFailure } from "../mesh/membership-state.ts";
 
-import { preloadable } from "./preloadable.tsx";
 import { UpdateBannerSlot } from "../update/update-banner-slot.tsx";
 
 const workspace = preloadable(() => import("../workspace/workspace.tsx").then((module) => module.Workspace));

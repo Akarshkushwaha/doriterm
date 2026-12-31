@@ -2,7 +2,7 @@ import { ago } from "@doriface/ui";
 import { type HostInfo, type MachineView, systemName } from "@doriface/protocol";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { meshLineHostId } from "../mesh/groups.ts";
-import { describeProblem, type Problem } from "../problems/problem.ts";
+import { describeProblem, type Problem } from "../mesh/problem.ts";
 import type { MachineEntry } from "../roster/machine-entries.ts";
 import { COUNTING, type ShownCount } from "./machine-counts.ts";
 
