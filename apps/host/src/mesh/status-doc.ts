@@ -1,7 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import {
   ATTACHED_DOC,
-  HcRpcError,
   isJsonObject,
   type JsonValue,
   MESH_STATUS_DOC,
@@ -12,6 +11,7 @@ import {
   type RelayUsageDoc,
   SOLO_JOINS_DOC,
   type SoloJoins,
+  isConflict,
 } from "@doriface/protocol";
 
 /**
@@ -27,8 +27,6 @@ export const docStoreOf = (connection: Pick<HcConnection, "call">): DocStore => 
   get: (name, on) => connection.call("doc.get", on === undefined ? { name } : { name, on }),
   set: (name, value, version) => connection.call("doc.set", { name, value, version }),
 });
-
-const isConflict = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "conflict";
 
 /** A writer between our read and our write; three in a row means something rewrites the document in a loop. */
 const ATTEMPTS = 3;
