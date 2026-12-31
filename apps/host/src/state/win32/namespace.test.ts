@@ -196,7 +196,7 @@ describe("actionable namespace refusal (#1299)", () => {
     const verdict = checkNamespace([refused, ...PROFILE_CHAIN.slice(1)], USER);
     if (verdict.verdict !== "untrusted") throw new Error("expected refusal");
     expect(verdict.path).toBe(refused.path);
-    expect(verdict.message).toMatch(/for example %USERPROFILE%\\doriface-host\.$/);
+    expect(verdict.message).toMatch(/for example C:\\Users\\<you>\\doriface-host\.$/);
     const example = folder("C:\\Users\\q\\doriface-host", `O:${USER}D:P(A;OICI;FA;;;${USER})`);
     expect(checkNamespace([example, ...PROFILE_CHAIN.slice(3)], USER)).toEqual({ verdict: "trusted" });
   });

@@ -1,3 +1,3 @@
 ### Windows
 
-- When the host refuses its state folder as unsafe, the message now also names an example folder to set in DORIFACE_HOST_STATE_DIR: %USERPROFILE%\doriface-host. (#PR)
+- When the host refuses its state folder as unsafe, the message now also names an example folder to set in DORIFACE_HOST_STATE_DIR: `C:\Users\<you>\doriface-host`. (#PR)
