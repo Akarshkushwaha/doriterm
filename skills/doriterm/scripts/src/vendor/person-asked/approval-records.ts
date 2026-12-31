@@ -31,6 +31,13 @@ export interface ApprovalRecord extends Answerer {
   /** One answer's own id: only that answer settles its record or presses under it. */
   readonly attempt?: string;
   readonly outcome: ApprovalOutcome;
+  /**
+   * An answer's key went in, and the prompt was still seen at the end of the wait. It may be answered again, by whoever
+   * first sees that the program has read on (approval-probe.ts). A client that does not know this keeps it held.
+   */
+  readonly stood?: true;
+  /** The row the cursor was on when the one arrow that shows it went in, or was about to: no second one goes in beside it. */
+  readonly probed?: string;
 }
 
 /** Hard limit per terminal, newest last. History may make room for a claim; a live claim may not. */
@@ -56,6 +63,8 @@ function isRecord(value: unknown): value is ApprovalRecord {
     typeof field("atMs") === "number" &&
     (attempt === undefined || typeof attempt === "string") &&
     (choice === undefined || typeof choice === "string") &&
+    (field("stood") === undefined || field("stood") === true) &&
+    (field("probed") === undefined || typeof field("probed") === "string") &&
     OUTCOMES.has(field("outcome"))
   );
 }
@@ -74,6 +83,8 @@ const recordJson = (record: ApprovalRecord): JsonValue => ({
   atMs: record.atMs,
   ...(record.attempt === undefined ? {} : { attempt: record.attempt }),
   outcome: record.outcome,
+  ...(record.stood === undefined ? {} : { stood: true }),
+  ...(record.probed === undefined ? {} : { probed: record.probed }),
 });
 
 /** The terminal's records with `change` applied, or undefined to leave the document as it is. */

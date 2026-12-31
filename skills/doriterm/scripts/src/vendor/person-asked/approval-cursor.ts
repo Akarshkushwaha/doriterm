@@ -29,6 +29,11 @@ export interface FollowedRow {
   readonly isHeld: (read: RecordsRead) => boolean;
 }
 
+/** The key went in, and the same prompt was still seen at the end of the wait. */
+export class PromptStood extends Error {
+  override readonly name = "PromptStood";
+}
+
 const GONE = "the prompt went or changed before the row was chosen";
 export const NO_KEY = "this row has no key that chooses it, so a person chooses it in the terminal";
 const LAPSED = "the claim lapsed or was taken before the row was chosen";
@@ -102,7 +107,7 @@ async function chooseRow(row: FollowedRow, steps: ReplySteps, tries = TRIES): Pr
     const at = await lookUntil(row, ({ check }) => check !== "pending", isLast ? LOOK_WAITS_MS : NEXT_WAITS_MS);
     if (at.check === "pending") {
       if (!isLast || steps.byCursor || tries === 1)
-        throw new Error("the program was not seen to take the key that chooses the row");
+        throw new PromptStood("the program was not seen to take the key that chooses the row");
       if (!row.isHeld(await at.records())) throw new Error(LAPSED);
       return await chooseRow(row, steps, tries - 1);
     }
