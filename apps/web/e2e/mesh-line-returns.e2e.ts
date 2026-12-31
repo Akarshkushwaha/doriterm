@@ -59,12 +59,19 @@ const throughBreak = async (word: string, during: () => Promise<unknown>): Promi
   await during();
   writeFileSync(go, "");
 };
+/** The line is gone for as long as it takes the page to say so. */
+const cutUntilShown = async (): Promise<void> => {
+  await hosts.ask("CUT", "CUT");
+  const row = page.locator(`[data-machine-header="${hosts.machine}"]`);
+  await expect(row).toHaveAttribute("title", `${hosts.machine}, reconnecting`, { timeout: 30_000 });
+  await hosts.ask("HEAL", "HEALED");
+};
 const notice = (): Locator => page.locator("[data-held-input]");
 
 test("the mesh line breaks and comes back: neither the machine nor its tab flips, and the same terminal goes on", async () => {
   await says(terminal, "before");
   await recordFlips(page, hosts.machine, address);
-  await throughBreak("line", () => hosts.ask("BREAK", "BROKEN"));
+  await throughBreak("line", cutUntilShown);
   await expect(terminal).toContainText("line-42", { timeout: 30_000 });
   await says(terminal, "after");
   await expect(terminal).toContainText("before-42");
@@ -95,7 +102,7 @@ test("a pane out of view as the line breaks: shown again, it has what was printe
     );
     await expect(other).toContainText("$", { timeout: 30_000 });
     await expect(terminal).toBeHidden();
-    await hosts.ask("BREAK", "BROKEN");
+    await cutUntilShown();
   });
   await page.getByRole("tablist", { name: "Tabs" }).getByRole("tab").first().click();
   await expect(terminal).toBeVisible();
