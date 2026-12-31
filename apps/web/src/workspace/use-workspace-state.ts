@@ -27,6 +27,7 @@ import { useHostInfos } from "./host-facts.ts";
 import { useSkillUpdateNotice } from "./skill-update-toast.ts";
 import { useTodoProgress } from "./todo-progress.ts";
 import { phoneTabTitle, tabName, type Session } from "./model.ts";
+import { useComingMachines } from "../mesh/coming.ts";
 import { useAdoptLoose } from "./use-adopt-loose.ts";
 import { orderNotSaved } from "./machine-order.ts";
 import { useMachineOrder } from "./use-machine-order.ts";
@@ -65,6 +66,7 @@ export function useWorkspaceState(connection: HcConnection) {
   const todoOf = useTodoProgress(connection, fed.terminals);
   const order = useMachineOrder(connection, listed);
   const entries = order.entries;
+  const coming = useComingMachines(connection);
   const toasts: WorkspaceToasts = useToastManager();
   const { move: saveMove } = order;
   const moveMachine = useCallback(
@@ -164,6 +166,7 @@ export function useWorkspaceState(connection: HcConnection) {
     todoOf,
     entries,
     moveMachine,
+    coming,
     toasts,
     failed,
     told,

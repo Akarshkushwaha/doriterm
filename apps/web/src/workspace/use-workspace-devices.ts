@@ -11,7 +11,7 @@ import type { MachineRuns } from "./use-machine-runs.ts";
 
 /** Keep the machines context stable across terminal output and route changes. */
 export function useWorkspaceDevices(
-  { connection, roster, fed, layout, entries, moveMachine }: WorkspaceState,
+  { connection, roster, fed, layout, entries, moveMachine, coming }: WorkspaceState,
   { showOnPhone }: WorkspaceRoute,
   runs: MachineRuns,
 ) {
@@ -77,6 +77,7 @@ export function useWorkspaceDevices(
       remove: removeHere,
       refresh,
       moveMachine,
+      coming,
       start: (params: TerminalRunParams) => start(params, inNewSpaceNow.current),
       newTerminalOn: (machine: string) => start({ on: machine }, inNewSpaceNow.current),
     }),
@@ -96,6 +97,7 @@ export function useWorkspaceDevices(
       removeHere,
       refresh,
       moveMachine,
+      coming,
       inNewSpaceNow,
       start,
     ],
