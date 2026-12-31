@@ -8,6 +8,7 @@ import {
   INPUT_MARK_KIND,
   type InputMark,
   RPC_CHANNEL,
+  TAKEN_FOR_MS,
 } from "@doriface/protocol";
 import type { Link } from "../link.ts";
 import { FakeCore } from "../testing/fake-core.ts";
@@ -468,7 +469,7 @@ describe("the clock a page reads", () => {
   }
 });
 
-test("the clock's answer says how old the oldest key was that this host took in the last minute", async () => {
+test("the clock's answer says how old the oldest key was that this host took in the last 11 minutes", async () => {
   const it = await rig();
   const start = it.time;
   const oldest = async (): Promise<number> => (await clockAnswer(it)).oldest;
@@ -481,7 +482,7 @@ test("the clock's answer says how old the oldest key was that this host took in 
   await it.link.send(marked(3, "c", { at: start - 60_000 }));
   await it.link.send(marked(4, "d", { at: start - 50_000, paste: true }));
   said.push(await oldest());
-  it.time += 60_000;
+  it.time += TAKEN_FOR_MS;
   await it.link.send(marked(2, "e", { at: it.time - 300 }));
   said.push(await oldest());
   it.time += 1;

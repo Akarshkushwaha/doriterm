@@ -182,6 +182,13 @@ for (const [what, stood, told, silentMs = 10_000] of [
   // Only the way back stayed silent: the key came as the host woke, long before the silence was over.
   ["slept for 14 s in a silence of 30 s", { atMostMs: 14_100, surely: true, oldestMs: 40 }, [1], 30_000],
   ["surely slept, but too briefly for a key to be late", { atMostMs: 2_000, surely: true, oldestMs: 40 }, []],
+  // Too little for the clock to say so for sure.
+  [
+    "took one that was 9.4 s old, by a clock that can have stood still for 1.1 s, in a silence of 45 s",
+    { atMostMs: 1_150, surely: false, oldestMs: 9_400 },
+    [1],
+    45_000,
+  ],
   ["had a clock that stood still for 5 s", { atMostMs: 5_100, surely: true, oldestMs: 5_000 }, [1]],
 ] as [string, Stood, readonly number[], number?][])
   test(`a key on a line that stood still for 10 s or more, and its host ${what}`, async () => {
