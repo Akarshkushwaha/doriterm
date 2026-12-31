@@ -1,15 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import {
-  clampPage,
-  foldCrumbs,
-  keysText,
-  moreState,
-  pageWindow,
-  pagerPageCount,
-  pagerRange,
-  parseMenuEntries,
-  parseNavItems,
-} from "./kinds-nav.tsx";
+import { clampPage, moreState, pageWindow, pagerPageCount, pagerRange } from "./pages.ts";
+import { foldCrumbs } from "./breadcrumb.tsx";
+import { keysText, parseMenuEntries } from "./menu-items.ts";
+import { parseNavItems } from "./nav-list.tsx";
 
 describe("clampPage", () => {
   test("clamps a page into one through the page count", () => {
