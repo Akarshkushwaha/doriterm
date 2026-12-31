@@ -77,9 +77,52 @@ export async function sshLineCommand(args: readonly string[]): Promise<number> {
   return code;
 }
 
+/** How long ssh may take to say what the person's configuration is: a command of theirs in it (Match exec) can hang. */
+const CONFIG_MS = 5_000;
+const UNKNOWN = "proxycommand unknown";
+
+/**
+ * What `argv` (`ssh -G` and a machine) prints of the person's configuration; no connection is made. A proxy nobody knows
+ * when ssh fails, takes longer than `limitMs`, or `gone` says that nobody waits any more: ssh is left alone then.
+ */
+export async function readSshConfig(argv: readonly string[], gone: AbortSignal, limitMs = CONFIG_MS): Promise<string> {
+  if (!canCutOff() || gone.aborted) return UNKNOWN;
+  try {
+    // In a group of its own, so that a command which the configuration runs ends with ssh.
+    const ssh = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "ignore", detached: true });
+    const end = (): void => {
+      try {
+        process.kill(-ssh.pid, "SIGKILL");
+      } catch {
+        // It has ended by itself just now.
+      }
+    };
+    const limit = setTimeout(end, limitMs);
+    gone.addEventListener("abort", end, { once: true });
+    const text = new Response(ssh.stdout).text();
+    const code = await ssh.exited;
+    clearTimeout(limit);
+    gone.removeEventListener("abort", end);
+    return code === 0 ? await text : UNKNOWN;
+  } catch {
+    return UNKNOWN;
+  }
+}
+
+/** What ssh applies to a connection that it opens itself, and not to one through a command: each unset, by its name. */
+const OWN_CONNECTION: Readonly<Record<string, readonly string[]>> = {
+  addressfamily: ["any"],
+  bindaddress: [],
+  bindinterface: [],
+  canonicalizehostname: ["false", "no"],
+  checkhostip: ["false", "no"],
+};
+const PLAIN_HOST = /^[A-Za-z0-9._:-]+$/;
+
 /**
  * ssh's options for a line that runs through {@link sshLineCommand}, by what `ssh -G` says of the person's own
- * configuration for that machine. Null when that already says how to get there, or shares one connection: it is left alone.
+ * configuration for that machine. Null, and ssh is left alone, when that already says how to get there, shares one
+ * connection, or sets something that ssh would not apply any more; and only for plain host names.
  */
 export function ownLineOptions(
   config: string,
@@ -95,6 +138,10 @@ export function ownLineOptions(
   );
   const given = (key: string): boolean => ![undefined, "", "none", "false", "no"].includes(set.get(key));
   if (["proxycommand", "proxyjump", "controlmaster", "controlpath"].some(given)) return null;
+  const applies = Object.entries(OWN_CONNECTION).some(
+    ([key, unset]) => ![undefined, "", ...unset].includes(set.get(key)),
+  );
+  if (applies || !PLAIN_HOST.test(set.get("hostname") ?? "")) return null;
   const quoted = platform === "win32" ? `"${program}"` : shellQuote(program);
   // ssh reads a percent sign itself.
   const command = `${quoted.replaceAll("%", "%%")} ${SSH_LINE} %h %p`;

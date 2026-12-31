@@ -199,7 +199,7 @@ describe("the running host's mesh wiring (sections 8.1 and 8.2)", () => {
 
   test("the document says which machines' lines are cut off, by how each was last started (#5322)", async () => {
     let written: JsonValue = null;
-    let config = "controlmaster false";
+    let config = "hostname 10.0.0.7";
     const { clock, machines, mesh } = runtime(() => silentLine({}), {
       sshConfig: () => Promise.resolve(config),
       docs: {

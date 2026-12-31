@@ -4,6 +4,7 @@ import { AttachedMirror } from "./attached-mirror.ts";
 import { shareable } from "./attached-doc.ts";
 import { type AttachedServeOptions, serveAttached } from "./attached-serve.ts";
 import { spawnChildLink } from "./hc-machines.ts";
+import { readSshConfig } from "./ssh-line.ts";
 import type { DocStore } from "./status-doc.ts";
 import { DialPolicy, type DialLimits, type DueReason } from "./dial-policy.ts";
 import { MeshDriver } from "./driver.ts";
@@ -12,17 +13,6 @@ import type { HcMachines } from "./hc-machines.ts";
 import { LineGrants } from "./line-grants.ts";
 import { Reconciler } from "./reconciler.ts";
 import type { MemberEntry } from "../state/authorize-index.ts";
-
-/** Reads the person's ssh configuration for a machine; no connection is made. */
-async function sshConfig(args: readonly string[]): Promise<string> {
-  try {
-    const ssh = Bun.spawn(["ssh", "-G", ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
-    const text = await new Response(ssh.stdout).text();
-    return (await ssh.exited) === 0 ? text : "proxycommand unknown";
-  } catch {
-    return "proxycommand unknown";
-  }
-}
 
 export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   readonly machines: HcMachines;
@@ -144,7 +134,7 @@ export class MeshRuntime {
       shareable: (machine) => shareable(machine, this.gossip.view, { program, stateDir }),
       spawn: this.#options.spawnReach ?? ((argv) => spawnChildLink(argv)),
       program,
-      sshConfig: this.#options.sshConfig ?? sshConfig,
+      sshConfig: this.#options.sshConfig ?? ((args, gone) => readSshConfig(["ssh", "-G", ...args], gone)),
       startsCutOff: ({ target }, cutsOff) => {
         if (cutsOff === this.#cutOff.has(target)) return;
         if (cutsOff) this.#cutOff.add(target);

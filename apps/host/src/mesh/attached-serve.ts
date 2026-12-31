@@ -59,8 +59,8 @@ export interface AttachedServeOptions {
   readonly spawn: (argv: readonly string[]) => ByteLink;
   /** This host's program, for a line over ssh that it can cut off when it falls silent (#5322). */
   readonly program: string;
-  /** What `ssh -G` with these arguments prints; a proxycommand, whatever it is, when it fails. */
-  readonly sshConfig: (args: readonly string[]) => Promise<string>;
+  /** What `ssh -G` with these arguments prints; a proxycommand, whatever it is, when it fails or `gone` ends it. */
+  readonly sshConfig: (args: readonly string[], gone: AbortSignal) => Promise<string>;
   /** Told as each line starts whether it is one that is cut off. */
   readonly startsCutOff: (machine: MachineView, cutsOff: boolean) => void;
   /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
@@ -98,6 +98,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
   let head: Uint8Array | undefined = new Uint8Array(0);
   let reach: Link | undefined;
   let open = true;
+  const gone = new AbortController();
   const early: Uint8Array[] = [];
   let earlyBytes = 0;
   /** Gives on what follows the machine's name, once its plain lines were read as on any member's line. */
@@ -110,6 +111,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
   const finish = (): void => {
     if (!open) return;
     open = false;
+    gone.abort();
     for (const off of subscriptions.splice(0)) off();
     early.length = 0;
     earlyBytes = 0;
@@ -172,7 +174,9 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     const machine = machines.find((entry) => entry.name === name);
     if (machine === undefined || !options.shareable(machine)) return refuse(`no attached machine "${name}" here`);
     const own =
-      machine.via === true ? null : ownLineOptions(await options.sshConfig(sshArgs(machine.target)), options.program);
+      machine.via === true
+        ? null
+        : ownLineOptions(await options.sshConfig(sshArgs(machine.target), gone.signal), options.program);
     if (!open) return;
     options.startsCutOff(machine, own !== null);
     let link: Link;
