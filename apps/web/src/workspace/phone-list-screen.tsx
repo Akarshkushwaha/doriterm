@@ -14,7 +14,7 @@ import { PhoneEmpty } from "./phone-empty.tsx";
 import { PhoneJumpField } from "./phone-jump-field.tsx";
 import { PhoneListLoading } from "./phone-loading.tsx";
 import { PhoneRootHeader } from "./phone-root-header.tsx";
-import type { PhoneSection } from "./phone-route.ts";
+import type { PhoneSection } from "../layout/phone-route.ts";
 import { PhoneSettingsButton, PhoneTabBar } from "./phone-tab-bar.tsx";
 import { EndedLine } from "./ended-line.tsx";
 import { ConnectionLine } from "./reconnect-status.tsx";

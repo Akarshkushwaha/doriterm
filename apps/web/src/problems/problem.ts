@@ -1,4 +1,4 @@
-import { formatAge } from "../workspace/model.ts";
+import { formatAge } from "@doriface/ui";
 
 /** What went wrong, read from hc's `why`, a mesh line's reason or a dialer's refusal (#3439). */
 export type Cause =

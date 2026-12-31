@@ -1,5 +1,4 @@
-import { useStableCallback } from "./use-stable-callback.ts";
-import { type MotionTiming, reducedMotion } from "@doriface/ui";
+import { type MotionTiming, reducedMotion, useStableCallback } from "@doriface/ui";
 import { createContext, type RefObject, use, useLayoutEffect, useRef } from "react";
 
 /** How a region leaves: its picture plays these keyframes once, then goes (DESIGN.md 6). */

@@ -1,3 +1,4 @@
+import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import { phoneInspectorView } from "../inspector/phone-inspector.tsx";
 import { useCallback, useMemo, useState } from "react";
@@ -32,7 +33,6 @@ import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { LinesContext } from "../roster/line-wait.ts";
 import { rosterFor } from "../roster/roster.ts";
 import { usePrunedSpaceColors } from "./sidebar-prefs.ts";
-import { useSteady } from "./steady.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";
 import { usePushPresence } from "../push/use-push-presence.ts";
 import { PromptAnswerBanner } from "../push/prompt-answer-banner.tsx";

@@ -1,3 +1,4 @@
+import { useSteady, useStableCallback } from "@doriface/ui";
 import { inspectorOf, readUiDoc, withInspector } from "@doriface/protocol/panels";
 import { spaceIdOfKey } from "../layout/view.ts";
 import { useCallback, useEffect, useMemo } from "react";
@@ -6,8 +7,6 @@ import { spacesInOrder } from "./sidebar-model.ts";
 import { findTerminal, tabInstance } from "./layout-model.ts";
 import { liveTabs, spaceOfAddress, type ListedSpace, type Session } from "./model.ts";
 import { useSpaceMove } from "./space-order.ts";
-import { useSteady } from "./steady.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { TabClosing } from "./use-tab-closing.ts";
 
