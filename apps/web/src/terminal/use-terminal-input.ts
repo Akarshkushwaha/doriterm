@@ -167,6 +167,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     doubt: () => held.ended(),
     renew: () => stream.current?.retireForReconnect(),
     unanswered: () => held.unanswered,
+    unansweredKey: () => held.unansweredKey,
   }));
   useEffect(() => {
     const stop = held.watch();
