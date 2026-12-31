@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
 import { HcRpcError } from "@doriface/protocol";
-import type { Stood } from "./host-clock.ts";
+import { HostClock, type Stood } from "./host-clock.ts";
 import { InputAnswers } from "./input-answers.ts";
 import { endLines, ending } from "../terminal/session-link.test-support.ts";
 
@@ -198,3 +198,37 @@ for (const [what, stood, told, silentMs = 10_000] of [
     await it.answer(0);
     expect(it.late).toEqual([...told]);
   });
+
+/** A key stood on the line for 12 s, and its host's clock is asked as the connection ends for good. */
+async function endsUnasked(coreAnswered: boolean): Promise<number[]> {
+  const late: number[] = [];
+  const clock = new HostClock(
+    () => new Promise(() => undefined),
+    () => undefined,
+  );
+  clock.ask();
+  const questions: (() => void)[] = [];
+  const answers = new InputAnswers(
+    () => new Promise<void>((resolve) => void questions.push(resolve)),
+    () => false,
+    false,
+    { movesAgain: () => undefined, stoodFor: (since) => clock.stoodFor(since) },
+    () => undefined,
+    true,
+  );
+  answers.wrote(1, { kind: "key", large: false, last: 1, late: (nth) => void late.push(nth) });
+  jest.advanceTimersByTime(12_000);
+  if (coreAnswered) questions[0]?.();
+  await settled();
+  answers.lineLost();
+  answers.hostHas(2);
+  clock.end();
+  await settled();
+  return late;
+}
+
+test("the connection ends before it is known what a key's host did with it: only one that the core has can have run late", async () => {
+  // The host may have refused it: that it may not have arrived is said by whoever hears of the end (HeldInput.ended).
+  expect(await endsUnasked(false)).toEqual([]);
+  expect(await endsUnasked(true)).toEqual([1]);
+});

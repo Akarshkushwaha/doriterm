@@ -48,6 +48,8 @@ export interface Stood {
   readonly surely: boolean;
   /** How old the oldest key was, by that clock, that the host had taken when this was asked. Undefined: not known. */
   readonly oldestMs?: number | undefined;
+  /** The connection has ended, so nobody will know. */
+  readonly over?: true;
 }
 
 /** What a mark needs from the clock of the host its terminal runs behind. */
@@ -82,6 +84,7 @@ export class HostClock {
   #askedAt = Number.NEGATIVE_INFINITY;
   /** The answers that came, used or not. */
   readonly #readings: Answer[] = [];
+  #over = false;
   #waiting: (() => void)[] = [];
   /** The question asked last, while it is out. */
   #question: { readonly at: Moment; readonly again: ReturnType<typeof setTimeout> } | undefined;
@@ -173,6 +176,7 @@ export class HostClock {
     const unknown = (): Stood => ({
       atMostMs: Number.POSITIVE_INFINITY,
       surely: this.#answer === null && ageMs(since) >= WARNED_FROM_MS,
+      ...(this.#over && { over: true }),
     });
     if (this.#answer === null) return unknown();
     const before = this.#readings.findLast(({ at }) => at.ticks <= since.ticks);
@@ -238,6 +242,7 @@ export class HostClock {
 
   /** The connection has ended. */
   end(): void {
+    this.#over = true;
     this.stop();
     this.#heardOf();
   }
