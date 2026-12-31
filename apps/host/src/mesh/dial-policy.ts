@@ -21,6 +21,8 @@ export const DIAL_LIMITS = {
   reconnectGraceMs: 5_000,
   presenceJitterMs: 2_000,
   addJitterMs: 5_000,
+  /** Over how long the probes that one member's return brings forward are spread (#5404). */
+  soonerJitterMs: 5_000,
   settleMinMs: 10_000,
   settleMaxMs: 20_000,
   lineWaitMs: 10_000,
@@ -105,7 +107,7 @@ export class DialPolicy {
       options.clock,
       this.#limits,
       (member) => this.#onDue(member, "probe"),
-      () => uniform(this.#random, 0, this.#limits.presenceJitterMs),
+      () => uniform(this.#random, 0, this.#limits.soonerJitterMs),
     );
   }
 

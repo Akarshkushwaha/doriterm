@@ -126,7 +126,7 @@ describe("gating after 4404 (S-5)", () => {
     dials.report("late", 4404);
     dials.report("back", "connected");
     due.length = 0;
-    await clock.advance(DIAL_LIMITS.presenceJitterMs);
+    await clock.advance(DIAL_LIMITS.soonerJitterMs);
     expect(due.map(({ member }) => member)).toEqual(["far"]);
     // Still away: it waits as long as its misses give, not from the start again.
     dials.report("far", 4404);
