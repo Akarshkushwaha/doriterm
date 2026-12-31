@@ -11,6 +11,11 @@ export interface PinchHooks {
   readonly commit: (size: number) => void;
   /** A two-finger double tap: back to the device's default. */
   readonly reset: () => void;
+  /**
+   * Asked as two fingers land, with their middle: what zooms the terminal's picture as they spread by a ratio, where a
+   * pinch does that and leaves the font size alone; null where it changes the font size.
+   */
+  readonly zoom?: (at: Finger) => ((ratio: number, at: Finger) => void) | null;
   readonly now?: () => number;
 }
 
@@ -21,6 +26,9 @@ const fingersOf = (event: Event): readonly Finger[] =>
 
 const apart = ([a, b]: readonly Finger[]): number =>
   a === undefined || b === undefined ? 0 : Math.hypot(a.x - b.x, a.y - b.y);
+
+const middle = ([a, b]: readonly Finger[]): Finger =>
+  a === undefined || b === undefined ? { x: 0, y: 0 } : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 
 /**
  * Two fingers on the terminal change its font size, never the page's zoom (the stylesheet leaves the terminal no
@@ -34,6 +42,7 @@ export function attachPinchZoom(element: EventTarget, hooks: PinchHooks): () => 
   const now = hooks.now ?? (() => performance.now());
   const taps = new TwoFingerDoubleTap();
   let pinch: { readonly from: number; readonly start: number; size: number } | null = null;
+  let zooming: { readonly from: number; readonly to: (ratio: number, at: Finger) => void } | null = null;
   const followed = new Set<EventTarget>();
   const release = (): void => {
     for (const target of followed) {
@@ -56,7 +65,10 @@ export function attachPinchZoom(element: EventTarget, hooks: PinchHooks): () => 
     const fingers = fingersOf(event);
     taps.start(fingers, now());
     const from = apart(fingers);
-    pinch = fingers.length === 2 && from > 0 ? { from, start: hooks.current(), size: hooks.current() } : null;
+    const pinches = fingers.length === 2 && from > 0;
+    const zoom = pinches ? (hooks.zoom?.(middle(fingers)) ?? null) : null;
+    zooming = zoom === null ? null : { from, to: zoom };
+    pinch = pinches && zoom === null ? { from, start: hooks.current(), size: hooks.current() } : null;
   };
   // A touch that bubbles from one followed node to another is still one touch.
   const heard = new WeakSet<Event>();
@@ -65,8 +77,10 @@ export function attachPinchZoom(element: EventTarget, hooks: PinchHooks): () => 
     heard.add(event);
     const fingers = fingersOf(event);
     taps.move(fingers);
-    if (pinch === null || fingers.length !== 2) return;
+    if ((pinch === null && zooming === null) || fingers.length !== 2) return;
     if (event.cancelable) event.preventDefault();
+    zooming?.to(apart(fingers) / zooming.from, middle(fingers));
+    if (pinch === null) return;
     const size = pinchedSize(pinch.start, pinch.from, apart(fingers));
     if (size === pinch.size) return;
     pinch.size = size;
@@ -78,6 +92,7 @@ export function attachPinchZoom(element: EventTarget, hooks: PinchHooks): () => 
     const remaining = fingersOf(event).length;
     if (remaining === 0) release();
     const doubleTapped = taps.end(remaining, now());
+    if (remaining < 2) zooming = null;
     if (pinch !== null && remaining < 2) {
       const { start, size } = pinch;
       pinch = null;
