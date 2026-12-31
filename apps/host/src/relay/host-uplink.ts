@@ -53,6 +53,12 @@ const closeOf = (code: number, reason: string): string =>
 const finalReason = ({ code, reason }: { readonly code: number; readonly reason: string }): string =>
   FINAL_REASONS[code] ?? (reason === "" ? "gave up" : printable(reason));
 
+/** The redial's wait as the log states it: "now" when there is none, in ms under a second, else in whole seconds. */
+export function reconnectingWait(retryInMs: number): string {
+  if (retryInMs === 0) return "reconnecting now";
+  return retryInMs < 1000 ? `reconnecting in ${retryInMs} ms` : `reconnecting in ${Math.ceil(retryInMs / 1000)} s`;
+}
+
 /**
  * How long the uplink gathers outgoing mux frames into one BATCH (contract v1.13, `?batch=1`). Each session's output
  * coalescer already leaves the first echo of a keystroke at 0 ms, so this adds at most 8 ms to it, still under one
@@ -201,9 +207,7 @@ export class HostUplink implements PairingSlotRegistrar {
       case "answered":
         return log(`relay: connected to ${relayUrl}`);
       case "waiting":
-        return log(
-          `relay: uplink closed (${closeOf(state.code, state.reason)}); reconnecting in ${state.retryInMs < 1000 ? `${state.retryInMs} ms` : `${Math.ceil(state.retryInMs / 1000)} s`}`,
-        );
+        return log(`relay: uplink closed (${closeOf(state.code, state.reason)}); ${reconnectingWait(state.retryInMs)}`);
       case "stopped":
         if (state.code !== 1000)
           log(`relay: uplink stopped (${closeOf(state.code, state.reason)}): ${finalReason(state)}`);
