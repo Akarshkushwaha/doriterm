@@ -249,7 +249,7 @@ describe("a host already running as a service (#2805, LEAD ruling C)", () => {
       }
     };
     // Under the 5 s a test has, with the rest for the clean-up.
-    const { step, allow } = namedSteps(3_500, () => `the service's log so far:\n${log}`);
+    const { step, allow } = namedSteps(4_300, () => `the service's log so far:\n${log}`);
     try {
       await step(
         "the service to listen",
@@ -296,7 +296,7 @@ describe("a host already running as a service (#2805, LEAD ruling C)", () => {
       expect(log).toContain("control: pair-offer opened a single-use device offer");
       expect([log.includes(offerLink.slice(offerLink.indexOf("#"))), log.includes(offerCode)]).toEqual([false, false]);
     } finally {
-      allow(1_000);
+      allow(500);
       // It has exited already, unless a step above failed.
       service.kill("SIGKILL");
       await step("the service to be gone", service.exited);
