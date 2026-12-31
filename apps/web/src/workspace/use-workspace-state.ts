@@ -11,7 +11,7 @@ import { usePanelActions } from "./use-pane-actions.ts";
 import { useMachines } from "../roster/use-machines.ts";
 import { phoneView, useSourceView } from "../transitions/source.ts";
 import { useWorkspaceCompact } from "../transitions/presentation.ts";
-import { machineIds } from "../layout/tab-keys.ts";
+import { machineIds } from "../roster/tab-keys.ts";
 import { findTerminal, type LayoutTab } from "./layout-model.ts";
 import { notConnectedTo } from "./connection-notices.ts";
 import { OWN_LINE, useLineOwner } from "../roster/line-wait.ts";

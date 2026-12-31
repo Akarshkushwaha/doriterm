@@ -208,16 +208,7 @@
   "apps/web/src/inspector/use-inspector.ts": {
     "eslint/no-restricted-imports": 2
   },
-  "apps/web/src/mesh/mesh-rows.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/mesh/this-computer.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/pair/first-run-guide.ts": {
-    "eslint/no-restricted-imports": 1
-  },
-  "apps/web/src/pair/first-run.tsx": {
     "eslint/no-restricted-imports": 1
   },
   "apps/web/src/pair/join-entry.tsx": {
@@ -229,14 +220,8 @@
   "apps/web/src/push/push-route.test.ts": {
     "doriterm-testing/no-flake-masking": 3
   },
-  "apps/web/src/push/use-push-presence.ts": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/terminal/hangul-width-parity.hc.test.ts": {
     "doriterm-testing/no-flake-masking": 2
-  },
-  "apps/web/src/transitions/source.ts": {
-    "eslint/no-restricted-imports": 1
   },
   "apps/web/src/viewer/phone-viewer-screen.tsx": {
     "eslint/no-restricted-imports": 1

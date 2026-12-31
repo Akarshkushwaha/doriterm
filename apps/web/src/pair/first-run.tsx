@@ -1,4 +1,4 @@
-import { Button, EmptyState, Spinner, LoadingStatus } from "@doriface/ui";
+import { Button, EmptyState, LoadingStatus, preloadable, Spinner } from "@doriface/ui";
 import { Link } from "@tanstack/react-router";
 import { Monitor } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -14,7 +14,6 @@ import {
 import { installStepCopy, neverInstalled } from "../desktop/host-start-copy.ts";
 import { startFailure, startThisComputer } from "../desktop/local-host.ts";
 import { trackHostStart, trackOnboardingStep } from "../telemetry/track.ts";
-import { preloadable } from "../routes/preloadable.tsx";
 import { HostStartNotice } from "./host-start-notice.tsx";
 
 const joinLanding = preloadable(() => import("./join-landing.tsx").then((module) => module.JoinLanding));
