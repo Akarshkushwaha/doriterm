@@ -17,7 +17,9 @@
 // answers `JOINED <machine>` once a lists it connected (relay-two-devices.e2e.ts adds a machine while two devices are
 // open). `KEYS <terminal>` presses `1` there by a call over a's core, as an assistant on a does, and answers
 // `KEYED pressed` or `KEYED <the refusal's kind>` (mesh-approval.e2e.ts). `PAUSE` makes the line from a to b go silent and answers `PAUSED`; `GOON` ends that and answers `GOING`
-// (mesh-late-input.e2e.ts). It stops every process it started on SIGTERM or SIGINT.
+// (mesh-late-input.e2e.ts). `BREAK` ends that line and answers `BROKEN` once a has a new one; `STOP_INVITER` and
+// `START_INVITER` stop and start a's host; `SILENCE_INVITER` makes a's connections to the relay go silent without
+// closing, until a dials new ones (mesh-line-returns.e2e.ts, relay-closes.e2e.ts). It stops every process it started on SIGTERM or SIGINT.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -164,6 +166,19 @@ const joinB = async (): Promise<string> => {
   return `JOINED ${(await machineOfB()) ?? "b"}`;
 };
 
+/** Ends every connection from a to b at once, as a relay blip does, and lets a's next dials pass. */
+const breakLine = async (): Promise<string> => {
+  const { tap } = a;
+  if (tap === undefined) throw new Error("web-mesh-hosts: BREAK needs the private relay");
+  const dials = (): number => tap.dials().filter((hostId) => hostId === b.hostId).length;
+  const before = dials();
+  tap.block([b.hostId]);
+  tap.heal();
+  await mesh.until("a dialed b again", () => Promise.resolve(dials() > before && tap.openTo(b.hostId) > 0), 90_000);
+  await mesh.until("b connected again on a's core", async () => (await stateOfB()) === "connected", 90_000);
+  return "BROKEN and back";
+};
+
 /** Ends the silence PAUSE began on the line between a and b; what was sent meanwhile then arrives. */
 let goOn: (() => void) | undefined;
 
@@ -197,6 +212,15 @@ const answers: Readonly<Record<string, (arg: string) => Promise<string>>> = {
     await a.stop();
     return "STOPPED inviter";
   },
+  START_INVITER: async () => {
+    await a.start();
+    return "STARTED inviter";
+  },
+  SILENCE_INVITER: () => {
+    a.tap?.stall();
+    return Promise.resolve("SILENCED inviter");
+  },
+  BREAK: breakLine,
 };
 
 async function answer(ask: string): Promise<void> {
