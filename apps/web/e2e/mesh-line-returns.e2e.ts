@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { lastKeyAnswered, noteAnswers } from "./answered-keys.ts";
 import { flips, recordFlips } from "./machine-flips.ts";
@@ -21,7 +21,10 @@ let address = "";
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   hosts = await startMeshHosts();
-  page = await hosts.pairedPage(browser, noteAnswers);
+  page = await hosts.pairedPage(browser, async (fresh) => {
+    await noteAnswers(fresh);
+    await fresh.addInitScript(() => void Reflect.set(window, "__dorifaceAttachLog", []));
+  });
   await page
     .getByRole("button", { name: /\bon-b\b/ })
     .filter({ hasText: hosts.machine })
@@ -59,19 +62,26 @@ const throughBreak = async (word: string, during: () => Promise<unknown>): Promi
   await during();
   writeFileSync(go, "");
 };
-/** The line is gone for as long as it takes the page to say so. */
-const cutUntilShown = async (): Promise<void> => {
+/** The line is gone until the page says so and `meanwhile` is over. */
+const cutUntilShown = async (meanwhile?: () => Promise<void>): Promise<void> => {
   await hosts.ask("CUT", "CUT");
   const row = page.locator(`[data-machine-header="${hosts.machine}"]`);
   await expect(row).toHaveAttribute("title", `${hosts.machine}, reconnecting`, { timeout: 30_000 });
+  await meanwhile?.();
   await hosts.ask("HEAL", "HEALED");
 };
 const notice = (): Locator => page.locator("[data-held-input]");
+/** How often the page has attached to the terminal the tests share. */
+const attaches = (): Promise<number> =>
+  page.evaluate(
+    (which) => (Reflect.get(window, "__dorifaceAttachLog") as unknown[]).filter((each) => each === which).length,
+    address,
+  );
 
 test("the mesh line breaks and comes back: neither the machine nor its tab flips, and the same terminal goes on", async () => {
   await says(terminal, "before");
   await recordFlips(page, hosts.machine, address);
-  await throughBreak("line", cutUntilShown);
+  await throughBreak("line", () => cutUntilShown());
   await expect(terminal).toContainText("line-42", { timeout: 30_000 });
   await says(terminal, "after");
   await expect(terminal).toContainText("before-42");
@@ -90,29 +100,80 @@ test("the other computer's host stops and starts again: the same terminal goes o
   await expect(notice()).toHaveCount(0);
 });
 
-test("a pane out of view as the line breaks: shown again, it has what was printed meanwhile, and goes on", async () => {
-  await throughBreak("hidden", async () => {
-    await page.getByRole("button", { name: "New tab", exact: true }).click();
-    await page
-      .getByRole("menuitem", { name: /Terminal/ })
-      .first()
-      .click();
-    const other = page.locator(
-      `[data-focused="true"] [data-terminal^="${hosts.machine}/"]:not([data-terminal="${address}"])`,
-    );
-    await expect(other).toContainText("$", { timeout: 30_000 });
-    await expect(terminal).toBeHidden();
-    await cutUntilShown();
+/** A new tab with a shell on b, in front of the others. */
+const openAnother = async (): Promise<Locator> => {
+  const known = await page
+    .locator("[data-terminal]")
+    .evaluateAll((all) => all.map((each) => each.getAttribute("data-terminal")));
+  await page.getByRole("button", { name: "New tab", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: /Terminal/ })
+    .first()
+    .click();
+  const focused = page.locator('[data-focused="true"] [data-terminal]');
+  await expect
+    .poll(async () => known.includes(await focused.getAttribute("data-terminal")), { timeout: 30_000 })
+    .toBe(false);
+  const opened = (await focused.getAttribute("data-terminal")) ?? "";
+  expect(opened.startsWith(`${hosts.machine}/`)).toBe(true);
+  const another = page.locator(`[data-terminal="${opened}"]`);
+  await expect(another).toContainText("$", { timeout: 30_000 });
+  return another;
+};
+const tabs = (): Locator => page.getByRole("tablist", { name: "Tabs" }).getByRole("tab");
+
+test("a pane out of view as the line breaks: what is printed during the break is there when it is shown, on the attach it had", async () => {
+  const [go, printed] = [test.info().outputPath("go"), test.info().outputPath("printed")];
+  await terminal.getByRole("textbox").focus();
+  await page.keyboard.type(`until [ -e '${go}' ]; do sleep 0.1; done; echo hidden-$((40+2)); touch '${printed}'`);
+  await page.keyboard.press("Enter");
+  await lastKeyAnswered(page);
+  await openAnother();
+  await expect(terminal).toBeHidden();
+  const before = await attaches();
+  await cutUntilShown(async () => {
+    writeFileSync(go, "");
+    await expect.poll(() => existsSync(printed), { timeout: 15_000 }).toBe(true);
   });
-  await page.getByRole("tablist", { name: "Tabs" }).getByRole("tab").first().click();
+  await tabs().first().click();
   await expect(terminal).toBeVisible();
   await expect(terminal).toContainText("hidden-42", { timeout: 30_000 });
   await says(terminal, "again");
+  // a's core attaches to b anew by itself: the page keeps the stream it had.
+  expect(await attaches()).toBe(before);
+});
+
+test("a program on the other computer that ends while the line is down: its tab closes once the line is back", async () => {
+  const [go, pid] = [test.info().outputPath("go"), test.info().outputPath("pid")];
+  const before = await tabs().count();
+  const another = await openAnother();
+  await expect(tabs()).toHaveCount(before + 1);
+  await another.getByRole("textbox").focus();
+  await page.keyboard.type(`echo $$ > '${pid}'; until [ -e '${go}' ]; do sleep 0.1; done; exit`);
+  await page.keyboard.press("Enter");
+  await lastKeyAnswered(page);
+  const runs = (): boolean => {
+    try {
+      return process.kill(Number(readFileSync(pid, "utf8")), 0);
+    } catch {
+      return false;
+    }
+  };
+  await expect.poll(runs, { timeout: 15_000 }).toBe(true);
+  await cutUntilShown(async () => {
+    writeFileSync(go, "");
+    await expect.poll(runs, { timeout: 15_000 }).toBe(false);
+  });
+  await expect(tabs()).toHaveCount(before, { timeout: 30_000 });
+  await expect(another).toHaveCount(0);
+  await expect(page.getByText("This terminal didn't open")).toHaveCount(0);
 });
 
 test("the first computer's host is gone: a fresh page reaches the same terminal over the other computer's own connection", async () => {
   await hosts.ask("STOP_INVITER", "STOPPED");
   await page.reload();
+  // A tab attaches once it is shown, and another one may have been in front.
+  await tabs().first().click({ timeout: 60_000 });
   // b is now the page's own computer: its terminals carry no machine's name.
   const direct = page.locator(`[data-terminal="${address.slice(hosts.machine.length + 1)}"]`);
   await expect(direct).toContainText("again-42", { timeout: 60_000 });

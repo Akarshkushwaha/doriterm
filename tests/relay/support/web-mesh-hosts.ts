@@ -168,7 +168,7 @@ const joinB = async (): Promise<string> => {
 };
 
 const tapOfA = (): NonNullable<typeof a.tap> => {
-  if (a.tap === undefined) throw new Error("web-mesh-hosts: CUT and HEAL need the private relay");
+  if (a.tap === undefined) throw new Error("web-mesh-hosts: CUT, HEAL and SILENCE_INVITER need the private relay");
   return a.tap;
 };
 /** Ends every connection from a to b and refuses new ones, as a relay blip does. */
@@ -222,7 +222,7 @@ const answers: Readonly<Record<string, (arg: string) => Promise<string>>> = {
     return "STARTED inviter";
   },
   SILENCE_INVITER: () => {
-    a.tap?.stall();
+    tapOfA().stall();
     return Promise.resolve("SILENCED inviter");
   },
   CUT: cutLine,

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { type MeshHosts, startMeshHosts } from "./mesh-hosts.ts";
 import { PRIVATE_RELAY_SKIP } from "./private-relay.ts";
+import { WIRE_TERMS } from "./wire-terms.ts";
 
 // The relay's own closes, not planted ones: 4404 for a host that is gone, 4408 for one that holds its uplink and says
 // nothing. The twin of host-offline.e2e.ts (#2289).
@@ -31,6 +32,7 @@ test("the host is gone: the relay's 4404 reads as plain words, and Try now bring
   await hosts.ask("STOP_INVITER", "STOPPED");
   await page.reload();
   await expect(screen()).toContainText(/isn't connected/, { timeout: 45_000 });
+  await expect(screen()).not.toContainText(WIRE_TERMS);
   await hosts.ask("START_INVITER", "STARTED");
   await screen().getByRole("button", { name: "Try now" }).click();
   await expect(terminals()).toBeVisible({ timeout: 45_000 });
@@ -40,6 +42,7 @@ test("the host holds its line and says nothing: the relay's 4408 reads as plain 
   await hosts.ask("SILENCE_INVITER", "SILENCED");
   await page.reload();
   await expect(screen()).toContainText(/didn't answer in time/, { timeout: 45_000 });
+  await expect(screen()).not.toContainText(WIRE_TERMS);
   // By itself the host finds its dead line after more than a minute.
   await hosts.ask("STOP_INVITER", "STOPPED");
   await hosts.ask("START_INVITER", "STARTED");
