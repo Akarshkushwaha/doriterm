@@ -172,10 +172,10 @@
       "description": "Only the latest attach of a mounted view holds a viewer and draws, however late an earlier one is answered"
     },
     {
-      "id": "relay-attach-lifecycle",
-      "spec": "specs/tla/relay-attach-lifecycle.tla.ts",
-      "watch": ["packages/relay-client/**/*.ts", "packages/mesh/**/*.ts"],
-      "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
+      "id": "relay-uplink",
+      "spec": "specs/tla/relay-uplink.tla.ts",
+      "watch": ["packages/relay-client/src/uplink.ts"],
+      "description": "A host's relay connection comes back after every loss with one socket at a time, and a stopped one neither redials nor answers"
     },
     {
       "id": "status-writes",
