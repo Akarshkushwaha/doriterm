@@ -73,7 +73,7 @@ export {
   type ApprovalCheck,
   type ApprovalMark,
 } from "./approval-prompt.ts";
-export { livePrompt, liveScreen, readApproval, type ApprovalCore } from "./approval-live.ts";
+export { livePrompt, liveScreen, readApproval, whenDrawn, type ApprovalCore } from "./approval-live.ts";
 export { personAsked, terminalAsksPerson } from "./person-asked.ts";
 export {
   acceptMarkOf,
