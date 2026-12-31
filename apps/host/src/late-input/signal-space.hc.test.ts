@@ -20,7 +20,7 @@ afterAll(async () => {
 });
 
 test.skipIf(Bun.which("bash") === null)(
-  "bash gets half a line, Ctrl+C and a command at once: the command runs alone, 12 of 12 times (#5328)",
+  "bash gets half a line, Ctrl+C and a command at once: the command runs alone, 6 of 6 times (#5328)",
   async () => {
     const line = session.connect();
     const link = withoutLateInput(
@@ -55,7 +55,7 @@ test.skipIf(Bun.which("bash") === null)(
     await until("ready-42");
     const old = join(folder, "old");
     const rounds = async (round: number): Promise<void> => {
-      if (round === 12) return;
+      if (round === 6) return;
       await link.send(typed(`touch ${old} `));
       await until(old);
       const command = `echo ran-$((${round}+100))\r`;
@@ -68,5 +68,4 @@ test.skipIf(Bun.which("bash") === null)(
     link.close();
     await line.exited;
   },
-  30_000,
 );

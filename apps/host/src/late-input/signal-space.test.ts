@@ -66,10 +66,10 @@ async function rig() {
 test("half a line, Ctrl+C and a command in one piece: the Ctrl+C comes 50 ms behind the line, the command 100 ms behind that", async () => {
   for (const frames of [[data(3, "rm -r "), data(3, "\u0003"), data(3, "ls\r")], [data(3, "rm -r \u0003ls\r")]]) {
     // oxlint-disable-next-line no-await-in-loop -- one line after the other, on one clock
-    const it = await rig();
-    it.gives(...frames);
-    it.after(300);
-    expect(it.seen).toEqual([
+    const page = await rig();
+    page.gives(...frames);
+    page.after(300);
+    expect(page.seen).toEqual([
       [0, 3, "rm -r "],
       [50, 3, "\u0003"],
       [150, 3, "ls\r"],
@@ -78,22 +78,22 @@ test("half a line, Ctrl+C and a command in one piece: the Ctrl+C comes 50 ms beh
 });
 
 test("typed at a person's pace nothing waits", async () => {
-  const it = await rig();
-  it.gives(data(3, "a"));
-  it.after(50);
-  it.gives(data(3, "\u0003"));
-  it.after(100);
-  it.gives(data(3, "b"));
-  expect(it.seen.map(([ms]) => ms)).toEqual([0, 50, 150]);
+  const page = await rig();
+  page.gives(data(3, "a"));
+  page.after(50);
+  page.gives(data(3, "\u0003"));
+  page.after(100);
+  page.gives(data(3, "b"));
+  expect(page.seen.map(([ms]) => ms)).toEqual([0, 50, 150]);
 });
 
 test("while a key waits, all behind it on the connection waits: no answer of the core overtakes it", async () => {
-  const it = await rig();
-  it.gives(data(3, "a\u0003"), data(RPC_CHANNEL, "question"), data(4, "other"));
-  it.after(49);
-  expect(it.seen).toEqual([[0, 3, "a"]]);
-  it.after(1);
-  expect(it.seen.slice(1)).toEqual([
+  const page = await rig();
+  page.gives(data(3, "a\u0003"), data(RPC_CHANNEL, "question"), data(4, "other"));
+  page.after(49);
+  expect(page.seen).toEqual([[0, 3, "a"]]);
+  page.after(1);
+  expect(page.seen.slice(1)).toEqual([
     [50, 3, "\u0003"],
     [50, RPC_CHANNEL, "question"],
     [50, 4, "other"],
@@ -101,9 +101,9 @@ test("while a key waits, all behind it on the connection waits: no answer of the
 });
 
 test("another terminal's keys are not in front of a Ctrl+C, and Ctrl+C twice does not wait for itself", async () => {
-  const it = await rig();
-  it.gives(data(4, "a"), data(3, "\u0003"), data(3, "\u0003"), data(4, "b"));
-  expect(it.seen.map(([ms, , text]) => [ms, text])).toEqual([
+  const page = await rig();
+  page.gives(data(4, "a"), data(3, "\u0003"), data(3, "\u0003"), data(4, "b"));
+  expect(page.seen.map(([ms, , text]) => [ms, text])).toEqual([
     [0, "a"],
     [0, "\u0003"],
     [0, "\u0003"],
@@ -112,46 +112,46 @@ test("another terminal's keys are not in front of a Ctrl+C, and Ctrl+C twice doe
 });
 
 test("Ctrl+Z, Ctrl+\\\\ and a terminal's own answer in front of them are kept apart as well", async () => {
-  const it = await rig();
-  it.gives(data(3, "\u001b[1;1R", FrameKind.AutomaticInput), data(3, "\u001a"), data(3, "fg\r"), data(3, "\u001c"));
-  it.after(400);
-  expect(it.seen.map(([ms]) => ms)).toEqual([0, 50, 150, 200]);
+  const page = await rig();
+  page.gives(data(3, "\u001b[1;1R", FrameKind.AutomaticInput), data(3, "\u001a"), data(3, "fg\r"), data(3, "\u001c"));
+  page.after(400);
+  expect(page.seen.map(([ms]) => ms)).toEqual([0, 50, 150, 200]);
 });
 
 test("a control byte inside a paste or a long input is no key: it goes as it came, and still waits behind a Ctrl+C", async () => {
   const long = `${"x".repeat(300)}\u0003y`;
-  const it = await rig();
-  it.gives(...pasted(3, "a\u0003b"), data(3, "\u001b[200~a\u0003b\u001b[201~"), data(3, long));
-  expect(it.seen.map(([ms, , text]) => [ms, text])).toEqual([
+  const page = await rig();
+  page.gives(...pasted(3, "a\u0003b"), data(3, "\u001b[200~a\u0003b\u001b[201~"), data(3, long));
+  expect(page.seen.map(([ms, , text]) => [ms, text])).toEqual([
     [0, "a\u0003b"],
     [0, "\u001b[200~a\u0003b\u001b[201~"],
     [0, long],
   ]);
-  it.after(50);
-  it.gives(data(3, "\u0003"), ...pasted(3, "c"));
-  it.after(200);
-  expect(it.seen.slice(3).map(([ms, , text]) => [ms, text])).toEqual([
+  page.after(50);
+  page.gives(data(3, "\u0003"), ...pasted(3, "c"));
+  page.after(200);
+  expect(page.seen.slice(3).map(([ms, , text]) => [ms, text])).toEqual([
     [50, "\u0003"],
     [150, "c"],
   ]);
 });
 
 test("the core ends while a key waits: nothing is written any more", async () => {
-  const it = await rig();
-  it.gives(data(3, "a\u0003b"));
-  it.core.end();
-  it.after(300);
-  expect(it.seen).toEqual([[0, 3, "a"]]);
+  const page = await rig();
+  page.gives(data(3, "a\u0003b"));
+  page.core.end();
+  page.after(300);
+  expect(page.seen).toEqual([[0, 3, "a"]]);
 });
 
 test("a client that sends Ctrl+C and a command and leaves at once: the command still arrives, and then the core is left", async () => {
-  const it = await rig();
-  it.gives(data(3, "a\u0003b"));
-  it.link.close();
-  it.after(149);
-  expect(it.core.closed).toBe(false);
-  it.after(1);
-  expect([it.seen.map(([, , text]) => text).join(""), it.core.closed]).toEqual(["a\u0003b", true]);
+  const page = await rig();
+  page.gives(data(3, "a\u0003b"));
+  page.link.close();
+  page.after(149);
+  expect(page.core.closed).toBe(false);
+  page.after(1);
+  expect([page.seen.map(([, , text]) => text).join(""), page.core.closed]).toEqual(["a\u0003b", true]);
 
   const idle = await rig();
   idle.gives(data(3, "a"));

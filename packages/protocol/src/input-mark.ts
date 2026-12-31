@@ -28,7 +28,7 @@ export interface HostClock {
   readonly now: number;
   /**
    * The greatest age, by this clock, of a marked key the host took on this connection within the last
-   * {@link TAKEN_FOR_MS}; 0 without one. Absent from hosts before contract v1.15.1.
+   * {@link TAKEN_FOR_MS}; 0 without one. Absent from hosts before contract v1.17.1.
    */
   readonly oldest?: number;
 }
