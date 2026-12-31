@@ -38,6 +38,7 @@ interface Answer {
   readonly at: Moment;
   /** How old the oldest key was that the host took lately ({@link ClockValue.oldest}). */
   readonly oldestMs: number | undefined;
+  readonly apart: boolean;
 }
 
 /** How long a host's clock has stood still since a moment, as it does while its computer is suspended. */
@@ -55,13 +56,15 @@ export interface HostTime {
   readonly of: (moment: Moment) => number;
 }
 
-function clockIn(value: unknown): Pick<ClockValue, "core" | "now" | "oldest"> | null {
+type ClockRead = Pick<ClockValue, "core" | "now" | "oldest"> & Pick<Answer, "apart">;
+function clockIn(value: unknown): ClockRead | null {
   if (typeof value !== "object" || value === null) return null;
   const core: unknown = Reflect.get(value, "core");
   const now: unknown = Reflect.get(value, "now");
   const oldest: unknown = Reflect.get(value, "oldest");
   if (typeof core !== "string" || core === "" || typeof now !== "number") return null;
-  return { core, now, ...(typeof oldest === "number" && { oldest }) };
+  const apart = Reflect.get(value, "apart") === true;
+  return { core, now, apart, ...(typeof oldest === "number" && { oldest }) };
 }
 
 /**
@@ -104,6 +107,11 @@ export class HostClock {
         return this.#usedAt + ahead - ageMs(moment);
       },
     };
+  }
+
+  /** Whether the host keeps a signal key apart from the input around it, by its last answer: that outlasts a break. */
+  get keepsApart(): boolean {
+    return this.#readings.at(-1)?.apart === true;
   }
 
   /** Asks unless a question is out. A question from before the computer slept is given up: its answer has no known way. */
@@ -245,11 +253,12 @@ export class HostClock {
     this.ask();
   }
 
-  #take(clock: Pick<ClockValue, "core" | "now" | "oldest"> | null, asked: Moment): void {
+  #take(clock: ClockRead | null, asked: Moment): void {
     if (clock === null) return this.#set(null);
     const at = momentNow();
     const wayMs = at.ticks - asked.ticks;
-    const answer = { core: clock.core, ahead: clock.now - at.ticks, wayMs, at, oldestMs: clock.oldest };
+    const { core, now, apart, oldest } = clock;
+    const answer = { core, ahead: now - at.ticks, wayMs, at, oldestMs: oldest, apart };
     this.#readings.push(answer);
     if (this.#readings.length > READINGS) this.#readings.shift();
     const old = this.#better ?? this.#answer;
