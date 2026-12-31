@@ -172,6 +172,12 @@
       "description": "Only the latest attach of a mounted view holds a viewer and draws, however late an earlier one is answered"
     },
     {
+      "id": "own-line-silent",
+      "spec": "specs/tla/own-line-silent.tla.ts",
+      "watch": ["apps/web/src/terminal/marked-input.ts", "apps/web/src/connection/input-answers.ts"],
+      "description": "Behind a silence of the page's own line no key runs over a gap nobody knows of, and every old or dropped key is told"
+    },
+    {
       "id": "relay-uplink",
       "spec": "specs/tla/relay-uplink.tla.ts",
       "watch": ["packages/relay-client/src/uplink.ts"],

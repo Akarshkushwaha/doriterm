@@ -431,7 +431,10 @@ export class HeldInput {
     // What was refused never ran, so it is not called late. What was typed before it did run.
     this.#told(refused?.nth ?? 0);
     if (refused?.pasteOpen === true) this.#typing.set({ pasteOpen: true });
-    if (told && !this.held) return;
+    const { hold } = this.#typing.get();
+    if (told && hold === null) return;
+    // The doubt was about this: what lies before the refusal ran, and what is refused did not.
+    if (told && refused !== null && hold?.why === "unknown") this.#typing.set({ hold: { ...hold, why, since: null } });
     if (refused === null) this.#stop(why);
     else this.#stop(why, refused.started, refused.what);
     this.#release();
