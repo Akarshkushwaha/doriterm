@@ -15,6 +15,7 @@ const sameUplink = (a: MeshUplink | undefined, b: MeshUplink | undefined): boole
 
 const OF_MESH: DocValue<MeshUplink | undefined> = {
   docs: new Set([MESH_STATUS_DOC]),
+  unread: undefined,
   read: async (connection) =>
     parseMeshStatus((await connection.call("doc.get", { name: MESH_STATUS_DOC })).value)?.uplink,
   same: sameUplink,
@@ -22,6 +23,7 @@ const OF_MESH: DocValue<MeshUplink | undefined> = {
 
 const OF_RELAY_USAGE: DocValue<MeshUplink | undefined> = {
   docs: new Set([MESH_STATUS_DOC, RELAY_USAGE_DOC]),
+  unread: undefined,
   read: async (connection) =>
     parseRelayUsageDoc((await connection.call("doc.get", { name: RELAY_USAGE_DOC })).value)?.uplink ??
     OF_MESH.read(connection),

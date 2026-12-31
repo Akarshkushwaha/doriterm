@@ -44,15 +44,15 @@ export const comingSince = (
 
 const COMING: DocValue<readonly ComingMachine[]> = {
   docs: new Set([MESH_STATUS_DOC]),
+  unread: [],
   read: async (connection) =>
     comingMachines(parseMeshStatus((await connection.call("doc.get", { name: MESH_STATUS_DOC })).value)),
   same: samePlain,
 };
-const NONE: readonly ComingMachine[] = [];
 
 /** The computers this core's host is still connecting to (#5414), each for {@link COMING_MS} at most. */
 export function useComingMachines(connection: HcConnection): readonly ComingMachine[] {
-  const coming = useDocValue(connection, COMING) ?? NONE;
+  const coming = useDocValue(connection, COMING);
   const now = useNow(10_000, coming.length > 0);
   const [seen, setSeen] = useState({ coming, since: comingSince(new Map(), coming, now) });
   if (seen.coming !== coming) setSeen({ coming, since: comingSince(seen.since, coming, now) });

@@ -7,15 +7,17 @@ export interface DocValue<T> {
   /** The documents a change of which is worth another read. */
   readonly docs: ReadonlySet<string>;
   readonly read: (connection: HcConnection) => Promise<T>;
-  /** Whether two reads show the same, so a document that changed nothing shown draws nothing. */
+  /** What is shown until the first read. */
+  readonly unread: T;
+  /** Whether two values show the same, so a document that changed nothing shown draws nothing. */
   readonly same: (a: T, b: T) => boolean;
 }
 
 /**
- * `value` as this core has it: undefined until read. Read when the roster opens, on every change to its documents and
+ * `value` as this core has it. Read when the roster opens, on every change to its documents and
  * after a gap in the feed. A read that fails keeps what the last one said; the next change or gap reads it again.
  */
-export function useDocValue<T>(connection: HcConnection, value: DocValue<T>): T | undefined {
+export function useDocValue<T>(connection: HcConnection, value: DocValue<T>): T {
   const { roster } = useRoster(connection);
   const [shown, setShown] = useState<{ readonly connection: HcConnection; readonly value: T }>();
   useEffect(() => {
@@ -28,7 +30,9 @@ export function useDocValue<T>(connection: HcConnection, value: DocValue<T>): T 
         (found) => {
           if (!live || mine !== asked) return undefined;
           setShown((held) =>
-            held?.connection === connection && value.same(held.value, found) ? held : { connection, value: found },
+            value.same(held?.connection === connection ? held.value : value.unread, found)
+              ? held
+              : { connection, value: found },
           );
           return undefined;
         },
@@ -45,5 +49,5 @@ export function useDocValue<T>(connection: HcConnection, value: DocValue<T>): T 
       for (const stop of stops) stop();
     };
   }, [connection, roster, value]);
-  return shown?.connection === connection ? shown.value : undefined;
+  return shown?.connection === connection ? shown.value : value.unread;
 }
