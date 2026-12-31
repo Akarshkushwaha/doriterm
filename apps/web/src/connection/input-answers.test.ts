@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, jest, setSystemTime, test } from "bun:test";
 import { HcRpcError } from "@doriface/protocol";
+import type { Stood } from "./host-clock.ts";
 import { InputAnswers } from "./input-answers.ts";
 import { endLines, ending } from "../terminal/session-link.test-support.ts";
 
@@ -15,8 +16,11 @@ const rpcError = (kind: string): HcRpcError => new HcRpcError({ code: -32_000, m
 const settled = (turns = 6): Promise<void> =>
   turns === 0 ? Promise.resolve() : Promise.resolve().then(() => settled(turns - 1));
 
-/** What another machine answers. */
-function rig() {
+const NOT_KNOWN: Stood = { atMostMs: Number.POSITIVE_INFINITY, surely: false };
+
+/** What another machine answers, and its host's clock. */
+function rig(stood = NOT_KNOWN) {
+  const late: number[] = [];
   const questions: PromiseWithResolvers<unknown>[] = [];
   const news: string[] = [];
   const moved: string[] = [];
@@ -31,7 +35,7 @@ function rig() {
       false,
       {
         movesAgain: (long) => void moved.push(long ? "long" : "short"),
-        stoodFor: () => Promise.resolve({ atMostMs: Number.POSITIVE_INFINITY, surely: false }),
+        stoodFor: () => Promise.resolve(stood),
       },
       (what) => news.push(what),
     ),
@@ -41,7 +45,8 @@ function rig() {
     questions,
     news,
     moved,
-    key: (nth: number) => answers.wrote(nth, { kind: "key", large: false, last: nth, late: () => undefined }),
+    late,
+    key: (nth: number) => answers.wrote(nth, { kind: "key", large: false, last: nth, late: (n) => void late.push(n) }),
     answer: async (nth = questions.length - 1) => {
       questions[nth]?.resolve(null);
       await settled();
@@ -168,3 +173,18 @@ test("the timers are held back and the line falls silent 300 ms after an answer:
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");
   }
 });
+
+for (const [what, stood, told] of [
+  ["does not say how old its keys were", { atMostMs: 100, surely: false }, [1]],
+  ["took no old key: this one came before the silence", { atMostMs: 100, surely: false, oldestMs: 40 }, []],
+  ["took one that was 9.8 s old: in time", { atMostMs: 100, surely: false, oldestMs: 9_800 }, []],
+  ["took one that can have been older than 10 s", { atMostMs: 300, surely: false, oldestMs: 9_800 }, [1]],
+  ["had a clock that stood still for 5 s", { atMostMs: 5_100, surely: true, oldestMs: 5_000 }, [1]],
+] as [string, Stood, readonly number[]][])
+  test(`a key on a line that stood still for 10 s, and its host ${what}`, async () => {
+    const it = rig(stood);
+    it.key(1);
+    jest.advanceTimersByTime(10_000);
+    await it.answer(0);
+    expect(it.late).toEqual([...told]);
+  });

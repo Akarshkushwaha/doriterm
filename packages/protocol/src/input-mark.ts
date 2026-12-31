@@ -9,6 +9,8 @@ import { encodeFrame } from "./frame.ts";
 export const INPUT_MARK_KIND = 200;
 /** How long after its key was pressed input may still be typed. */
 export const INPUT_LATE_MS = 10_000;
+/** For how long a host remembers how old the keys were that it took ({@link HostClock.oldest}). */
+export const TAKEN_FOR_MS = 60_000;
 /** The most a client puts into one DATA frame of input; a host judges a marked one of up to this once it is whole. */
 export const INPUT_PIECE_BYTES = 16 * 1024;
 /** The document whose read (`doc.get`) a host answers itself, with {@link HostClock}. No core holds it. */
@@ -24,6 +26,11 @@ export interface HostClock {
   readonly core: string;
   /** The host's time in ms. It only goes forward, also while the computer sleeps. */
   readonly now: number;
+  /**
+   * The greatest age, by this clock, of a marked key the host took on this connection within the last
+   * {@link TAKEN_FOR_MS}; 0 without one. Absent from hosts before contract v1.15.1.
+   */
+  readonly oldest?: number;
 }
 
 /** The payload of a CLOSE for {@link LATE_INPUT_REASON}: `from` is the first input that was not typed. */

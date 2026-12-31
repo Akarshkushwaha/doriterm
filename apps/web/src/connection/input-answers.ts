@@ -347,11 +347,14 @@ export class InputAnswers {
 
   /**
    * A host refuses a key that is too old by its clock. One that it took although it would have been too old at the end of
-   * the silence, by all that the clock can have stood still, had come before the silence. Any other may have come late.
+   * the silence, by all that the clock can have stood still, had come before the silence. Any other may have come late,
+   * unless the host says how old the oldest key was that it took, and that one was in time.
    */
-  #settle(suspects: readonly Unanswered[], { atMostMs, surely }: Stood): void {
+  #settle(suspects: readonly Unanswered[], { atMostMs, surely, oldestMs }: Stood): void {
+    const inTime = oldestMs !== undefined && oldestMs + atMostMs <= KEY_LATE_MS;
     const late = suspects.filter(
       (key) =>
+        !inTime &&
         this.#suspects.includes(key) &&
         (stoodTooLong(key) ? key.stoodMs - ANSWER_TAKES_MS <= KEY_LATE_MS + atMostMs : surely),
     );
