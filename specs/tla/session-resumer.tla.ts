@@ -18,6 +18,7 @@ let gaveUpHidden = false;
 let mayDial = true;
 let bareDial = false;
 let dialAfterStop = false;
+let carriedAfterStop = false;
 
 const stops = () => {
   if (!stopped) return false;
@@ -50,6 +51,7 @@ export const resumed = () => {
   at = 6;
   if (stopped) return;
   carried += 1;
+  carriedAfterStop ||= stopped;
 };
 export const failed = (kind: "transient" | "final") => {
   if ((at !== 2 && at !== 3) || stops()) return;
@@ -110,7 +112,7 @@ export const stop = () => {
 };
 
 export const oneOutcome = () => carried + abandoned <= 1;
-export const stopEndsQuietly = () => !afterStop && !dialAfterStop;
+export const stopEndsQuietly = () => !afterStop && !dialAfterStop && !carriedAfterStop;
 export const everyRedialWaits = () => !bareDial;
 export const hiddenPageNeverGivesUp = () => !gaveUpHidden;
 // Every wait on a page someone is looking at has something that ends it.
