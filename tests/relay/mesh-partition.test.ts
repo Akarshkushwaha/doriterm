@@ -98,6 +98,7 @@ scenario(
       expect(across.slice(SIDE_AB.length).some((view) => view.includes(e))).toBe(false);
 
       await untilBudgetFree(hosts);
+      const healedBy = Date.now() + HEAL_MS;
       for (const host of hosts.hosts) host.tap?.heal();
       await hosts.until(
         "one view on all five hosts, with e a member and d named d2",
@@ -107,7 +108,9 @@ scenario(
         },
         HEAL_MS,
       );
-      await untilFullMesh(hosts, NAMES);
+      // The view can be one long before the last line is up: records reach a host through any other, while two hosts
+      // that missed each other still wait for their own next probe (#5404).
+      await untilFullMesh(hosts, NAMES, healedBy - Date.now());
       const view = await viewOf(hosts.host("a"));
       expect(view).toHaveLength(NAMES.length);
       const names = await Promise.all(
