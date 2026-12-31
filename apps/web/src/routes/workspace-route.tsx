@@ -7,7 +7,7 @@ import { heldOffline } from "../connection/settings.ts";
 import { type ConnectionState, connectionStore, useConnection } from "../connection/store.ts";
 import { desktopBridge, type HostStartFailure } from "../desktop/bridge.ts";
 import { opensOnWorkspace, startFailure, startThisComputer } from "../connection/local-host.ts";
-import { FirstRun } from "../pair/first-run.tsx";
+import { FirstRun } from "./first-run.tsx";
 import { HostStartNotice } from "../pair/host-start-notice.tsx";
 import { useOnline } from "../device/use-online.ts";
 import { trackManualRetry } from "../telemetry/track.ts";

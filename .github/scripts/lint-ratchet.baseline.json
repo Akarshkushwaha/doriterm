@@ -214,9 +214,6 @@
   "apps/web/src/mesh/join-command.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
-  "apps/web/src/pair/join-entry.tsx": {
-    "eslint/no-restricted-imports": 1
-  },
   "apps/web/src/push/push-route.test.ts": {
     "doriterm-testing/no-flake-masking": 3
   },

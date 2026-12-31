@@ -4,9 +4,9 @@ import { useConnection } from "../connection/store.ts";
 import { isIos, runsInstalled } from "../device/install.ts";
 import { useStorageMark } from "../storage/storage-mark.ts";
 import { RestoreEntry } from "../restore/restore-entry.tsx";
-import type { PairingOffer } from "./fragment.ts";
-import { InviteField } from "./invite-field.tsx";
-import { StorageMarkNotice } from "./storage-mark-notice.tsx";
+import type { PairingOffer } from "../pair/fragment.ts";
+import { InviteField } from "../pair/invite-field.tsx";
+import { StorageMarkNotice } from "../pair/storage-mark-notice.tsx";
 
 const ConnectDeviceSheet = lazy(() =>
   import("../workspace/connect-device-dialog.tsx").then((module) => ({ default: module.ConnectDeviceSheet })),

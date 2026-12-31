@@ -6,7 +6,7 @@ import { pairingLink } from "../pair/link-capture.ts";
 import { MeshInvite } from "../pair/mesh-invite.tsx";
 import { VerifyStep } from "../pair/verify-step.tsx";
 
-const JoinLanding = lazy(() => import("../pair/join-landing.tsx").then((module) => ({ default: module.JoinLanding })));
+const JoinLanding = lazy(() => import("./join-landing.tsx").then((module) => ({ default: module.JoinLanding })));
 
 /** With a captured link (already gone from the URL), verify the host; without, ask for the link or code. */
 export function PairRoute() {

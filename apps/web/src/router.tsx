@@ -194,7 +194,7 @@ function Root() {
 const SCREENS = {
   pair: lazyRouteComponent(() => import("./routes/pair-route.tsx"), "PairRoute"),
   perf: lazyRouteComponent(() => import("./routes/perf-route.tsx"), "PerfRoute"),
-  join: lazyRouteComponent(() => import("./pair/join-landing.tsx"), "JoinLanding"),
+  join: lazyRouteComponent(() => import("./routes/join-landing.tsx"), "JoinLanding"),
   settings: lazyRouteComponent(() => import("./routes/settings-route.tsx"), "SettingsRoute"),
 };
 

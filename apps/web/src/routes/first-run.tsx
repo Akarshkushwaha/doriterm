@@ -14,7 +14,7 @@ import {
 import { installStepCopy, neverInstalled } from "../desktop/host-start-copy.ts";
 import { startFailure, startThisComputer } from "../connection/local-host.ts";
 import { trackHostStart, trackOnboardingStep } from "../telemetry/track.ts";
-import { HostStartNotice } from "./host-start-notice.tsx";
+import { HostStartNotice } from "../pair/host-start-notice.tsx";
 
 const joinLanding = preloadable(() => import("./join-landing.tsx").then((module) => module.JoinLanding));
 const JoinLanding = joinLanding.Component;
