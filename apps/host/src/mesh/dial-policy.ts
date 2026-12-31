@@ -101,7 +101,12 @@ export class DialPolicy {
     this.#random = options.random;
     this.#onDue = options.onDue;
     this.#limits = options.limits ?? DIAL_LIMITS;
-    this.#members = new MemberGates(options.clock, this.#limits, (member) => this.#onDue(member, "probe"));
+    this.#members = new MemberGates(
+      options.clock,
+      this.#limits,
+      (member) => this.#onDue(member, "probe"),
+      () => uniform(this.#random, 0, this.#limits.presenceJitterMs),
+    );
   }
 
   get budget(): number {
