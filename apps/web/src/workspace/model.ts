@@ -20,7 +20,7 @@ import { tellApart } from "./space-names.ts";
 import { tabShape, type TabShape } from "./tab-shape.ts";
 import { isHandle, startedAs, tabName, terminalTitle } from "./display-name.ts";
 
-export { byName, idOfMachine, isHandle, machineOf, tabName, terminalTitle };
+export { byName, idOfMachine, isHandle, tabName, terminalTitle };
 
 /** The workspace's session is the one `attention.ts` reads, with this client's `offline` and `seen` marks on it. */
 export type { Session };

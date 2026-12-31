@@ -1,3 +1,4 @@
+import { localOf } from "@doriface/protocol";
 import { useCommittedRef } from "@doriface/ui";
 import type { Terminal } from "@doriface/protocol";
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -34,7 +35,6 @@ import {
   layoutIds,
   findTabByKeyOrInstance,
   tabInstance,
-  localOf,
   looseKey,
   pick,
   spaceTabs,

@@ -1,9 +1,9 @@
+import { machineOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { useEffect, useRef, useState } from "react";
 import { type Look, looseTerminals, refused, stepAdoption } from "./adoption.ts";
 import { adoptLoose, borrowedAddresses } from "./layout-model.ts";
-import { machineOf } from "./model.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
 
 /**

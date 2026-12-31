@@ -1,10 +1,10 @@
+import { localOf, machineOf } from "@doriface/protocol";
 import { useStableCallback } from "@doriface/ui";
 import type { JsonObject, Terminal } from "@doriface/protocol";
 import { docSpaces, freshId, type NewSpace } from "@doriface/protocol/layout";
 import { type SetStateAction, useCallback } from "react";
 import { spaceKey, tabKey } from "../layout/view.ts";
-import { findTerminal, keepTransient, localOf, type LayoutTab } from "./layout-model.ts";
-import { machineOf } from "./model.ts";
+import { findTerminal, keepTransient, type LayoutTab } from "./layout-model.ts";
 import { apartWrite, newTabWrite, type PaneAt, terminalRow, written } from "./pane-writes.ts";
 import { guessedSpace, placeOf } from "./placement.ts";
 import { PICKED, type Showing } from "./showing.ts";

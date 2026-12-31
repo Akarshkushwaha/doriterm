@@ -1,3 +1,4 @@
+import { localOf } from "@doriface/protocol";
 import type { JsonObject } from "@doriface/protocol";
 import {
   addTab,
@@ -11,7 +12,7 @@ import {
   splitPane,
   terminalBlock,
 } from "@doriface/protocol/layout";
-import { type LayoutTab, localOf } from "./layout-model.ts";
+import { type LayoutTab } from "./layout-model.ts";
 import type { View } from "../layout/view.ts";
 import { shownIn } from "./adoption.ts";
 

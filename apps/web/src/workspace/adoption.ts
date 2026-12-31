@@ -1,4 +1,4 @@
-import { END_LABEL, type JsonObject, type Terminal } from "@doriface/protocol";
+import { localOf, END_LABEL, type JsonObject, type Terminal } from "@doriface/protocol";
 import { panesOf, remoteTerminalOf, tabsOf } from "@doriface/protocol/layout";
 
 /**
@@ -13,9 +13,6 @@ export const MAX_RETRY_MS = 60_000;
 
 /** Addresses by their numbers (`t9` before `t10`), for terminals started in the same millisecond. */
 export const BY_ADDRESS = new Intl.Collator("en", { numeric: true });
-
-/** A terminal as its own machine's document names it: `t7` for `build-box/t7`. */
-const local = (address: string): string => address.slice(address.indexOf("/") + 1);
 
 /**
  * The pane of a machine's document that shows the terminal (as that machine names it), with its tab. With `core`, the
@@ -65,7 +62,7 @@ export function looseTerminals(
       (terminal) =>
         terminal.state === "live" &&
         (terminal.labels[END_LABEL] ?? "") === "" &&
-        !shown.has(local(terminal.address)) &&
+        !shown.has(localOf(terminal.address)) &&
         !elsewhere.has(terminal.address),
     )
     .toSorted((a, b) => a.created_ms - b.created_ms || BY_ADDRESS.compare(a.address, b.address));
