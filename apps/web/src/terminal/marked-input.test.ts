@@ -791,6 +791,27 @@ test("a machine without a host of ours: both clocks are asked before anything is
   expect(it.took).toEqual([`1 ${NEAR} a`]);
 });
 
+/** What goes out of a letter, Ctrl+C and a letter typed at once, in a break or not, to a host with that clock. */
+async function aroundSignal(clock: object, away: boolean): Promise<string[]> {
+  const it = rig(undefined);
+  it.held.send("a");
+  await it.answer(clock);
+  jest.advanceTimersByTime(20);
+  await it.answer(clock);
+  if (away) it.ended({ by: "connection", reason: "left" });
+  for (const key of ["b", "\u0003", "c"]) it.held.send(key);
+  if (away) it.opened();
+  await settled();
+  return it.took.slice(1).map((each) => each.split(" ").at(-1) ?? "");
+}
+
+test("the host's clock says that it keeps a signal key apart: what follows a Ctrl+C goes with it, also from a break (#5328)", async () => {
+  expect(await aroundSignal({ ...near, apart: true }, false)).toEqual(["b", "\u0003", "c"]);
+  expect(await aroundSignal({ ...near, apart: true }, true)).toEqual(["b", "\u0003", "c"]);
+  // A host from before that: the page sees to it.
+  expect(await aroundSignal(near, false)).toEqual(["b", "\u0003"]);
+});
+
 test("a program that was started anew is owed no end of a paste that went to the old one", async () => {
   const it = rig(undefined);
   it.held.send(`\u001b[200~${"x".repeat(20_000)}\u001b[201~`, "paste");
@@ -1294,24 +1315,3 @@ for (const machine of [undefined, "b"]) {
         expect(it.cameLate.length > 0 || it.held.held).toBe(true);
       });
 }
-
-/** What goes out of a letter, Ctrl+C and a letter typed at once, in a break or not, to a host with that clock. */
-async function aroundSignal(clock: object, away: boolean): Promise<string[]> {
-  const it = rig(undefined);
-  it.held.send("a");
-  await it.answer(clock);
-  jest.advanceTimersByTime(20);
-  await it.answer(clock);
-  if (away) it.ended({ by: "connection", reason: "left" });
-  for (const key of ["b", "\u0003", "c"]) it.held.send(key);
-  if (away) it.opened();
-  await settled();
-  return it.took.slice(1).map((each) => each.split(" ").at(-1) ?? "");
-}
-
-test("the host's clock says that it keeps a signal key apart: what follows a Ctrl+C goes with it, also from a break (#5328)", async () => {
-  expect(await aroundSignal({ ...near, apart: true }, false)).toEqual(["b", "\u0003", "c"]);
-  expect(await aroundSignal({ ...near, apart: true }, true)).toEqual(["b", "\u0003", "c"]);
-  // A host from before that: the page sees to it.
-  expect(await aroundSignal(near, false)).toEqual(["b", "\u0003"]);
-});
