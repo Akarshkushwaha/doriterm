@@ -20,6 +20,8 @@ const HEAL_MS = 15 * 60_000 + 60_000;
  */
 const { windowMs: WINDOW_MS } = DIAL_LIMITS;
 const SPENT_AT_HEAL = 4;
+/** A change that was found is listed within this time (section 8.2). */
+const LISTED_MS = 60_000;
 let mesh: Mesh | undefined;
 
 const running = (): Mesh => {
@@ -41,6 +43,18 @@ async function untilBudgetFree(hosts: Mesh): Promise<void> {
         })
         .every((spent) => spent <= SPENT_AT_HEAL),
     3 * WINDOW_MS,
+  );
+}
+
+/** The lines that wait for their next probe, as the hosts themselves say it. */
+async function probesAhead(hosts: Mesh) {
+  const views = await Promise.all(hosts.hosts.map(async (host) => ({ host, members: await viewOf(host) })));
+  return views.flatMap(({ host, members }) =>
+    members.flatMap(({ name, gate }) =>
+      gate === undefined
+        ? []
+        : [{ line: `${host.name} to ${name}`, misses: gate.refusals, at: Date.parse(gate.nextProbeAt) }],
+    ),
   );
 }
 
@@ -98,7 +112,6 @@ scenario(
       expect(across.slice(SIDE_AB.length).some((view) => view.includes(e))).toBe(false);
 
       await untilBudgetFree(hosts);
-      const healedBy = Date.now() + HEAL_MS;
       for (const host of hosts.hosts) host.tap?.heal();
       await hosts.until(
         "one view on all five hosts, with e a member and d named d2",
@@ -109,8 +122,13 @@ scenario(
         HEAL_MS,
       );
       // The view can be one long before the last line is up: records reach a host through any other, while two hosts
-      // that missed each other still wait for their own next probe (#5404).
-      await untilFullMesh(hosts, NAMES, healedBy - Date.now());
+      // that missed each other still wait for their own next probe (#5404). Each says when that is.
+      const waits = await probesAhead(hosts);
+      const last = Math.max(Date.now(), ...waits.map(({ at }) => at));
+      const said = waits.map(
+        ({ line, misses, at }) => `\n  ${line}: ${misses} misses, next try ${new Date(at).toISOString()}`,
+      );
+      await untilFullMesh(hosts, NAMES, last - Date.now() + LISTED_MS, said.join(""));
       const view = await viewOf(hosts.host("a"));
       expect(view).toHaveLength(NAMES.length);
       const names = await Promise.all(
