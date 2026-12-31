@@ -14,6 +14,10 @@ let carried = 0;
 let abandoned = 0;
 let afterStop = false;
 let gaveUpHidden = false;
+// What lets the next dial go: the start, a wait that ended, or somebody who asked. One dial uses it up.
+let mayDial = true;
+let bareDial = false;
+let dialAfterStop = false;
 
 const stops = () => {
   if (!stopped) return false;
@@ -32,6 +36,9 @@ export const loop = () => {
   }
   forced = false;
   replaced = false;
+  bareDial ||= !mayDial;
+  mayDial = false;
+  dialAfterStop ||= stopped;
   at = 2;
 };
 export const dialed = () => {
@@ -63,6 +70,7 @@ export const failed = (kind: "transient" | "final") => {
 export const backoffEnds = () => {
   if (at !== 4 || !timer) return;
   timer = false;
+  mayDial = true;
   at = 1;
 };
 export const budgetRunsOut = () => {
@@ -78,6 +86,7 @@ export const show = () => {
   hidden = false;
   if (at === 4 || at === 5) {
     spent = false;
+    mayDial = true;
     at = 1;
   }
 };
@@ -86,6 +95,7 @@ export const now = () => {
   if (at === 0 || at === 6 || stopped) return;
   forced = true;
   spent = false;
+  mayDial = true;
   if (at === 2) replaced = true;
   if (at === 4 || at === 5) {
     timer = false;
@@ -100,7 +110,8 @@ export const stop = () => {
 };
 
 export const oneOutcome = () => carried + abandoned <= 1;
-export const stopEndsQuietly = () => !afterStop;
+export const stopEndsQuietly = () => !afterStop && !dialAfterStop;
+export const everyRedialWaits = () => !bareDial;
 export const hiddenPageNeverGivesUp = () => !gaveUpHidden;
 // Every wait on a page someone is looking at has something that ends it.
 export const visibleWaitEnds = () => hidden || (at !== 5 && (at !== 4 || timer));
