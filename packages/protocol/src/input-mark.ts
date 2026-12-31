@@ -9,8 +9,11 @@ import { encodeFrame } from "./frame.ts";
 export const INPUT_MARK_KIND = 200;
 /** How long after its key was pressed input may still be typed. */
 export const INPUT_LATE_MS = 10_000;
-/** For how long a host remembers how old the keys were that it took ({@link HostClock.oldest}). */
-export const TAKEN_FOR_MS = 60_000;
+/**
+ * For how long a host remembers how old the keys were that it took ({@link HostClock.oldest}): longer than a page can wait
+ * for the answer behind a key, which is a line's silence and then the 10 minutes in which its session can be carried on.
+ */
+export const TAKEN_FOR_MS = 660_000;
 /** The most a client puts into one DATA frame of input; a host judges a marked one of up to this once it is whole. */
 export const INPUT_PIECE_BYTES = 16 * 1024;
 /** The document whose read (`doc.get`) a host answers itself, with {@link HostClock}. No core holds it. */
