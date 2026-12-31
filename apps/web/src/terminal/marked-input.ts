@@ -85,6 +85,11 @@ export class MarkedInput {
     return this.#machine();
   }
 
+  /** Whether the host the terminal runs behind keeps a signal key apart from the input around it. */
+  get keepsApart(): boolean {
+    return this.#clock().keepsApart;
+  }
+
   /** Whether typed input can go now; if not, asks for what is missing. */
   ready(): boolean {
     if (this.#dead !== null && this.#dead.stream === this.#stream()) {

@@ -172,7 +172,7 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
 
   const clockAnswer = (id: unknown): object => {
     const now = clock();
-    const value: HostClock = { v: 1, core: coreId ?? "", now, oldest: keys.oldest(now) };
+    const value: HostClock = { v: 1, core: coreId ?? "", now, oldest: keys.oldest(now), apart: true };
     return { jsonrpc: "2.0", id, result: { name: HOST_CLOCK_DOC, value, version: 1 } };
   };
 

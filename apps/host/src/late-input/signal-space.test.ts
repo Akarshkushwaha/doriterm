@@ -77,6 +77,16 @@ test("half a line, Ctrl+C and a command in one piece: the Ctrl+C comes 50 ms beh
   }
 });
 
+test("the clock's answer tells a page that this host does so", async () => {
+  const page = await rig();
+  const answers: string[] = [];
+  page.link.onData((bytes) => void answers.push(decoder.decode(bytes)));
+  page.gives(
+    data(RPC_CHANNEL, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "doc.get", params: { name: "doriface-clock" } })),
+  );
+  expect(answers.join("")).toContain('"apart":true');
+});
+
 test("typed at a person's pace nothing waits", async () => {
   const page = await rig();
   page.gives(data(3, "a"));

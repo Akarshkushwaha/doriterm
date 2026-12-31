@@ -72,7 +72,7 @@ export interface MachineHold {
   /** Where the terminal's typing stands, kept beyond its view; absent, this input keeps its own. */
   readonly typing?: TypingStore;
   /** The marks typed input goes out with; absent, it goes without, and any host types it however late. */
-  readonly marks?: Pick<MarkedInput, "ready">;
+  readonly marks?: Pick<MarkedInput, "ready" | "keepsApart">;
   /** Typed input went out, but the line stalled and may have delivered it too late; nothing was dropped. */
   readonly cameLate?: () => void;
 }
@@ -148,9 +148,11 @@ export class HeldInput {
   #lapsing: ReturnType<typeof setTimeout> | undefined;
   /**
    * What is asked about, and must be there before the next input goes: a Ctrl+C before anything but another one, or typed
-   * input before a Ctrl+C. A shell that gets both in one instant keeps its half line, or loses what follows (#5328).
+   * input before a Ctrl+C. A shell that gets both in one instant keeps its half line, or loses what follows (#5328). With
+   * a host that sees to that itself nothing `waits`; it is asked only whether the Ctrl+C is there.
    */
-  #apart: { readonly session: SessionInput; readonly behind: "signal" | "typing" } | null = null;
+  #apart: { readonly session: SessionInput; readonly behind: "signal" | "typing"; readonly waits: boolean } | null =
+    null;
   /** What goes next was kept behind a Ctrl+C, and goes as it was typed. */
   #spread = false;
   #breaking: ReturnType<typeof setTimeout> | undefined;
@@ -302,7 +304,7 @@ export class HeldInput {
 
   /** Whether this has to wait for what is asked about (#apart). */
   #waitsBehind(text: string): boolean {
-    if (this.#apart === null || this.#apart.session !== sessionInput.get(this.#connection())) return false;
+    if (this.#apart?.waits !== true || this.#apart.session !== sessionInput.get(this.#connection())) return false;
     return this.#apart.behind === "typing" || !isSignal(text);
   }
 
@@ -310,9 +312,11 @@ export class HeldInput {
   #keepApart(behind: "signal" | "typing"): void {
     const session = sessionInput.get(this.#connection());
     const machine = this.#hold?.machine();
+    if (session !== undefined && this.#hostKeepsApart)
+      return behind === "signal" ? this.#askAfter(session, machine) : undefined;
     // Behind a large paste or a file the answer takes as long as that, and what is typed goes as it comes.
     if (session === undefined || session.behindLarge(machine)) return;
-    const apart = { session, behind };
+    const apart = { session, behind, waits: true };
     this.#apart = apart;
     const heard = (alone: boolean): void => {
       if (this.#apart !== apart) return;
@@ -326,11 +330,27 @@ export class HeldInput {
     void session.cameAlone(machine).then(heard);
   }
 
+  get #hostKeepsApart(): boolean {
+    return this.#hold?.marks?.keepsApart === true;
+  }
+
+  /** Asks whether the signal key just written is there: until then its connection can end with the old line still standing. */
+  #askAfter(session: SessionInput, machine: string | undefined): void {
+    const apart = { session, behind: "signal", waits: false } as const;
+    this.#apart = apart;
+    const heard = (there: boolean): void => {
+      if (this.#apart !== apart || !there) return;
+      this.#apart = null;
+      this.#typing.set({ clearInDoubt: false });
+    };
+    void session.askNow(machine).then(heard);
+  }
+
   /** Lets the next input go this much later. */
   #pause(ms: number): void {
     const session = sessionInput.get(this.#connection());
     if (session === undefined || ms <= 0) return;
-    const apart = { session, behind: this.#apart?.behind ?? "typing" };
+    const apart = { session, behind: this.#apart?.behind ?? "typing", waits: true };
     this.#apart = apart;
     setTimeout(() => {
       if (this.#apart !== apart) return;
@@ -594,6 +614,7 @@ export class HeldInput {
 
   /** Whether this is typed or pasted behind a Ctrl+C that waits for the line: what is typed in a break behind one never goes. */
   #behindSignal(entry: HeldEntry): boolean {
+    if (this.#hostKeepsApart) return false;
     return isTyped(entry) && this.#away() && this.pending.some((waits) => isSignal(textOf(waits.data)));
   }
 
@@ -604,7 +625,7 @@ export class HeldInput {
     this.#heldBytes += sizeOf(entry);
     this.pending.push({ ...entry, waited: true });
     if (this.#tooMuch()) return this.#drop("overflow", machine);
-    if (machine !== undefined || this.#sink() === null || !this.#markable(entry.kind) || this.#apart !== null)
+    if (machine !== undefined || this.#sink() === null || !this.#markable(entry.kind) || this.#apart?.waits === true)
       this.#expireIn(machine);
     this.#age();
   }

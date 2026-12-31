@@ -31,6 +31,8 @@ export interface HostClock {
    * {@link TAKEN_FOR_MS}; 0 without one. Absent from hosts before contract v1.17.1.
    */
   readonly oldest?: number;
+  /** This host keeps a typed signal key apart from the input around it. Absent before contract v1.17.2. */
+  readonly apart?: true;
 }
 
 /** The payload of a CLOSE for {@link LATE_INPUT_REASON}: `from` is the first input that was not typed. */
