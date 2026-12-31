@@ -42,6 +42,8 @@ export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   /** This core's own look at a terminal: what a member types into a machine attached here is held to it. */
   readonly look: AttachedServeOptions["look"];
   readonly spawnReach?: AttachedServeOptions["spawn"];
+  /** Reads the person's ssh configuration for that machine; ssh -G by default. */
+  readonly sshConfig?: AttachedServeOptions["sshConfig"];
   readonly limits?: DialLimits;
 }
 
@@ -139,7 +141,7 @@ export class MeshRuntime {
       shareable: (machine) => shareable(machine, this.gossip.view, { program, stateDir }),
       spawn: this.#options.spawnReach ?? ((argv) => spawnChildLink(argv)),
       program,
-      sshConfig,
+      sshConfig: this.#options.sshConfig ?? sshConfig,
       look,
       refusal: (coreId) => {
         const index = store.authorizeIndex();
