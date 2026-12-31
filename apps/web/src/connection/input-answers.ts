@@ -346,17 +346,18 @@ export class InputAnswers {
   }
 
   /**
-   * A host refuses a key that is too old by its clock. One that it took although it would have been too old at the end of
-   * the silence, by all that the clock can have stood still, had come before the silence. Any other may have come late,
-   * unless the host says how old the oldest key was that it took, and that one was in time.
+   * A host refuses a key that is too old by its clock, so one that it took came late only by what that clock stood still.
+   * Where it says how old the oldest key was that it took, that decides. For a host that does not, a key that would have
+   * been too old at the end of the silence had come before it.
    */
   #settle(suspects: readonly Unanswered[], { atMostMs, surely, oldestMs }: Stood): void {
-    const inTime = oldestMs !== undefined && oldestMs + atMostMs <= KEY_LATE_MS;
+    const known = oldestMs !== undefined;
+    const inTime = known && oldestMs + atMostMs <= KEY_LATE_MS;
     const late = suspects.filter(
       (key) =>
         !inTime &&
         this.#suspects.includes(key) &&
-        (stoodTooLong(key) ? key.stoodMs - ANSWER_TAKES_MS <= KEY_LATE_MS + atMostMs : surely),
+        ((known && surely) || (stoodTooLong(key) ? key.stoodMs - ANSWER_TAKES_MS <= KEY_LATE_MS + atMostMs : surely)),
     );
     this.#suspects = this.#suspects.filter((key) => !suspects.includes(key));
     const told = new Map<AskedFor["late"], number>();

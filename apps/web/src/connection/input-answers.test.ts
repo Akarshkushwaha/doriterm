@@ -174,17 +174,20 @@ test("the timers are held back and the line falls silent 300 ms after an answer:
   }
 });
 
-for (const [what, stood, told] of [
+for (const [what, stood, told, silentMs = 10_000] of [
   ["does not say how old its keys were", { atMostMs: 100, surely: false }, [1]],
   ["took no old key: this one came before the silence", { atMostMs: 100, surely: false, oldestMs: 40 }, []],
   ["took one that was 9.8 s old: in time", { atMostMs: 100, surely: false, oldestMs: 9_800 }, []],
   ["took one that can have been older than 10 s", { atMostMs: 300, surely: false, oldestMs: 9_800 }, [1]],
+  // Only the way back stayed silent: the key came as the host woke, long before the silence was over.
+  ["slept for 14 s in a silence of 30 s", { atMostMs: 14_100, surely: true, oldestMs: 40 }, [1], 30_000],
+  ["surely slept, but too briefly for a key to be late", { atMostMs: 2_000, surely: true, oldestMs: 40 }, []],
   ["had a clock that stood still for 5 s", { atMostMs: 5_100, surely: true, oldestMs: 5_000 }, [1]],
-] as [string, Stood, readonly number[]][])
-  test(`a key on a line that stood still for 10 s, and its host ${what}`, async () => {
+] as [string, Stood, readonly number[], number?][])
+  test(`a key on a line that stood still for 10 s or more, and its host ${what}`, async () => {
     const it = rig(stood);
     it.key(1);
-    jest.advanceTimersByTime(10_000);
+    jest.advanceTimersByTime(silentMs);
     await it.answer(0);
     expect(it.late).toEqual([...told]);
   });
