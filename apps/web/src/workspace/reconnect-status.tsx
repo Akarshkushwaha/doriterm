@@ -17,7 +17,7 @@ import {
 import { sessionInput, watchSilence } from "../connection/session-input.ts";
 import { heldOffline } from "../connection/settings.ts";
 import { connectionStore, useConnection } from "../connection/store.ts";
-import { useOnline } from "../pwa/use-online.ts";
+import { useOnline } from "../device/use-online.ts";
 import { useHold } from "../terminal/typing-state.ts";
 import { useMachineLine } from "../terminal/use-machine-line.ts";
 import { machineOf } from "./model.ts";

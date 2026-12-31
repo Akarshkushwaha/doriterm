@@ -16,12 +16,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useHeldGrid } from "./use-held-grid.ts";
-import { localTerminal, useGridHold } from "./grid-hold.ts";
+import { localTerminal, useGridHold, WINDOW_RESIZE } from "./grid-hold.ts";
 import { answersFromAnotherMachine } from "../approval/answerer.ts";
 import { ResizeVeil } from "./resize-veil.tsx";
 import { DIVIDER_DRAG } from "../layout/pane-resizing.ts";
-import { WINDOW_RESIZE } from "../layout/window-resize.ts";
-import { LAYOUT_MOVE } from "../workspace/layout-motion.ts";
+import { LAYOUT_MOVE } from "../layout/layout-motion.ts";
 import { handBack } from "./hand-back.ts";
 import { useScreenAwake } from "../device/keep-awake.ts";
 import { rendererOptions } from "../ghostty/render-options.ts";
@@ -41,13 +40,7 @@ import { useWheelScroll } from "./use-wheel-scroll.ts";
 import { useSelectionCells } from "./use-selection-cells.ts";
 import { useDragSelect } from "./use-drag-select.ts";
 import { Ended } from "./ended.tsx";
-import {
-  askingForKeyboard,
-  isRegainingReport,
-  quietKeyboard,
-  regainingFocus,
-  useTerminalPort,
-} from "./terminal-port.ts";
+import { askingForKeyboard, isFocusReport, quietKeyboard, regainingFocus, useTerminalPort } from "./terminal-port.ts";
 import type { TerminalEnd, TerminalEndFacts } from "./terminal-end.ts";
 import type { TerminalViewProps } from "./terminal-view-props.ts";
 import { Unopened } from "./unopened.tsx";
@@ -212,7 +205,7 @@ export function TerminalView(props: TerminalViewProps) {
     linkReady,
     lost,
   } = input;
-  useRendererAnswers(wt, handle, answered);
+  useRendererAnswers(wt, answered);
   useTerminalPort(handle, typed, onPort, pasteFiles, softKeyboard);
   // A touch surface's field asks for no soft keyboard on its own: a press in the terminal leaves it down, and only the
   // keys that ask for one raise it (#1375).
@@ -316,7 +309,7 @@ export function TerminalView(props: TerminalViewProps) {
             // It attaches once it is shown (useTerminalAttach): a pane that mounts out of view opens no stream yet.
             setWt(ready);
           }}
-          onData={(data) => isRegainingReport(handle, data) || typedInto(data)}
+          onData={(data) => isFocusReport(data) || typedInto(data)}
           onResize={(cols, rows) => {
             // The core reflows its rows to the new width, with no output: the cells a find read have moved.
             written.current += 1;
@@ -338,6 +331,7 @@ export function TerminalView(props: TerminalViewProps) {
         {nativeSurfaces ? (
           <Suspense fallback={null}>
             <NativeSurfaceLayer
+              address={address}
               bridge={bridge}
               stream={stream}
               wt={wt}
@@ -426,22 +420,18 @@ export function TerminalView(props: TerminalViewProps) {
   );
 }
 
-function useRendererAnswers(
-  wt: WTerm | null,
-  handle: RefObject<TerminalHandle | null>,
-  answered: (data: string) => void,
-): void {
-  // The renderer's own answers (query replies, focus reports) go to the program as they are, never as the person typing
-  // (#2794). The port's pass at the field's focus is unseen here too, as on onData.
+function useRendererAnswers(wt: WTerm | null, answered: (data: string) => void): void {
+  // The renderer's own answers (query replies) go to the program as they are, never as the person typing (#2794). Its
+  // focus reports stay here, as on onData: the core writes them (#5148).
   useEffect(() => {
     if (wt === null) return undefined;
     wt.onAnswer = (data) => {
-      if (!isRegainingReport(handle, data)) answered(data);
+      if (!isFocusReport(data)) answered(data);
     };
     return () => {
       wt.onAnswer = null;
     };
-  }, [wt, handle, answered]);
+  }, [wt, answered]);
 }
 
 function useTerminalPrediction(

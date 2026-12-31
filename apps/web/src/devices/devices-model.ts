@@ -1,9 +1,9 @@
+import { ago } from "@doriface/ui";
 import { type HostInfo, type MachineView, systemName } from "@doriface/protocol";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { meshLineHostId } from "../mesh/groups.ts";
 import { describeProblem, type Problem } from "../problems/problem.ts";
 import type { MachineEntry } from "../roster/machine-entries.ts";
-import { formatAge } from "../workspace/model.ts";
 import { COUNTING, type ShownCount } from "./machine-counts.ts";
 
 /** hc's four machine states, the only ones the hub shows (design, Devices hub: "a fifth state the SDK cannot report"). */
@@ -15,15 +15,6 @@ const STATES: ReadonlySet<string> = new Set(["connected", "connecting", "needs_l
 const isMachineState = (state: string): state is MachineStateName => STATES.has(state);
 
 export const machineStateOf = (state: string): MachineStateName => (isMachineState(state) ? state : "connecting");
-
-/** "2h ago", "3 days ago", or "just now" under a minute (mockup 04). */
-export function ago(sinceMs: number, nowMs: number): string {
-  const age = formatAge(sinceMs, nowMs);
-  if (age === "<1m") return "just now";
-  if (!age.endsWith("d")) return `${age} ago`;
-  const days = Number(age.slice(0, -1));
-  return `${plural(days, "day")} ago`;
-}
 
 /** A connected machine's 1-minute load, when its core reports one (hc does not yet: the row then counts its spaces). */
 function loadOf(view: MachineView | undefined): number | undefined {

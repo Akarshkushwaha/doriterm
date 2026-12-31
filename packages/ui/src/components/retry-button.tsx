@@ -1,5 +1,5 @@
-import { Button, type ButtonProps } from "@doriface/ui";
 import { useState } from "react";
+import { Button, type ButtonProps } from "./button.tsx";
 
 export interface RetryButtonProps extends Pick<ButtonProps, "size" | "className" | "variant"> {
   readonly onRetry: () => Promise<void>;

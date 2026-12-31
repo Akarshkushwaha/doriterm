@@ -117,9 +117,10 @@ export function memberLink(core: Link, rules: MemberRules, log: (line: string) =
       await accepts(typed.terminal, accept.mark, accept.typed);
       return false;
     } catch (error) {
-      const said = error instanceof Error ? error.message : String(error);
-      log(`refused an accept from another machine for ${logged(typed.terminal)}: ${logged(said)}`);
-      refuse(typed, errorOf(error instanceof AcceptRefused ? error.code : "unread", said, 0));
+      const code = error instanceof AcceptRefused ? error.code : undefined;
+      // A refusal's words can quote the terminal's screen, which has no place in the log.
+      log(`refused an accept from another machine for ${logged(typed.terminal)}: ${code ?? logged(error)}`);
+      refuse(typed, errorOf(code ?? "unread", error instanceof Error ? error.message : String(error), 0));
       return true;
     }
   };

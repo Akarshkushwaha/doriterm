@@ -1,4 +1,4 @@
-import { useStableCallback } from "./use-stable-callback.ts";
+import { useStableCallback } from "@doriface/ui";
 import { useMachineName } from "../connection/attached-name.ts";
 import { type ReactNode, useRef, useState } from "react";
 import { folderPath } from "../files/phone-files-place.ts";

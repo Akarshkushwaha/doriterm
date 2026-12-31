@@ -1,3 +1,4 @@
+import { useStableCallback } from "@doriface/ui";
 import type { JsonObject, Terminal } from "@doriface/protocol";
 import { docSpaces, freshId, type NewSpace } from "@doriface/protocol/layout";
 import { type SetStateAction, useCallback } from "react";
@@ -8,7 +9,6 @@ import { apartWrite, newTabWrite, type PaneAt, terminalRow, written } from "./pa
 import { guessedSpace, placeOf } from "./placement.ts";
 import { PICKED, type Showing } from "./showing.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
 
 /** What useLayout hands the tab-opening callbacks: its view of the layouts and how it shows a pane. */
 export interface TabOpeningDeps {

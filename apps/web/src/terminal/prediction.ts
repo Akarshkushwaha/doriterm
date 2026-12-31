@@ -76,6 +76,13 @@ interface Prediction extends PredictedCell {
   readonly wrapFrom: number | null;
 }
 
+/** Keys whose predictions expired while the host was silent on them; they were sent, so their echoes may still come. */
+interface Late {
+  readonly keys: readonly Prediction[];
+  /** When they expired, or when the host last answered one of them. */
+  readonly since: number;
+}
+
 export type Verdict =
   | { readonly kind: "predicted"; readonly cell: PredictedCell }
   | { readonly kind: "popped"; readonly rule: "P8"; readonly cell: PredictedCell }
@@ -85,6 +92,8 @@ const cellText = (cell: ScreenCell): string => cell.chars ?? (cell.char === 0 ? 
 
 const shows = (cell: ScreenCell, text: string, width: number): boolean =>
   cellText(cell) === text && (cell.width ?? 1) === width;
+
+const movedBack = (each: Prediction, by: number): Prediction => ({ ...each, col: each.col - by });
 
 const published = ({ row, col, text, width }: PredictedCell): PredictedCell => ({ row, col, text, width });
 
@@ -107,8 +116,15 @@ export class Predictor {
   #seq = 0;
   /** The latest key, by `seq`, whose echo has confirmed it: every earlier key has been answered. */
   #answeredSeq = -1;
-  /** Where the next prediction goes while predictions are outstanding; null means the real cursor. */
+  /** Where the next prediction goes while keys are outstanding; null means the real cursor. */
   #cursor: CursorPosition | null = null;
+  /**
+   * While these are unanswered the real cursor is behind the keys sent, so predictions go on from the predicted one
+   * (#5727). They are neither drawn nor judged until every key here shows: only then is that cursor known to be right.
+   */
+  #late: Late | null = null;
+  #sentAt = Number.NEGATIVE_INFINITY;
+  #wroteAt = Number.NEGATIVE_INFINITY;
   /** Last real cursor while waiting for predictions made before an unmodelled key, not our own wrap. */
   #beforeMove: { readonly cursor: CursorPosition; readonly seq: number } | null = null;
   #altScreen = false;
@@ -130,6 +146,8 @@ export class Predictor {
   typed(input: string | Uint8Array, source: PredictionSource): Verdict {
     const { screen } = this.#sources;
     const shape = readInput(input);
+    this.#giveUpLate();
+    this.#sentAt = this.#sources.now();
     const at = this.#cursor ?? screen.cursor();
     const last = this.#predictions.at(-1);
     const width = shape.kind === "grapheme" && shape.codepoints === 1 ? this.#sources.widthOf(shape.text) : undefined;
@@ -176,6 +194,7 @@ export class Predictor {
   /** After each write into the terminal model: confirm what the host echoed, judge what it has answered otherwise. */
   wrote(): void {
     const { screen } = this.#sources;
+    this.#wroteAt = this.#sources.now();
     const altScreen = screen.altScreen();
     const entered = altScreen && !this.#altScreen;
     this.#altScreen = altScreen;
@@ -187,16 +206,18 @@ export class Predictor {
     const cursor = screen.cursor();
     const { row, col } = cursor;
     const move = this.#beforeMove;
+    if (move === null) this.#leaveWrapped(row);
     const returned = move?.cursor.row === row && col < move.cursor.col;
     // A wrap can put predictions ahead of the host. Keep them until it catches up or moves above the wrap.
     const waiting = (each: Prediction): boolean => each.wrapFrom !== null && each.wrapFrom <= row && each.row > row;
+    if (this.#late?.keys.some((each) => each.row !== row && !waiting(each)) === true) this.#forgetLate();
     const stale = this.#predictions.find(
       (each) => (each.row !== row && !waiting(each)) || (returned && each.seq <= move.seq),
     );
     if (stale !== undefined) this.#drop(Math.min(stale.epoch, this.#confirmedEpoch + 1), "row-left");
     const first = this.#predictions[0];
     this.#beforeMove = move && first && first.seq <= move.seq ? { cursor, seq: move.seq } : null;
-    if (this.#predictions.length === 0) this.#cursor = null;
+    if (this.#predictions.length === 0 && this.#late === null) this.#cursor = null;
   }
 
   /** On a clock (a frame or a timer): expiry, the glitch trigger and the display triggers advance with time. */
@@ -209,6 +230,7 @@ export class Predictor {
     this.#predictions = [];
     this.#epoch += 1;
     this.#cursor = null;
+    this.#late = null;
     this.#beforeMove = null;
     this.#altScreen = this.#sources.screen.altScreen();
   }
@@ -256,7 +278,7 @@ export class Predictor {
     const wraps = at.col + width === screen.cols();
     if (wraps) this.#epoch += 1;
     const before = screen.cell(at.row, at.col);
-    const last = this.#predictions.at(-1);
+    const last = this.#predictions.at(-1) ?? this.#late?.keys.at(-1);
     const wrapFrom =
       last === undefined
         ? null
@@ -288,6 +310,13 @@ export class Predictor {
   /** mosh's `cull`: confirm what the screen shows, judge what has been answered or has expired, update the triggers. */
   #cull(now: number): void {
     const { screen } = this.#sources;
+    const expiry = expiryMs(this.#rtt.estimate);
+    if (this.#late !== null) this.#answerLate(this.#late, now, expiry);
+    if (this.#late !== null) {
+      for (const each of this.#predictions) this.#gate.pending(now - each.sentAt);
+      this.#gate.update(sendInterval(this.#rtt.estimate?.srtt), this.#predictions.length > 0);
+      return;
+    }
     const drawnUpTo = this.#confirmedEpoch;
     const unconfirmed: { readonly each: Prediction; readonly matches: boolean }[] = [];
     for (const each of this.#predictions) {
@@ -295,20 +324,107 @@ export class Predictor {
       if (matches && each.credit) this.#confirm(each, now);
       else unconfirmed.push({ each, matches });
     }
-    const expiry = expiryMs(this.#rtt.estimate);
     const settled = (each: Prediction): boolean => each.seq < this.#answeredSeq || now - each.sentAt >= expiry;
     // A match that proves no echo stays pending, holding the predicted cursor, until it is answered or expires; then
     // it goes without a judgement (mosh: CorrectNoCredit is only reached once acked, terminaloverlay.cc:88-97).
     const waiting = unconfirmed.filter(({ each, matches }) => !(matches && settled(each))).map(({ each }) => each);
     const judged = unconfirmed.find(({ each, matches }) => !matches && settled(each))?.each;
-    if (judged !== undefined) {
+    if (judged !== undefined && judged.seq >= this.#answeredSeq) {
+      const sent = unconfirmed.map(({ each }) => each);
+      const next = this.#cursor;
       this.#predictions = waiting;
-      this.#drop(judged.epoch, judged.seq < this.#answeredSeq ? "incorrect" : "expired", drawnUpTo);
+      this.#drop(judged.epoch, "expired", drawnUpTo);
+      this.#predictions = [];
+      this.#cursor = next;
+      this.#late = { keys: sent, since: now };
+    } else if (judged !== undefined) {
+      this.#predictions = waiting;
+      this.#drop(judged.epoch, "incorrect", drawnUpTo);
     } else {
       for (const each of waiting) this.#gate.pending(now - each.sentAt);
       if (waiting.length !== this.#predictions.length) this.#predictions = waiting;
     }
     this.#gate.update(sendInterval(this.#rtt.estimate?.srtt), this.#predictions.length > 0);
+  }
+
+  /**
+   * The host is past a wrap: what still waits in the row above, up to its last column, is blanks that show already. Their
+   * echo proves nothing (`credit`), but the cursor beyond them does, so they go without a judgement (#5728).
+   */
+  #leaveWrapped(row: number): void {
+    const { screen } = this.#sources;
+    const next = this.#predictions.findIndex((each) => each.row !== row - 1);
+    const above = next === -1 ? this.#predictions : this.#predictions.slice(0, next);
+    const last = above.at(-1);
+    if (last === undefined || last.col + last.width !== screen.cols()) return;
+    if (above.every((each) => shows(screen.cell(each.row, each.col), each.text, each.width)))
+      this.#predictions = this.#predictions.slice(above.length);
+  }
+
+  /** Takes the late keys that show now off the list, in the order sent, and adds the ones that expired since. */
+  #answerLate({ keys, since }: Late, now: number, expiry: number): void {
+    const { screen } = this.#sources;
+    const { row, col } = screen.cursor();
+    // A key that matched before it was echoed proves nothing by its cell; the cursor past it does.
+    const answered = (each: Prediction): boolean =>
+      shows(screen.cell(each.row, each.col), each.text, each.width) &&
+      (each.credit || row > each.row || (row === each.row && col > each.col));
+    const open = keys.findIndex((each) => !answered(each));
+    if (open === -1) {
+      this.#late = null;
+      return;
+    }
+    const left = [...keys.slice(open), ...this.#predictions];
+    const skipped = this.#skipped(left);
+    if (skipped > 0) {
+      const back = (left[skipped]?.col ?? 0) - (left[0]?.col ?? 0);
+      const moved = left.slice(skipped).map((each) => movedBack(each, back));
+      const late = Math.max(0, keys.length - open - skipped);
+      this.#predictions = moved.slice(late);
+      if (this.#cursor !== null) this.#cursor = { row: this.#cursor.row, col: this.#cursor.col - back };
+      this.#late = late === 0 ? null : { keys: moved.slice(0, late), since: now };
+      if (this.#late !== null) this.#answerLate(this.#late, now, expiry);
+      return;
+    }
+    const young = this.#predictions.findIndex((each) => now - each.sentAt < expiry);
+    const old = young === -1 ? this.#predictions : this.#predictions.slice(0, young);
+    if (old.length > 0) this.#predictions = this.#predictions.slice(old.length);
+    if (open > 0 || old.length > 0) this.#late = { keys: [...keys.slice(open), ...old], since: open > 0 ? now : since };
+  }
+
+  /**
+   * How many of `keys` the program left without an echo: it answers in order, so a later key standing where the first one
+   * belongs says that those before it will not come. Told only on one row, where moving the rest back is a shift.
+   */
+  #skipped(keys: readonly Prediction[]): number {
+    const { screen } = this.#sources;
+    const { row, col } = screen.cursor();
+    const first = keys[0];
+    if (first === undefined || first.row !== row || first.col >= col || this.#cursor?.row !== row) return 0;
+    if (keys.some((each) => each.row !== row)) return 0;
+    const cell = screen.cell(row, first.col);
+    return Math.max(
+      0,
+      keys.findIndex((each) => each.credit && shows(cell, each.text, each.width)),
+    );
+  }
+
+  /**
+   * A program that does not echo a key leaves it late for good. Once the host has written since, and to a pause in the
+   * typing long enough that no key is on its way, the real cursor is where the next key goes.
+   */
+  #giveUpLate(): void {
+    if (this.#late === null) return;
+    const from = Math.max(this.#late.since, this.#sentAt);
+    if (this.#wroteAt >= from && this.#sources.now() - from >= expiryMs(this.#rtt.estimate)) this.#forgetLate();
+  }
+
+  /** The late keys were answered some other way than by their echo, and so were the ones placed after them. */
+  #forgetLate(): void {
+    this.#late = null;
+    this.#predictions = [];
+    this.#epoch += 1;
+    this.#cursor = null;
   }
 
   #confirm(prediction: Prediction, now: number): void {
@@ -334,6 +450,7 @@ export class Predictor {
     this.#predictions = drawn ? [] : this.#predictions.filter((each) => each.epoch < fromEpoch);
     this.#epoch += 1;
     this.#cursor = null;
+    this.#late = null;
     this.#sources.onEvent?.({ kind: drawn ? "reset" : "killEpoch", cause });
   }
 }

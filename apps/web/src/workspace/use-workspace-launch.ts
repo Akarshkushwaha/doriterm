@@ -1,3 +1,4 @@
+import { useStableCallback } from "@doriface/ui";
 import { useCallback, useEffect, useState } from "react";
 import type { Axis } from "@doriface/protocol/layout";
 import { useShareFocusedPanel } from "./focused-panel.ts";
@@ -8,7 +9,6 @@ import { PICKED, type Showing } from "./showing.ts";
 import type { PaneTarget } from "./use-layout.ts";
 import { chainedSplit, SplitChain } from "./split-chain.ts";
 import { useClosedElsewhere } from "./use-closed-elsewhere.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { ListedSpace } from "./model.ts";
 
