@@ -2,7 +2,7 @@ import { machineOf, type Terminal } from "@doriface/protocol";
 import { useToastManager } from "@doriface/ui";
 import { useLayoutEffect, useRef } from "react";
 import { endedNotices } from "./ended-notice.ts";
-import { findTerminal, TRANSIENT } from "./layout-model.ts";
+import { findTerminal, TRANSIENT } from "../layout/layout-model.ts";
 import { stays, whyGoing } from "./session-actions.ts";
 import type { Layout } from "./use-layout.ts";
 import type { TypeAhead } from "./use-type-ahead.ts";

@@ -3,11 +3,11 @@ import { freshId, moveTabToSpace } from "@doriface/protocol/layout";
 import { useCallback } from "react";
 import type { Zone } from "../layout/drop-zone.ts";
 import { tabKey } from "../layout/view.ts";
-import { awayCore, findTerminal, landingPane, type LayoutTab } from "./layout-model.ts";
+import { awayCore, findTerminal, landingPane, type LayoutTab } from "../layout/layout-model.ts";
 import type { SpaceDrop } from "./space-drop.tsx";
 import { draggedTab } from "./tab-identifiers.ts";
 import { paneToTabWrite, tabDropWrite, terminalDropWrite, withoutPane } from "./terminal-drop.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /** Where a terminal dragged from the sidebar or tab strip lands: pane `pane` of the tab keyed `tab`, in `zone`. */
 export interface TerminalDropTarget {

@@ -1,6 +1,6 @@
 import type { Session } from "../roster/session.ts";
 import { statusRank, type AgentStatus, type AgentTreeGuide } from "@doriface/ui";
-import { BY_ADDRESS } from "./adoption.ts";
+import { BY_ADDRESS } from "../layout/adoption.ts";
 import { agentStatus } from "./attention.ts";
 
 /**

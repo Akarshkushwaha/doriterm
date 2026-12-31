@@ -1,7 +1,7 @@
 import type { JsonObject } from "@doriface/protocol";
 import { docSpaces, panesOf, tabsOf, terminalBlock } from "@doriface/protocol/layout";
 import { describe, expect, test } from "bun:test";
-import { NO_VIEW } from "../layout/view.ts";
+import { NO_VIEW } from "./view.ts";
 import type { LayoutTab } from "./layout-model.ts";
 import {
   apartWrite,

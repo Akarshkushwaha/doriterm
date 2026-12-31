@@ -1,10 +1,10 @@
 import { Button, Notice } from "@doriface/ui";
 import { useEffect, useState } from "react";
-import type { PairingOffer } from "./fragment.ts";
+import type { PairingOffer } from "../pair/fragment.ts";
 import { JoinEntry } from "./join-entry.tsx";
-import { loadJoinAnchor } from "./join-anchor.ts";
-import { MeshInvite } from "./mesh-invite.tsx";
-import { VerifyStep } from "./verify-step.tsx";
+import { loadJoinAnchor } from "../pair/join-anchor.ts";
+import { MeshInvite } from "../pair/mesh-invite.tsx";
+import { VerifyStep } from "../pair/verify-step.tsx";
 
 export function JoinLanding() {
   const [offer, setOffer] = useState<PairingOffer>();

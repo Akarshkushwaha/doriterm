@@ -9,7 +9,7 @@ import { useHostInfoOf } from "../workspace/host-facts.ts";
 import { useCutOff } from "../roster/line-wait.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { LiveTerminalsContext } from "../roster/live-terminals.ts";
-import { useSpaceSelection } from "../workspace/space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { machineCounts } from "./machine-counts.ts";
 import { useMachineCounts } from "./use-machine-counts.ts";
 import { deviceRows, machineRows, STATE_LABEL } from "./devices-model.ts";

@@ -8,7 +8,7 @@ import {
   type LayoutTab,
   TAB_NOT_TOLD_APART,
   tabInstance,
-} from "./layout-model.ts";
+} from "../layout/layout-model.ts";
 import { expectToGo } from "./session-actions.ts";
 import { type DropTarget, type Leaving, useDropPane } from "./use-drop-pane.ts";
 

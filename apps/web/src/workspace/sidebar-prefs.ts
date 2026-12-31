@@ -8,7 +8,7 @@ import { guardedLocalStorage } from "../storage/guarded.ts";
 import { LocalDocStore } from "../storage/local-doc.ts";
 import { spaceKeyOn, storedSpaceKey } from "../layout/view-keys.ts";
 import { spaceKey } from "../layout/view.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /** The sidebar's own choices that outlive a reload: how agents sort, and each space's avatar colour. */
 export interface SidebarPrefs {

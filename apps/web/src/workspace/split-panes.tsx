@@ -8,7 +8,7 @@ import { stackRows } from "../layout/portrait.ts";
 import type { Divider, Rect } from "../layout/rects.ts";
 import { usePortrait, useWidthTier } from "../device/width-tier.ts";
 import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
-import type { LayoutPane, LayoutTab } from "./layout-model.ts";
+import type { LayoutPane, LayoutTab } from "../layout/layout-model.ts";
 import { grantOf, handoverIn, paneAddress } from "@doriface/protocol/panels";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import { handedTurns, keptClosed } from "../browser/handed-turns.ts";

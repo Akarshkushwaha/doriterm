@@ -6,11 +6,11 @@ import { useEffect, useState } from "react";
 import { readMarks } from "../files/read-folder.ts";
 import { relativeTo } from "../files/use-file-tree.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
-import { PhonePaneFrame } from "../workspace/phone-pane-screen.tsx";
-import { ViewerModesInMenu, ViewerNamesFile } from "./viewer-context.ts";
-import type { ViewerPatch } from "./viewer-control.ts";
-import { fileName, viewerKind } from "./viewer-kind.ts";
-import { ViewerPane } from "./viewer-pane.tsx";
+import { PhonePaneFrame } from "./phone-pane-screen.tsx";
+import { ViewerModesInMenu, ViewerNamesFile } from "../viewer/viewer-context.ts";
+import type { ViewerPatch } from "../viewer/viewer-control.ts";
+import { fileName, viewerKind } from "../viewer/viewer-kind.ts";
+import { ViewerPane } from "../viewer/viewer-pane.tsx";
 
 /** The file's change mark, read once for the screen; undefined outside a work tree or while it is read. */
 function useMark(connection: HcConnection, root: string, file: string, on: string | null): ChangeStatus | undefined {

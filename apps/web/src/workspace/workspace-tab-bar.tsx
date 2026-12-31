@@ -1,7 +1,7 @@
 import { TabBar, type TabBarProps, type TabDragOut, useCommittedRef } from "@doriface/ui";
 import { useMemo, useRef } from "react";
 import { type SpaceDragState, useSpaceDrag } from "./space-drop.tsx";
-import { useSpaceSelection } from "./space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { tabDragItem } from "./tab-identifiers.ts";
 import { useStripDropSlot, useTabStripDropTarget, useTerminalDragSession } from "./terminal-drag.tsx";
 import type { Layout } from "./use-layout.ts";

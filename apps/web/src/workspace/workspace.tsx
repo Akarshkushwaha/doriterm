@@ -25,7 +25,7 @@ import { afterGrace } from "./use-dead-panes.ts";
 import { HostInfoContext } from "./host-facts.ts";
 import { TodoProgressContext } from "./todo-progress.ts";
 import { layoutSpaces, spaceOfAddress } from "./model.ts";
-import { SpaceSelectionContext } from "./space-selection.ts";
+import { SpaceSelectionContext } from "../layout/space-selection.ts";
 import { CountsReadContext } from "../devices/use-machine-counts.ts";
 import { useLateReturns } from "./use-late-returns.ts";
 import { useAttention } from "./use-attention.ts";
