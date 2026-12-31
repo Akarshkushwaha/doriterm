@@ -57,27 +57,15 @@ test.describe("an offline machine with a long name", () => {
     renamed = true;
   });
   test.afterEach(() => {
-    const wasRenamed = renamed;
-    renamed = false;
-    let name = MACHINE_NAME;
-    let renameFailed = false;
-    let renameError: unknown;
-    if (wasRenamed) {
-      try {
-        hcOn("host", ["machine", "rename", LONG, MACHINE_NAME]);
-      } catch (error) {
-        // The machine keeps its long name: reconnect under that, and report this error rather than the reconnect's.
-        renameFailed = true;
-        renameError = error;
-        name = LONG;
-      }
-    }
+    // Reconnect whatever the rename back does, under the name the machine then has.
+    let name = renamed ? LONG : MACHINE_NAME;
     try {
+      if (renamed) hcOn("host", ["machine", "rename", LONG, MACHINE_NAME]);
+      name = MACHINE_NAME;
+    } finally {
+      renamed = false;
       reconnect(name);
-    } catch (error) {
-      if (!renameFailed) throw error;
     }
-    if (renameFailed) throw renameError;
   });
 
   test("keeps Try again and Remove… inside the screen, under its description", async ({ page }) => {
