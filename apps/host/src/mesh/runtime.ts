@@ -13,6 +13,17 @@ import { LineGrants } from "./line-grants.ts";
 import { Reconciler } from "./reconciler.ts";
 import type { MemberEntry } from "../state/authorize-index.ts";
 
+/** Reads the person's ssh configuration for a machine; no connection is made. */
+async function sshConfig(args: readonly string[]): Promise<string> {
+  try {
+    const ssh = Bun.spawn(["ssh", "-G", ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const text = await new Response(ssh.stdout).text();
+    return (await ssh.exited) === 0 ? text : "proxycommand unknown";
+  } catch {
+    return "proxycommand unknown";
+  }
+}
+
 export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   readonly machines: HcMachines;
   /** The absolute path of this doriface-host and its state dir: the pinned `via` (section 7.2). */
@@ -30,7 +41,7 @@ export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   /** Runs the reach to a machine attached here, for a member's line to it; a child process by default. */
   /** This core's own look at a terminal: what a member types into a machine attached here is held to it. */
   readonly look: AttachedServeOptions["look"];
-  readonly spawnReach?: (argv: readonly string[]) => ByteLink;
+  readonly spawnReach?: AttachedServeOptions["spawn"];
   readonly limits?: DialLimits;
 }
 
@@ -127,6 +138,8 @@ export class MeshRuntime {
       list: () => machines.list(),
       shareable: (machine) => shareable(machine, this.gossip.view, { program, stateDir }),
       spawn: this.#options.spawnReach ?? ((argv) => spawnChildLink(argv)),
+      program,
+      sshConfig,
       look,
       refusal: (coreId) => {
         const index = store.authorizeIndex();

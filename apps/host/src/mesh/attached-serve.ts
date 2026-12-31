@@ -9,6 +9,7 @@ import { field } from "../rpc-lines.ts";
 import { isRecord } from "../state/files.ts";
 import { messageOf } from "./add-refusal.ts";
 import { MAX_EARLY_BYTES } from "./line-socket.ts";
+import { ownLineOptions } from "./ssh-line.ts";
 import { shellQuote } from "./via.ts";
 
 /** The first line of an attached line, `{"v":1,"name":"…"}`: anything longer is not one. */
@@ -41,11 +42,14 @@ function sshArgs(target: string): readonly string[] {
   return port === null ? ["--", target] : ["-p", port[2] ?? "", "--", port[1] ?? ""];
 }
 
-/** The command this core's herdr would run to reach `machine`: ssh with its options, or its via under `sh -c`. */
-export function reachOf(machine: MachineView): readonly string[] {
+/**
+ * The command this core's herdr would run to reach `machine`: ssh with its options, or its via under `sh -c`. `own`
+ * go before herdr's options, and ssh takes the first of each.
+ */
+export function reachOf(machine: MachineView, own: readonly string[] = []): readonly string[] {
   const line = remoteLine(machine.session);
   if (machine.via === true) return ["sh", "-c", `${machine.target} "$1"`, "sh", line];
-  return ["ssh", ...SSH_OPTIONS, ...sshArgs(machine.target), line];
+  return ["ssh", ...own, ...SSH_OPTIONS, ...sshArgs(machine.target), line];
 }
 
 export interface AttachedServeOptions {
@@ -53,6 +57,10 @@ export interface AttachedServeOptions {
   readonly list: () => Promise<readonly MachineView[]>;
   readonly shareable: (machine: MachineView) => boolean;
   readonly spawn: (argv: readonly string[]) => ByteLink;
+  /** This host's program, for a line over ssh that it can cut off when it falls silent (#5322). */
+  readonly program: string;
+  /** What `ssh -G` with these arguments prints; a proxycommand, whatever it is, when it fails. */
+  readonly sshConfig: (args: readonly string[]) => Promise<string>;
   /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
   readonly look: Pick<CoreLook, "asksPerson" | "accepts" | "press">;
   /** Why this member's hello may not name that core, as on its line to this host's own core; undefined when it may. */
@@ -161,6 +169,9 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     if (!open) return;
     const machine = machines.find((entry) => entry.name === name);
     if (machine === undefined || !options.shareable(machine)) return refuse(`no attached machine "${name}" here`);
+    const own =
+      machine.via === true ? null : ownLineOptions(await options.sshConfig(sshArgs(machine.target)), options.program);
+    if (!open) return;
     let link: Link;
     try {
       const there = (terminal: unknown): string => `${name}/${String(terminal)}`;
@@ -170,7 +181,10 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
           options.look.accepts(there(terminal), mark, typed)) satisfies CoreLook["accepts"],
         press: (params: object) => options.look.press({ ...params, terminal: there(field(params, "terminal")) }),
       };
-      link = withoutLateInput(memberLink(linkTo(options.spawn(reachOf(machine))), rules, options.log), options.log);
+      link = withoutLateInput(
+        memberLink(linkTo(options.spawn(reachOf(machine, own ?? []))), rules, options.log),
+        options.log,
+      );
     } catch (error) {
       return refuse(`cannot start the line to ${name}: ${String(error)}`);
     }
