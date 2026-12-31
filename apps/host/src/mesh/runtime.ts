@@ -59,6 +59,8 @@ export class MeshRuntime {
   readonly driver: MeshDriver;
   readonly attached: AttachedMirror | undefined;
   readonly #options: MeshRuntimeOptions;
+  /** The machines attached here whose line, as it was last started, is cut off when it falls silent, by target. */
+  readonly #cutOff = new Set<string>();
   #stopped = false;
 
   constructor(options: MeshRuntimeOptions) {
@@ -114,6 +116,7 @@ export class MeshRuntime {
             selfHostId: options.identity.hostId,
             clock,
             log,
+            cutsOff: (machine) => machine.via !== true && this.#cutOff.has(machine.target),
             ...(writes === undefined ? {} : { writes }),
           });
   }
@@ -142,6 +145,12 @@ export class MeshRuntime {
       spawn: this.#options.spawnReach ?? ((argv) => spawnChildLink(argv)),
       program,
       sshConfig: this.#options.sshConfig ?? sshConfig,
+      startsCutOff: ({ target }, cutsOff) => {
+        if (cutsOff === this.#cutOff.has(target)) return;
+        if (cutsOff) this.#cutOff.add(target);
+        else this.#cutOff.delete(target);
+        void this.attached?.sync();
+      },
       look,
       refusal: (coreId) => {
         const index = store.authorizeIndex();

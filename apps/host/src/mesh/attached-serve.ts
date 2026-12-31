@@ -61,6 +61,8 @@ export interface AttachedServeOptions {
   readonly program: string;
   /** What `ssh -G` with these arguments prints; a proxycommand, whatever it is, when it fails. */
   readonly sshConfig: (args: readonly string[]) => Promise<string>;
+  /** Told as each line starts whether it is one that is cut off. */
+  readonly startsCutOff: (machine: MachineView, cutsOff: boolean) => void;
   /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
   readonly look: Pick<CoreLook, "asksPerson" | "accepts" | "press">;
   /** Why this member's hello may not name that core, as on its line to this host's own core; undefined when it may. */
@@ -172,6 +174,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     const own =
       machine.via === true ? null : ownLineOptions(await options.sshConfig(sshArgs(machine.target)), options.program);
     if (!open) return;
+    options.startsCutOff(machine, own !== null);
     let link: Link;
     try {
       const there = (terminal: unknown): string => `${name}/${String(terminal)}`;
