@@ -45,8 +45,6 @@ export class MemberGates {
   readonly #clock: Clock;
   readonly #limits: GateLimits;
   readonly #onProbeDue: (member: string) => void;
-  /** Spreads the probes that one member's return brings forward. */
-  readonly #spreadMs: () => number;
   readonly #gates = new Map<string, Gate>();
   readonly #timers = new Map<string, () => void>();
   /** Each member's first miss since it was last reached: the evidence section 8.6's 7-day unreachable flag reads. */
@@ -55,11 +53,10 @@ export class MemberGates {
   readonly #reached = new Set<string>();
   #stopped = false;
 
-  constructor(clock: Clock, limits: GateLimits, onProbeDue: (member: string) => void, spreadMs = () => 0) {
+  constructor(clock: Clock, limits: GateLimits, onProbeDue: (member: string) => void) {
     this.#clock = clock;
     this.#limits = limits;
     this.#onProbeDue = onProbeDue;
-    this.#spreadMs = spreadMs;
   }
 
   get(member: string): Gate | undefined {
@@ -71,30 +68,11 @@ export class MemberGates {
     return this.#firstMiss.get(member);
   }
 
-  /**
-   * `member` answered. When it was offline until now, whatever kept it away may have kept others away too, so their
-   * probes come forward (#5404): a split between groups of hosts ends for all of them at once.
-   */
   reached(member: string): void {
-    const back = this.#gates.get(member)?.cause === "offline";
     this.#clearTimer(member);
     this.#gates.delete(member);
     this.#firstMiss.delete(member);
     this.#reached.add(member);
-    if (back) this.#probeSooner();
-  }
-
-  /**
-   * Every other offline member is probed soon, but never within the first probe wait of its last miss, so members that
-   * come and go cost each one no more dials than a first probe does. Its misses stay: one that is still away waits longer.
-   */
-  #probeSooner(): void {
-    const now = this.#clock.now();
-    for (const [member, gate] of this.#gates) {
-      if (gate.cause !== "offline") continue;
-      const nextAt = Math.max(now, gate.lastMissAt + this.#limits.probeFirstMs) + this.#spreadMs();
-      if (nextAt < gate.nextAt) this.#set(member, { ...gate, nextAt });
-    }
   }
 
   /**
