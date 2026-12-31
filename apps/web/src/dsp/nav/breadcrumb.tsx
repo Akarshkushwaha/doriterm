@@ -234,7 +234,7 @@ export function Breadcrumb({ node }: { readonly node: DspNode }): ReactNode {
   fold.after.forEach((crumb, index) => pushCrumb(crumb, `after-${index}-${crumb.key}`));
 
   return (
-    <nav role="navigation" aria-label="Breadcrumb" title={str(p["title"])} data-variant={variant} className="min-w-0">
+    <nav aria-label="Breadcrumb" title={str(p["title"])} data-variant={variant} className="min-w-0">
       <ol className="flex min-w-0 items-center">{visible}</ol>
       {open && anchor !== null && fold.folded.length > 0 ? (
         <Popover

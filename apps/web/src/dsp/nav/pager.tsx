@@ -30,7 +30,6 @@ function StepButton({
   return (
     <button
       type="button"
-      role="button"
       tabIndex={-1}
       aria-label={dir === "prev" ? "Previous page" : "Next page"}
       aria-disabled={disabled || undefined}
@@ -189,7 +188,6 @@ export function Pager({ node }: { readonly node: DspNode }): ReactNode {
     const slotWidth = `calc(${String(pageCount).length}ch + 1.25rem)`;
     return (
       <nav
-        role="navigation"
         aria-label={aria ?? "Pagination"}
         aria-busy={loading || undefined}
         title={title}
@@ -211,7 +209,6 @@ export function Pager({ node }: { readonly node: DspNode }): ReactNode {
             <button
               key={slot}
               type="button"
-              role="button"
               tabIndex={-1}
               aria-label={`Page ${slot}`}
               aria-current={slot === page ? "page" : undefined}
@@ -236,7 +233,6 @@ export function Pager({ node }: { readonly node: DspNode }): ReactNode {
 
   return (
     <nav
-      role="navigation"
       aria-label={aria ?? "Pagination"}
       aria-busy={loading || undefined}
       title={title}
