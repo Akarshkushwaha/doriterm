@@ -435,6 +435,7 @@ One more stream for a device (v1.12): the Model Context Protocol in place of her
 ## What the host adds
 
 - One change to a client's `terminal.run`, and only with program resume on (docs/program-resume.md): a `terminal.run` request frame for the host's own core (no `on`) reaches hc with `OSC7577_TOKEN` set in its `params.env`, a fresh random token for that terminal; a value the client put there is replaced. The frame is re-encoded from the parsed request (`JSON.parse` then `JSON.stringify`), so its bytes differ: members keep the client's order and values as JSON reads them, which means a number beyond 2^53 loses precision, invalid UTF-8 becomes U+FFFD and of duplicate keys the last one stays. Clients send none of those in a run. A run whose frame header arrives split across records gets its token too: the host puts the header together first. Every other frame and byte in either direction passes unchanged (but see "Input that comes too late").
+- A signal key a client types (Ctrl+C, Ctrl+Z, Ctrl+\: bytes 0x03, 0x1a, 0x1c) is kept apart from the input around it (v1.17.2): it reaches hc at least 50 ms behind the input in front of it in that terminal, and what follows it there at least 100 ms behind it. A shell that gets them in one instant can keep the line that the key was to clear. A DATA or AUTOMATIC_INPUT frame of up to 256 bytes that holds such a byte among others is split there into several; a paste (a mark that says so, or a bracketed one) and longer frames never are. While one waits, everything behind it on the connection waits as well, so an answer of the core still says that the input in front of the question is there. A client need not do anything. Not covered: a client that talks to hc directly.
 - The relay suite checks exactly this: every frame hc read equals the frame the client sent, or is byte for byte the frame the host makes of that run with the token found in its `params.env` (never for a run with `on`).
 
 ## Input that comes too late
@@ -469,6 +470,7 @@ A line can go silent for minutes and then deliver what was sent into it. A key t
 
 ## Change log
 
+- v1.17.2 (host behaviour, no wire change; #5328): a typed signal key is kept apart in time from the input around it ("What the host adds").
 - v1.17.1 (additive): the clock's answer says how old the oldest key was that the host took (`oldest`). Older clients ignore it.
 - v1.17 (wire, on by default for everyone between updated peers): `gzShape:1` compresses only the public structure of eligible HC replies before encryption, and updated peers agree on it with no setting. An old peer in either role keeps the existing record format; a host started with `--no-shape-gzip` neither echoes the offer nor offers it when it dials.
 - v1.16 (wire, opt-in): `?first=1`, the text `f:1` and the subprotocol `doriface.first.v1`: a session's first message, or a resume request, travels with the dial.
