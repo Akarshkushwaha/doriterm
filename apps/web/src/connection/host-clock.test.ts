@@ -352,3 +352,47 @@ test("an answer that stood on the line itself says too little of how long the cl
   await answered(it, 30, 63_030);
   expect((await stood).atMostMs).toBeLessThan(150);
 });
+
+test("the oldest key a host took: never by an answer to a question from before the keys, which is asked once more", async () => {
+  const it = rig();
+  await answered(it, 20, 50_000);
+  const key = momentNow();
+  // Quick, but asked before the key went out: the key's age is not in it.
+  it.clock.ask();
+  jest.advanceTimersByTime(20);
+  const stood = it.clock.stoodFor(key);
+  await it.answer({ ...at(50_030), oldest: 0 });
+  jest.advanceTimersByTime(20);
+  await it.answer({ ...at(50_050), oldest: 9_700 });
+  expect([it.questions.length, (await stood).oldestMs]).toEqual([3, 9_700]);
+});
+
+test("a host that does not say how old its keys were is asked no more often than before", async () => {
+  const it = rig();
+  await answered(it, 20, 50_000);
+  const key = momentNow();
+  it.clock.ask();
+  const stood = it.clock.stoodFor(key);
+  jest.advanceTimersByTime(20);
+  await it.answer(at(50_030));
+  expect([it.questions.length, "oldestMs" in (await stood)]).toEqual([2, false]);
+});
+
+test("the oldest key a host took is not known when the question asked once more fails, nor waited for when the first one does", async () => {
+  const it = rig();
+  it.clock.ask();
+  await it.answer({ ...at(50_000), oldest: 0 });
+  const key = momentNow();
+  it.clock.ask();
+  jest.advanceTimersByTime(20);
+  const stood = it.clock.stoodFor(key);
+  await it.answer({ ...at(50_030), oldest: 0 });
+  it.questions[2]?.reject(rpcError("unavailable"));
+  await settled();
+  expect((await stood).oldestMs).toBeUndefined();
+  it.clock.ask();
+  const next = it.clock.stoodFor(key);
+  it.questions[3]?.reject(rpcError("unavailable"));
+  await settled();
+  expect([await next, it.questions.length]).toEqual([NOT_KNOWN, 4]);
+});

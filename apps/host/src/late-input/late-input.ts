@@ -19,6 +19,7 @@ import { field, isFramedHello, isFramedReply, joined, type Mode, type Rpc, rpcOf
 import { FrameCutter, type FrameHead, type Verdict } from "./frame-cutter.ts";
 import { sinceBoot } from "./since-boot.ts";
 import { Stalls } from "./stalls.ts";
+import { TakenKeys } from "./taken-keys.ts";
 
 /** Input from further ahead than this cannot be from this clock as it runs now: its age is unknown. */
 const AHEAD_MS = 2_000;
@@ -66,6 +67,7 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
   const own: (() => Uint8Array)[] = [];
   const line = new Stalls(INPUT_LATE_MS);
   const inputs = new Map<number, Input>();
+  const keys = new TakenKeys();
   /** The channels whose input was refused. A core gives a number out once, so none of them comes back. */
   const refused = new Set<number>();
 
@@ -80,6 +82,13 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
     const stalled = (mark.behindUpload ? line : arrivals).since(mark.at);
     if (mark.paste) return mark.breaks && stalled;
     return mark.behindPaste || mark.behindUpload ? stalled : at - mark.at > INPUT_LATE_MS;
+  };
+
+  /** {@link isLate}, and remembers the age of a key that is not. */
+  const comesLate = (mark: InputMark, input: Input, at: number): boolean => {
+    if (isLate(mark, input, at)) return true;
+    if (!mark.paste) keys.took(at, at - mark.at);
+    return false;
   };
 
   /** Asked before every frame of the core, and nearly always there is nothing. */
@@ -110,7 +119,7 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
     const mark = input?.mark;
     if (input === undefined || mark === undefined) return EMPTY;
     input.mark = undefined;
-    return isLate(mark, input, clock()) ? refuse(channel, mark) : piece;
+    return comesLate(mark, input, clock()) ? refuse(channel, mark) : piece;
   };
 
   const judge = ({ channel, kind, length }: FrameHead): Verdict => {
@@ -128,7 +137,7 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
     if (length <= INPUT_PIECE_BYTES) return "whole";
     const { mark } = input;
     input.mark = undefined;
-    return isLate(mark, input, at) ? refuse(channel, mark) : "pass";
+    return comesLate(mark, input, at) ? refuse(channel, mark) : "pass";
   };
 
   const read = ({ channel, kind }: FrameHead, frame: Uint8Array): Uint8Array => {
@@ -148,7 +157,8 @@ export function withoutLateInput(core: Link, log: (line: string) => void, clock 
   };
 
   const clockAnswer = (id: unknown): object => {
-    const value: HostClock = { v: 1, core: coreId ?? "", now: clock() };
+    const now = clock();
+    const value: HostClock = { v: 1, core: coreId ?? "", now, oldest: keys.oldest(now) };
     return { jsonrpc: "2.0", id, result: { name: HOST_CLOCK_DOC, value, version: 1 } };
   };
 
