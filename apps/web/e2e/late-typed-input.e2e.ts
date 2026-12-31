@@ -163,6 +163,8 @@ async function pasteIntoSilence(page: Page, wire: RelayLine, file: string): Prom
   await terminal.getByRole("textbox").focus();
   await run(page, `stty raw -echo; echo ready-$((40+2)); head -c ${PASTED.length} > ${file}; stty sane`);
   await expect(terminal).toContainText("ready-42");
+  // The paste alone is on the silent line: a key there is told after 10 s.
+  await lastKeyAnswered(page);
   wire.silence();
   await terminal.getByRole("textbox").evaluate((field, pasted) => {
     const clipboard = new DataTransfer();
