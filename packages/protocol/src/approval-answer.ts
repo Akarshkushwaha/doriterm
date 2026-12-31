@@ -1,6 +1,8 @@
 import { type ApprovalClock, CLAIM_TTL_MS, clockOf, FENCE_MARGIN_MS, holds } from "./approval-clock.ts";
-import { chooseFollowed } from "./approval-cursor.ts";
+import { chooseFollowed, PromptStood } from "./approval-cursor.ts";
 import { livePrompt, liveScreen, type ApprovalCore } from "./approval-live.ts";
+import { leftRow, probeKey } from "./approval-probe.ts";
+import { recordWith, settle } from "./approval-settle.ts";
 import { type ApprovalMark, approvalKey, waitsOnApproval } from "./approval-prompt.ts";
 import {
   type PromptReply,
@@ -15,9 +17,9 @@ import { isJsonObject } from "./json.ts";
 import { HcRpcError } from "./jsonrpc.ts";
 import {
   type Answerer,
-  type ApprovalOutcome,
   type ApprovalRecord,
   prefetchRecords,
+  readRecords,
   type RecordsRead,
   update,
 } from "./approval-records.ts";
@@ -40,35 +42,15 @@ export type AnswerResult =
    * prompt stays held, so nobody presses again.
    */
   | { readonly kind: "unknown"; readonly reason: string }
-  /** Another answer holds this prompt; its record says who and what. */
+  /** Another answer holds this prompt; its record says who and what, and whether it was not seen to be taken (`stood`). */
   | { readonly kind: "lost"; readonly record: ApprovalRecord };
+
+const NOT_READ_ON = "the program was not seen to read a key since the last answer";
 
 /** The kind a host answers a key with that it did not press, since a person is asked there. */
 const PERSON_ONLY = "person_only";
 
 const failure = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-/**
- * Sets the outcome of exactly this answer's record (prompt, client and attempt), never another answer's. `read` is the
- * fence's own read, when the answer has one: the record is written at its version, without reading it again.
- */
-async function settle(
-  core: ApprovalCore,
-  mark: ApprovalMark,
-  mine: ApprovalRecord,
-  outcome: ApprovalOutcome,
-  read?: RecordsRead,
-) {
-  const ours = (record: ApprovalRecord) =>
-    record.prompt === mine.prompt && record.client === mine.client && record.attempt === mine.attempt;
-  await update(
-    core,
-    mark.terminal,
-    (records) =>
-      records.some(ours) ? records.map((record) => (ours(record) ? { ...record, outcome } : record)) : undefined,
-    read,
-  );
-}
 
 /** How long a typed row is given to open after its keys, before the text is pasted: re-read after each wait. */
 const ENTRY_WAITS_MS = [50, 100, 200, 400, 800, 1600];
@@ -122,6 +104,9 @@ async function screenReady(
  *    screen read), and is `unknown` otherwise, since keys were pressed. `sent` is written at the version of the last
  *    fence's read, without reading the document again.
  *
+ * A prompt that still stood after an answer (`stood` on its record) takes another one, but first an arrow: the program reads
+ * its keys in order, so only once the arrow is seen to work was the answer before it read, and lost (approval-probe.ts).
+ *
  * The fences assume every client writing the document keeps live claims (`retained` in approval-records.ts). A client
  * older than v0.1.23 trims it with `slice(-16)` and can evict a live claim after a fence's read (in step 2, before the
  * screen reply), and this answer still presses on that read. The gap closes once no such client writes to the core.
@@ -153,7 +138,8 @@ export async function answerApproval(
   const claimedAt = clock.now();
   const wall = options.wall ?? Date.now;
   const wallClaimedAt = wall();
-  const claim: ApprovalRecord = {
+  let before: ApprovalRecord | undefined;
+  let claim: ApprovalRecord = {
     prompt: key,
     answer: replyClass(mark.prompt, reply),
     choice: replyLabel(mark.prompt, reply).slice(0, 200),
@@ -165,10 +151,15 @@ export async function answerApproval(
   const taken = await update(
     core,
     mark.terminal,
-    (records) =>
-      records.some((record) => record.prompt === key && holds(record, clock, options.retake, who.client))
-        ? undefined
-        : [...records.filter((record) => record.prompt !== key), claim],
+    (records) => {
+      if (records.some((record) => record.prompt === key && holds(record, clock, options.retake, who.client)))
+        return undefined;
+      before = records.findLast((record) => record.prompt === key);
+      // A claim that lapsed was left by someone who may have pressed its key without writing that down.
+      const lapsed = before?.outcome === "claimed" && before.attempt !== options.retake ? true : undefined;
+      claim = recordWith(claim, "claimed", { stood: before?.stood ?? lapsed, probed: before?.probed });
+      return [...records.filter((record) => record.prompt !== key), claim];
+    },
     undefined,
     clock,
   );
@@ -221,7 +212,6 @@ export async function answerApproval(
       attempt: claim.attempt ?? "",
     };
   }
-  const { confirm } = shown;
   const pause = options.pause ?? wait;
   let moved: { readonly moved?: true } = {};
   let hasAnswered = false;
@@ -234,6 +224,40 @@ export async function answerApproval(
     hasAnswered = true;
   };
   try {
+    if (claim.stood === true) {
+      if (claim.probed === undefined) {
+        const arrow = probeKey(shown);
+        if (arrow === undefined) {
+          // Nothing can show whether the program read the answer before.
+          await settle(core, mark, claim, "failed").catch(() => undefined);
+          return { kind: "lost", record: before ?? claim };
+        }
+        claim = recordWith(claim, "claimed", { stood: true, probed: shown.cursor });
+        await settle(core, mark, claim, "claimed");
+        if (!holdsFence(await readRecords(core, mark.terminal))) {
+          claim = recordWith(claim, "claimed", { stood: true });
+          await settle(core, mark, claim, "failed").catch(() => undefined);
+          return {
+            kind: "failed",
+            reason: "the claim lapsed or was taken; nothing was pressed",
+            attempt: claim.attempt ?? "",
+          };
+        }
+        await move([arrow]);
+      }
+      const now = await leftRow(core, mark, claim.probed ?? "", pause);
+      if (now !== undefined) {
+        claim = recordWith(claim, "claimed");
+        await settle(core, mark, claim, "claimed");
+      }
+      press = await readRecords(core, mark.terminal);
+      steps = now === undefined || !holdsFence(press) ? undefined : replySteps(now, reply);
+      if (now === undefined || steps === undefined) {
+        await settle(core, mark, claim, "failed").catch(() => undefined);
+        return { kind: "failed", reason: NOT_READ_ON, attempt: claim.attempt ?? "", ...moved };
+      }
+      shown = now;
+    }
     if (steps.isFollowed && "option" in reply) {
       const isHeld = (read: RecordsRead): boolean => {
         press = read;
@@ -255,6 +279,10 @@ export async function answerApproval(
       error.kind === PERSON_ONLY &&
       isJsonObject(error.data) &&
       error.data["pressed"] === 0;
+    if (error instanceof PromptStood) claim = recordWith(claim, "claimed", { stood: true });
+    // The arrow did not go in, so the next answer may send it.
+    if (refused && claim.probed !== before?.probed && moved.moved === undefined)
+      claim = recordWith(claim, "claimed", { stood: true });
     await settle(core, mark, claim, refused ? "failed" : "unknown").catch(() => undefined);
     return refused
       ? { kind: "failed", reason: failure(error), attempt: claim.attempt ?? "", ...moved }
@@ -274,6 +302,7 @@ export async function answerApproval(
       press = open;
       await core.send(mark.terminal, text);
     }
+    const { confirm } = shown;
     if (reply.kind === "checked" && confirm !== undefined) {
       const chosen = (now: ScreenPrompt) => now.ready === true && replyMarked(mark.prompt, now, reply);
       const marked = await screenReady(core, mark.terminal, chosen, pause);

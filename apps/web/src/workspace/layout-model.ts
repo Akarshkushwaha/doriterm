@@ -1,3 +1,4 @@
+import { machineOf, localOf, qualify } from "@doriface/protocol";
 import type { JsonObject, Terminal } from "@doriface/protocol";
 import {
   addTab,
@@ -15,7 +16,6 @@ import {
 import { spaceKey, tabKey, type View } from "../layout/view.ts";
 import { looseTerminals } from "./adoption.ts";
 import { offlineReason } from "../roster/machine-state.ts";
-import { machineOf } from "./model.ts";
 import { placeOf } from "./placement.ts";
 import { type MachineIds, tabKey as terminalKey } from "../layout/tab-keys.ts";
 import type { MachineLayout } from "./use-layout-docs.ts";
@@ -158,14 +158,6 @@ export function layoutIds(layouts: readonly MachineLayout[]): MachineIds {
 
 /** A loose tab's key, from what its terminal is remembered by (tab-keys.ts): a machine rename keeps it (#459). */
 export const looseKey = (address: string, ids: MachineIds): string => `${LOOSE}${terminalKey(address, ids)}`;
-
-export const qualify = (local: string, machine: string | null): string =>
-  machine === null ? local : `${machine}/${local}`;
-
-export function localOf(address: string): string {
-  const slash = address.indexOf("/");
-  return slash === -1 ? address : address.slice(slash + 1);
-}
 
 /** What tells machines apart for a borrowed pane: what this reader calls each, and the permanent id of its core. */
 type Named = Pick<MachineLayout, "machine" | "coreId">;

@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import type { Terminal } from "@doriface/protocol";
 import type { Command } from "@doriface/ui";
 import { ACTION_BY_ID } from "../keys/actions.ts";
@@ -7,7 +8,7 @@ import { triggerKeys, type Platform } from "../keys/trigger.ts";
 import type { SectionId } from "../settings/settings-sections.tsx";
 import { statusRank } from "@doriface/ui";
 import { agentStatus } from "./attention.ts";
-import { type ListedSpace, machineOf, spaceOfAddress, terminalTitle } from "./model.ts";
+import { type ListedSpace, spaceOfAddress, terminalTitle } from "./model.ts";
 import { jumpOf } from "./palette-jumps.ts";
 import { agentWhere } from "./palette-where.ts";
 import type { ShellAction } from "./shell-actions.ts";

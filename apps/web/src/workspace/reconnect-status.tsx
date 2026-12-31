@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import { INDICATOR_MIN_MS, type ShowTiming, Spinner, StatusBarItem, useShownAfter } from "@doriface/ui";
 import { Cable, Globe, WifiOff } from "lucide-react";
 import type { HcConnection } from "@doriface/client";
@@ -20,7 +21,6 @@ import { connectionStore, useConnection } from "../connection/store.ts";
 import { useOnline } from "../device/use-online.ts";
 import { useHold } from "../terminal/typing-state.ts";
 import { useMachineLine } from "../terminal/use-machine-line.ts";
-import { machineOf } from "./model.ts";
 import { HostDownHelp } from "./host-down-help.tsx";
 import { PHONE_LINE, PHONE_LINE_TEXT } from "./phone-line.ts";
 
