@@ -178,6 +178,24 @@
       "description": "Single-owner attach/detach epoch fence for relay viewer lifecycle"
     },
     {
+      "id": "status-writes",
+      "spec": "specs/tla/status-writes.tla.ts",
+      "watch": ["apps/host/src/mesh/status-publisher.ts"],
+      "description": "However often others write or the core goes away, a host writes its status a bounded number of times per tick, and never once stopped"
+    },
+    {
+      "id": "mesh-reread",
+      "spec": "specs/tla/mesh-reread.tla.ts",
+      "watch": ["apps/web/src/mesh/mesh-reader.ts", "apps/web/src/mesh/use-mesh.ts"],
+      "description": "Changes of the mesh cost one read per window, each is read, and nothing is read once the view is gone"
+    },
+    {
+      "id": "roster-feed",
+      "spec": "specs/tla/roster-feed.tla.ts",
+      "watch": ["apps/web/src/roster/feed.ts"],
+      "description": "A roster that shows terminals always has a stream or the next try for one, with growing waits, and none once closed"
+    },
+    {
       "id": "session-resumer",
       "spec": "specs/tla/session-resumer.tla.ts",
       "watch": ["apps/web/src/connection/session-resume.ts"],

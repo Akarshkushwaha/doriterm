@@ -64,6 +64,8 @@ export class RosterFeed {
       this.#machines = machineCount(list);
       if (this.#map.size === 0) this.#map = new Map(list.terminals.map((terminal) => [terminal.address, terminal]));
       this.#publish();
+      // The stream asked for beside it failed first, when there was no picture to keep fresh yet.
+      if (this.#feed === undefined && this.#pendingReopen === undefined) this.#reopen();
       return list;
     }, this.#fail);
     const feed = this.#connection.subscribe();
@@ -99,10 +101,10 @@ export class RosterFeed {
       },
       (cause: unknown) => {
         this.#fail(cause);
-        // A reopen that fails is tried again, backing off as a close does; only the first open waits for Try again (#819).
-        if (this.#closed || this.#feed !== feed || !this.#loaded) return;
+        if (this.#closed || this.#feed !== feed) return;
         this.#feed = undefined;
-        this.#reopen();
+        // A stream for a picture that is in is tried again, backing off as a close does; without one, Try again asks (#819).
+        if (this.#loaded) this.#reopen();
       },
     );
   }
