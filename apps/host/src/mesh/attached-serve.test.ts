@@ -4,7 +4,8 @@ import { type ByteLink, SecureLinkError } from "@doriface/crypto";
 import { encodeFrame, encodeInputMark, FrameKind, type MachineView } from "@doriface/protocol";
 import { HELLO } from "../testing/hc-session.ts";
 import { shareable } from "./attached-doc.ts";
-import { reachOf, remoteLine, serveAttached } from "./attached-serve.ts";
+import { MAX_NAME_LINE, reachOf, remoteLine, serveAttached } from "./attached-serve.ts";
+import { MAX_EARLY_BYTES } from "./line-socket.ts";
 import type { MeshView } from "./mesh-view.ts";
 import { settle } from "./testing/fake-clock.ts";
 import { hostIdFor } from "./testing/hc-mesh.ts";
@@ -266,5 +267,44 @@ ${line}${JSON.stringify(press)}
     const fly = machine({ name: "fly", target: "fly ssh console -C", via: true, session: "work" });
     expect(reachOf(fly)).toEqual(["sh", "-c", 'fly ssh console -C "$1"', "sh", remoteLine("work")]);
     expect(remoteLine("work")).toContain("connect --session");
+  });
+
+  test("refuses a single-chunk name line exceeding MAX_NAME_LINE before parsing", async () => {
+    const { secure, spawned } = served();
+    const pad = " ".repeat(MAX_NAME_LINE);
+    secure.deliver(`{"v":1,"name":"box1"${pad}}\n`);
+    await settle();
+    expect(spawned).toEqual([]);
+    expect(secure.closes).toEqual([4404]);
+  });
+
+  test("refuses early bytes exceeding MAX_EARLY_BYTES in the same chunk as the name line", async () => {
+    const { secure, spawned } = served();
+    secure.deliver(`{"v":1,"name":"box1"}\n${new TextDecoder().decode(HELLO)}${"x".repeat(MAX_EARLY_BYTES)}`);
+    await settle();
+    expect(spawned).toEqual([]);
+    expect(secure.closes).toEqual([4404]);
+  });
+
+  test("refuses early bytes exceeding MAX_EARLY_BYTES across chunks while machine lookup is pending", async () => {
+    const secure = endpoint();
+    const reach = endpoint();
+    const spawned: (readonly string[])[] = [];
+    const listGate = Promise.withResolvers<readonly MachineView[]>();
+    serveAttached(secure, "member-key", {
+      list: () => listGate.promise,
+      shareable: (entry) => shareable(entry, view, forms),
+      spawn: (argv) => (spawned.push(argv), reach),
+      look: { asksPerson: async () => false, accepts: async () => undefined, press: async () => undefined },
+      refusal: () => undefined,
+      log: () => undefined,
+    });
+    secure.deliver(`{"v":1,"name":"box1"}\n${new TextDecoder().decode(HELLO)}`);
+    secure.deliver("a".repeat(MAX_EARLY_BYTES / 2));
+    secure.deliver("b".repeat(MAX_EARLY_BYTES / 2 + 1));
+    listGate.resolve(list);
+    await settle();
+    expect(spawned).toEqual([]);
+    expect(secure.closes).toEqual([4404]);
   });
 });

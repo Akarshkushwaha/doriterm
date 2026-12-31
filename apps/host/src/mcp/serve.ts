@@ -75,6 +75,7 @@ export interface McpServeDeps {
 }
 
 const NO_PLAN: PlanContext = { stateDirs: [], home: "/", cwd: "/" };
+export const MAX_ACTIVE_CALLS = 128;
 
 /** One LF-delimited JSON-RPC message at a time; tool calls run concurrently and each reply is one whole line. */
 export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
@@ -215,7 +216,7 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
       answer(failure, true);
     } finally {
       audited?.(undefined);
-      calls.delete(line.id);
+      if (calls.get(line.id) === abort) calls.delete(line.id);
       settleDying();
     }
   };
@@ -268,7 +269,7 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
       const message = error instanceof Error ? error.message : String(error);
       send(rpcError(line.id, notFound ? -32602 : -32603, notFound ? "Resource not found" : message));
     } finally {
-      calls.delete(line.id);
+      if (calls.get(line.id) === abort) calls.delete(line.id);
       settleDying();
     }
   };
@@ -302,9 +303,20 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
       send(rpcError(line.id, -32603, message));
     } finally {
       stopBeat?.();
-      calls.delete(line.id);
+      if (calls.get(line.id) === abort) calls.delete(line.id);
       settleDying();
     }
+  };
+  const admit = (id: Id): boolean => {
+    if (calls.has(id)) {
+      send(rpcError(id, -32600, "Request id is in use"));
+      return false;
+    }
+    if (calls.size >= MAX_ACTIVE_CALLS) {
+      send(rpcError(id, -32000, "Too many concurrent MCP requests"));
+      return false;
+    }
+    return true;
   };
   link.onClose(() => {
     closed = true;
@@ -339,9 +351,13 @@ export function serveMcpLines(link: PushLink, deps: McpServeDeps): void {
       else if (line.kind === "cancel") {
         const key = line.requestId;
         if (typeof key === "string" || typeof key === "number") calls.get(key)?.abort();
-      } else if (line.kind === "one") void runOne(line);
-      else if (line.kind === "resources" || line.kind === "read") void readResource(line);
-      else if (line.kind === "listen" || line.kind === "stream") void subscribe(line);
+      } else if (line.kind === "one") {
+        if (admit(line.id)) void runOne(line);
+      } else if (line.kind === "resources" || line.kind === "read") {
+        if (admit(line.id)) void readResource(line);
+      } else if (line.kind === "listen" || line.kind === "stream") {
+        if (admit(line.id)) void subscribe(line);
+      }
     }
   });
 }

@@ -8,10 +8,11 @@ import { memberLink } from "../member-link.ts";
 import { field } from "../rpc-lines.ts";
 import { isRecord } from "../state/files.ts";
 import { messageOf } from "./add-refusal.ts";
+import { MAX_EARLY_BYTES } from "./line-socket.ts";
 import { shellQuote } from "./via.ts";
 
 /** The first line of an attached line, `{"v":1,"name":"…"}`: anything longer is not one. */
-const MAX_NAME_LINE = 128;
+export const MAX_NAME_LINE = 128;
 
 /** herdr's own options for a machine it reaches over ssh: never ask, fail a dead link within a minute. */
 const SSH_OPTIONS = [
@@ -88,6 +89,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
   let reach: Link | undefined;
   let open = true;
   const early: Uint8Array[] = [];
+  let earlyBytes = 0;
   /** Gives on what follows the machine's name, once its plain lines were read as on any member's line. */
   let fromMember: DataHandler | undefined;
   const subscriptions: Unsubscribe[] = [];
@@ -100,6 +102,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     open = false;
     for (const off of subscriptions.splice(0)) off();
     early.length = 0;
+    earlyBytes = 0;
     head = undefined;
     reach?.close();
   };
@@ -142,7 +145,10 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
   );
   gate.onData((bytes) => {
     if (reach !== undefined) return toMachine(reach, bytes);
-    if (open) early.push(bytes.slice());
+    if (!open) return;
+    earlyBytes += bytes.byteLength;
+    if (earlyBytes > MAX_EARLY_BYTES) return refuse("too many bytes ahead of the attached line");
+    early.push(bytes.slice());
   });
   const start = async (name: string): Promise<void> => {
     let machines: readonly MachineView[];
@@ -188,6 +194,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
         if (head.byteLength > MAX_NAME_LINE) refuse("an attached line starts with one JSON line {v:1,name}");
         return;
       }
+      if (end > MAX_NAME_LINE) return refuse("an attached line starts with one JSON line {v:1,name}");
       const name = nameOf(head.subarray(0, end));
       const rest = head.slice(end + 1);
       head = undefined;

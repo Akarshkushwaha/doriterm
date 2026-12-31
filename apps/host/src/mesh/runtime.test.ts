@@ -152,6 +152,18 @@ describe("the running host's mesh wiring (sections 8.1 and 8.2)", () => {
     mesh.stop();
   });
 
+  test("stopping MeshRuntime calls policy.stop() and cancels pending dial timers", async () => {
+    const { clock, mesh } = runtime();
+    await mesh.start();
+    mesh.policy.report(b.signPub, "refused");
+    mesh.policy.report(b.signPub, 4412);
+    mesh.policy.presence(b.signPub);
+    mesh.policy.added("c");
+    expect(clock.pendingTimers).toBeGreaterThan(0);
+    mesh.stop();
+    expect(clock.pendingTimers).toBe(0);
+  });
+
   test.each([
     ["its own core", "own", 0],
     ["another core", "ffffffffffffffffffffffffffffffff", 4401],
