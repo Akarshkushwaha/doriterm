@@ -4,6 +4,7 @@ import {
   Fragment,
   isValidElement,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -930,6 +931,7 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const rowsRef = useRef<HTMLDivElement | null>(null);
   const activeRowRef = useRef<HTMLDivElement | null>(null);
+  const listId = useId();
   const [rect, setRect] = useState<PopoverRect | null>(null);
   const [menuBox, setMenuBox] = useState<{ readonly width: number; readonly height: number } | null>(null);
 
@@ -1109,6 +1111,7 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open && anchor !== null ? listId : undefined}
         aria-label={name}
         aria-disabled={disabled || undefined}
         title={reason ?? str(p["title"])}
@@ -1174,6 +1177,7 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
             }
             closeOutside();
           }}
+          id={listId}
           role="listbox"
           label={name}
           style={popoverStyle}
