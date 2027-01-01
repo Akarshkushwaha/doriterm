@@ -1,5 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
+import { joinedRows } from "./joined-rows.ts";
 
 /**
  * A reattach to a view the core painted asks for the screen alone (#1997), so the rows that scrolled off the core's
@@ -302,19 +303,31 @@ export async function catchUp(
   if (core === null) return found;
   const shown = await repaint;
   if (shown === null) return found;
-  const painted = written(shown);
+  const rows = written(shown);
   const first = written([...core.lines, ...core.screen]);
-  if (endsWith(first, painted)) return above(view, core, first, first.length - painted.length);
+  const painted = joinedRows(rows, first);
+  if (endsWith(first, painted)) return missedAbove(view, core, first, first.length - painted.length);
   const again = await readBack(connection, address, view, READ_STEPS);
   if (again.core === null) return { kind: "gap", lines: "lines" in found ? found.lines : [] };
   const newer = written([...again.core.lines, ...again.core.screen]);
-  return above(view, again.core, newer, placeOf(painted, newer));
+  const drawn = joinedRows(rows, newer);
+  return missedAbove(view, again.core, newer, placeOf(drawn, newer), drawn[0]);
 }
 
 /** `lines` without the empty ones at their end. */
 const written = (lines: readonly string[]): readonly string[] =>
   lines.slice(0, lines.findLastIndex((line) => line !== "") + 1);
 
-/** What the view misses of the lines `read` above `place`, where the repaint begins. */
-const above = (view: LeftOff, core: CoreHistory, read: readonly string[], place: number): Backfill =>
-  missedBy(view, { ...core, lines: read.slice(0, place), screen: read.slice(place) });
+/**
+ * What the view misses of the lines `read` above `place`, where the repaint begins with the line `top`. The repaint can
+ * begin inside a wrapped line: the part of it above the screen is history.
+ */
+function missedAbove(view: LeftOff, core: CoreHistory, read: readonly string[], place: number, top = ""): Backfill {
+  const line = read[place] ?? "";
+  const head = top !== "" && line.endsWith(top) ? lineOf(line.slice(0, -top.length)) : "";
+  return missedBy(view, {
+    ...core,
+    lines: [...read.slice(0, place), ...(head === "" ? [] : [head])],
+    screen: read.slice(place),
+  });
+}

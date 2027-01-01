@@ -370,10 +370,16 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
         let readBack: PendingHistory | null = null;
         if (attachedBefore.current && keepsHistory && leftOff !== null && !exact) {
           const repaint = new RepaintLines(attached.terminal);
+          const otherGrid = (): boolean =>
+            ready.cols !== attached.terminal.cols || ready.rows !== attached.terminal.rows;
+          // Where a grid's history ends and its screen begins depends on its size: the view's is read at the repaint's, so
+          // that a line is not taken for history here and drawn by the repaint besides (#5540).
+          let from = leftOff;
+          if (otherGrid()) hostSize.repaintAt(ready, attached.terminal, () => (from = leftOffOf(ready)));
           readBack = {
-            history: catchUp(connection, address, leftOff, repaint.lines),
+            history: catchUp(connection, address, from, repaint.lines),
             repaint,
-            taller: () => ready.rows > attached.terminal.rows,
+            otherGrid,
             repaintAt: (paint) => hostSize.repaintAt(ready, attached.terminal, paint),
             begin: (found) => {
               writeBack(found);

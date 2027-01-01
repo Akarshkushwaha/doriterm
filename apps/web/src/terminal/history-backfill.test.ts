@@ -131,6 +131,21 @@ describe("catchUp", () => {
     });
   });
 
+  test("a repaint that gives a wrapped line's rows one by one holds that line: it is not history besides (#5540)", async () => {
+    const reads = core([], ["$ echo water the tomatoes", "tomatoes", "$"]);
+    const repaint = Promise.resolve(["$ echo water", " the tomatoes", "tomatoes", "$"]);
+    expect(await catchUp(reads as never, "t1", past([]), repaint)).toEqual({ kind: "none" });
+  });
+
+  test("the part of a wrapped line above the repaint's first row is history", async () => {
+    const reads = core(["one"], ["two three four", "$"]);
+    const repaint = Promise.resolve([" four", "$"]);
+    expect(await catchUp(reads as never, "t1", past(["one"]), repaint)).toEqual({
+      kind: "recovered",
+      lines: ["two three"],
+    });
+  });
+
   test("what comes again lower on a screen painted whole is not extra history", async () => {
     const reads = core(["one"], ["four", "five", "four", "five", "$"]);
     const repaint = Promise.resolve(["four", "five", "four", "five", "$"]);
