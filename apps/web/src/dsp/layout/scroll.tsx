@@ -1,20 +1,12 @@
 import { cn } from "@doriface/ui";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent,
-  type ReactNode,
-  type UIEvent,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from "react";
 import type { DspNode } from "../document.ts";
-import { Glyph } from "../icons.tsx";
 import { useSurface } from "../interaction.tsx";
 import { object, str } from "../props.ts";
-import { type ScrollVariant, extentCss, nounOf, nounLabel } from "./sizes.ts";
+import { type ScrollVariant, extentCss, nounOf } from "./sizes.ts";
 import { commonStyle, clips } from "./box.ts";
+import { ScrollBar } from "./scroll-bar.tsx";
+import { JumpToEnd, MoreBelow } from "./scroll-more.tsx";
 import { type Metrics, ZERO_METRICS, sameMetrics, GAPS, glide } from "./scroll-metrics.ts";
 
 export function Scroll({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
@@ -36,15 +28,23 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
   const [unseen, setUnseen] = useState<readonly string[]>([]);
   const [barShown, setBarShown] = useState(false);
   const [hover, setHover] = useState(false);
-  const [draggingBar, setDraggingBar] = useState(false);
   const viewRef = useRef<HTMLDivElement>(null);
   const prevIdsRef = useRef<readonly string[] | null>(null);
-  const autoScrollRef = useRef(false);
+  /** Where this last moved the view itself. A scroll that ends elsewhere is the person's, also within the same frame. */
+  const movedToRef = useRef<number | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const barDragRef = useRef<{ readonly pointerId: number } | null>(null);
   const scrollableRef = useRef(false);
   const pinKeyRef = useRef(pinKey);
+  /** `pinned` as the person last left it: what runs before the next render must not take them back to the end. */
+  const pinnedNow = useRef(pinned);
+  useLayoutEffect(() => {
+    pinnedNow.current = pinned;
+  }, [pinned, pin, pinKey]);
+  const pinTo = (value: boolean): void => {
+    pinnedNow.current = value;
+    setPin({ key: pinKey, value });
+  };
 
   const measure = (): void => {
     const view = viewRef.current;
@@ -101,8 +101,9 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
 
   const onScroll = (event: UIEvent<HTMLDivElement>): void => {
     const view = event.currentTarget;
-    if (autoScrollRef.current) {
-      autoScrollRef.current = false;
+    const movedTo = movedToRef.current;
+    movedToRef.current = null;
+    if (movedTo !== null && Math.abs(view.scrollTop - movedTo) <= 1) {
       measure();
       return;
     }
@@ -111,10 +112,10 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
     if (barMode === "auto") flashBar();
     if (sticking) {
       if (atEnd) {
-        if (!pinned) setPin({ key: pinKey, value: true });
+        if (!pinned) pinTo(true);
         if (unseen.length > 0) setUnseen([]);
       } else if (pinned) {
-        setPin({ key: pinKey, value: false });
+        pinTo(false);
       } else if (unseen.length > 0) {
         const viewRect = view.getBoundingClientRect();
         const ids = node.c.map((child) => child.id);
@@ -129,47 +130,9 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
     scheduleReport(view);
   };
 
-  const beginBar = (event: PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) return;
-    const view = viewRef.current;
-    if (view === null) return;
-    const track = event.currentTarget;
-    track.setPointerCapture(event.pointerId);
-    barDragRef.current = { pointerId: event.pointerId };
-    setDraggingBar(true);
-    const rect = track.getBoundingClientRect();
-    if (rect.height <= 0) return;
-    const ratio = Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1);
-    const thumbFraction = view.scrollHeight <= 0 ? 1 : view.clientHeight / view.scrollHeight;
-    const span = 1 - thumbFraction;
-    const position = span <= 0 ? 0 : (ratio - thumbFraction / 2) / span;
-    view.scrollTop = Math.min(Math.max(position, 0), 1) * (view.scrollHeight - view.clientHeight);
-  };
-
-  const moveBar = (event: PointerEvent<HTMLDivElement>): void => {
-    const drag = barDragRef.current;
-    if (drag === null || drag.pointerId !== event.pointerId) return;
-    const view = viewRef.current;
-    if (view === null) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.height <= 0) return;
-    const ratio = Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1);
-    const thumbFraction = view.scrollHeight <= 0 ? 1 : view.clientHeight / view.scrollHeight;
-    const span = 1 - thumbFraction;
-    const position = span <= 0 ? 0 : (ratio - thumbFraction / 2) / span;
-    view.scrollTop = Math.min(Math.max(position, 0), 1) * (view.scrollHeight - view.clientHeight);
-  };
-
-  const endBar = (event: PointerEvent<HTMLDivElement>): void => {
-    const drag = barDragRef.current;
-    if (drag === null || drag.pointerId !== event.pointerId) return;
-    barDragRef.current = null;
-    setDraggingBar(false);
-  };
-
   const jumpEnd = (): void => {
     const view = viewRef.current;
-    setPin({ key: pinKey, value: true });
+    pinTo(true);
     setUnseen([]);
     if (view !== null) view.scrollTop = view.scrollHeight;
   };
@@ -196,7 +159,7 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
       pinKeyRef.current = pinKey;
       if (sticking && pinProp === false) {
         if (view.scrollTop !== 0) {
-          autoScrollRef.current = true;
+          movedToRef.current = 0;
           view.scrollTop = 0;
         }
         if (unseen.length > 0) setUnseen([]);
@@ -226,10 +189,10 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
       }
     }
     const keepEnd = (): void => {
-      if (sticking && pinned) {
+      if (sticking && pinnedNow.current) {
         const end = view.scrollHeight - view.clientHeight;
         if (end > 0 && Math.abs(view.scrollTop - end) > 0.5) {
-          autoScrollRef.current = true;
+          movedToRef.current = end;
           view.scrollTop = end;
         }
       }
@@ -252,11 +215,6 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
   });
 
   const can = metrics.contentH > metrics.viewH + 1;
-  const barVisible = can && (barMode === "always" || hover || barShown || draggingBar);
-  const thumbHeight = can ? Math.max((metrics.viewH / metrics.contentH) * 100, 6) : 0;
-  const thumbTop = can
-    ? Math.min(Math.max((metrics.top / metrics.contentH) * 100, 0), Math.max(0, 100 - thumbHeight))
-    : 0;
   const chipShown = variant === "fade" && metrics.edgeDown && !(sticking && !pinned);
   const pillShown = sticking && !pinned && can && (metrics.edgeDown || unseen.length > 0);
   const stops: string[] = [];
@@ -275,11 +233,6 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
           ...(bound === undefined ? {} : { maxHeight: bound }),
           ...(mask === undefined ? {} : { maskImage: mask, WebkitMaskImage: mask }),
         };
-  const chipUnit = noun === undefined ? undefined : metrics.belowCount === 1 ? noun.one : noun.many;
-  const chipLabel = metrics.partial ? "More" : nounLabel(metrics.belowCount, "more", noun);
-  const pillUnit = noun === undefined ? undefined : unseen.length === 1 ? noun.one : noun.many;
-  const pillWords = pillUnit === undefined ? "new" : `new ${pillUnit}`;
-  const pillLabel = unseen.length === 0 ? "Jump to latest" : `${nounLabel(unseen.length, "new", noun)}, jump to latest`;
 
   return (
     <div
@@ -317,65 +270,15 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
         {children}
       </div>
       {can ? (
-        <div
-          aria-hidden="true"
-          onPointerDown={beginBar}
-          onPointerMove={moveBar}
-          onPointerUp={endBar}
-          onPointerCancel={endBar}
-          onLostPointerCapture={endBar}
-          className={cn(
-            "absolute inset-y-0 right-0 z-10 w-3 touch-none",
-            barVisible ? "cursor-pointer" : "pointer-events-none",
-          )}
-        >
-          <div
-            className={cn(
-              "absolute right-0.5 rounded-full bg-muted-foreground/40 transition-[width,opacity,background-color] duration-150 motion-reduce:transition-none",
-              barVisible ? "opacity-100" : "opacity-0",
-              hover || draggingBar ? "w-2 bg-muted-foreground/60" : "w-1.5",
-            )}
-            style={{ top: `${thumbTop}%`, height: `${thumbHeight}%` }}
-          />
-        </div>
+        <ScrollBar
+          viewRef={viewRef}
+          metrics={metrics}
+          shown={barMode === "always" || hover || barShown}
+          hover={hover}
+        />
       ) : null}
-      {chipShown ? (
-        <button
-          type="button"
-          aria-label={`${chipLabel}, scroll down`}
-          onClick={pageDown}
-          className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-full border border-border bg-card/85 px-2 py-0.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur-sm transition duration-150 motion-reduce:transition-none"
-        >
-          {metrics.partial ? (
-            <span>More</span>
-          ) : (
-            <>
-              <span className="font-mono tabular-nums">{metrics.belowCount}</span>
-              <span>{chipUnit === undefined ? "more" : `more ${chipUnit}`}</span>
-            </>
-          )}
-          <Glyph name="arrow-down" size={11} />
-        </button>
-      ) : null}
-      {pillShown ? (
-        <button
-          type="button"
-          aria-label={pillLabel}
-          onClick={jumpEnd}
-          className={cn(
-            "sf-scroll-jump absolute bottom-2 right-2 z-20 inline-flex items-center justify-center gap-1 rounded-full border border-border bg-primary text-primary-foreground shadow-sm transition duration-150 motion-reduce:transition-none",
-            unseen.length === 0 ? "size-7" : "px-2.5 py-1 text-[11px] font-medium",
-          )}
-        >
-          <Glyph name="arrow-down" size={12} />
-          {unseen.length === 0 ? null : (
-            <>
-              <span className="font-mono tabular-nums">{unseen.length}</span>
-              <span>{pillWords}</span>
-            </>
-          )}
-        </button>
-      ) : null}
+      {chipShown ? <MoreBelow metrics={metrics} noun={noun} onPress={pageDown} /> : null}
+      {pillShown ? <JumpToEnd unseen={unseen.length} noun={noun} onPress={jumpEnd} /> : null}
     </div>
   );
 }
