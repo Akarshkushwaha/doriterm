@@ -1,5 +1,8 @@
 import { dlopen, FFIType, ptr } from "bun:ffi";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { INPUT_LATE_MS } from "@doriface/protocol";
 import { shellQuote } from "./via.ts";
 
@@ -106,6 +109,38 @@ export async function readSshConfig(argv: readonly string[], gone: AbortSignal, 
     return code === 0 ? await text : UNKNOWN;
   } catch {
     return UNKNOWN;
+  }
+}
+
+/** Where ssh reads what is set, in its order: what the person wrote, then what holds for the whole computer. */
+const SETTINGS = ["~/.ssh/config", "/etc/ssh/ssh_config"];
+
+export interface SshSettings {
+  readonly ssh?: readonly string[];
+  readonly files?: readonly string[];
+}
+
+/**
+ * What `ssh -G` with `args` prints, with `checkhostip` as somebody set it. Before OpenSSH 8.5 it is on when nobody did,
+ * and ssh does not say which. So ssh is asked once more with "no" put behind all that is set: it keeps the first value it
+ * finds, in its final reading, too. Whatever fails leaves the "yes" (before 8.0 ssh has no final reading and refuses).
+ */
+export async function sshConfigOf(
+  args: readonly string[],
+  gone: AbortSignal,
+  { ssh = ["ssh"], files = SETTINGS }: SshSettings = {},
+): Promise<string> {
+  const said = await readSshConfig([...ssh, "-G", ...args], gone);
+  if (!/^checkhostip yes$/im.test(said)) return said;
+  const dir = mkdtempSync(join(tmpdir(), "ssh-settings-"));
+  try {
+    const behind = join(dir, "config");
+    const lines = [...files.map((file) => `Include "${file}"`), "Match final all", "CheckHostIP no", ""];
+    writeFileSync(behind, lines.join("\n"));
+    const set = await readSshConfig([...ssh, "-F", behind, "-G", ...args], gone);
+    return /^checkhostip no$/im.test(set) ? said.replace(/^checkhostip yes$/im, "checkhostip no") : said;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
