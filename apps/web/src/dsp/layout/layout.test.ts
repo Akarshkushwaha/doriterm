@@ -8,7 +8,7 @@ import {
   nounOf,
   paneMinFractions,
   roundShares,
-} from "./kinds-layout.tsx";
+} from "./sizes.ts";
 
 describe("normalizeSizes", () => {
   test("shares missing when sizes is absent", () => {

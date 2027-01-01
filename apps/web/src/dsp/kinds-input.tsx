@@ -3,7 +3,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type Reac
 import type { DspNode, DspProps } from "./document.ts";
 import { Glyph, lucideName } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
-import { extentCss } from "./kinds-layout.tsx";
+import { extentCss } from "./layout/sizes.ts";
 import { records, Spans, spansText } from "./spans.tsx";
 import { str } from "./props.ts";
 
