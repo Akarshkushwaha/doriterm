@@ -295,9 +295,6 @@
   "apps/web/src/devices/map-layout.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/dsp/controls/slider.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/icons.tsx": {
     "eslint/max-lines": 1
   },
