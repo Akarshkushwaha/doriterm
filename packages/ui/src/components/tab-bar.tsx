@@ -5,7 +5,8 @@ import { useTabActions } from "./tab-actions.ts";
 import { type TabDragOut, useTabDrag } from "./tab-drag.ts";
 import { DropCaret, DropIndicator, DropSlot, type TabDropSlot } from "./tab-drop.tsx";
 import { placement } from "./drop-placement.ts";
-import { TabItem, stripTabId, type WorkspaceTab } from "./tab-item.tsx";
+import { TabItem } from "./tab-item.tsx";
+import { stripTabId, type WorkspaceTab } from "./workspace-tab.ts";
 import { TabNewButton } from "./tab-new-button.tsx";
 import { TabOverflowMenu } from "./tab-overflow-menu.tsx";
 import type { ScrollEdges } from "../lib/scroll-edges.ts";
@@ -14,7 +15,7 @@ import { tabWheelStep } from "./tab-wheel.ts";
 
 export type { TabDragOut } from "./tab-drag.ts";
 export type { TabDropSlot } from "./tab-drop.tsx";
-export type { WorkspaceTab } from "./tab-item.tsx";
+export type { WorkspaceTab } from "./workspace-tab.ts";
 
 /**
  * One group of tabs, pinned or not: it scrolls sideways once its tabs no longer fit, fading the edge that hides tabs.

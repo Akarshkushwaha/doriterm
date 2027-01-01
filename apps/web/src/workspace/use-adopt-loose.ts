@@ -3,7 +3,8 @@ import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { useEffect, useRef, useState } from "react";
 import { type Look, looseTerminals, refused, stepAdoption } from "../layout/adoption.ts";
-import { adoptLoose, borrowedAddresses } from "../layout/layout-model.ts";
+import { adoptLoose } from "../layout/build-tabs.ts";
+import { borrowedAddresses } from "../layout/borrowed.ts";
 import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /**

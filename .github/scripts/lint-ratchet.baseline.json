@@ -53,9 +53,6 @@
   "apps/host/src/gateway.ts": {
     "eslint/max-lines": 1
   },
-  "apps/host/src/git-facts.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/host/src/hc-version-check.test.ts": {
     "doriterm-testing/no-fixed-sleep": 1,
     "doriterm-testing/no-flake-masking": 1
@@ -277,9 +274,6 @@
   "apps/web/src/connection/direct-path.test.ts": {
     "doriterm-testing/no-flake-masking": 8
   },
-  "apps/web/src/connection/mesh-connections.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/connection/relay-only.test.ts": {
     "doriterm-testing/no-flake-masking": 4
   },
@@ -292,19 +286,10 @@
   "apps/web/src/desktop/bridge.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/devices/map-layout.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/icons.tsx": {
     "eslint/max-lines": 1
   },
   "apps/web/src/dsp/session.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/layout/layout-model.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/mesh/attention.tsx": {
     "eslint/max-lines": 1
   },
   "apps/web/src/mesh/join-command.test.ts": {
@@ -322,21 +307,6 @@
   "apps/web/src/push/push-route.test.ts": {
     "doriterm-testing/no-flake-masking": 3
   },
-  "apps/web/src/roster/roster.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/routes/perf-route.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/settings/appearance-section.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/settings/terminal-control.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/settings/terminal-section.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/terminal/hangul-width-parity.hc.test.ts": {
     "doriterm-testing/no-flake-masking": 2
   },
@@ -349,13 +319,7 @@
   "apps/web/src/terminal/kitty-png.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/terminal/output-pacer.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/terminal/prediction.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/terminal/terminal-links.tsx": {
     "eslint/max-lines": 1
   },
   "apps/web/src/terminal/terminal-view.tsx": {
@@ -382,19 +346,7 @@
   "apps/web/src/workspace/phone-terminal.tsx": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/workspace/push-stack.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/workspace/spaces-group.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/workspace/split-panes.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/workspace/use-layout.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/workspace/use-phone-route.ts": {
     "eslint/max-lines": 1
   },
   "apps/web/src/workspace/workspace.tsx": {
@@ -454,12 +406,6 @@
   "packages/mesh/test/view-permutation.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
-  "packages/protocol/src/layout/document.ts": {
-    "eslint/max-lines": 1
-  },
-  "packages/protocol/src/mesh-status-parse.ts": {
-    "eslint/max-lines": 1
-  },
   "packages/relay-client/src/uplink-session-cap.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
@@ -472,22 +418,7 @@
   "packages/telemetry/src/client.ts": {
     "eslint/max-lines": 1
   },
-  "packages/ui/src/components/agent-row.tsx": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/approval-banner.tsx": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/menu.tsx": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/scroll-area.tsx": {
-    "eslint/max-lines": 1
-  },
   "packages/ui/src/components/tab-bar.tsx": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/tab-item.tsx": {
     "eslint/max-lines": 1
   },
   "tests/ci/web-build-version.test.ts": {

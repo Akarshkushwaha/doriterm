@@ -32,7 +32,7 @@ import { useLateReturns } from "./use-late-returns.ts";
 import { useAttention } from "./use-attention.ts";
 import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { LinesContext } from "../roster/line-wait.ts";
-import { rosterFor } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 import { usePrunedSpaceColors } from "./sidebar-prefs.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";
 import { usePushPresence } from "../push/use-push-presence.ts";

@@ -4,7 +4,7 @@ import { spaceIdOfKey } from "../layout/view.ts";
 import { useCallback, useEffect, useMemo } from "react";
 import { nextAfterClosing, phoneSpaces } from "./phone-space-rows.ts";
 import { spacesInOrder } from "./sidebar-model.ts";
-import { findTerminal, tabInstance } from "../layout/layout-model.ts";
+import { findTerminal, tabInstance } from "../layout/find-tab.ts";
 import { liveTabs, spaceOfAddress, type Session } from "./model.ts";
 import type { ListedSpace } from "../layout/listed-space.ts";
 import { useSpaceMove } from "./space-order.ts";

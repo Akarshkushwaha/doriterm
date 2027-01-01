@@ -1,5 +1,5 @@
 import { actionChosen } from "../keys/dispatcher.ts";
-import { tabInstance } from "../layout/layout-model.ts";
+import { tabInstance } from "../layout/find-tab.ts";
 import type { Layout } from "./use-layout.ts";
 
 /** Closes the focused pane, whatever it shows: a terminal asks first whether its session keeps running, a panel just goes. */

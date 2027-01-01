@@ -5,7 +5,7 @@ import { terminal as live } from "../roster/fake-core.test-support.ts";
 import { act, createElement, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { adoptLoose } from "../layout/layout-model.ts";
+import { adoptLoose } from "../layout/build-tabs.ts";
 import { type Layout, useLayout } from "./use-layout.ts";
 import type { MachineLayout } from "../layout/use-layout-docs.ts";
 

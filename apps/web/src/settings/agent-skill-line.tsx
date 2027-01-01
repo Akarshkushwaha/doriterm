@@ -2,7 +2,7 @@ import type { HcConnection } from "@doriface/client";
 import { HOST_INFO_DOC, type SkillStatus, messageOf } from "@doriface/protocol";
 import { Button } from "@doriface/ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { rosterFor } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import { readSkill, requestSkill, type SkillLink, skillLine } from "./agent-skill.ts";
 
