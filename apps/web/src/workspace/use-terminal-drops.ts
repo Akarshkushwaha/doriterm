@@ -23,7 +23,7 @@ export interface TerminalDropTarget {
 export interface TerminalDrops {
   /**
    * Whether the tab keyed `tab` takes the terminal as a pane: a tab of a document that takes edits. A terminal of
-   * another machine than the tab's lands as a borrowed pane (layout-model.ts), so one view shows panes of several
+   * another machine than the tab's lands as a borrowed pane (borrowed.ts), so one view shows panes of several
    * machines; where another machine's document shows it now, that document must take the edit that lets it go.
    */
   readonly takesTerminal: (address: string, tab: string) => boolean;

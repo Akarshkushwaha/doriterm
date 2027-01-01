@@ -37,47 +37,7 @@ import {
   SOLO_JOINS_VERSION,
   type SoloJoins,
 } from "./mesh-status.ts";
-
-type StuckKind = Exclude<MeshStuckReason["kind"], "unknown">;
-type StuckOf<K extends StuckKind> = Extract<MeshStuckReason, { readonly kind: K }>;
-
-/** One reader per STUCK kind; `satisfies` makes a kind added to MeshStuckReason without a reader a type error. */
-const STUCK_REASONS = {
-  name_taken: objectOf<StuckOf<"name_taken">>({ kind: oneOf("name_taken"), member: readId, name: readName }),
-  invalid_name: objectOf<StuckOf<"invalid_name">>({
-    kind: oneOf("invalid_name"),
-    member: readId,
-    name: readString,
-    message: readString,
-  }),
-  copied_core: objectOf<StuckOf<"copied_core">>({ kind: oneOf("copied_core"), member: readId }),
-  line_idle: objectOf<StuckOf<"line_idle">>({ kind: oneOf("line_idle"), member: readId }),
-  possibly_revoked: objectOf<StuckOf<"possibly_revoked">>({ kind: oneOf("possibly_revoked") }),
-  read_only: objectOf<StuckOf<"read_only">>({
-    kind: oneOf("read_only"),
-    until: readTime,
-    by: listOf(readId),
-    at: nullable(readTime),
-  }),
-  removed_undecidable: objectOf<StuckOf<"removed_undecidable">>({ kind: oneOf("removed_undecidable") }),
-  log_full: objectOf<StuckOf<"log_full">>({ kind: oneOf("log_full"), records: readCount }),
-  counter_behind: objectOf<StuckOf<"counter_behind">>({
-    kind: oneOf("counter_behind"),
-    file: readCount,
-    mesh: readCount,
-  }),
-} satisfies { readonly [K in StuckKind]: Reader<StuckOf<K>> };
-
-const isStuckKind = (kind: unknown): kind is StuckKind =>
-  typeof kind === "string" && Object.hasOwn(STUCK_REASONS, kind);
-
-/** A reason of a kind a newer host added reads as `unknown` and keeps no other key: this reader cannot check them. */
-function readStuckReason(value: unknown): MeshStuckReason | undefined {
-  if (!isJsonObject(value)) return undefined;
-  const kind = value["kind"];
-  if (typeof kind !== "string") return undefined;
-  return isStuckKind(kind) ? STUCK_REASONS[kind](value) : { kind: "unknown" };
-}
+import { readStuckReason } from "./mesh-stuck-parse.ts";
 
 const readLineState: Reader<MeshLineState | "unknown"> = oneOfOrUnknown<MeshLineState>(
   "self",
@@ -89,17 +49,22 @@ const readLineState: Reader<MeshLineState | "unknown"> = oneOfOrUnknown<MeshLine
   "needs_login",
   "absent",
 );
+
 const readText = when((value): value is string => typeof value === "string" && value.length > 0);
+
 const readGate = objectOf<MeshGate>({ kind: oneOf("offline"), refusals: readCount, nextProbeAt: readTime });
+
 /** A gate of a kind a newer host added reads as none: a gate is display only, and this reader cannot show that one. */
 const readGateOrNone: Reader<MeshGate | null> = (value) =>
   isJsonObject(value) && typeof value["kind"] === "string" && value["kind"] !== "offline"
     ? null
     : nullable(readGate)(value);
+
 const readReplaced = objectOf<MeshReplacedMachine>({
   name: readName,
   kind: oneOfOrUnknown("ssh", "connect", "command"),
 });
+
 const readMemberBase = objectOf<Omit<MeshMemberStatus, "lastSessionAt" | "kind">>({
   hostId: readId,
   name: nullable(readName),
@@ -120,6 +85,7 @@ const readMemberBase = objectOf<Omit<MeshMemberStatus, "lastSessionAt" | "kind">
   unreachableSince: nullable(readTime),
   revokeSuggested: readBoolean,
 });
+
 const readMember: Reader<MeshMemberStatus> = (value) => {
   const base = readMemberBase(value);
   if (base === undefined || !isJsonObject(value)) return undefined;
@@ -135,6 +101,7 @@ const readMember: Reader<MeshMemberStatus> = (value) => {
     ...(kind === "machine" || kind === "client" ? { kind } : {}),
   };
 };
+
 const readRevoked = objectOf<MeshRevokedStatus>({
   hostId: readId,
   name: readName,
@@ -144,8 +111,11 @@ const readRevoked = objectOf<MeshRevokedStatus>({
   reason: oneOfOrUnknown("revoke", "compromised", "leave"),
   at: nullable(readTime),
 });
+
 const readEntry = objectOf<{ readonly hostId: string; readonly name: string }>({ hostId: readId, name: readName });
+
 const readRemoved = objectOf<MeshRemovedStatus>({ members: listOf(readEntry), revokedKey: readEntry });
+
 const readNoticeBase = objectOf<Omit<MeshNotice, "unasked">>({
   id: when((value): value is string => typeof value === "string" && value.length > 0 && value.length <= 128),
   hostId: readId,
@@ -155,11 +125,13 @@ const readNoticeBase = objectOf<Omit<MeshNotice, "unasked">>({
   seenAt: readTime,
   until: readTime,
 });
+
 const readNotice: Reader<MeshNotice> = (value) => {
   const base = readNoticeBase(value);
   if (base === undefined || !isJsonObject(value)) return undefined;
   return { ...base, ...(value["unasked"] === true ? { unasked: true } : {}) };
 };
+
 const readPendingBase = objectOf<Omit<MeshPendingJoin, "code" | "joinerConfirmed" | "via" | "mcp">>({
   nonce: readString,
   name: readDeviceName,
@@ -168,12 +140,14 @@ const readPendingBase = objectOf<Omit<MeshPendingJoin, "code" | "joinerConfirmed
   expiresAt: readTime,
   kind: oneOf("machine", "client", "agent", "device"),
 });
+
 /** Whole and known, or nothing: what cannot be read must not make an approval look smaller than it may be. */
 const readScopes = (value: unknown): readonly McpScope[] | undefined => {
   const listed: readonly unknown[] = Array.isArray(value) ? value : [];
   const known = MCP_SCOPES.filter((scope) => listed.includes(scope));
   return known.length === listed.length && known.includes("read") ? known : undefined;
 };
+
 const readPending: Reader<MeshPendingJoin> = (value) => {
   const base = readPendingBase(value);
   if (base === undefined || !isJsonObject(value)) return undefined;
@@ -193,6 +167,7 @@ const readPending: Reader<MeshPendingJoin> = (value) => {
     ...(mcp === undefined ? {} : { mcp }),
   };
 };
+
 /**
  * Approving a join grants what its kind says, so a join of a kind a newer host added is left out: this reader could not
  * say what approving it grants (#1139). So is one that cannot be read; the others and the mesh are read as they are.
@@ -201,6 +176,7 @@ const readPendingList: Reader<readonly MeshPendingJoin[]> = (value) =>
   Array.isArray(value)
     ? value.map((join: unknown) => readPending(join)).filter((join) => join !== undefined)
     : undefined;
+
 const readBudget = objectOf<MeshBudget>({ waiting: readCount, halvedUntil: nullable(readTime) });
 
 const STATUS: Shape<Omit<MeshStatus, keyof MeshStatusExtras>> = {
@@ -217,7 +193,9 @@ const STATUS: Shape<Omit<MeshStatus, keyof MeshStatusExtras>> = {
   pending: readPendingList,
   budget: readBudget,
 };
+
 const readStatusBase = objectOf(STATUS);
+
 const readMeshStatus: Reader<MeshStatus> = (value) => {
   const base = readStatusBase(value);
   if (base === undefined || !isJsonObject(value)) return base;

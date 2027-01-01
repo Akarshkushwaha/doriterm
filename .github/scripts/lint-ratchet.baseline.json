@@ -53,9 +53,6 @@
   "apps/host/src/gateway.ts": {
     "eslint/max-lines": 1
   },
-  "apps/host/src/git-facts.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/host/src/hc-version-check.test.ts": {
     "doriterm-testing/no-fixed-sleep": 1,
     "doriterm-testing/no-flake-masking": 1
@@ -292,9 +289,6 @@
   "apps/web/src/desktop/bridge.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/devices/map-layout.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/controls/select.tsx": {
     "eslint/max-lines": 1
   },
@@ -329,9 +323,6 @@
     "eslint/max-lines": 1
   },
   "apps/web/src/dsp/table-columns.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/mesh/attention.tsx": {
     "eslint/max-lines": 1
   },
   "apps/web/src/mesh/join-command.test.ts": {
@@ -480,9 +471,6 @@
   },
   "packages/mesh/test/view-permutation.test.ts": {
     "doriterm-testing/no-flake-masking": 1
-  },
-  "packages/protocol/src/mesh-status-parse.ts": {
-    "eslint/max-lines": 1
   },
   "packages/relay-client/src/uplink-session-cap.test.ts": {
     "doriterm-testing/no-flake-masking": 1
