@@ -1,10 +1,21 @@
 import { describe, expect, test } from "bun:test";
+import { capRowLines, countProp, rowLineHasContent, rowsCols } from "./row-lines.ts";
 import {
-  capRowLines,
   checklistMode,
   checklistProgress,
-  countProp,
   doneItemIds,
+  hudSummary,
+  newlyDone,
+  normalizeChecklistStatus,
+  parseChecklistPhases,
+  phaseComplete,
+  phaseFolded,
+  phaseProgress,
+  reminderCountLabel,
+  reminderItems,
+  type ChecklistPhase,
+} from "./checklist-items.ts";
+import {
   excerptGutterWidth,
   excerptLines,
   firstAppFrame,
@@ -13,31 +24,16 @@ import {
   frameListAt,
   frameLocation,
   framePosition,
-  hudSummary,
   libraryRunStart,
-  newlyDone,
-  normalizeChecklistStatus,
-  parseChecklistPhases,
   parseStackError,
   parseStackFrames,
-  parseSuggestionItems,
-  phaseComplete,
-  phaseFolded,
-  phaseProgress,
-  reminderCountLabel,
-  reminderItems,
-  rowLineHasContent,
-  rowsCols,
   selectedIndex,
   splitFramePath,
   stackVariant,
-  suggestionKeycap,
-  suggestionKeycaps,
-  suggestionVariant,
   traceHeadline,
   traceText,
-  type ChecklistPhase,
-} from "./kinds-work.tsx";
+} from "./stack-frames.ts";
+import { parseSuggestionItems, suggestionKeycap, suggestionKeycaps, suggestionVariant } from "./suggestion-items.ts";
 
 describe("countProp", () => {
   test("reads non-negative numbers, truncating fractions and clamping", () => {

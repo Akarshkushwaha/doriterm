@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } fr
 import type { DspNode } from "./document.ts";
 import { Glyph } from "./icons.tsx";
 import { useSurface } from "./interaction.tsx";
-import { MeterBar } from "./kinds-motion.tsx";
+import { MeterBar } from "./motion/meter.tsx";
 import { Popover, useAsked } from "./popover.tsx";
 import { records, Spans, spansText, TONE_FILL, TONES } from "./spans.tsx";
 import {
