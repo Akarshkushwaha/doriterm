@@ -8,6 +8,7 @@ export * from "./jsonrpc.ts";
 export * from "./lines.ts";
 export * from "./events.ts";
 export { END_LABEL } from "./end-label.ts";
+export * from "./attached-machines.ts";
 export * from "./git-facts.ts";
 export * from "./dir-list.ts";
 export * from "./file-bytes.ts";
