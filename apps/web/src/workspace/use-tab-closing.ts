@@ -1,16 +1,9 @@
 import type { Terminal } from "@doriface/protocol";
 import { type Dispatch, type RefObject, type SetStateAction, useLayoutEffect, useRef, useState } from "react";
 import { stillClosing } from "./close-set.ts";
-import {
-  borrowed,
-  endedWith,
-  findTabByKeyOrInstance,
-  findTerminal,
-  type LayoutTab,
-  TAB_NOT_TOLD_APART,
-  tabInstance,
-  TRANSIENT,
-} from "../layout/layout-model.ts";
+import { borrowed, endedWith } from "../layout/borrowed.ts";
+import { findTabByKeyOrInstance, findTerminal, TAB_NOT_TOLD_APART, tabInstance } from "../layout/find-tab.ts";
+import { type LayoutTab, TRANSIENT } from "../layout/layout-model.ts";
 import { expectToGo } from "./session-actions.ts";
 import type { SessionAsk } from "./session-context.ts";
 import type { Layout } from "./use-layout.ts";

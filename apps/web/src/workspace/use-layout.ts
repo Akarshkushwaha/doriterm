@@ -34,24 +34,13 @@ import {
   viewInstead,
   written,
 } from "../layout/pane-writes.ts";
-import {
-  awayCore,
-  blockFor,
-  buildTabs,
-  landingPane,
-  layoutIds,
-  findTabByKeyOrInstance,
-  tabInstance,
-  looseKey,
-  pick,
-  spaceTabs,
-  TRANSIENT,
-  type LayoutPane,
-  type LayoutTab,
-  keepMounts,
-  newMounts,
-  selectionOf,
-} from "../layout/layout-model.ts";
+import { awayCore, blockFor } from "../layout/borrowed.ts";
+import { buildTabs, spaceTabs } from "../layout/build-tabs.ts";
+import { landingPane, pick, selectionOf } from "../layout/pick-tab.ts";
+import { layoutIds, looseKey } from "../layout/terminal-ids.ts";
+import { findTabByKeyOrInstance, tabInstance } from "../layout/find-tab.ts";
+import { TRANSIENT, type LayoutPane, type LayoutTab } from "../layout/layout-model.ts";
+import { keepMounts, newMounts } from "../layout/mounts.ts";
 import { storedTerminalKey, tabAddress, tabKey as terminalKey, terminalKeyOn } from "../roster/tab-keys.ts";
 import { usePaneMoves, type PaneMoves } from "./use-pane-moves.ts";
 import { splitLanding } from "./split-landing.ts";

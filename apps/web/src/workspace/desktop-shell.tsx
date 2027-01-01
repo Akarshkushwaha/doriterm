@@ -66,7 +66,7 @@ import { useArrivalReady, workspaceSettled } from "./use-arrival-ready.ts";
 import { behindModal, useFocusSidebar } from "./use-focus-sidebar.ts";
 import { SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
 import { useSidebarShown, useSidebarSize } from "./layout-store.ts";
-import { findTerminal, tabInstance } from "../layout/layout-model.ts";
+import { findTerminal, tabInstance } from "../layout/find-tab.ts";
 import type { MachineIds } from "../roster/tab-keys.ts";
 import { readDisplay } from "../terminal/display.ts";
 import { attachAhead, openingCallsOf } from "../terminal/opening-attach.ts";

@@ -7,7 +7,7 @@ import { ToastProvider } from "@doriface/ui";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { noteViewSize } from "../terminal/opening-attach.ts";
-import { adoptLoose } from "../layout/layout-model.ts";
+import { adoptLoose } from "../layout/build-tabs.ts";
 import { type Layout, useLayout } from "./use-layout.ts";
 import type { MachineLayout } from "../layout/use-layout-docs.ts";
 import { type MachineRuns, useMachineRuns } from "./use-machine-runs.ts";
