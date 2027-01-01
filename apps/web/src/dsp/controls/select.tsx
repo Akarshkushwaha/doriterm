@@ -99,17 +99,6 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
     );
   });
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    const rows = rowsRef.current;
-    const row = activeRowRef.current;
-    if (rows === null || row === null) return;
-    const top = row.offsetTop;
-    const bottom = top + row.offsetHeight;
-    if (top < rows.scrollTop) rows.scrollTop = top;
-    else if (bottom > rows.scrollTop + rows.clientHeight) rows.scrollTop = bottom - rows.clientHeight;
-  }, [open, active, options.length, small, search, quiet]);
-
   const current = options.find((option) => option.value === value);
   const shownText = nonEmpty(p["shown"]) ?? current?.label ?? value;
   const shownIcon = nonEmpty(p["shownIcon"]) ?? (current === undefined ? undefined : iconFor(current));
@@ -120,6 +109,18 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
   useEffect(() => {
     if (!open) pickTab(undefined);
   }, [open]);
+  const listed = open && rect !== null && !choosingGroup;
+  useLayoutEffect(() => {
+    if (!listed) return;
+    const rows = rowsRef.current;
+    const row = activeRowRef.current;
+    if (rows === null || row === null) return;
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top < rows.scrollTop) rows.scrollTop = top;
+    else if (bottom > rows.scrollTop + rows.clientHeight) rows.scrollTop = bottom - rows.clientHeight;
+  }, [listed, tab, active, options.length, small, search, quiet]);
+
   const visible = tab === null ? options : options.filter((option) => option.group === tab);
   const rowHeight = small ? 26 : 30;
   const emptyText = selectEmptyText(p["empty"], search, query);
