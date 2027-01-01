@@ -37,7 +37,7 @@ function runtime(spawnReach?: MeshRuntimeOptions["spawnReach"]): {
     stateDir: STATE,
     log: () => undefined,
     look: { asksPerson: async () => false, accepts: async () => undefined, press: async () => undefined },
-    ...(spawnReach === undefined ? {} : { spawnReach }),
+    ...(spawnReach === undefined ? {} : { spawnReach, sshConfig: () => Promise.resolve("proxycommand own %h") }),
   });
   return { clock, machines, mesh, store };
 }
