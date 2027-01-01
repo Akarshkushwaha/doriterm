@@ -4,7 +4,7 @@ import { AttachedMirror } from "./attached-mirror.ts";
 import { shareable } from "./attached-doc.ts";
 import { type AttachedServeOptions, serveAttached } from "./attached-serve.ts";
 import { spawnChildLink } from "./hc-machines.ts";
-import { readSshConfig } from "./ssh-line.ts";
+import { sshConfigOf } from "./ssh-line.ts";
 import type { DocStore } from "./status-doc.ts";
 import { DialPolicy, type DialLimits, type DueReason } from "./dial-policy.ts";
 import { MeshDriver } from "./driver.ts";
@@ -134,7 +134,7 @@ export class MeshRuntime {
       shareable: (machine) => shareable(machine, this.gossip.view, { program, stateDir }),
       spawn: this.#options.spawnReach ?? ((argv) => spawnChildLink(argv)),
       program,
-      sshConfig: this.#options.sshConfig ?? ((args, gone) => readSshConfig(["ssh", "-G", ...args], gone)),
+      sshConfig: this.#options.sshConfig ?? sshConfigOf,
       startsCutOff: ({ target }, cutsOff) => {
         if (cutsOff === this.#cutOff.has(target)) return;
         if (cutsOff) this.#cutOff.add(target);
