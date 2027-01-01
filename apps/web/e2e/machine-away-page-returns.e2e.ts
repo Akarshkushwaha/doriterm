@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { agentRow, endAgent, startIdleShell } from "./agents.ts";
+import { lastKeyAnswered, noteAnswers } from "./answered-keys.ts";
 import { expect, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
 import { MACHINE_NAME } from "./machine.ts";
@@ -23,6 +24,7 @@ for (const [size, viewport] of [
     page,
   }) => {
     if (viewport !== null) await page.setViewportSize(viewport);
+    await noteAnswers(page);
     const socket = await routeHcSocket(page);
     const id = startIdleShell("machine", "fin");
     const terminal = page.locator(`[data-terminal="${MACHINE_NAME}/${id}"]`);
@@ -34,13 +36,8 @@ for (const [size, viewport] of [
       await page.keyboard.type("echo before-$((40+2))");
       await page.keyboard.press("Enter");
       await expect(terminal).toContainText("before-42", { timeout: 15_000 });
-      // The page has asked behind the Enter: with that key in doubt nothing typed later would be sent.
-      const asked = (): boolean => {
-        const sent = socket.sent();
-        const last = (part: string): number => sent.findLastIndex((frame) => frame.includes(part));
-        return last('"doriface-host"') > sent.findLastIndex((frame) => frame.endsWith("\r"));
-      };
-      await expect.poll(asked, { timeout: 15_000 }).toBe(true);
+      // The page's question behind the Enter is answered: with that key in doubt nothing typed later would be sent.
+      await lastKeyAnswered(page);
 
       switchTo("drop");
       await expect.poll(machineState, { timeout: 15_000 }).toBe("unreachable");

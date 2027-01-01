@@ -1,4 +1,11 @@
 export { cn } from "./lib/cn.ts";
+export { ago, formatAge } from "./lib/age.ts";
+export { focusInPlace } from "./lib/focus-in-place.ts";
+export { samePlain, useSteady } from "./lib/steady.ts";
+export { useNow } from "./lib/use-now.ts";
+export { useStableCallback } from "./lib/use-stable-callback.ts";
+export { LoadingStatus, type LoadingStatusProps } from "./components/loading-status.tsx";
+export { RetryButton, type RetryButtonProps } from "./components/retry-button.tsx";
 export { ROW_FEEL } from "./lib/row-feel.ts";
 export {
   DURATION,
@@ -28,7 +35,8 @@ export { AgentFold, type AgentFoldProps } from "./components/agent-fold.tsx";
 export { AgentMark, type AgentMarkProps } from "./components/agent-mark.tsx";
 export { AGENT_MARKS, hasAgentMark, type AgentMarkEntry } from "./components/agent-marks.ts";
 export { AgentCard, type AgentCardProps } from "./components/agent-card.tsx";
-export { AgentRow, type Agent, type AgentRowProps } from "./components/agent-row.tsx";
+export { AgentRow, type AgentRowProps } from "./components/agent-row.tsx";
+export { type Agent } from "./components/agent.ts";
 export { PinnedMark } from "./components/agent-row-parts.tsx";
 export {
   AGENT_TREE_DISCLOSURE_PX,
@@ -37,7 +45,8 @@ export {
   drawnDepth,
   type AgentTreeGuide,
 } from "./components/agent-tree-geometry.ts";
-export { ApprovalBanner, type ApprovalBannerProps } from "./components/approval-banner.tsx";
+export { ApprovalBanner } from "./components/approval-banner.tsx";
+export { type ApprovalBannerProps } from "./components/approval-answers.tsx";
 export {
   approvalAnnouncement,
   choiceLabel,
@@ -90,12 +99,10 @@ export {
 } from "./components/list-drop-geometry.ts";
 export { skipMenuHandler, skipTouchMenu } from "./components/menu-events.ts";
 export { menuReturnsFocus } from "./components/menu-focus.ts";
+export { ContextMenu, PointMenu, type PointMenuProps, type ContextMenuProps } from "./components/context-menu.tsx";
+export { Menu, type MenuProps } from "./components/menu.tsx";
 export {
-  ContextMenu,
-  Menu,
   MenuCaption,
-  PointMenu,
-  type PointMenuProps,
   MenuItem,
   MenuRadioGroup,
   MenuRadioItem,
@@ -103,11 +110,9 @@ export {
   MenuSeparator,
   MenuSubmenu,
   type MenuSubmenuProps,
-  type ContextMenuProps,
   type MenuRadioGroupProps,
   type MenuItemProps,
-  type MenuProps,
-} from "./components/menu.tsx";
+} from "./components/menu-item.tsx";
 export { NeedsYouPill, type NeedsYouPillProps } from "./components/needs-you-pill.tsx";
 export { Notice, type NoticeProps } from "./components/notice.tsx";
 export { NumberStepper, type NumberStepperProps } from "./components/number-stepper.tsx";
@@ -169,6 +174,7 @@ export { VOICE_ERROR_COPY, type VoiceError } from "./components/voice-copy.ts";
 export { VoiceServerConsent, type VoiceServerConsentProps } from "./components/voice-server-consent.tsx";
 export { VoiceStrip, type VoiceState, type VoiceStripProps } from "./components/voice-strip.tsx";
 export * from "./theme/index.ts";
+export { preloadable, type Preloadable } from "./lib/preloadable.tsx";
 export { scrollsByPixels } from "./lib/wheel-device.ts";
 export {
   enclosingSource,

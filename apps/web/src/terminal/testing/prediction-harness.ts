@@ -19,6 +19,8 @@ export class FakeScreen implements PredictionScreen {
   width = 80;
   height = 24;
   alt = false;
+  /** Echoes a wrap as bash does: after a glyph in the last column a space and a carriage return, which end the wrap. */
+  bashWraps = false;
 
   get at(): CursorPosition {
     return { row: this.#position.row, col: Math.min(this.#position.col, this.width - 1) };
@@ -64,7 +66,15 @@ export class FakeScreen implements PredictionScreen {
       this.#cells.set(`${row}:${col}`, { char: each.codePointAt(0) ?? 0, width });
       if (width === 2) this.#cells.set(`${row}:${col + 1}`, { char: 0, width: 0 });
       this.#position = { row, col: col + width };
+      if (this.bashWraps && col + width === this.width) this.#endWrap();
     }
+  }
+
+  #endWrap(): void {
+    this.bashWraps = false;
+    this.echo(" ");
+    this.bashWraps = true;
+    this.#position = { row: this.#position.row, col: 0 };
   }
 
   #scroll(): void {

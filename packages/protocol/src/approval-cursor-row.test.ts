@@ -248,20 +248,23 @@ describe("a person's answer goes the same way", () => {
     expect(pressed(program)).toEqual(keys);
   });
 
-  test("a program that takes no Enter keeps the prompt held; one that took no arrow leaves it free", async () => {
-    for (const [isOnYes, outcome] of [
-      [true, "unknown"],
-      [false, "failed"],
+  test("after an Enter not seen to be taken the next answer sends an arrow first; after arrows alone it does not", async () => {
+    for (const [isOnYes, outcome, stood, next] of [
+      [true, "unknown", true, ["up", "down", "enter"]],
+      [false, "failed", undefined, ["down", "enter"]],
     ] as const) {
       const program = new TrustProgram(isOnYes);
       program.skips = () => true;
       // oxlint-disable-next-line no-await-in-loop -- one after the other
       expect(await answer(program)).toMatchObject({ kind: outcome });
       // oxlint-disable-next-line no-await-in-loop -- as above
-      expect(await readApprovalRecord(program, marked())).toMatchObject({ outcome });
+      const record = await readApprovalRecord(program, marked());
+      expect([record?.outcome, record?.stood]).toEqual([outcome, stood]);
       program.skips = () => false;
+      const before = pressed(program).length;
       // oxlint-disable-next-line no-await-in-loop -- as above
-      expect(await answer(program)).toMatchObject({ kind: outcome === "failed" ? "sent" : "lost" });
+      expect(await answer(program)).toEqual({ kind: "sent" });
+      expect(pressed(program).slice(before)).toEqual([...next]);
     }
   });
 
@@ -373,13 +376,17 @@ test.each([
 ])(
   "the machine that holds the terminal lets in the key for No with the cursor on %s, and no other",
   async (_, screen) => {
-    const steps = [["esc"], ["enter"], ["up"], ["up", "enter"]];
+    const steps = [["esc"], ["enter"], ["up", "enter"], ["down", "enter"], ["up", "up"]];
     expect(await Promise.all(steps.map((keys) => judgedFor(NO, screen, ...keys)))).toEqual([
       undefined,
       "not_open",
       "not_open",
       "not_open",
+      "not_open",
     ]);
+    // The arrow alone, to the row beside the cursor, chooses nothing (approval-probe.ts).
+    const arrows = await Promise.all([judgedFor(NO, screen, "down"), judgedFor(NO, screen, "up")]);
+    expect(arrows).toEqual(screen === TRUST ? [undefined, "not_open"] : ["not_open", undefined]);
   },
 );
 

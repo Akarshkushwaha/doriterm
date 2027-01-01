@@ -1,3 +1,5 @@
+import { messageOf } from "@doriface/protocol";
+import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import { phoneInspectorView } from "../inspector/phone-inspector.tsx";
 import { useCallback, useMemo, useState } from "react";
@@ -24,15 +26,14 @@ import { afterGrace } from "./use-dead-panes.ts";
 import { HostInfoContext } from "./host-facts.ts";
 import { TodoProgressContext } from "./todo-progress.ts";
 import { layoutSpaces, spaceOfAddress } from "./model.ts";
-import { SpaceSelectionContext } from "./space-selection.ts";
+import { SpaceSelectionContext } from "../layout/space-selection.ts";
 import { CountsReadContext } from "../devices/use-machine-counts.ts";
 import { useLateReturns } from "./use-late-returns.ts";
 import { useAttention } from "./use-attention.ts";
 import { LiveTerminalsContext } from "../roster/live-terminals.ts";
 import { LinesContext } from "../roster/line-wait.ts";
-import { rosterFor } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 import { usePrunedSpaceColors } from "./sidebar-prefs.ts";
-import { useSteady } from "./steady.ts";
 import { useNoticeOpen } from "../push/notice-open.ts";
 import { usePushPresence } from "../push/use-push-presence.ts";
 import { PromptAnswerBanner } from "../push/prompt-answer-banner.tsx";
@@ -132,7 +133,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
     (address, pinned) => {
       const labels = { [PIN_LABEL]: pinned ? "1" : "" };
       connection.call("terminal.label", { terminal: address, labels }).catch((error: unknown) => {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = messageOf(error);
         toasts.add({ type: "error", title: pinned ? "Could not pin it" : "Could not unpin it", description: reason });
       });
     },

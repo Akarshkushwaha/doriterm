@@ -10,6 +10,7 @@ import type { RevokeReply } from "./mesh/command-replies.ts";
 import { LocalOnlyError } from "./mesh/local-only.ts";
 import type { PairingOfferView } from "./pair-offer.ts";
 import type { HostTelemetrySurface, HostTelemetryUpdate } from "./telemetry/host-telemetry.ts";
+import { isConsentState } from "@doriface/telemetry";
 
 /** The loopback pairing routes' answers; the app renders these, so they stay JSON-serialisable. */
 export interface PairRoute {
@@ -92,9 +93,6 @@ export interface OwnerRoutes {
   readonly telemetrySurface?: HostTelemetrySurface | undefined;
 }
 
-const isConsentValue = (value: unknown): value is "unset" | "accepted" | "declined" =>
-  value === "unset" || value === "accepted" || value === "declined";
-
 function parseTelemetryUpdate(body: unknown): HostTelemetryUpdate | { readonly error: string } {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { error: "telemetry update must be a JSON object" };
@@ -102,7 +100,7 @@ function parseTelemetryUpdate(body: unknown): HostTelemetryUpdate | { readonly e
   const consent = Reflect.get(body, "consent");
   const analyticsEnabled = Reflect.get(body, "analyticsEnabled");
   const crashReportingEnabled = Reflect.get(body, "crashReportingEnabled");
-  if (consent !== undefined && !isConsentValue(consent)) {
+  if (consent !== undefined && !isConsentState(consent)) {
     return { error: "consent must be unset, accepted, or declined" };
   }
   if (analyticsEnabled !== undefined && typeof analyticsEnabled !== "boolean") {
