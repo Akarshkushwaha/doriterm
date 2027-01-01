@@ -1,7 +1,7 @@
 import type { HcConnection, TerminalStream } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
 import { type RefObject, useEffect } from "react";
-import { rosterFor } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 import type { HostSize } from "./host-size.ts";
 import type { OutputPacer } from "./output-pacer.ts";
 

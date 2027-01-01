@@ -340,9 +340,6 @@
   "apps/web/src/push/push-route.test.ts": {
     "doriterm-testing/no-flake-masking": 3
   },
-  "apps/web/src/roster/roster.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/terminal/hangul-width-parity.hc.test.ts": {
     "doriterm-testing/no-flake-masking": 2
   },
@@ -353,9 +350,6 @@
     "eslint/max-lines": 1
   },
   "apps/web/src/terminal/kitty-png.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/terminal/output-pacer.ts": {
     "eslint/max-lines": 1
   },
   "apps/web/src/terminal/prediction.ts": {

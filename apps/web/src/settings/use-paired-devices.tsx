@@ -2,7 +2,7 @@ import { MESH_STATUS_DOC, PAIRED_DEVICES_DOC, messageOf } from "@doriface/protoc
 import { ConfirmDialog } from "@doriface/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConnection } from "../connection/store.ts";
-import { rosterFor } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 import { desktopDevices, type DesktopDevicesAnswer } from "../desktop/device-bridge.ts";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { devicesFromDoc, pairedDevicesView, type PairedDevicesView } from "./paired-devices.ts";

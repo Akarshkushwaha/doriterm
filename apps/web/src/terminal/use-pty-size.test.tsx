@@ -4,7 +4,7 @@ import type { Terminal } from "@doriface/protocol";
 import type { WTerm } from "@wterm/react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { rosterFor } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 import type { HostSize } from "./host-size.ts";
 import type { OutputPacer } from "./output-pacer.ts";
 import { usePtySize } from "./use-pty-size.ts";
