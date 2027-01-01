@@ -2,10 +2,18 @@ import { describe, expect, test } from "bun:test";
 import {
   clampSlider,
   formatSliderValue,
+  parseSliderValue,
+  sliderDecimals,
+  sliderDefaultStep,
+  sliderSpec,
+  sliderTickFractions,
+  sliderValueText,
+  snapSliderValue,
+} from "./slider-values.ts";
+import {
   groupGlyphName,
   markSelectLabel,
   parseSelectOptions,
-  parseSliderValue,
   selectActiveValue,
   selectChoosesGroup,
   selectCountLabel,
@@ -13,14 +21,8 @@ import {
   selectGroups,
   selectMatchIndices,
   selectTab,
-  sliderDecimals,
-  sliderDefaultStep,
-  sliderSpec,
-  sliderTickFractions,
-  sliderValueText,
-  snapSliderValue,
-  switchWords,
-} from "./kinds-controls.tsx";
+} from "./select-options.ts";
+import { switchWords } from "./switch.tsx";
 
 describe("switchWords", () => {
   test("defaults to Off and On, taking each side from the labels list", () => {
