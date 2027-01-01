@@ -304,9 +304,6 @@
   "apps/web/src/dsp/kinds-table.tsx": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/dsp/kinds.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/session.ts": {
     "eslint/max-lines": 1
   },
