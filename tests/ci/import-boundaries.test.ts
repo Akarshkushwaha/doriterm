@@ -43,7 +43,7 @@ it("refuses an import that points against the architecture", () => {
     ["apps/web/src/storage/a.ts", "../connection/store.ts"],
     ["apps/web/src/roster/a.ts", "../terminal/output-pacer.ts"],
     ["apps/web/src/terminal/a.ts", "../workspace/model.ts"],
-    ["apps/web/src/brand-new/a.ts", "../settings/row-classes.ts"],
+    ["apps/web/src/brand-new/a.ts", "../settings/settings-layout.tsx"],
   ] as const;
   expect(refused(against)).toEqual(against.map(([file]) => file));
 });
@@ -52,6 +52,7 @@ it("allows imports that follow it, and any import from a test", () => {
   expect(
     refused([
       ["packages/client/src/a.ts", "@doriface/protocol"],
+      ["apps/desktop/src/main/control-socket.ts", "@doriface/host/control-socket-path"],
       ["apps/desktop/src/main/a.ts", "@doriface/host/hc-install"],
       ["apps/landing/src/mockup/scenes/a.ts", "../../../../web/src/files/file-tree-view.tsx"],
       ["apps/host/src/mesh/a.ts", "../state/files.ts"],

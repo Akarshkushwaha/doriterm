@@ -5,9 +5,9 @@ import { terminal as live } from "../roster/fake-core.test-support.ts";
 import { act, createElement, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { adoptLoose } from "./layout-model.ts";
+import { adoptLoose } from "../layout/layout-model.ts";
 import { type Layout, useLayout } from "./use-layout.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 // An edit whose link went down is made again once the link is back (use-layout.ts). The link can come back two ways: a
 // new connection, on which the old write was refused, or the same session carried on over a new socket (contract

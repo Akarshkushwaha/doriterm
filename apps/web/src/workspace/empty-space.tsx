@@ -1,7 +1,7 @@
 import { Button, EmptyState } from "@doriface/ui";
 import { SquareTerminal } from "lucide-react";
 import { notNowText } from "./connection-notices.ts";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { useSpaceClosing } from "./space-close-context.ts";
 import { useLines } from "../roster/line-wait.ts";
 
@@ -11,7 +11,7 @@ import { useLines } from "../roster/line-wait.ts";
  */
 export function EmptySpace({ space, onNew }: { readonly space: ListedSpace; readonly onNew: () => void }) {
   const closing = useSpaceClosing();
-  const refused = closing.refusal(space.id);
+  const refused = closing.refusal(space.id, space.spot);
   const line = useLines().of(space.machine ?? null);
   const waiting = line === null ? refused : line.looksOff ? line.why : null;
   return (
@@ -29,7 +29,7 @@ export function EmptySpace({ space, onNew }: { readonly space: ListedSpace; read
           <Button variant="primary" disabled={line === null && refused !== null} waiting={line} onClick={onNew}>
             New tab here
           </Button>
-          <Button disabled={refused !== null} onClick={() => closing.ask(space.id)}>
+          <Button disabled={refused !== null} onClick={() => closing.ask(space.id, space.spot)}>
             Close space
           </Button>
         </>

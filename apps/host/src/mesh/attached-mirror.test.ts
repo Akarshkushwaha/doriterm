@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "@doriface/protocol";
 import { ATTACHED_DOC } from "./attached-doc.ts";
 import { ATTACHED_GRACE_MS, ATTACHED_POLL_MS, AttachedMirror } from "./attached-mirror.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshView } from "./mesh-view.ts";
 import type { DocStore } from "./status-doc.ts";
 import { ATTACHED_ADD_LIMITS } from "./attached-pacing.ts";
@@ -156,6 +156,19 @@ describe("a machine attached to one member is listed on every member (#2997)", (
     await clock.advance(2 * ATTACHED_POLL_MS);
     await mirror.sync();
     expect(machines.calls.filter((call) => call.endsWith("add box1"))).toHaveLength(1);
+    mirror.stop();
+  });
+
+  test("a machine held back is listed once this core's own entry for it is removed (#4841)", async () => {
+    const { clock, machines, docs, mirror } = mirrored();
+    machines.seed({ name: "mine", target: "me@box1" });
+    machines.failAdds.set("box1", [hcError("already_added")]);
+    docs.docs.set(`a/${ATTACHED_DOC}`, docOf(a, "box1"));
+    await mirror.viewChanged(viewOf(a));
+    await machines.rm("mine");
+    await clock.advance(ATTACHED_POLL_MS);
+    await mirror.sync();
+    expect((await machines.list()).map((machine) => machine.name)).toEqual(["a", "box1"]);
     mirror.stop();
   });
 

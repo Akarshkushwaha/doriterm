@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
 import { HeldInput, type InputSink } from "../terminal/held-input.ts";
 import { MachineLines } from "../terminal/machine-lines.ts";
@@ -6,6 +6,9 @@ import { typingOf, typingStates } from "../terminal/typing-state.ts";
 import { KEY_LATE_MS } from "./input-answers.ts";
 import { SessionInput, sessionInput } from "./session-input.ts";
 import { UnprovenLinks } from "./wake.ts";
+import { endLines, ending } from "../terminal/session-link.test-support.ts";
+
+afterAll(endLines);
 
 // #5286, a line that went silent: what is typed into it is sealed in the session's records and would be sent again when
 // the session is carried on. The host says which records it has; from there on nothing too old may go.
@@ -21,11 +24,13 @@ function session(options: { readonly everyKey?: boolean } = {}) {
   const connection = {} as HcConnection;
   const answers: (() => void)[] = [];
   let uploading = false;
-  const input = new SessionInput(
-    () => sent,
-    () => new Promise((answer) => answers.push(() => answer(undefined))),
-    () => uploading,
-    options.everyKey,
+  const input = ending(
+    new SessionInput(
+      () => sent,
+      () => new Promise((answer) => answers.push(() => answer(undefined))),
+      () => uploading,
+      options.everyKey,
+    ),
   );
   sessionInput.set(connection, input);
   /** Writes in pieces, as the stream does, with the page's turn between them. */
@@ -83,14 +88,16 @@ test("a silence of 5 s: the session is carried on with every key", () => {
   expect([input.endsAt(0), notices]).toEqual([null, []]);
 });
 
-test("a key the host has is not told as not sent, however old it is", () => {
+test("a key the host has is not told as not sent, however old it is", async () => {
   const { input, terminal, other } = session();
   const { held, notices } = terminal();
   held.send("l");
   jest.advanceTimersByTime(5 * KEY_LATE_MS);
   other();
+  expect(input.endsAt(1)).toBeNull();
+  await Promise.resolve();
   // Late it may well be: the line kept its question for 50 s.
-  expect([input.endsAt(1), notices]).toEqual([null, ["late"]]);
+  expect(notices).toEqual(["late"]);
 });
 
 test("what stands before the old key still goes, and every terminal with input from there on is told once", () => {

@@ -20,6 +20,8 @@ export interface PromptOption {
   readonly open: readonly string[];
   /** The agent's No row: choosing it is recorded as a decline. */
   readonly declines: boolean;
+  /** The program ends on this row, which has a key of its own, and says this as it does. On every other row it goes on. */
+  readonly ends?: string;
   /** The row takes a typed answer: once reached, the text is pasted and submitted with Enter. */
   readonly typed: boolean;
   /** A multi-select row's box, as checked on screen now. */
@@ -56,6 +58,12 @@ export interface ScreenPrompt {
   readonly options: readonly PromptOption[];
   /** A multi-select dialog's key that submits the checked rows. */
   readonly submit?: string;
+  /**
+   * A multi-select dialog with no review of the answers: `submit` only reaches its Submit row, and this key sends them. It
+   * is pressed once the screen shows the cursor there (`ready`) and the boxes as chosen.
+   */
+  readonly confirm?: string;
+  readonly ready?: boolean;
   /** The dialog's own cancel key and the word its footer uses for it. */
   readonly cancel?: { readonly key: string; readonly label: string };
   readonly step?: PromptStep;
@@ -79,7 +87,7 @@ export interface Found {
 export const indent = (line: string) => line.length - line.trimStart().length;
 
 /** A rule of `char` drawn at exactly `column`: a dialog box's own border, never the text inside its padding. */
-export const ruleAt = (line: string, column: number, char: "─" | "╌") =>
+export const ruleAt = (line: string, column: number, char: "─" | "╌" | "▔") =>
   indent(line) === column && line.trim().length >= 10 && [...line.trim()].every((each) => each === char);
 
 /**

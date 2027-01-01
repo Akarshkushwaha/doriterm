@@ -1,4 +1,11 @@
 export { cn } from "./lib/cn.ts";
+export { ago, formatAge } from "./lib/age.ts";
+export { focusInPlace } from "./lib/focus-in-place.ts";
+export { samePlain, useSteady } from "./lib/steady.ts";
+export { useNow } from "./lib/use-now.ts";
+export { useStableCallback } from "./lib/use-stable-callback.ts";
+export { LoadingStatus, type LoadingStatusProps } from "./components/loading-status.tsx";
+export { RetryButton, type RetryButtonProps } from "./components/retry-button.tsx";
 export { ROW_FEEL } from "./lib/row-feel.ts";
 export {
   DURATION,
@@ -52,6 +59,7 @@ export { Button, type ButtonProps } from "./components/button.tsx";
 export { ColorSwatch, type ColorSwatchProps } from "./components/color-swatch.tsx";
 export { CommandPalette, type Command, type CommandPaletteProps } from "./components/command-palette.tsx";
 export { CopyBlock, type CopyBlockProps } from "./components/copy-block.tsx";
+export { ConfirmDialog, type ConfirmDialogProps } from "./components/confirm-dialog.tsx";
 export { Dialog, DialogClose, DialogPanel, type DialogPanelProps, type DialogProps } from "./components/dialog.tsx";
 export { EmptyState, type EmptyStateProps } from "./components/empty-state.tsx";
 export { DirectionPad, type DirectionPadProps } from "./components/direction-pad.tsx";
@@ -76,18 +84,11 @@ export {
 } from "./components/control-styles.ts";
 export { Field, Input, type FieldProps, type InputProps } from "./components/input.tsx";
 export { Kbd, type KbdProps } from "./components/kbd.tsx";
-export {
-  type ListDrag,
-  type ListDragOptions,
-  ROW_DRAG_THRESHOLD_PX,
-  ROW_TOUCH_HOLD_MS,
-  useListDrag,
-} from "./components/list-drag.ts";
+export { type ListDrag, type ListDragOptions, useListDrag } from "./components/list-drag.ts";
 export { rowPlacement } from "./components/drop-placement.ts";
 export { RowDropCaret, RowDropIndicator } from "./components/list-drop.tsx";
 export {
   type ListDragState,
-  type ListSettle,
   type RowSlot,
   rowCaretTop,
   rowLandingIndex,
@@ -153,7 +154,7 @@ export {
   type TabDropSlot,
   type WorkspaceTab,
 } from "./components/tab-bar.tsx";
-export { cancelTap } from "./components/tab-drag-helpers.ts";
+export { cancelNextTap, followPress } from "./lib/follow-press.ts";
 export { Tab, TabList, TabPanel, Tabs } from "./components/tabs.tsx";
 export {
   TelemetryConsentDialog,
@@ -175,6 +176,7 @@ export { VOICE_ERROR_COPY, type VoiceError } from "./components/voice-copy.ts";
 export { VoiceServerConsent, type VoiceServerConsentProps } from "./components/voice-server-consent.tsx";
 export { VoiceStrip, type VoiceState, type VoiceStripProps } from "./components/voice-strip.tsx";
 export * from "./theme/index.ts";
+export { preloadable, type Preloadable } from "./lib/preloadable.tsx";
 export { scrollsByPixels } from "./lib/wheel-device.ts";
 export {
   enclosingSource,

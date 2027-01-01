@@ -1,7 +1,10 @@
 import type { HcConnection } from "@doriface/client";
-import { type AnswerNews, InputAnswers, KEY_LATE_MS } from "./input-answers.ts";
+import { type AnswerNews, type HostWatch, InputAnswers, KEY_LATE_MS } from "./input-answers.ts";
 import { ageMs, type Moment } from "./moment.ts";
+import { NOT_KNOWN } from "./host-clock.ts";
 
+/** For a session whose hosts' clocks nobody watches. */
+const NO_CLOCK: HostWatch = { movesAgain: () => undefined, stoodFor: () => Promise.resolve(NOT_KNOWN) };
 /** More inputs than can be on their way: a session keeps 1 MiB of records, and one is never smaller than 50 bytes. */
 const KEPT = 20_000;
 
@@ -43,7 +46,7 @@ export class SessionInput {
   readonly #ask: (queued: boolean, machine: string | undefined) => Promise<unknown>;
   readonly #uploading: () => boolean;
   readonly #everyKey: boolean;
-  readonly #movesAgain: ((machine: string | undefined, long: boolean) => void) | undefined;
+  readonly #host: ((machine: string | undefined) => HostWatch) | undefined;
   /** What each core has answered: the one the page is connected to, and those of the machines it lists, by name. */
   readonly #answers = new Map<string | undefined, InputAnswers>();
   #written: Written[] = [];
@@ -53,40 +56,55 @@ export class SessionInput {
   #inputs = 0;
   /** Carried on, and what the page asked behind the break has no answer yet. */
   #breakOpen = false;
+  #silent = false;
 
   /**
    * `sent`: how many records the session has sent. `ask`: a small call the core of that machine answers at once; without
    * a name, the core the page is connected to. `uploading`: whether a large request, a file, may still be on its way.
    * `everyKey`: ask behind every key without waiting for the last answer. `queued`: it goes out between the pieces of a
-   * large input. `movesAgain`: the line to that machine's core moves again after it stood still for a while.
+   * large input. `host`: the clock of that machine's host.
    */
   constructor(
     sent: () => number,
     ask: (queued: boolean, machine: string | undefined) => Promise<unknown>,
     uploading: () => boolean,
     everyKey = false,
-    movesAgain?: (machine: string | undefined, long: boolean) => void,
+    host?: (machine: string | undefined) => HostWatch,
   ) {
     this.#everyKey = everyKey;
     this.#sent = sent;
     this.#ask = ask;
     this.#uploading = uploading;
-    this.#movesAgain = movesAgain;
+    this.#host = host;
   }
 
   #of(machine: string | undefined): InputAnswers {
     const known = this.#answers.get(machine);
     if (known !== undefined) return known;
     const ask = (queued: boolean): Promise<unknown> => this.#ask(queued, machine);
-    const moves = (long: boolean): void => this.#movesAgain?.(machine, long);
-    const answers =
-      machine === undefined
-        ? new InputAnswers(ask, this.#uploading, this.#everyKey, moves)
-        : new InputAnswers(ask, this.#uploading, false, moves, (news) => {
-            for (const listener of listeners) listener(this, machine, news);
-          });
+    const host = this.#host?.(machine) ?? NO_CLOCK;
+    const own = machine === undefined;
+    const tell = (news: AnswerNews): void => {
+      if (own) this.#hush(news === "silent");
+      for (const listener of listeners) listener(this, machine, news);
+    };
+    const answers = new InputAnswers(ask, this.#uploading, own && this.#everyKey, host, tell, own);
     this.#answers.set(machine, answers);
     return answers;
+  }
+
+  /**
+   * Whether nothing at all has come from the page's own core for as long as a key may take, with one unanswered there
+   * (#5149). The line itself is given up much later, so until then this alone says that it does not answer.
+   */
+  get silent(): boolean {
+    return this.#silent;
+  }
+
+  #hush(silent: boolean): void {
+    if (silent === this.#silent) return;
+    this.#silent = silent;
+    for (const changed of hushed) changed();
   }
 
   /** How many keys and pastes were written so far. */
@@ -113,6 +131,16 @@ export class SessionInput {
     this.#of(undefined).arrivedTo(inputs);
   }
 
+  /** Whether something large may be on its way to that core: an answer from behind it says nothing about the line. */
+  behindLarge(machine: string | undefined): boolean {
+    return this.#uploading() || this.#of(machine).behindLarge;
+  }
+
+  /** Asks that core at once, and tells whether the last input written for it came by itself (InputAnswers.cameAlone). */
+  cameAlone(machine: string | undefined): Promise<boolean> {
+    return this.#of(machine).cameAlone();
+  }
+
   /** Asks that core at once behind what was written for it (InputAnswers.askNow). */
   askNow(machine: string | undefined): Promise<boolean> {
     return this.#of(machine).askNow();
@@ -121,24 +149,38 @@ export class SessionInput {
   /** Runs `write`, and notes the records it sent as input of this kind from that moment. */
   write(
     write: (between: () => void) => boolean,
-    { kind, at, lineBegun, machine }: Pick<Written, "kind" | "at" | "lineBegun"> & { readonly machine?: string },
+    {
+      kind,
+      at,
+      lineBegun,
+      blank,
+      machine,
+    }: Pick<Written, "kind" | "at" | "lineBegun"> & {
+      readonly blank?: boolean;
+      readonly machine?: string;
+    },
     { notSent, late }: InputNotices,
   ): boolean {
     // Nobody is told about these, and a session is not ended for them.
     if (kind === "pointer" || kind === "answer") return write(() => undefined);
     const first = this.#sent();
     const answers = this.#of(machine);
-    const written = write(answers.between);
+    let large = false;
+    const written = write(() => {
+      large = true;
+      answers.between();
+    });
     if (this.#sent() > first) this.#written.push({ first, last: this.#sent() - 1, kind, at, lineBegun, notSent });
     if (this.#written.length > KEPT) this.#written.shift();
     if (!written) return false;
     this.#inputs += 1;
-    answers.wrote(this.#inputs, { kind, last: this.#sent() - 1, late });
+    answers.wrote(this.#inputs, { kind, large, blank, last: this.#sent() - 1, late });
     return true;
   }
 
   /** The line under the session is gone. */
   lineLost(): void {
+    this.#hush(false);
     for (const answers of this.#answers.values()) answers.lineLost();
   }
 
@@ -149,6 +191,7 @@ export class SessionInput {
 
   /** Something came from the core, an echo perhaps: a question the browser's timers have held back goes out behind it. */
   heard(): void {
+    this.#hush(false);
     for (const answers of this.#answers.values()) answers.heard();
   }
 
@@ -180,9 +223,16 @@ export class SessionInput {
 /** The input written into each connection the store has opened. */
 export const sessionInput = new WeakMap<HcConnection, SessionInput>();
 
-type Listener = (input: SessionInput, machine: string, news: AnswerNews) => void;
+const hushed = new Set<() => void>();
+/** Tells when `silent` changes, on every connection. */
+export function watchSilence(changed: () => void): () => void {
+  hushed.add(changed);
+  return () => hushed.delete(changed);
+}
+
+type Listener = (input: SessionInput, machine: string | undefined, news: AnswerNews) => void;
 const listeners = new Set<Listener>();
-/** Tells what other machines answer to the questions behind the input written for them, on every connection. */
+/** Tells what each machine answers to the questions behind the input written for it, on every connection. */
 export function watchAnswers(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

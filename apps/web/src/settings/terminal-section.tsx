@@ -24,7 +24,7 @@ import {
 } from "../terminal/line-loading-limit.ts";
 import { KeyControl } from "./terminal-control.tsx";
 import { ImportExport } from "./terminal-import.tsx";
-import { sectionStackClass } from "./row-classes.ts";
+import { sectionStackClass } from "../appearance/row-classes.ts";
 import { SettingsToolbar, Subgroup } from "./settings-layout.tsx";
 
 const GROUPS: readonly Group[] = ["font", "cursor", "colors", "spacing", "behavior"];

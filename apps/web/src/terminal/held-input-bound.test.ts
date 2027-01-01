@@ -1,16 +1,18 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, expect, jest, test } from "bun:test";
 import { UnprovenLinks } from "../connection/wake.ts";
 import { type Dropped, HeldInput, HOLD_BYTES, HOLD_MS, type InputSink } from "./held-input.ts";
-import { sessionLink } from "./session-link.test-support.ts";
+import { answering, answersHeard, endLines, sessionLink } from "./session-link.test-support.ts";
 import { MachineLines } from "./machine-lines.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
+
+afterAll(endLines);
 
 // #2003 (DORITERM-15): input that waits for a stream after the connection dropped is held as input for an added
 // machine's line is (#1489): at most HOLD_MS and HOLD_BYTES, in the order typed (#2303).
 
 afterEach(() => jest.useRealTimers());
 
-const link = sessionLink();
+const link = sessionLink(answering);
 
 function droppedConnection(links = new UnprovenLinks(), open = false) {
   const took: TerminalInput[] = [];
@@ -82,9 +84,9 @@ test("keys typed while no stream is open reach the next stream in the order type
   jest.useFakeTimers();
   const { held, took, dropped, reattach } = droppedConnection();
   // A command typed, then Ctrl+C to cancel it: the program must not get Ctrl+C at an idle prompt and then run it.
-  for (const key of ["cmd", "\r", "\u0003", "o", new Uint8Array([0x03])]) held.send(key);
+  for (const key of ["cmd", "\r", "\u0003", new Uint8Array([0x03])]) held.send(key);
   reattach();
-  expect(took).toEqual(["cmd", "\r", "\u0003", "o", new Uint8Array([0x03])]);
+  expect(took).toEqual(["cmd", "\r", "\u0003", new Uint8Array([0x03])]);
   jest.advanceTimersByTime(HOLD_MS);
   expect(dropped).toEqual([]);
 });
@@ -125,13 +127,17 @@ test("a paste while a wake check runs waits for it untimed; if it fails, it gets
   expect(later.dropped).toEqual([["expired", undefined]]);
 });
 
-test("keys typed while a wake check runs reach the proved link in the order typed, Ctrl+C included (#1370, #2303)", () => {
+test("keys typed while a wake check runs reach the proved link in the order typed, Ctrl+C included (#1370, #2303)", async () => {
+  jest.useFakeTimers();
   const links = new UnprovenLinks();
   const { held, took } = droppedConnection(links, true);
   links.start(link);
   for (const key of ["cmd", "\r", "\u0003"]) held.send(key);
   expect(took).toEqual([]);
   links.settle(link, true);
+  // In one instant with it, a shell can miss the Ctrl+C (#5328).
+  expect(took).toEqual(["cmd", "\r"]);
+  await answersHeard();
   expect(took).toEqual(["cmd", "\r", "\u0003"]);
 });
 

@@ -1,11 +1,10 @@
 import type { HcConnection, StreamClose, TerminalStream } from "@doriface/client";
-import { LATE_INPUT_REASON } from "@doriface/protocol";
+import { LATE_INPUT_REASON, machineOf } from "@doriface/protocol";
 import { useCommittedRef, useToastManager } from "@doriface/ui";
 import type { TerminalHandle, WTerm } from "@wterm/react";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { hostClocks } from "../connection/host-clock.ts";
 import { unprovenLinks } from "../connection/wake.ts";
-import { machineOf } from "../workspace/model.ts";
 import { type Dropped, type HeldEntry, HeldInput, HOLD_MS, type InputSink, streamSink } from "./held-input.ts";
 import { inputOrder } from "./input-order.ts";
 import { machineLines } from "./machine-lines.ts";
@@ -29,7 +28,7 @@ export interface TerminalInputPath {
   /** What waited is gone unwritten (HeldInput.lost). */
   readonly lost: HeldInput["lost"];
   /**
-   * The terminal's own answers to a program (query replies, focus reports), as the renderer marks them: sent in order
+   * The terminal's own answers to a program (query replies), as the renderer marks them: sent in order
    * with what is typed, as is, and never taken for the person typing (#2794).
    */
   readonly answered: (data: string) => void;
@@ -168,6 +167,7 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     doubt: () => held.ended(),
     renew: () => stream.current?.retireForReconnect(),
     unanswered: () => held.unanswered,
+    unansweredKey: () => held.unansweredKey,
   }));
   useEffect(() => {
     const stop = held.watch();

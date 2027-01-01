@@ -6,9 +6,50 @@ export const CANCEL = { key: "esc", label: "Cancel" } as const;
 export const ASKED = /^❯ /;
 export const DIALOG_TOP = /^\s*─{10,}$/;
 export const CHECKBOX = /^\[(.)\]\s+(.*)$/;
-export const PERMISSION_FOOTER = /\bEsc to cancel\b/;
+export const CANCELS = /\besc to cancel\b/i;
+const PERMISSION_HINTS = new Set(["esc to cancel", "tab to amend", "ctrl+e to explain", "enter to confirm"]);
+const REPORT_HINT = " to report unwanted prompt";
+/**
+ * One key as Claude Code names it in `keybindings.json`: strokes with a space between them, each a character or a named
+ * key behind its modifiers, "ctrl+x r". A word that is no key's name does not fit.
+ */
+const KEY = (() => {
+  const modifier = "(?:ctrl|control|shift|alt|opt|option|meta|cmd|command|super|win)";
+  const named =
+    "(?:esc|escape|enter|return|tab|space|backspace|delete|up|down|left|right|home|end|pageup|pagedown|wheelup|wheeldown|f\\d{1,2})";
+  const stroke = `(?:${modifier}\\+)*(?:${named}|[^\\s\\p{C}·])`;
+  return new RegExp(`^${stroke}(?: ${stroke})*$`, "iu");
+})();
+/** The hint to report a question is drawn with the key the person gave that action (#5696): any key, the same words. */
+const permissionHint = (hint: string): boolean =>
+  PERMISSION_HINTS.has(hint) || (hint.endsWith(REPORT_HINT) && KEY.test(hint.slice(0, -REPORT_HINT.length)));
+/**
+ * A permission dialog's last line, in every form a version of Claude Code is known to draw: "Esc to cancel · Tab to amend"
+ * up to 2.1.337, "Tab to amend · Esc to cancel" in 2.1.339 and 2.1.340, "tab to amend · esc to cancel" from 2.1.341 on,
+ * in 2.1.356 also with "ctrl+x r to report unwanted prompt" between them, or another key in place of "ctrl+x r".
+ * A line with any other word on it is not that line, and the dialog is not read: a new form is added here once its
+ * screen is recorded beside the others (testing/claude-screens).
+ */
+export const permissionFooter = (line: string): boolean => knownHints(line, { has: permissionHint });
+
+/** Whether a dialog's last line names its cancel and nothing but `known` keys, whatever their first letter's case. */
+export function knownHints(line: string, known: Pick<ReadonlySet<string>, "has">): boolean {
+  const hints = line
+    .trim()
+    .split(" · ")
+    .map((hint) => `${hint.charAt(0).toLowerCase()}${hint.slice(1)}`);
+  return hints.includes("esc to cancel") && hints.every((hint) => known.has(hint));
+}
+
+/** What Claude Code draws in a dialog's lower edge when it left out the top for want of rows: "↑ 11 more lines". */
+const CUT_TOP = /^\s*↑ \d+ more lines?$/;
+/** Whether the agent itself left out the top of the dialog at the bottom of the screen: what is drawn is not all of it. */
+export function cutAtTop(lines: readonly string[]): boolean {
+  const bottom = aboveBlank(lines, lines.length);
+  return [bottom, aboveBlank(lines, bottom)].some((at) => CUT_TOP.test(lines[at] ?? ""));
+}
 /** How far below its question line a dialog's footer can be: its option rows, wrapped or not. */
-export const DIALOG_ROWS = 16;
+export const DIALOG_ROWS = 40;
 
 /** The first row above `at` that is not blank, or -1. */
 export const aboveBlank = (lines: readonly string[], at: number) =>

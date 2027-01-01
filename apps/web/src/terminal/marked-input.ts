@@ -34,6 +34,8 @@ export interface MarkedInputEvents {
   readonly renew: () => void;
   /** Whether the person's last input here has no answer yet. */
   readonly unanswered: () => boolean;
+  /** Whether their last key has none. */
+  readonly unansweredKey: () => boolean;
 }
 
 /** A line taken for dead is asked this often while something waits for it. */
@@ -50,6 +52,9 @@ const encoder = new TextEncoder();
  * For a terminal on another machine it also says when that line broke or fell silent, which the page's own connection
  * does not show: the core dials a new line within milliseconds, so machine.list may say "connected" throughout. It drops
  * the keys that were on the old line, and those that come before it has reattached the viewer.
+ *
+ * On the computer the page is connected to a line falls silent as well (#5149). There it is kept: what was written comes
+ * late or is refused, and what is typed behind it waits here for the answer, so that none of it gets old on the line.
  */
 export class MarkedInput {
   readonly #clocks: HostClocks;
@@ -63,6 +68,8 @@ export class MarkedInput {
    */
   #dead: { readonly stream: Stream; readonly why: "lost" | "silent" } | null = null;
 
+  /** Looks again at a silence that was not believed. */
+  #again: ReturnType<typeof setTimeout> | undefined;
   /** When a dead line was asked last (`performance.now()`). */
   #askedDeadAt = Number.NEGATIVE_INFINITY;
 
@@ -83,6 +90,11 @@ export class MarkedInput {
     return this.#machine();
   }
 
+  /** Whether the host the terminal runs behind keeps a signal key apart from the input around it. */
+  get keepsApart(): boolean {
+    return this.#clock().keepsApart;
+  }
+
   /** Whether typed input can go now; if not, asks for what is missing. */
   ready(): boolean {
     if (this.#dead !== null && this.#dead.stream === this.#stream()) {
@@ -94,11 +106,6 @@ export class MarkedInput {
     if (own.time === undefined) own.ask();
     else this.#clocks.of(this.#connection(), undefined).ask();
     return false;
-  }
-
-  /** Whether a host may judge the age of what is typed, and refuse it: not known while its clock is asked anew. */
-  get judged(): boolean {
-    return this.#time() !== null;
   }
 
   /** A stream has opened: its output tells of the machine's line. */
@@ -189,6 +196,7 @@ export class MarkedInput {
     return () => {
       clocks();
       answers();
+      clearTimeout(this.#again);
       const [connection, machine] = [this.#connection(), this.machine];
       const session = sessionInput.get(connection);
       if (machine === undefined || session === undefined || !events.unanswered()) return;
@@ -204,34 +212,46 @@ export class MarkedInput {
 
   #askDead(): void {
     const now = performance.now();
-    if (now - this.#askedDeadAt < DEAD_ASK_MS) return;
+    // The question that found the page's own line silent is still on it, and has its answer as soon as any other.
+    if (this.machine === undefined || now - this.#askedDeadAt < DEAD_ASK_MS) return;
     this.#askedDeadAt = now;
     void sessionInput.get(this.#connection())?.askNow(this.machine);
   }
 
-  #heard(news: AnswerNews, { go, doubt, renew }: MarkedInputEvents): void {
+  #heard(news: AnswerNews, events: MarkedInputEvents): void {
+    const { go, doubt, renew } = events;
     const stream = this.#stream();
+    const own = this.machine === undefined;
+    clearTimeout(this.#again);
     if (news === "answered") {
       const dead = this.#dead?.stream;
       if (dead === undefined) return;
       this.#dead = null;
-      if (dead === stream) renew();
+      if (dead === stream) (own ? go : renew)();
       return;
     }
     if (news === "silent") {
-      if (stream === null || this.#moves(stream)) return;
+      if (stream === null || this.#connection().uploading) return;
+      if (this.#prints(stream)) {
+        // Output from just after the question disproves it only for now: the next word of a silence is 10 s away.
+        this.#again = setTimeout(() => this.#heard("silent", events), DEAD_ASK_MS);
+        return;
+      }
       this.#dead = { stream, why: "silent" };
-      this.#clock().forget();
+      // The page's own is asked again as the line goes on (HostWatch.movesAgain).
+      if (!own) this.#clock().forget();
     }
+    // The end of the page's own connection tells by itself, and until then a paste still arrives whole.
+    if (own && (news === "failed" || !events.unansweredKey())) return;
     doubt();
     // What waits tries again, and with that asks again.
     if (news === "failed" && this.#dead?.stream === stream) setTimeout(go, DEAD_ASK_MS);
   }
 
-  /** The answer takes long, but the line is not silent: output comes, or a file is on its way. */
-  #moves(stream: Stream): boolean {
+  /** The answer takes long, but the line is not silent: output comes. */
+  #prints(stream: Stream): boolean {
     const here = this.#streams.get(stream);
-    return here === undefined || this.#connection().uploading || here.heardAt > performance.now() - KEY_LATE_MS;
+    return here === undefined || here.heardAt > performance.now() - KEY_LATE_MS;
   }
 
   #there({ nth }: Pick<Sent, "nth">): boolean {

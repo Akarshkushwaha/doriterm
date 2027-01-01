@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import { ContextMenu } from "@doriface/ui";
 import { SquareTerminal } from "lucide-react";
@@ -5,11 +6,11 @@ import type { ReactNode } from "react";
 import { ApprovalOverlay } from "../approval/approval-overlay.tsx";
 import { RegionBoundary } from "../crash/region-boundary.tsx";
 import { useTerminal } from "../roster/use-terminal.ts";
-import type { TerminalEnd } from "../terminal/terminal-end.ts";
+import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import type { TerminalPort } from "../terminal/terminal-port.ts";
 import { TerminalView } from "../terminal/terminal-view.tsx";
 import { KeepScreenOffline } from "./machine-offline.tsx";
-import { machineOf, type Session, terminalTitle } from "./model.ts";
+import { type Session, terminalTitle } from "./model.ts";
 import { picksPane } from "./pane-focus.ts";
 import { PaneFrame, type PaneDriver, type PaneFrameActions } from "./pane-frame.tsx";
 import { SessionMenuItems, useSessionMenuFocus } from "./session-menu.tsx";
@@ -25,7 +26,7 @@ export interface PaneProps extends PaneFrameActions {
   /** True when the tab holds more than one pane: unfocused-split-opacity dims only those, and each gets a header. */
   readonly split: boolean;
   readonly onFocus: () => void;
-  readonly onEnd: (address: string, end: TerminalEnd, started: boolean) => void;
+  readonly onEnd: (address: string, end: TerminalEnd, started: boolean, facts?: TerminalEndFacts) => void;
   /** The view showed that its program had already ended when it attached: there is no terminal left to type into. */
   readonly onEnded: (address: string, pid: number | null) => void;
   /** The view's input path, for input from outside the pane (dictation); null once the view unmounts. */

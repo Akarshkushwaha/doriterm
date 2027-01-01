@@ -6,6 +6,8 @@ export interface ConnectionNotice {
   readonly label: string;
   /** The whole sentence: a tooltip, or the phone terminal's notice line. */
   readonly detail: string;
+  /** Why it is not back yet, once that is known: a screen reader says it (HeardReason), while `detail` waits to be opened. */
+  readonly why: string | null;
   /** Offline waits on the network, not on a timer: a still glyph, not a spinner. */
   readonly offline: boolean;
 }
@@ -24,6 +26,13 @@ export const notConnectedTo = (host: string): string => (host === "" ? "Not conn
 export function reconnectingLabel(machine: string, seconds: number | null): string {
   const to = machine === "" ? "" : ` to ${machine}`;
   return seconds === null ? `Reconnecting${to}…` : `Reconnecting${to} in ${seconds} s`;
+}
+
+/** Said while the line looks open and nothing has come back for 10 s (KEY_LATE_MS) after something was typed (#5149). */
+export function noAnswer(machine: string): ConnectionNotice {
+  const label = machine === "" ? "No answer" : `No answer from ${machine}`;
+  const detail = `${label} for 10 seconds. What you typed may arrive late, or not at all.`;
+  return { label, detail, why: null, offline: false };
 }
 
 /** Connected is the open session's baseline only while no notice (Reconnecting, Offline) applies. */

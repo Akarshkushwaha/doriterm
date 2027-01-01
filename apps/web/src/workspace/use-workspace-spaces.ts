@@ -1,13 +1,13 @@
+import { useSteady, useStableCallback } from "@doriface/ui";
 import { inspectorOf, readUiDoc, withInspector } from "@doriface/protocol/panels";
 import { spaceIdOfKey } from "../layout/view.ts";
 import { useCallback, useEffect, useMemo } from "react";
 import { nextAfterClosing, phoneSpaces } from "./phone-space-rows.ts";
 import { spacesInOrder } from "./sidebar-model.ts";
-import { findTerminal } from "./layout-model.ts";
-import { liveTabs, spaceOfAddress, type ListedSpace, type Session } from "./model.ts";
+import { findTerminal, tabInstance } from "../layout/layout-model.ts";
+import { liveTabs, spaceOfAddress, type Session } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { useSpaceMove } from "./space-order.ts";
-import { useSteady } from "./steady.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { TabClosing } from "./use-tab-closing.ts";
 
@@ -123,8 +123,8 @@ export function phoneTabClose(
       const closingPanes = found.tab.panes.flatMap((pane) => (pane.address === null ? [] : [pane.address]));
       const space = spaceOfAddress(spaces, open);
       const next = space === undefined ? null : nextAfterClosing(liveTabs(space, sessions), closingPanes);
-      afterClose.current = { key: found.tab.key, leave: () => phone.leave(next) };
+      afterClose.current = { key: tabInstance(found.tab), leave: () => phone.leave(next) };
     }
-    closeTab(found.tab.key);
+    closeTab(tabInstance(found.tab));
   };
 }

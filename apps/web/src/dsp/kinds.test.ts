@@ -5,6 +5,8 @@ import {
   groupTurnChildren,
   isGfmTableHead,
   isTableSeparatorRow,
+  readableArgs,
+  spaceTurnSections,
   tableColumnAlign,
   tableRowCells,
 } from "./kinds.tsx";
@@ -55,6 +57,43 @@ describe("groupTurnChildren", () => {
       { kind: "aside", nodes: [tool1] },
       { kind: "message", node: question },
       { kind: "aside", nodes: [tool2] },
+    ]);
+  });
+});
+
+const replyNode = (id: string, text: string, thinks: boolean): DspNode => ({
+  ...node(id, "reply"),
+  c: [...(thinks ? [node(`${id}/th`, "thought")] : []), { id: `${id}/t`, k: "md", p: { text }, c: [] }],
+});
+
+const spacing = (children: readonly DspNode[]): readonly (readonly [string | undefined, boolean])[] =>
+  spaceTurnSections(groupTurnChildren(children)).map(({ section, tight }) => [
+    section.kind === "message" ? section.node.id : section.nodes[0]?.id,
+    tight,
+  ]);
+
+describe("spaceTurnSections", () => {
+  test("sets tool-call and thought lines tight against each other, and keeps the gap around text", () => {
+    const turn = [
+      node("u", "prompt"),
+      replyNode("a1", "", true),
+      node("t1"),
+      replyNode("a2", "Done", true),
+      node("t2"),
+    ];
+    expect(spacing(turn)).toEqual([
+      ["u", false],
+      ["a1", false],
+      ["t1", true],
+      ["a2", true],
+      ["t2", false],
+    ]);
+  });
+
+  test("leaves out a reply that draws nothing, so the tool calls around it stay tight", () => {
+    expect(spacing([node("t1"), replyNode("a", "", false), node("t2")])).toEqual([
+      ["t1", false],
+      ["t2", true],
     ]);
   });
 });
@@ -115,5 +154,24 @@ describe("buttonTooltip", () => {
     expect(buttonTooltip({ text: "Save", keys: ["cmd", "enter"] }, ["⌘", "⏎"])).toBe("Save  ⌘+⏎");
     expect(buttonTooltip({ text: "Save", disabled: true }, [])).toBeUndefined();
     expect(buttonTooltip({ text: "Save" }, [])).toBeUndefined();
+  });
+});
+
+describe("readableArgs", () => {
+  test("puts a many-line argument on its own lines and leaves the other values as JSON", () => {
+    const args = { code: 'say("x");\nstop();', path: "C:\\new", edits: [{ oldText: "一\n二" }] };
+    expect(readableArgs(JSON.stringify(args, null, 2)).split("\n")).toEqual([
+      "{",
+      '  "code": "say("x");',
+      'stop();",',
+      String.raw`  "path": "C:\\new",`,
+      '  "edits": [',
+      "    {",
+      '      "oldText": "一',
+      '二"',
+      "    }",
+      "  ]",
+      "}",
+    ]);
   });
 });

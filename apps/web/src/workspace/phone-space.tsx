@@ -1,22 +1,23 @@
 import { useLines } from "../roster/line-wait.ts";
 import type { HcConnection } from "@doriface/client";
-import { Button, ScrollArea } from "@doriface/ui";
+import { Button, ScrollArea, useNow } from "@doriface/ui";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptySpace } from "./empty-space.tsx";
-import type { ListedSpace, Session } from "./model.ts";
+import type { Session } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { useShown } from "./use-shown.ts";
-import type { PhoneSection } from "./phone-route.ts";
+import type { PhoneSection } from "../layout/phone-route.ts";
 import { spaceSummary, spaceTabRows } from "./phone-space-rows.ts";
 import { TabMap } from "./phone-tab-map.tsx";
-import { keepPanes, shapeKey, shapePanes, type TabShape } from "./tab-shape.ts";
+import { keepPanes, shapeKey, shapePanes, type TabShape } from "../layout/tab-shape.ts";
 import { usePaneTails } from "./use-pane-tails.ts";
 import { QuietBusy } from "../terminal/quiet-busy.tsx";
 import { TerminalsLoadError } from "./terminals-load-error.tsx";
+import { EndedLine } from "./ended-line.tsx";
 import { ConnectionLine } from "./reconnect-status.tsx";
 import { useSpaceClosing } from "./space-close-context.ts";
-import { PushedScreen } from "./pushed-screen.tsx";
-import { useNow } from "./use-now.ts";
+import { PushedScreen } from "../transitions/pushed-screen.tsx";
 import { useKeptScroll } from "./kept-scroll.ts";
 import { NotNowLine } from "./not-now-line.tsx";
 
@@ -78,7 +79,7 @@ export function PhoneSpace(props: PhoneSpaceProps) {
   );
   // A space whose layout takes no edits can take no new tab and no close: both wait, with why, and come back by
   // themselves (#2455). While the line is down New tab says the line's reason, and nothing is written of a short drop.
-  const refused = closing.refusal(space.id);
+  const refused = closing.refusal(space.id, space.spot);
   const line = useLines().of(space.machine ?? null);
   const waiting = line === null ? refused : line.looksOff ? line.why : null;
   // Back from a terminal opened here mounts this screen anew: its tabs come back where they were (#1553).
@@ -170,6 +171,7 @@ function SpaceFrame(props: {
         <div className="flex min-w-0 flex-1 flex-col py-1">{props.title}</div>
       </header>
       <ConnectionLine />
+      <EndedLine />
       <main className="flex min-h-0 flex-1 flex-col">{props.children}</main>
     </PushedScreen>
   );

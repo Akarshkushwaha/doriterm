@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
+import { WIRE_TERMS } from "./wire-terms.ts";
 
 const HC_SOCKET = /\/v1\/hc$/;
-const WIRE_TERMS = /\(\d{4}\)|socket|handshake|relay|closed with/i;
 
 test.describe("the screen shown while this device cannot reach its host", () => {
   for (const [code, reason, words] of [
@@ -11,8 +11,8 @@ test.describe("the screen shown while this device cannot reach its host", () => 
   ] as const) {
     test(`a ${code} close reads as plain words, and the workspace comes back by itself`, async ({ page }) => {
       let offline = true;
-      await page.routeWebSocket(HC_SOCKET, (ws) => {
-        if (offline) ws.close({ code, reason });
+      await page.routeWebSocket(HC_SOCKET, async (ws) => {
+        if (offline) await ws.close({ code, reason });
         else ws.connectToServer();
       });
       await page.goto("/");

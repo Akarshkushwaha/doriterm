@@ -1,6 +1,13 @@
 import type { HcConnection } from "@doriface/client";
 import type { HcEvent } from "@doriface/protocol";
-import { type DocState, LAYOUT_DOC, ORDER_DOC, PINS_DOC, readPinsDocument } from "@doriface/protocol/layout";
+import {
+  type DocCalls,
+  type DocState,
+  LAYOUT_DOC,
+  ORDER_DOC,
+  PINS_DOC,
+  readPinsDocument,
+} from "@doriface/protocol/layout";
 import { readUiDocument, UI_DOC } from "@doriface/protocol/panels";
 import { machineKey } from "./machine-entries.ts";
 import type { RosterChange } from "./changes.ts";
@@ -126,42 +133,36 @@ export class Roster {
       () => call("machine.list"),
       (read, changes) => {
         this.#snapshot = { ...this.#snapshot, machines: read };
-        for (const docs of this.#perMachine().values()) docs.sync(this.#wanted(), false);
-        this.order.sync(this.#wanted(), false, read.listed > 0);
+        this.#sync(false);
         this.#replayUnheard();
         this.#emit();
         for (const change of changes) for (const listener of this.#changes) listener(change);
       },
       options.now,
     );
+    const calls = (name: string): DocCalls => docCalls({ call }, () => this.machines.read.views, name);
+    const landed = (): void => {
+      this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
+      this.#emit();
+    };
     this.docs = new LayoutDocs(
-      docCalls({ call }, () => this.machines.read.views),
+      calls(LAYOUT_DOC),
       (changes) => {
-        this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
-        this.#emit();
+        landed();
         for (const change of changes) for (const listener of this.#changes) listener(change);
       },
       { name: `${connection.hello.core.id}.${LAYOUT_DOC}`, reading, schedule },
     );
-    this.pins = new LayoutDocs(
-      docCalls({ call }, () => this.machines.read.views, PINS_DOC),
-      () => {
-        this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
-        this.#emit();
-      },
-      { name: `${connection.hello.core.id}.${PINS_DOC}`, read: readPinsDocument, reading, schedule },
-    );
-    this.ui = new LayoutDocs(
-      docCalls({ call }, () => this.machines.read.views, UI_DOC),
-      () => {
-        this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
-        this.#emit();
-      },
-      // Its unsaved edits are not kept: a grant's names where this page listens, which the next page does not (#3207).
-      { read: readUiDocument, reading, schedule },
-    );
+    this.pins = new LayoutDocs(calls(PINS_DOC), landed, {
+      name: `${connection.hello.core.id}.${PINS_DOC}`,
+      read: readPinsDocument,
+      reading,
+      schedule,
+    });
+    // Its unsaved edits are not kept: a grant's names where this page listens, which the next page does not (#3207).
+    this.ui = new LayoutDocs(calls(UI_DOC), landed, { read: readUiDocument, reading, schedule });
     this.order = new SharedOrder(
-      docCalls({ call }, () => this.machines.read.views, ORDER_DOC),
+      calls(ORDER_DOC),
       (state) => {
         this.#snapshot = { ...this.#snapshot, order: state };
         this.#emit();
@@ -276,6 +277,7 @@ export class Roster {
         gap: () => this.#gap(),
       },
       this.#options.schedule,
+      this.#known,
     );
     feed.start();
     return feed;
@@ -284,9 +286,12 @@ export class Roster {
   // The snapshot keeps old titles until the shape changes. Compare with the last state of that same shape
   // instead: it still shares unchanged entries with the next update, even after every title has changed.
   #compared: TerminalsState = NO_TERMINALS;
+  /** The terminals as last heard of on any connection, which the next one's feed starts from. */
+  #known: TerminalMap = new Map();
 
   #terminals(state: TerminalsState, byAddress: TerminalMap): void {
     this.live.publish(state, byAddress);
+    this.#known = byAddress;
     const unchanged = sameShape(this.#compared, state);
     this.#compared = state;
     if (unchanged) return;
@@ -305,13 +310,9 @@ export class Roster {
     const { name, version } = event.data;
     for (const listener of this.#docHeard) listener(machine, name, version);
     const id = machine === null ? null : this.machines.read.views.find((view) => view.name === machine)?.id;
-    if (name === ORDER_DOC) {
-      if (id !== undefined && this.order.holds(id)) return this.order.heard(id, version);
-    } else {
-      const docs = this.#perMachine().get(name);
-      if (docs === undefined) return;
-      if (id !== undefined && docs.live(id) !== undefined) return docs.heard(id, version);
-    }
+    const docs = this.#perMachine().get(name);
+    if (docs === undefined) return;
+    if (id !== undefined && docs.live(id) !== undefined) return docs.heard(id, version);
     // The list is behind this event: the machine is unlisted, listed under an old name, or not connected yet, so no
     // document of its is held. Keep what was heard by the name hc used and read the list again; the answer replays it.
     if (machine === null) return;
@@ -325,7 +326,15 @@ export class Roster {
       [LAYOUT_DOC, this.docs],
       [PINS_DOC, this.pins],
       [UI_DOC, this.ui],
+      [ORDER_DOC, this.order.docs],
     ]);
+  }
+
+  /** Holds the documents of every machine connected now; after a gap (`reread`) the held ones are read again. */
+  #sync(reread: boolean): void {
+    const wanted = this.#wanted();
+    for (const docs of [this.docs, this.pins, this.ui]) docs.sync(wanted, reread);
+    this.order.sync(wanted, reread, this.machines.read.listed > 0);
   }
 
   /** Each event the list was behind, now that a list carries its machine's name and that machine's documents are held. */
@@ -334,24 +343,18 @@ export class Roster {
       const id = this.machines.read.views.find((view) => view.name === name)?.id;
       if (id === undefined) continue;
       const owed = [...heard].map(([doc, version]) => ({
-        live: doc === ORDER_DOC ? this.order.holds(id) : this.#perMachine().get(doc)?.live(id) !== undefined,
-        doc,
+        live: this.#perMachine().get(doc)?.live(id),
         version,
       }));
-      for (const { live, doc, version } of owed) {
-        if (!live) continue;
-        if (doc === ORDER_DOC) this.order.heard(id, version);
-        else void this.#perMachine().get(doc)?.live(id)?.heard(version);
-      }
-      if (owed.every(({ live }) => live)) this.#unheard.delete(name);
+      for (const { live, version } of owed) void live?.heard(version);
+      if (owed.every(({ live }) => live !== undefined)) this.#unheard.delete(name);
     }
   }
 
   #gap(): void {
     // A gap reads every held document again, so nothing heard before it is still owed.
     this.#unheard.clear();
-    for (const docs of this.#perMachine().values()) docs.sync(this.#wanted(), true);
-    this.order.sync(this.#wanted(), true, this.machines.read.listed > 0);
+    this.#sync(true);
     void this.machines.refresh();
     for (const listener of this.#gaps) listener();
   }

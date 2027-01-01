@@ -6,7 +6,7 @@
  */
 import { join } from "node:path";
 import type { HcConnection, TerminalStream } from "@doriface/client";
-import { eventAddress, type HcEvent, type Terminal } from "@doriface/protocol";
+import { eventAddress, type HcEvent, openedByAgent, type Terminal } from "@doriface/protocol";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "../mesh/hc-machines.ts";
 import { takeReport } from "./intake.ts";
 import { Osc7577Scanner } from "./osc7577.ts";
@@ -19,6 +19,8 @@ import type { RunStarted } from "./run-tokens.ts";
 const FINAL: ReadonlySet<string> = new Set(["exited", "killed"]);
 /** How long an owner may be gone before its record goes: one that exited as the terminal ended still resumes. */
 export const OWNER_EXIT_GRACE_MS = 2_000;
+/** A line that closes this soon after it answered for a client had a core that was ending: the watch looks again. */
+const LAST_ANSWER_MS = 2_000;
 
 export interface ResumeWatchOptions {
   readonly core: HcTarget;
@@ -53,10 +55,14 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
   const uid = process.getuid?.() ?? -1;
   const store = ResumeStore.open(join(options.stateDir, "resume"));
   const streams = new Map<string, TerminalStream>();
+  /** Terminals whose observe attach is currently in flight, preventing duplicate streams on concurrent observe calls. */
+  const attaching = new Set<string>();
   /** Each live terminal's first process, so a report's pid can be placed inside it. */
   const roots = new Map<string, number | undefined>();
   /** Reports are taken one after another per terminal: a later one never overtakes an earlier one. */
   const queues = new Map<string, Promise<unknown>>();
+  /** The terminals tracked by this host and not yet looked at. One from an earlier host's file is never among them. */
+  const unseen = new Set<string>();
   /** When each record's owner was first seen gone. */
   const gone = new Map<string, number>();
   let open: HcConnection | undefined;
@@ -75,32 +81,53 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
     streams.get(address)?.close();
     streams.delete(address);
     roots.delete(address);
+    queues.delete(address);
     gone.delete(address);
+    unseen.delete(address);
     store.forget(address);
   };
 
   const observe = async (connection: HcConnection, terminal: Terminal): Promise<void> => {
     const { address } = terminal;
-    if (streams.has(address) || store.entry(address) === undefined) return;
+    if (
+      stopped ||
+      connection.closed ||
+      streams.has(address) ||
+      attaching.has(address) ||
+      store.entry(address) === undefined
+    ) {
+      return;
+    }
+    if (unseen.delete(address)) store.opened(address, openedByAgent(terminal));
+    attaching.add(address);
+    let stream: TerminalStream;
+    try {
+      stream = await connection.attach({
+        terminal: address,
+        cols: terminal.cols,
+        rows: terminal.rows,
+        observe: true,
+      });
+    } finally {
+      attaching.delete(address);
+    }
+    if (stopped || connection.closed || store.entry(address) === undefined || streams.has(address)) {
+      stream.close();
+      return;
+    }
     roots.set(address, terminal.pid ?? undefined);
-    const stream = await connection.attach({
-      terminal: address,
-      cols: terminal.cols,
-      rows: terminal.rows,
-      observe: true,
-    });
     streams.set(address, stream);
     const scanner = new Osc7577Scanner();
     stream.onData((bytes) => {
       for (const body of scanner.feed(bytes)) {
         const deps = { store, factsOf, nowS: () => Math.floor(Date.now() / 1000), uid, log };
-        const next = (queues.get(address) ?? Promise.resolve()).then(() =>
-          takeReport(deps, address, roots.get(address), body),
-        );
-        queues.set(
-          address,
-          next.catch((error: unknown) => log(`resume: ${address}: ${String(error)}`)),
-        );
+        const next = (queues.get(address) ?? Promise.resolve())
+          .then(() => takeReport(deps, address, roots.get(address), body))
+          .catch((error: unknown) => log(`resume: ${address}: ${String(error)}`));
+        const tracked = next.finally(() => {
+          if (queues.get(address) === tracked) queues.delete(address);
+        });
+        queues.set(address, tracked);
       }
     });
     stream.onClose(() => {
@@ -154,6 +181,13 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
       if (child === next) childOpen = false;
       closed.resolve();
     });
+    // Once every listener has heard of the close, so the connection counts as closed.
+    void closed.promise.then(() => {
+      if (child !== next || performance.now() - answeredAt >= LAST_ANSWER_MS) return undefined;
+      // One answer is good for one new line: a core that comes up and falls again is not dialed over and over.
+      answeredAt = Number.NEGATIVE_INFINITY;
+      return reopen();
+    });
     child = next;
     childOpen = true;
     exited = closed.promise;
@@ -177,10 +211,13 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
 
   /** A check that the open watch still reaches its core, while one is under way. */
   let checking: Promise<void> | undefined;
+  /** When the open watch last answered such a check. */
+  let answeredAt = Number.NEGATIVE_INFINITY;
 
   /**
    * A client that connects just after the core went away can come before this watch has seen its own connection close:
    * an open watch must answer one round trip to count, else it is closed and opened again, which resumes what was lost.
+   * A core answers until its very end, so one whose line closes soon after its answer is looked for again too (#2996).
    */
   const ensure = (): Promise<void> => {
     if (stopped) return Promise.resolve();
@@ -189,7 +226,7 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
     checking ??= current
       .call("server.status")
       .then(
-        () => undefined,
+        () => void (answeredAt = performance.now()),
         () => {
           current.close();
           return reopen();
@@ -222,16 +259,21 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
     return watching.then(() => undefined);
   };
 
+  const track = (run: RunStarted): void => {
+    store.track(run.address, run);
+    unseen.add(run.address);
+  };
+
   /** Tracks a terminal started with a token and settles once its output is watched. */
   const watchRun = async (connection: HcConnection, run: RunStarted): Promise<void> => {
-    store.track(run.address, run);
+    track(run);
     await observe(connection, await connection.call("terminal.get", { terminal: run.address }));
   };
 
   const started = (run: RunStarted): void => {
     const connection = restoring ?? open;
     if (connection === undefined || connection.closed) {
-      store.track(run.address, run);
+      track(run);
       return void ensure();
     }
     watchRun(connection, run).catch((error: unknown) => log(`resume: watching ${run.address}: ${String(error)}`));
@@ -278,6 +320,8 @@ export function resumeWatch(options: ResumeWatchOptions): ResumeWatch {
       stopping.abort(new Error("the host is stopping"));
       clearInterval(timer);
       for (const stream of streams.values()) stream.close();
+      streams.clear();
+      queues.clear();
       (await watching)?.close();
       await exited;
     },

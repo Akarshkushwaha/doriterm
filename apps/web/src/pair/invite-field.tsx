@@ -2,7 +2,7 @@ import { Button, Field, Input, Notice } from "@doriface/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { connectionStore } from "../connection/store.ts";
-import { useOnline } from "../pwa/use-online.ts";
+import { useOnline } from "../device/use-online.ts";
 import { normalizeCode } from "./code.ts";
 import { parsePairingFragment, type PairingOffer } from "./fragment.ts";
 import { pasteInvite } from "./invite-handoff.ts";

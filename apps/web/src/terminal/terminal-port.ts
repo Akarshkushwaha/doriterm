@@ -5,8 +5,12 @@ import type { TerminalInput } from "./terminal-view-props.ts";
 export interface TerminalPort {
   /** The view's input path, so keys queue through a reconnect in order with typed input. */
   readonly send: (data: TerminalInput) => void;
-  /** Pastes as a clipboard paste does: bracketed when the program asked, and through clipboard-paste-protection. */
-  readonly paste: (text: string) => void;
+  /**
+   * Pastes as a clipboard paste does: bracketed when the program asked, and through clipboard-paste-protection. `after`
+   * runs once the paste has reached the program: at once, or when the person lets a held paste through, and never when
+   * they cancel it (#2773).
+   */
+  readonly paste: (text: string, after?: () => void) => void;
   /** Puts files on the terminal's machine and pastes their paths, as a pasted image does (#701). */
   readonly pasteFiles: (files: readonly File[]) => void;
   /**
@@ -27,11 +31,38 @@ export interface TerminalPort {
   readonly quiet: () => void;
 }
 
-export function pasteInto(element: HTMLElement, text: string): void {
-  const data = new DataTransfer();
-  data.setData("text/plain", text);
-  const target = element.querySelector("textarea") ?? element;
-  target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+/** What waits on a paste being dispatched: taken by a listener that holds the paste, or run as the dispatch ends. */
+const afterPastes = new WeakMap<Event, () => void>();
+
+/**
+ * Takes what waits on this paste (`TerminalPort.paste`'s `after`) off it, for a listener that holds the paste back
+ * (clipboard-paste-protection): the holder runs it once the paste is let through, and drops it with a cancelled one.
+ */
+export function takeAfterPaste(event: Event): (() => void) | undefined {
+  const after = afterPastes.get(event);
+  afterPastes.delete(event);
+  return after;
+}
+
+/**
+ * Dispatches a paste and runs `after` once it has reached the program. The renderer writes a paste it is handed before
+ * the dispatch returns, so a paste nobody held is in by then; one a listener held took `after` with it (#2773).
+ */
+export function dispatchPaste(target: EventTarget, event: Event, after?: () => void): void {
+  if (after !== undefined) afterPastes.set(event, after);
+  target.dispatchEvent(event);
+  takeAfterPaste(event)?.();
+}
+
+/** A paste of `text`. The text is set on the event's own transfer: Firefox leaves out what one it is handed holds (#5636). */
+export function pasteEvent(text: string): ClipboardEvent {
+  const event = new ClipboardEvent("paste", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+  event.clipboardData?.setData("text/plain", text);
+  return event;
+}
+
+export function pasteInto(element: HTMLElement, text: string, after?: () => void): void {
+  dispatchPaste(element.querySelector("textarea") ?? element, pasteEvent(text), after);
 }
 
 /** The renderer's own field, which @wterm/dom creates inside the terminal's element: the one a soft keyboard follows. */
@@ -47,11 +78,11 @@ const regaining = new WeakSet<EventTarget>();
 export const regainingFocus = (target: EventTarget | null): boolean => target !== null && regaining.has(target);
 
 /**
- * Whether input from the renderer is the focus report (mode 1004) its own field writes as the port lets it go and takes
- * it again: the renderer reports its field's blur and focus to the program itself, besides the view's.
+ * Whether `data` is the focus report (mode 1004) the renderer writes as its field gains or loses the focus. The core
+ * writes that report itself once the view tells it of the focus (HostSize.focus), so the renderer's own is never passed
+ * on: the program would hear each change twice (#5148).
  */
-export const isRegainingReport = (handle: RefObject<TerminalHandle | null>, data: string): boolean =>
-  (data === "\x1b[O" || data === "\x1b[I") && regainingFocus(fieldOf(handle));
+export const isFocusReport = (data: string): boolean => data === "\x1b[I" || data === "\x1b[O";
 
 /**
  * Lets the field under this terminal raise the soft keyboard, before the focus that reads it. On a surface that has one
@@ -175,11 +206,11 @@ export function portOf(
   };
   return {
     send,
-    paste: (text) => {
+    paste: (text, after) => {
       const element = handle.current?.instance?.element;
       if (element === undefined) return;
       commitComposition();
-      pasteInto(element, text);
+      pasteInto(element, text, after);
     },
     pasteFiles: (files) => {
       commitComposition();

@@ -11,6 +11,7 @@ import { missing } from "./targets.ts";
 import { list, rawOf, text, type Raw } from "./json.ts";
 import { hcAddress, type Rpc } from "./rpc.ts";
 import { terminalHandle } from "./terminal-handle.ts";
+import { isAgents } from "./shown-terminal.ts";
 import { openerOf, parseTerminal, type Opener, type Terminal } from "./terminals.ts";
 
 export type AgentStatus = "blocked" | "working" | "idle" | "done" | "unknown";
@@ -32,11 +33,33 @@ const OSC_STATES: Readonly<Record<string, AgentStatus>> = {
   idle: "idle",
 };
 
+/** All that is told of a sign-in: its words can hold a code or an address that is the person's alone. */
+export const SIGN_IN = "waits for a sign-in, which a person does in the app";
+
+/** What a program said of itself, with only `SIGN_IN` for one that waits for a sign-in. */
+export const toldBy = (said: Raw): string | undefined =>
+  text(said, "kind") === "auth" ? SIGN_IN : text(said, "msg");
+
+/** The agents whose prompts can be read from their screen. */
+const READ_ON_SCREEN: ReadonlySet<AgentKind | null> = new Set<AgentKind | null>([
+  "claude",
+  "codex",
+]);
+
+/**
+ * Whether `dt.agents.answer()` may choose an option of what this terminal asks. The screen has the last word there: a
+ * sign-in, a password, an account and a purchase stay a person's.
+ */
+export const answeredInTerminal = (raw: Raw): boolean =>
+  ["permission", "question"].includes(text(rawOf(raw["status"]), "kind") ?? "") &&
+  READ_ON_SCREEN.has(agentKind(runningOf(raw))) &&
+  isAgents(raw);
+
 export type AgentRow = {
   readonly terminal: Terminal;
   readonly kind: AgentKind | null;
   readonly status: AgentStatus;
-  /** What a blocked program said it waits on (permission, question or auth) and its words. */
+  /** What a blocked program said it waits on (permission, question or auth) and its words, but not a sign-in's. */
   readonly why: string | undefined;
   readonly message: string | undefined;
   /** The most urgent of this row and its live descendants. */
@@ -195,7 +218,7 @@ export const agentTree = (reply: unknown): readonly AgentRow[] => {
     kind: row.kind,
     status: row.report.status,
     why: text(row.report.said, "kind"),
-    message: text(row.report.said, "msg"),
+    message: toldBy(row.report.said),
     urgency: urgency[index] ?? "unknown",
     depth: row.depth,
     parent: parentAt(index),

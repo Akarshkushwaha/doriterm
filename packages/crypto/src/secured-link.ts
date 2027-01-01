@@ -21,6 +21,8 @@ const NORMAL_CLOSE = 1000;
 /** WebSocket 1001: the peer said it is going away (a host shutting down), so its close is meant, not a drop. */
 const GOING_AWAY = 1001;
 const goingAway = (error: Error): boolean => closeCodeOf(error) === GOING_AWAY;
+/** The host ended this session before anything of it reached the core: only a new one helps. */
+const staleHello = (error: Error): boolean => closeCodeOf(error) === CloseCode.StaleHello;
 
 /** A ByteLink whose bytes travel as Noise transport records over another ByteLink. */
 export interface SecureLink extends ByteLink, SessionInfo {
@@ -94,6 +96,7 @@ export interface SecuredLinkBatchOptions {
 }
 
 export class SecuredLink implements SecureSession, ResumableSession {
+  readonly shapeGzip?: true;
   readonly kind: SessionKind;
   readonly remoteStatic: Uint8Array;
   readonly handshakeHash: Uint8Array;
@@ -146,6 +149,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
     this.lanUrls = info.lanUrls;
     this.stream = info.stream;
     this.recordBatching = info.recordBatching === true;
+    if (info.shapeGzip) this.shapeGzip = true;
     this.suite = info.suite;
     this.suiteRecord = info.suiteRecord;
     this.#maxBatchBytes = batchOptions.maxBatchBytes ?? MAX_BATCH_BYTES;
@@ -353,7 +357,7 @@ export class SecuredLink implements SecureSession, ResumableSession {
   linkClosed(error: Error | undefined, link?: ByteLink): void {
     if (this.#closed) return;
     if (link !== undefined && link !== this.#link) return;
-    if (error !== undefined && !goingAway(error) && this.#resumable && this.#link !== undefined) {
+    if (error !== undefined && !goingAway(error) && !staleHello(error) && this.#resumable && this.#link !== undefined) {
       return this.#detachFor(error);
     }
     this.#end(error);

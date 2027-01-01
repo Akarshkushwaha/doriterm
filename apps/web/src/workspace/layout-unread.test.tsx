@@ -5,7 +5,7 @@ import { ToastProvider } from "@doriface/ui";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { HcConnection } from "@doriface/client";
-import type { LayoutTab } from "./layout-model.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 import type { Layout } from "./use-layout.ts";
 
 const { DesktopShell } = await import("./desktop-shell.tsx");
@@ -202,6 +202,7 @@ async function mountPhone(shown: Layout) {
     closePanel: noop,
     setPanelProps: noop,
     answerGrant: noop,
+    editHold: noop,
     takeBack: noop,
   } as never;
   const draw = async (next: Layout) => {

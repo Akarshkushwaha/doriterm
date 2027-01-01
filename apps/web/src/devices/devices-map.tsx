@@ -1,7 +1,6 @@
-import { Input } from "@doriface/ui";
+import { Input, useSteady } from "@doriface/ui";
 import { Search } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { useSteady } from "../workspace/steady.ts";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { DEVICE_STATE_LABEL, STATE_LABEL, type DeviceRow, type MachineRow } from "./devices-model.ts";
 import { MapLegend, MapStats } from "./map-chrome.tsx";

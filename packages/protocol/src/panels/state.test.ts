@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { panelKindOfMod } from "./kinds.ts";
 import { readChangesState, readFilesState, readViewerState, statusOf, type ChangeStatus } from "./state.ts";
 
 const PORCELAIN: readonly (readonly [string, ChangeStatus])[] = [
@@ -17,15 +16,6 @@ const PORCELAIN: readonly (readonly [string, ChangeStatus])[] = [
 describe("statusOf", () => {
   test.each(PORCELAIN)("porcelain %p reads as %p", (code, status) => {
     expect(statusOf(code)).toBe(status);
-  });
-});
-
-describe("panel kinds", () => {
-  test("shipped mods keep their kinds and unknown mods are no panel", () => {
-    expect(panelKindOfMod("doriterm.devices")).toBe("devices");
-    expect(panelKindOfMod("doriterm.pdf")).toBe("viewer");
-    expect(panelKindOfMod("files")).toBeNull();
-    expect(panelKindOfMod("doriterm.future")).toBeNull();
   });
 });
 
@@ -109,4 +99,28 @@ describe("readFilesState places (#3421)", () => {
     expect(readFilesState({ folder: "~/w", places: { "": "~/a", box: 42 } })).toEqual({ folder: "~/w" });
     expect(readFilesState({ folder: "~/w", places: { "": "" } })).toEqual({ folder: "~/w" });
   });
+});
+
+test("a text viewer keeps its selection of whole lines, and reads a bad one as no selection", () => {
+  expect(readViewerState({ path: "/a.ts", selection: { startLine: 2, endLine: 4 } })).toEqual({
+    path: "/a.ts",
+    selection: { startLine: 2, endLine: 4 },
+  });
+  expect(readViewerState({ path: "/a.ts", selection: { startLine: 3, endLine: 3 } })?.selection).toEqual({
+    startLine: 3,
+    endLine: 3,
+  });
+  for (const selection of [
+    { startLine: 4, endLine: 2 },
+    { startLine: 0, endLine: 2 },
+    { startLine: 1.5, endLine: 2 },
+    { startLine: 1, endLine: 2.5 },
+    { startLine: 1 },
+    { startLine: "1", endLine: "2" },
+    { startLine: 1, endLine: Number.MAX_SAFE_INTEGER + 2 },
+    "1-2",
+    null,
+  ]) {
+    expect(readViewerState({ path: "/a.ts", selection })).toEqual({ path: "/a.ts" });
+  }
 });

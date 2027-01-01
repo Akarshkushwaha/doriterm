@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coreWriters, deviceOfferOpen, stopWriter } from "./host-writers.ts";
+import { coreWriters, DEVICE_OFFER_OPEN, INVITE_OPEN, shownOffer, stopWriter, waitsForOwner } from "./host-writers.ts";
 import { PairingStore } from "./state/pairing.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -78,9 +78,10 @@ describe("stopWriter (#441)", () => {
 });
 
 test("a client that arrives once the host is stopping starts no writer", async () => {
+  const logs: string[] = [];
   const writers = coreWriters({
     core: { hc: "hc-that-is-never-run" },
-    options: { listen: { hostname: "127.0.0.1", port: 0 }, token: "", hc: "", log: () => undefined },
+    options: { listen: { hostname: "127.0.0.1", port: 0 }, token: "", hc: "", log: (line) => logs.push(line) },
     e2ee: undefined,
     meshStatus: undefined,
     refreshMeshLines: () => Promise.resolve(),
@@ -89,7 +90,8 @@ test("a client that arrives once the host is stopping starts no writer", async (
   });
   await writers.stopMeshDoc();
   writers.start();
-  expect(writers.started()).toBe(false);
+  await writers.hostInfoSettled();
+  expect(logs).toEqual([]);
 });
 
 /** A pending offer as the host's pairing store writes it. */
@@ -102,17 +104,28 @@ function offerIn(mesh: boolean, at: number) {
   }
 }
 
-describe("a client's own invite request and an open device offer (#3520)", () => {
-  test("a live device offer is not replaced by a client's own invite request", () => {
+describe("a client's own invite request and an open offer (#3520, #5398)", () => {
+  test("a live offer for a device or a computer is not replaced by a client's own invite request", () => {
     const now = Date.now();
-    expect(deviceOfferOpen(offerIn(false, now), now + 1_000)).toBe(true);
+    expect(shownOffer(offerIn(false, now), now + 1_000)).toBe(DEVICE_OFFER_OPEN);
+    expect(shownOffer(offerIn(true, now), now + 1_000)).toBe(INVITE_OPEN);
   });
 
-  test("a mesh offer, an expired device offer or no offer leaves the request to open its invite", () => {
+  test("the client's own invite before, an expired offer or no offer leaves the request to open its invite", () => {
     const now = Date.now();
-    expect(deviceOfferOpen(offerIn(true, now), now + 1_000)).toBe(false);
-    const device = offerIn(false, now);
-    expect(deviceOfferOpen(device, device.expiresAt)).toBe(false);
-    expect(deviceOfferOpen(undefined, now)).toBe(false);
+    expect(shownOffer({ ...offerIn(true, now), own: true }, now + 1_000)).toBeUndefined();
+    for (const offer of [offerIn(false, now), offerIn(true, now)])
+      expect(shownOffer(offer, offer.expiresAt)).toBeUndefined();
+    expect(shownOffer(undefined, now)).toBeUndefined();
+  });
+
+  test("a device, an assistant or a machine that waits for the owner stays; the app's own attempt before does not count", () => {
+    expect((["device", "agent", "machine", "client"] as const).map((kind) => waitsForOwner([{ kind }]))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(waitsForOwner([])).toBe(false);
   });
 });
