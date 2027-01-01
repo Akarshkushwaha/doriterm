@@ -1,7 +1,7 @@
+import { useSteady } from "@doriface/ui";
 import type { FocusRequest } from "@doriface/protocol/panels";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { focusStep, type FocusTarget } from "./agent-focus.ts";
-import { useSteady } from "./steady.ts";
 import type { Layout } from "./use-layout.ts";
 
 export interface AgentFocus {

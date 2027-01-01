@@ -8,11 +8,15 @@ import {
   type BrowserCommand,
   type BrowserFound,
   type BrowserState,
+  type HandedPage,
   type KeyChord,
 } from "../shared/browser.ts";
 
 /** Every browser pane shares one in-memory session, apart from the app's own: no app cookie, storage or preload. */
 const PARTITION = "doriterm-browser";
+
+/** Chromium's code for a load that another one took the place of, as when a page goes on to the next at once. */
+const ABORTED = -3;
 
 function lockBrowserSession(): void {
   const browsing = session.fromPartition(PARTITION);
@@ -45,10 +49,13 @@ function hardenPage(contents: WebContents): void {
 
 /**
  * The window's browser panes: one view per pane id, laid over the box the page reports for that pane. A hidden pane
- * keeps its page; a closed one is destroyed. Each view's changes go to the page as BrowserState.
+ * keeps its page; a closed one is destroyed. Each view's changes go to the page as BrowserState. A page can close itself
+ * and takes its view with it: the pane then gets an empty one in its place, so it opens the next address typed.
  */
 export class BrowserViews {
   readonly #views = new Map<string, WebContentsView>();
+  /** The panes whose view is on the window; Electron takes one off by itself when its page goes. */
+  readonly #shown = new Set<string>();
   readonly #window: () => BrowserWindow | undefined;
   readonly #report: (state: BrowserState) => void;
   readonly #closed: (id: string) => void;
@@ -62,7 +69,11 @@ export class BrowserViews {
   #keys: ReadonlySet<string> = new Set();
   /** Each pane's page zoom (#3272), kept here so a page that navigates, or a view made after it, still takes it. */
   readonly #zoom = new Map<string, number>();
+  /** The address each pane was last told to load: a page has none of its own until its site answers. */
+  readonly #told = new Map<string, string>();
   #locked = false;
+  /** The panes whose page the person has: the address it was loaded from, and how that went. */
+  readonly #handed = new Map<string, { readonly url: string | null; readonly page: Promise<HandedPage> }>();
 
   /**
    * `closed` runs as a view is destroyed, so whatever was granted on it (#3207) ends with it. `focused` runs as a view's
@@ -91,6 +102,12 @@ export class BrowserViews {
     this.#keys = new Set(chords.map(chordKey));
   }
 
+  /** Where pane `id`'s page is, or, before its site has answered at all, where it was told to go. */
+  address(id: string): string | null {
+    const url = this.contents(id)?.getURL() ?? "";
+    return url === "" ? (this.#told.get(id) ?? null) : browsableUrl(url);
+  }
+
   /** Pane `id`'s page, for the agent gateway; never the app's own page. */
   contents(id: string): WebContents | undefined {
     const contents = this.#views.get(id)?.webContents;
@@ -105,6 +122,7 @@ export class BrowserViews {
       if (!this.#locked) lockBrowserSession();
       this.#locked = true;
       view = this.#create(id);
+      this.#told.set(id, url);
       void view.webContents.loadURL(url);
     } else {
       // A view can outlive the page that last listened to it: a show still in flight from the page a reload replaced
@@ -113,6 +131,7 @@ export class BrowserViews {
       this.#tell(id);
     }
     if (!window.contentView.children.includes(view)) window.contentView.addChildView(view);
+    this.#shown.add(id);
     view.setBounds({
       x: Math.round(bounds.x),
       y: Math.round(bounds.y),
@@ -124,35 +143,102 @@ export class BrowserViews {
   /** Pane `id`'s page as shown now, as a PNG data URL; null when it has no view on the window to capture. */
   async snapshot(id: string): Promise<string | null> {
     const view = this.#views.get(id);
+    const contents = this.contents(id);
     const window = this.#window();
-    if (view === undefined || window === undefined || !window.contentView.children.includes(view)) return null;
-    if (view.webContents.isDestroyed()) return null;
-    const image = await view.webContents.capturePage();
+    if (view === undefined || contents === undefined || !window?.contentView.children.includes(view)) return null;
+    const image = await contents.capturePage();
     return image.isEmpty() ? null : image.toDataURL();
   }
 
+  /**
+   * Closes pane `id`'s page and loads its address in a view of its own, for the person an agent handed it to (#5510):
+   * nothing the old page started, registered or opened reaches the new one. Asked again it does nothing, except after a
+   * load that failed. `handed` tells how the load went.
+   */
+  async renew(id: string): Promise<void> {
+    const before = this.#handed.get(id);
+    if (before !== undefined && (await before.page) !== "failed") return;
+    if (this.#handed.get(id) !== before) return;
+    const url = before?.url ?? this.address(id);
+    const view = this.#fresh(id);
+    this.#handed.set(id, { url, page: this.#emptied().then(() => this.#load(view, url)) });
+  }
+
+  /** Service workers and caches go: the site's own code would run what they hold. Cookies and stored data stay. */
+  async #emptied(): Promise<void> {
+    const browsing = session.fromPartition(PARTITION);
+    await browsing.clearStorageData({ storages: ["serviceworkers", "cachestorage"] });
+    await browsing.clearCache();
+  }
+
+  /** How the load for the person went, once it is known. */
+  handed(id: string): Promise<HandedPage> {
+    return this.#handed.get(id)?.page.catch((): HandedPage => "failed") ?? Promise.resolve("failed");
+  }
+
+  /** The person gave pane `id` back: the next hand-over loads its page anew again. */
+  givenBack(id: string): void {
+    this.#handed.delete(id);
+  }
+
+  /** Closes pane `id`'s view for good and puts an empty one in its place. */
+  #fresh(id: string): WebContentsView | undefined {
+    const old = this.#views.get(id);
+    if (old === undefined) return undefined;
+    const shown = this.#shown.has(id);
+    this.hide(id);
+    this.#views.delete(id);
+    // A page may ask to stay as it closes; this one is not asked.
+    if (!old.webContents.isDestroyed()) old.webContents.close({ waitForBeforeUnload: false });
+    const next = this.#create(id);
+    next.setBounds(old.getBounds());
+    if (shown) {
+      this.#window()?.contentView.addChildView(next);
+      this.#shown.add(id);
+    }
+    return next;
+  }
+
+  /** Loads `url` in `view`: ready once its document is there, whatever is still on its way into it. */
+  async #load(view: WebContentsView | undefined, url: string | null): Promise<HandedPage> {
+    if (url === null) return "blank";
+    const contents = view?.webContents;
+    if (contents === undefined || contents.isDestroyed()) return "failed";
+    const document = Promise.withResolvers<HandedPage>();
+    // A page that could not be loaded gets a document too, the browser's own, and says so before it.
+    contents.on("did-fail-load", (_event, code, _reason, _url, isMainFrame) => {
+      if (isMainFrame && code !== ABORTED) document.resolve("failed");
+    });
+    contents.on("dom-ready", () => document.resolve("ready"));
+    // Its own end comes only when everything in the page is loaded; `document` has answered by then.
+    contents.loadURL(url).catch(() => undefined);
+    return document.promise;
+  }
+
   hide(id: string): void {
+    this.#shown.delete(id);
     const view = this.#views.get(id);
     if (view !== undefined) this.#window()?.contentView.removeChildView(view);
   }
 
   close(id: string): void {
-    const view = this.#views.get(id);
-    if (view === undefined) return;
-    this.hide(id);
-    this.#closed(id);
-    this.#views.delete(id);
+    const contents = this.contents(id);
+    this.#drop(id);
+    this.#handed.delete(id);
+    this.#told.delete(id);
     this.#zoom.delete(id);
-    view.webContents.close();
+    contents?.close();
   }
 
   command(id: string, command: BrowserCommand): void {
     if (command.kind === "zoom") this.#zoom.set(id, command.factor);
-    const contents = this.#views.get(id)?.webContents;
+    const contents = this.contents(id);
     if (contents === undefined) return;
     const history = contents.navigationHistory;
-    if (command.kind === "navigate") void contents.loadURL(command.url);
-    else if (command.kind === "back" && history.canGoBack()) history.goBack();
+    if (command.kind === "navigate") {
+      this.#told.set(id, command.url);
+      void contents.loadURL(command.url);
+    } else if (command.kind === "back" && history.canGoBack()) history.goBack();
     else if (command.kind === "forward" && history.canGoForward()) history.goForward();
     else if (command.kind === "reload") contents.reload();
     else if (command.kind === "hard-reload") contents.reloadIgnoringCache();
@@ -167,14 +253,36 @@ export class BrowserViews {
     else if (command.kind === "focus") this.#window()?.webContents.focus();
   }
 
+  /** Takes pane `id`'s view off the window and forgets it; what was granted on it ends. */
+  #drop(id: string): void {
+    this.hide(id);
+    if (this.#views.has(id)) this.#closed(id);
+    this.#views.delete(id);
+  }
+
+  /** The page of pane `id`'s `view` is gone though nobody closed the pane: an empty view takes its place. */
+  #replace(id: string, view: WebContentsView): void {
+    if (this.#views.get(id) !== view) return;
+    const window = this.#window();
+    const shown = this.#shown.has(id);
+    this.#drop(id);
+    if (window === undefined) return;
+    const next = this.#create(id);
+    next.setBounds(view.getBounds());
+    if (!shown) return;
+    window.contentView.addChildView(next);
+    this.#shown.add(id);
+  }
+
   /** Closes every view, as the window that holds them goes. */
   closeAll(): void {
     for (const id of this.#views.keys()) this.close(id);
   }
 
   /** Reports pane `id`'s page as it is now. */
-  #tell(id: string, contents = this.#views.get(id)?.webContents): void {
-    if (contents === undefined || contents.isDestroyed()) return;
+  #tell(id: string): void {
+    const contents = this.contents(id);
+    if (contents === undefined) return;
     this.#report({
       id,
       url: contents.getURL(),
@@ -198,7 +306,7 @@ export class BrowserViews {
     });
     const contents = view.webContents;
     hardenPage(contents);
-    const report = (): void => this.#tell(id, contents);
+    const report = (): void => this.#tell(id);
     // Chromium keeps zoom per site: a page of another site would show at its own, so the pane's is put back.
     const zoom = (): void => contents.setZoomFactor(this.#zoom.get(id) ?? 1);
     contents.on("did-navigate", zoom);
@@ -208,6 +316,7 @@ export class BrowserViews {
     contents.on("page-title-updated", report);
     contents.on("did-start-loading", report);
     contents.on("did-stop-loading", report);
+    contents.once("destroyed", () => this.#replace(id, view));
     // A press in a page that already holds the system focus (the app moved the pane focus by a key) fires no `focus`.
     contents.on("focus", () => this.#focused(id));
     contents.on("input-event", (_event, input) => {

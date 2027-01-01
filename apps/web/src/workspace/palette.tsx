@@ -13,16 +13,14 @@ import { choiceOf, paletteCommands, spaceNameOf } from "./palette-commands.ts";
 import { type FileRoot, fileOfRow, filesGroup } from "./palette-files.ts";
 import { useSpaceFiles } from "./use-space-files.ts";
 import { changeOfRow, changesGroup, useSpaceChanges } from "./palette-changes.ts";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
+import type { PaletteMode } from "./palette-store.ts";
 import { useShown } from "./use-shown.ts";
 import type { ShellAction } from "./shell-actions.ts";
 import { jumpCommands } from "./palette-jumps.ts";
-import { useSpaceSelection } from "./space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { useOverlayTransition } from "../transitions/overlay.ts";
 import { useOverlayFocus } from "./use-overlay-focus.ts";
-
-/** What the palette lists: everything, or only the space's files (+ File, Open file), or its changed files (+ Diff). */
-export type PaletteMode = "all" | "files" | "changes";
 
 export interface PaletteProps {
   readonly mode?: PaletteMode;

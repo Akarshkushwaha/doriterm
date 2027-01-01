@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import * as mesh from "@doriface/mesh";
 import { hashOf, type Signed, viewOf } from "@doriface/mesh";
 import type { MeshTx } from "../state/mesh-tx.ts";
-import * as authorize from "./authorize-index.ts";
+import * as authorize from "../state/authorize-index.ts";
 import { mergeBatch } from "./merge.ts";
 import { meshOf, peer, Signer, storeOf } from "./testing/mesh-peers.ts";
 
@@ -77,6 +77,7 @@ function acksOver(size: number): { readonly stored: number; readonly acks: reado
     },
     merge: (incoming) => tx.merge(incoming),
     view: () => tx.view(),
+    unasked: (admission) => tx.unasked(admission),
     sign: (identity, build) => {
       const before = { evaluations, evaluated, rebuilds: rebuilds.mock.calls.length };
       covered.clear();

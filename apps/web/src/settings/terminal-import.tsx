@@ -1,9 +1,10 @@
-import { Badge, Button, Dialog } from "@doriface/ui";
+import { Button } from "@doriface/ui";
 import { useState } from "react";
 import { terminalConfigStore } from "../ghostty/config-store.ts";
 import { mergeConfig, parseGhosttyConfig, type LineStatus, type ParsedConfig } from "../ghostty/parse.ts";
 import { download } from "./download.ts";
 import { ImportFileButton } from "./import-file-button.tsx";
+import { ImportLinesDialog } from "./import-lines-dialog.tsx";
 import { serializeGhosttyConfig } from "../ghostty/serialize.ts";
 
 const STATUS: Readonly<
@@ -22,50 +23,19 @@ export function ImportPreview({ parsed, onClose }: { readonly parsed: ParsedConf
   const applied = counts.applies + counts["new-terminals"];
   const skipped = counts.invalid + counts.unknown;
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
+    <ImportLinesDialog
       title="Import this Ghostty config?"
       description={`${applied} ${applied === 1 ? "key applies" : "keys apply"}, ${counts.unsupported} kept but not applied, ${skipped} skipped.`}
-      className="w-[min(36rem,calc(100%-2rem))]"
-      actions={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={parsed.config.size === 0}
-            onClick={() => {
-              void terminalConfigStore.update((current) => mergeConfig(current, parsed.config));
-              onClose();
-            }}
-          >
-            Import
-          </Button>
-        </>
-      }
-    >
-      <ul className="flex max-h-72 flex-col overflow-auto rounded-md border border-border font-mono text-sm">
-        {parsed.lines.map((line) => (
-          <li
-            key={line.line}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-2.5 py-1.5 last:border-b-0"
-          >
-            <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{line.line}</span>
-            <span title={`${line.key} = ${line.value}`} className="min-w-0 flex-1 truncate text-foreground">
-              {line.key} = {line.value}
-            </span>
-            <Badge tone={STATUS[line.status].tone}>{STATUS[line.status].label}</Badge>
-            {line.reason === undefined ? null : (
-              <span className="basis-full pl-9 font-sans text-prose text-muted-foreground">{line.reason}</span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </Dialog>
+      lines={parsed.lines.map(({ line, key, value, status, reason }) => ({
+        line,
+        text: `${key} = ${value}`,
+        reason,
+        ...STATUS[status],
+      }))}
+      empty={parsed.config.size === 0}
+      onImport={() => void terminalConfigStore.update((current) => mergeConfig(current, parsed.config))}
+      onClose={onClose}
+    />
   );
 }
 

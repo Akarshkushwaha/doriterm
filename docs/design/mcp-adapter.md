@@ -48,16 +48,65 @@ The next input picks up the signed roster and drops removed or rekeyed connectio
 
 ## User scenarios
 
-**S1. An assistant on another computer.** I turn MCP on for my machine and open a pairing offer, as I would for a
-phone. On the assistant's computer I run `doriface-host connect <link or code>` once. Then I paste this into the
+**S1. An assistant on another computer.** I turn MCP on for my machine and open an offer with `doriface-host pair --mcp read` or
+**Connect an MCP client** in the app. On the assistant's computer I run `doriface-host connect --mcp <link or code>` once. Then I paste this into the
 assistant's MCP settings:
 
 ```json
 { "mcpServers": { "doriterm": { "command": "doriface-host", "args": ["connect", "--mcp", "<hostId>"] } } }
 ```
 
-The assistant now lists my terminals, reads a screen, sends a message to an agent, or runs a command, with my rights
-on that machine.
+The assistant now lists my terminals and reads a screen. To let it do more, I pair it with
+`doriface-host pair --mcp act` on my machine, and run `doriface-host connect --mcp <link>` on the assistant's computer.
+
+The host decides for each call, by the scopes the pairing gave:
+
+| Scope      | Allows                                                                 |
+| ---------- | ---------------------------------------------------------------------- |
+| `read`     | listing terminals, reading their screens, the state of host and mesh   |
+| `files`    | reading files and documents, but the owner's own                       |
+| `act`      | typing, running commands, writing files, starting and ending terminals |
+| `mesh`     | inviting, renaming and removing members and devices; approving none    |
+| `machines` | each scope held, on the machines connected to this one too             |
+
+`act` runs commands as the user the host runs as, so with it an assistant can do whatever that user can do on this
+computer, and reach the connected machines as they do. The other scopes are kept by the host; past `act`, only what the
+system allows that user is.
+
+The owner's documents (`doriface-mesh`, `doriface-joins`, `doriface-mesh-offer`, `doriface-mesh-approve`, `doriface-devices`) are neither read
+nor written over MCP, whatever the scopes, and no file command reaches the state dirs of the host and of herdr-core. For a command to another member of the mesh (`--on`) that member's own host decides: it refuses a path in its active state dir, wherever `--state-dir` puts it, or in its core's.
+
+Without `machines` a session sees and reaches the terminals of this machine only, in every command, resource and event.
+Without `act` a terminal is shown with its program's name, not its arguments.
+
+`send` and `keys` type nothing while a person is asked in that terminal: a permission question, a plan, a sign-in, or
+a question the host cannot read whole on the screen. A sign-in is known by its screen, and a state the host does not
+know counts as waiting. They answer `person_only`, and the person answers in the app or its terminal. The host looks
+at the terminal's status and its screen before each such call, and before each key of one; what a program says of
+itself never lets keys through. A question to choose from takes no plain keys either: `accept` chooses its option by the
+label. `interrupt` always works. `exec` and `run` do not take `hc send` or `hc keys`: those are commands of the tool. A terminal started
+over MCP types no notes into another one, and `kill` answers `person_only` while a person is asked in the parent that
+gets notes about the terminal.
+
+`accept <terminal> <label>` is the way in for an agent, in a terminal an agent opened: the host finds the option by its
+exact label on the live screen, presses the prompt's own keys while that prompt still stands, once across every client
+(`answerApproval`), and answers when it closed. No such label: `option_missing`, nothing typed. `--text` goes into the row
+the label names, when that row takes words. A sign-in, a password, an account and a purchase stay a person's in every
+terminal, and so does every prompt in a terminal the app opened or whose opener nothing shows. herdr-core records no
+opener: `openedByAgent` (`packages/protocol/src/terminal-opener.ts`) goes by the name, which the core takes only at the
+start, never by a label or `keep`, which any call may change, nor by the parent: a person types `hc run` in a terminal
+too. One a person starts with `hc run --name x` counts as an agent's, since the core keeps no word of who started it (#5585). The app names every terminal it starts `opened-<hex>`, a template's too, and `run` and the SDK give one without a name
+one (`spawned-<hex>`). What may only stand in for a lost program (a shell without a command, the host's `resume-exec`)
+counts as nobody's, unless `spawned-` says otherwise. The host
+notes at the first look whose a terminal is: when it starts the program again, an agent's goes on as `spawned-<name>` and
+another's as `restored-<hex>`. For a terminal of another machine the keys carry the label and the prompt they were chosen
+on, and that machine's host judges them again on its own core: the keys of `terminal.keys` or the text of `terminal.send`, and
+only those go on. It looks at the terminal, not at the claim that lets one client answer a prompt: that one holds among
+clients that take it (`answerApproval`), and a call made without it is held to the screen alone.
+
+`read` is always held, and alone for a device no pairing gave more to. A device paired with `--mcp` opens the MCP stream
+only. A mesh client (`mcp join`) may do what a member may. A refused call names the scope it needs and how to pair again,
+and the host logs it.
 
 **S2. I want it gone.** Settings > MCP clients lists what is connected. **Disconnect** revokes that device: its
 session closes at once and its key is refused from then on. `doriface-host devices revoke <id>` does the same.

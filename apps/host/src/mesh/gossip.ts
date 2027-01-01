@@ -3,7 +3,7 @@ import type { Signed } from "@doriface/mesh";
 import type { Clock, Random } from "./clock.ts";
 import { type DialPolicy, type DialPurpose, type DueReason } from "./dial-policy.ts";
 import { ownN } from "../state/mesh-tx.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshStore } from "../state/mesh.ts";
 import type { LineLink } from "./lines.ts";
 import type { MeshView } from "./mesh-view.ts";
@@ -11,6 +11,7 @@ import { MemberDialer } from "./member-dialer.ts";
 import { machinesOf } from "./mesh-view.ts";
 import { MemberBook, StoredMesh } from "./stored-mesh.ts";
 import { RevokedLast } from "./revoked-last.ts";
+import { ROUND_MACHINES } from "./round.ts";
 import { Claims } from "./claims.ts";
 import { Confirmed } from "./confirmed.ts";
 import { FormatAnswers } from "./format-answers.ts";
@@ -71,12 +72,15 @@ export class Gossip implements SyncHost {
   readonly #confirmed = new Confirmed(() => this.records());
   readonly #formats: FormatAnswers;
   readonly #lastSync = new Map<string, number>();
+  /** Members a round waits for, until they have answered. */
+  readonly #asked = new Map<string, PromiseWithResolvers<boolean>>();
   readonly #sweeps: Sweeps;
   readonly #known = new MemberBook();
   readonly #revokedLast: RevokedLast;
   /** Revoked members whose released revoke push did not get through yet: retried as a revoke push when they are due. */
   readonly #revokeOwed = new Set<string>();
   #view: MeshView;
+  #stopped = false;
 
   constructor(options: GossipOptions) {
     this.#options = options;
@@ -152,10 +156,15 @@ export class Gossip implements SyncHost {
   }
 
   stop(): void {
+    this.#stopped = true;
     this.#sweeps.stop();
     this.#revokedLast.stop();
     this.#claims.stop();
     for (const session of this.#sessions.values()) session.close(1000, "host stopping");
+  }
+
+  get stopped(): boolean {
+    return this.#stopped;
   }
 
   records(): readonly Signed[] {
@@ -203,12 +212,12 @@ export class Gossip implements SyncHost {
         session.close(1000, "a session is already up");
         return session;
       }
-      existing.close(1000, "replaced");
     }
     this.#sessions.set(peer, session);
+    existing?.close(1000, "replaced");
     this.#dialer.accepted(peer);
     this.#lastSync.set(peer, this.#options.clock.now());
-    if (dialer === peer) this.#options.policy.presence(peer);
+    if (dialer === peer) this.syncedBy(peer);
     session.start(waitForHello);
     retireIfGone(session, this.#view, this.self);
     return session;
@@ -292,7 +301,9 @@ export class Gossip implements SyncHost {
   }
 
   ended(session: SyncSession): void {
-    if (this.#sessions.get(session.peer) === session) this.#sessions.delete(session.peer);
+    if (this.#sessions.get(session.peer) !== session) return;
+    this.#sessions.delete(session.peer);
+    this.#settle(session.peer, false);
   }
 
   /**
@@ -324,6 +335,40 @@ export class Gossip implements SyncHost {
   /** This host's uplink answered again; after a drop of more than 2 minutes it sweeps with one member. */
   uplinkReturned(downMs: number): void {
     this.#sweeps.uplinkReturned(downMs);
+  }
+
+  /** The machines a round asks (ROUND_MACHINES), in turn: from the one after this host on, by key. */
+  toAsk(): readonly MemberEntry[] {
+    const others = this.#members();
+    if (others.length >= ROUND_MACHINES) return [];
+    const inTurn = others.toSorted((a, b) => (a.signPub < b.signPub ? -1 : 1));
+    const after = inTurn.filter(({ signPub }) => signPub > this.self);
+    return [...after, ...inTurn.slice(0, inTurn.length - after.length)];
+  }
+
+  /** `peer` opened a sync session: with rounds it may be a question (DialPolicy.asked). */
+  syncedBy(peer: string): void {
+    if (this.toAsk().length > 0) this.#options.policy.asked(peer);
+    else this.#options.policy.presence(peer);
+  }
+
+  /** Asks `member` for every record this host lacks: true once it has answered, false once it could not be reached. */
+  async ask(member: MemberEntry): Promise<boolean> {
+    const answer = this.#asked.get(member.signPub) ?? Promise.withResolvers<boolean>();
+    this.#asked.set(member.signPub, answer);
+    const open = this.session(member.signPub);
+    if (open !== undefined) open.ask();
+    else if (!(await this.sync(member, "round"))) this.#settle(member.signPub, false);
+    return answer.promise;
+  }
+
+  answered(session: SyncSession): void {
+    this.#settle(session.peer, true);
+  }
+
+  #settle(peer: string, answered: boolean): void {
+    this.#asked.get(peer)?.resolve(answered);
+    this.#asked.delete(peer);
   }
 
   sync(member: MemberEntry, purpose: DialPurpose): Promise<boolean> {

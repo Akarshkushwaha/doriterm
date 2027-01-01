@@ -1,6 +1,7 @@
+import type { Holder } from "../desktop/local-files.ts";
 import { describe, expect, test } from "bun:test";
 import { HcRpcError } from "@doriface/protocol";
-import { decide, fileRefToken, type Holder, MAX_PUT_BYTES, type Reach } from "./file-plan.ts";
+import { decide, fileRefToken, MAX_PUT_BYTES, type Reach } from "./file-plan.ts";
 import { sendFiles } from "./file-send.ts";
 import { base64Of, type ToPng } from "./paste-files.ts";
 
@@ -46,6 +47,7 @@ function core(options: { readonly put?: (name: string) => HcRpcError | undefined
     calls,
     puts: () => calls.filter((call) => call.method === "terminal.put").map((call) => String(call.params["name"])),
     connection: {
+      features: new Set<string>(),
       call: async (method: string, params: Record<string, unknown>) => answer(method, params),
     } as never,
   };
@@ -182,6 +184,7 @@ describe("sendFiles", () => {
     const puts: string[] = [];
     const connection = {
       closed: false,
+      features: new Set<string>(),
       call: async (_method: string, params: Record<string, unknown>) => {
         if (connection.closed) throw new Error("connection is closed");
         puts.push(String(params["name"]));
@@ -204,7 +207,7 @@ describe("sendFiles", () => {
     const refused = await Promise.all(
       hints.map(async (hint) => {
         const lost = new HcRpcError({ code: -32000, message: "lost the line", data: { kind: "unavailable", hint } });
-        const connection = { closed: false, call: () => Promise.reject(lost) };
+        const connection = { closed: false, features: new Set<string>(), call: () => Promise.reject(lost) };
         return (await sendFiles(connection as never, "box/t1", [bin("f2.bin", 2)])).refused;
       }),
     );

@@ -4,7 +4,7 @@ import { useLayoutEffect, useState } from "react";
 import type { MemberEntry } from "../connection/mesh-connections.ts";
 import { useMeshMembers } from "../connection/store.ts";
 import { carryInvite } from "../pair/invite-handoff.ts";
-import { useJoinOffer } from "../workspace/join-command.ts";
+import { useJoinOffer } from "../mesh/join-command.ts";
 import { inviteSelection } from "./machine-choice.ts";
 import { LeaveMeshDialog } from "./membership-device.tsx";
 import { MeshBody } from "./mesh-section.tsx";

@@ -18,7 +18,7 @@ import {
   type Node,
 } from "@doriface/protocol/layout";
 import type { Zone } from "../layout/drop-zone.ts";
-import { shownIn } from "./adoption.ts";
+import { shownIn } from "../layout/adoption.ts";
 
 /** A terminal dropped on pane `target` of tab `tab`, in the zone the drop was in. */
 export interface TerminalDrop {
@@ -154,7 +154,7 @@ export function landsAfter(
 
 /** What to save when a pane leaves a split tab for a new tab of its own, and that new tab and pane. */
 export interface PaneToTabWrite {
-  readonly doc: JsonObject;
+  readonly doc: JsonObject | null;
   readonly tab: string;
   readonly pane: string;
 }

@@ -7,11 +7,13 @@ import { type HostInfoPublisher, publishHostInfo } from "./host-info.ts";
 import { type Clock, monotonicClock } from "./mesh/clock.ts";
 import { HC_STOP_GRACE_MS, type HcTarget } from "./mesh/hc-machines.ts";
 import { type MeshOfferService, serveMeshOffers } from "./mesh/offer-doc.ts";
+import type { PendingJoin } from "./mesh/pending-joins.ts";
 import { publishMeshStatusOnCore, type MeshStatusPublisher } from "./mesh/status-publisher.ts";
 import { pairedDevicesDoc } from "./device-surface.ts";
 import { pairingArtifact } from "./pair-link.ts";
 import { type RelayUsage, relayUsageDoc } from "./relay/relay-usage.ts";
 import { skillHooks } from "./skill/skill-host.ts";
+import { SHORT_OFFER_TTL_MS } from "./state/first-device.ts";
 import type { PendingPairing } from "./state/pairing.ts";
 
 type E2ee = ReturnType<typeof e2eeDeps>;
@@ -54,9 +56,25 @@ export async function stopWriter(
 export const DEVICE_OFFER_OPEN =
   "A device is being paired with this computer: this device is added once that offer is used or expires.";
 
-/** Whether a live device offer (not a mesh one) is pending, which the app's own invite request must not replace. */
-export const deviceOfferOpen = (pending: PendingPairing | undefined, now: number): boolean =>
-  pending !== undefined && !pending.mesh && now < pending.expiresAt;
+/** Why it is refused while an invite for a computer or a browser is open, in the words the page uses for one it can see. */
+export const INVITE_OPEN = "An invite is open on this computer: this device is added once it is used or expires.";
+
+/**
+ * Why the app's own invite request must not replace the live offer: somebody opened it to show or send (#3520, #5398).
+ * The app's own invite before may be replaced: nobody else was shown it.
+ */
+export function shownOffer(pending: PendingPairing | undefined, now: number): string | undefined {
+  if (pending === undefined || now >= pending.expiresAt) return undefined;
+  if (!pending.mesh) return DEVICE_OFFER_OPEN;
+  return pending.own === true ? undefined : INVITE_OPEN;
+}
+
+/**
+ * Whether somebody used an invite and waits for the owner's answer, which a new invite would end. A browser is left out: the
+ * app's own request replaces what is left of its own attempt before.
+ */
+export const waitsForOwner = (waiting: readonly Pick<PendingJoin, "kind">[]): boolean =>
+  waiting.some(({ kind }) => kind !== "client");
 
 const pids = (killed: readonly number[] | undefined): string[] => (killed ?? []).map((pid) => `hc connect pid ${pid}`);
 
@@ -80,15 +98,28 @@ export function coreWriters({
   let git: GitFactsPublisher | undefined;
   let meshDoc: MeshStatusPublisher | undefined;
   let offers: MeshOfferService | undefined;
-  const skill = options.skill === undefined ? undefined : skillHooks(options.skill, () => info?.refresh(), options.log);
+  const skill =
+    options.skill === undefined
+      ? undefined
+      : skillHooks(options.skill, () => info?.refresh(), options.log, options.skillTimer);
   if (options.skillAtStart === "update") void skill?.refreshOutdated();
   // A one-line join command (Connect a device > Computer, #668, #2949): a client asks for a mesh offer through a core document, and the host answers it.
-  const meshOffer = async ({ client, own }: { readonly client: boolean; readonly own: boolean }) => {
+  // It always asks: a client is there to ask, whether the records hold it yet or not.
+  const meshOffer = async ({ own }: { readonly own: boolean }) => {
     if (e2ee === undefined) throw new Error("this host keeps no state, so it cannot open a mesh offer");
-    // The desktop app's own request to join this mesh (#3260) asks again on its own; the device offer an owner opened in
-    // Pair a device is the one a person is reading, so that request never replaces it (#3520).
-    if (own && deviceOfferOpen(e2ee.pairing.read(), Date.now())) throw new Error(DEVICE_OFFER_OPEN);
-    const offer = await e2ee.hostMesh.pair(!client);
+    e2ee.devices.noteApp();
+    // The desktop app's own request to join this mesh (#3260) asks again on its own; an offer somebody opened, for a
+    // device (#3520) or a computer (#5398), is the one a person is reading or has sent, so that request never replaces it,
+    // nor whoever used it and waits.
+    // Its invite is used at once, so it is short: one left by a page that was loaded anew has ended when the new page asks
+    // for the last time (`ADMIT_RETRY_MS`).
+    const offer = await e2ee.hostMesh.pair(undefined, own ? SHORT_OFFER_TTL_MS : undefined, undefined, () => {
+      if (!own) return;
+      const shown = shownOffer(e2ee.pairing.read(), Date.now());
+      if (shown !== undefined) throw new Error(shown);
+      if (waitsForOwner(e2ee.hostMesh.pending.list())) throw new Error(DEVICE_OFFER_OPEN);
+    });
+    if (own) e2ee.pairing.markOwn(offer);
     const keys = e2ee.identity;
     const link = pairingArtifact(
       {
@@ -124,7 +155,12 @@ export function coreWriters({
     () => meshDoc?.stop(),
     () => pids(meshDoc?.kill()),
   );
+  let stopping = false;
+  // A waiting join is on every client at once, not at the next tick: the person beside it waits to compare its code.
+  e2ee?.hostMesh.pending.onChange(() => void meshDoc?.tick());
   const start = (): void => {
+    // A relay client can still arrive while the host stops: a writer it started would never be stopped.
+    if (stopping) return;
     info ??= publishHostInfo(core, options.platform ?? process.platform, options.log, undefined, skill?.status);
     git ??= publishGitFacts(core, options.log);
     meshDoc ??=
@@ -151,7 +187,8 @@ export function coreWriters({
       meshOffer,
       undefined,
       undefined,
-      (nonce, approve, code) => pending.decide(nonce, approve, code),
+      (nonce, approve, code) =>
+        meshDoc?.waitsElsewhere(nonce) === true ? undefined : pending.decide(nonce, approve, code),
       skill?.answer,
     );
   };
@@ -171,7 +208,6 @@ export function coreWriters({
       startIfInMesh();
       void meshDoc?.tick();
     },
-    started: (): boolean => info !== undefined,
     skillChanged: skill?.changed,
     meshOffersReady: () => offers?.ready ?? Promise.resolve(),
     hostInfoSettled: () => info?.settled ?? Promise.resolve(),
@@ -179,7 +215,10 @@ export function coreWriters({
     meshStatusSettled: () => meshDoc?.settled() ?? Promise.resolve(),
     /** Publishes the status now rather than at the next tick: a client must not read a gone uplink as up for 10 s. */
     meshStatusChanged: (): void => void meshDoc?.tick(),
-    stopMeshDoc: () => stopWriter(meshDoc),
-    stopOthers: () => Promise.all([stopWriter(info), stopWriter(git), stopWriter(offers)]),
+    stopMeshDoc: () => {
+      stopping = true;
+      return stopWriter(meshDoc);
+    },
+    stopOthers: () => Promise.all([stopWriter(info), stopWriter(git), stopWriter(offers), skill?.stop()]),
   };
 }

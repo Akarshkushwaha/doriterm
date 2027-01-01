@@ -10,12 +10,13 @@ import {
   MUX_HEADER_BYTES,
   MuxType,
   type SessionLink,
+  SESSION_WINDOW_BYTES,
 } from "@doriface/relay-client";
 import type { ServerWebSocket } from "bun";
 import { IDLE_COALESCE_WINDOW_MS, INTERACTIVE_WINDOW_MS, OutputCoalescer } from "../output-coalescer.ts";
 import { VirtualClock } from "../testing/virtual-clock.ts";
 import { loadHostIdentity } from "../state/host-keys.ts";
-import { HostUplink } from "./host-uplink.ts";
+import { HostUplink, reconnectingWait } from "./host-uplink.ts";
 
 const stateDir = mkdtempSync(join(tmpdir(), "dh-uplink-log-"));
 const identity = loadHostIdentity(stateDir);
@@ -73,11 +74,24 @@ test.each([
     try {
       (await answered.promise).close(code, reason);
       expect(await closed.promise).toMatch(new RegExp(`^relay: uplink closed \\(${shown.replaceAll("?", "\\?")}\\); `));
+      expect(await closed.promise).toMatch(/; (reconnecting now|reconnecting in \d+ ms|reconnecting in \d+ s)$/);
     } finally {
       await uplink.stop();
     }
   },
 );
+
+test.each([
+  [0, "reconnecting now"],
+  [1, "reconnecting in 1 ms"],
+  [250, "reconnecting in 250 ms"],
+  [999, "reconnecting in 999 ms"],
+  [1000, "reconnecting in 1 s"],
+  [1001, "reconnecting in 2 s"],
+  [30_000, "reconnecting in 30 s"],
+])("the redial wait of %p ms is logged as %s", (retryInMs, shown) => {
+  expect(reconnectingWait(retryInMs)).toBe(shown);
+});
 
 test("the uplink's status follows it: up once answered, reconnecting with the close's reason, stopped on a final close (#2378)", async () => {
   answered = Promise.withResolvers();
@@ -135,6 +149,58 @@ test("the uplink dials ?batch=1 and sends what several sessions send at once as 
     );
   } finally {
     afterAnswer = () => {};
+    await uplink.stop();
+  }
+});
+
+test("a session that stalled logs its credit stalls when it ends, and one that never stalled logs none", async () => {
+  answered = Promise.withResolvers();
+  const lines: string[] = [];
+  const first = Promise.withResolvers<SessionLink>();
+  const second = Promise.withResolvers<SessionLink>();
+  let opened = 0;
+  const uplink = new HostUplink({
+    relayUrl: `http://127.0.0.1:${relay.port}`,
+    identity,
+    log: (line) => {
+      lines.push(line);
+    },
+  });
+  await uplink.start({
+    onConnected: () => {},
+    onSession: (session) => {
+      opened += 1;
+      (opened === 1 ? first : second).resolve(session);
+    },
+  });
+  try {
+    const relaySide = await answered.promise;
+    relaySide.send(encodeOpen(101));
+    const stalled = await first.promise;
+    // Enforce credit, fill the window, then queue a send that cannot go until credit returns.
+    expect(stalled.credited(0)).toBe(true);
+    await stalled.send(new Uint8Array(SESSION_WINDOW_BYTES));
+    const queued = stalled.send(new Uint8Array(1));
+    queued.catch(() => undefined);
+    const stalledEnded = Promise.withResolvers<void>();
+    stalled.onClose(() => stalledEnded.resolve());
+    stalled.close();
+    await stalledEnded.promise;
+
+    const stallLine = lines.find((line) => line.includes(`session ${stalled.sessionId} credit stalls`));
+    expect(stallLine).toBeDefined();
+    expect(stallLine).toMatch(/^relay: session \d+ credit stalls: count=1 total_ms=\d+ longest_ms=\d+$/);
+
+    relaySide.send(encodeOpen(102));
+    const clean = await second.promise;
+    expect(clean.credited(0)).toBe(true);
+    await clean.send(new Uint8Array(1));
+    const cleanEnded = Promise.withResolvers<void>();
+    clean.onClose(() => cleanEnded.resolve());
+    clean.close();
+    await cleanEnded.promise;
+    expect(lines.filter((line) => line.includes(`session ${clean.sessionId} credit stalls`))).toEqual([]);
+  } finally {
     await uplink.stop();
   }
 });

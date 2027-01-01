@@ -1,31 +1,43 @@
-import { TransitionOrigin } from "@doriface/ui";
+import { LoadingStatus, preloadable, TransitionOrigin } from "@doriface/ui";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet } from "@tanstack/react-router";
-import { lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useBootSettled } from "./connection/boot-state.ts";
 import { connectionStore } from "./connection/store.ts";
 import { CrashScreen } from "./crash/crash-screen.tsx";
 import { TerminalsOnScreen } from "./device/keep-awake.ts";
-import { ActionsPaused } from "./keys/dispatcher.ts";
+import { ActionsPaused } from "./device/actions-paused.ts";
 import { keyboardIsIdle, mayTakeFocus } from "./terminal/may-take-focus.ts";
-import { capturePairingLink } from "./pair/link-capture.ts";
+import { capturePairingLink, restorePairingLink } from "./pair/link-capture.ts";
 import { SettingsDialog, SettingsSheet } from "./settings/settings-dialog.tsx";
 import { SettingsInDialog, useSettingsSheet } from "./settings/settings-presentation.ts";
 import { useSettingsKeys } from "./settings/use-close-settings.ts";
 import { WorkspaceRoute } from "./routes/workspace-route.tsx";
+import { guardedSessionStorage } from "./storage/guarded.ts";
+import { firstQuestion } from "./telemetry/first-question.ts";
 import { RouteStack } from "./workspace/push-stack.tsx";
 import { Background, usePresentation } from "./transitions/presentation.ts";
 import { SourceView, useTransitionSources } from "./transitions/source.ts";
 
-// Off the initial graph (budget B10): the gate pulls in the telemetry runtime, SDK, and schema.
-const ConsentGate = lazy(() =>
-  import("./telemetry/consent-gate.tsx").then((module) => ({ default: module.TelemetryConsentGate })),
+/** The question about diagnostics. Off the initial graph (budget B10): it pulls in the telemetry runtime, SDK and schema. */
+export const consentGate = preloadable(() =>
+  import("./telemetry/consent-gate.tsx").then((module) => module.consentGateOnceRead()),
 );
 
 function TelemetryConsentGate() {
   return (
     <Suspense fallback={null}>
-      <ConsentGate />
+      <consentGate.Component />
     </Suspense>
+  );
+}
+
+/** A device with no machine that was never asked draws nothing before the question about diagnostics can come with it. */
+function StartUp() {
+  return useBootSettled(firstQuestion) ? (
+    <Root />
+  ) : (
+    <LoadingStatus label="Starting Doriterm" text="Starting Doriterm…" className="h-dvh bg-background" />
   );
 }
 
@@ -182,11 +194,11 @@ function Root() {
 const SCREENS = {
   pair: lazyRouteComponent(() => import("./routes/pair-route.tsx"), "PairRoute"),
   perf: lazyRouteComponent(() => import("./routes/perf-route.tsx"), "PerfRoute"),
-  join: lazyRouteComponent(() => import("./pair/join-landing.tsx"), "JoinLanding"),
+  join: lazyRouteComponent(() => import("./routes/join-landing.tsx"), "JoinLanding"),
   settings: lazyRouteComponent(() => import("./routes/settings-route.tsx"), "SettingsRoute"),
 };
 
-const root = createRootRoute({ component: Root });
+const root = createRootRoute({ component: StartUp });
 const routes = [
   createRoute({ getParentRoute: () => root, path: "/", component: () => null }),
   createRoute({ getParentRoute: () => root, path: "/pair", component: SCREENS.pair }),
@@ -198,6 +210,7 @@ const routes = [
 // The router reads the URL once, here, and main.tsx renders and dials out only after this module has run: a pairing
 // link leaves the address bar and the history first. A link opened later on the same page arrives as a hashchange.
 capturePairingLink();
+restorePairingLink(guardedSessionStorage());
 addEventListener("hashchange", () => capturePairingLink());
 
 // A screen that throws while it renders shows the crash screen with Try again, instead of the router's bare fallback.

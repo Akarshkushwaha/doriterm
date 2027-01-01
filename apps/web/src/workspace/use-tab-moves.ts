@@ -1,7 +1,7 @@
 import { moveTab as moveDocTab } from "@doriface/protocol/layout";
 import { useCommittedRef } from "@doriface/ui";
 import { useCallback, useState } from "react";
-import type { LayoutTab } from "./layout-model.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 import { moveTabTo, type TabMove } from "./tab-order.ts";
 import type { DropTarget } from "./use-drop-pane.ts";
 
@@ -25,7 +25,7 @@ export function useTabMoves(
       const pins = new Set(shown.current.filter((each) => each.pinned).map((each) => each.id));
       // Said once the document has the new order, so the strip reads the tab's new place, not the one it left.
       void layout
-        .edit((doc) => (doc === null ? null : moveDocTab(doc, tab.id, to, pins)))
+        .edit((doc) => (doc === null ? null : moveDocTab(doc, tab.id, to, pins, tab.spot)))
         .then((moved) => {
           if (moved) setLastMove((said) => moveTabTo(keys, said, key, to).said);
           return moved;

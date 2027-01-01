@@ -6,8 +6,15 @@ export interface LocalHostEndpoint {
   readonly url: string;
   readonly token: string;
 }
+import type { VaultDoc } from "@doriface/vault";
+import type {
+  CoreUpdateBridge,
+  DictationBridge,
+  LocalFilesBridge,
+  OpenPathBridge,
+  UpdateBridge,
+} from "@doriface/protocol/desktop";
 import type { KeyholderRequest } from "@doriface/vault";
-import type { VaultVouch } from "../vault/mesh-vault.ts";
 
 /** Why this computer's host did not start; `details` is its raw output, shown only on request. */
 export interface HostStartFailure {
@@ -69,8 +76,23 @@ function failureOf(value: unknown): HostStartFailure | undefined {
   };
 }
 
+/** This computer's own host, started for a page that knew it only as one of its machines. */
+export interface OwnHostEndpoint extends LocalHostEndpoint {
+  readonly hostId: string;
+}
+
 export interface DesktopBridge {
   startLocalHost(): Promise<LocalHostEndpoint>;
+  /**
+   * Starts this computer's own host when it is one of `hostIds` and does not run (#5208); null when there is nothing to
+   * start. Absent from a shell that predates it.
+   */
+  readonly startOwnHost?: (hostIds: readonly string[]) => Promise<OwnHostEndpoint | null>;
+  /**
+   * Answers the host that already runs here with the digits of this app's own pairing; whether it was let in. Absent from
+   * a shell that predates it.
+   */
+  readonly admitThisApp?: (digits: string) => Promise<boolean>;
   /** Ends this computer's host, so the page's retry starts a new one (#2378); absent from a shell that predates it. */
   readonly restartLocalHost?: () => Promise<void>;
 }
@@ -176,6 +198,24 @@ function isEndpoint(value: unknown): value is LocalHostEndpoint {
     typeof Reflect.get(value, "url") === "string" &&
     typeof Reflect.get(value, "token") === "string"
   );
+}
+
+/** The parts of the shell whose types page and shell share. A method is absent where this system does not offer it. */
+export type DesktopShell = Partial<
+  CoreUpdateBridge & DictationBridge & LocalFilesBridge & OpenPathBridge & UpdateBridge & { readonly platform: string }
+>;
+
+export const desktopShell = (scope: object = globalThis): DesktopShell | undefined => Reflect.get(scope, "doriface");
+
+/** The shell when it offers all of `members`, else null: a browser tab, or a build without them. */
+export function shellWith<K extends keyof DesktopShell>(
+  members: readonly K[],
+  scope: object = globalThis,
+): Required<Pick<DesktopShell, K>> | null {
+  const shell = desktopShell(scope);
+  return shell !== undefined && members.every((member) => shell[member] !== undefined)
+    ? (shell as Required<Pick<DesktopShell, K>>)
+    : null;
 }
 
 /** The desktop shell's method `name`, or null outside the desktop app or in a build without it. */
@@ -323,6 +363,14 @@ export function desktopKeyholderCall(
   return async (request) => Reflect.apply(call, holder, [request]);
 }
 
+/** What the desktop keyholder checks before a round: the mesh, this member, its signed records and the merged document. */
+export interface VaultVouch {
+  readonly mesh: string;
+  readonly self: string;
+  readonly records: readonly unknown[];
+  readonly doc: VaultDoc;
+}
+
 /**
  * The desktop app's vault context call (#2828): main checks the mesh records and vault document itself before it wraps a
  * tier key to anyone. Null outside the desktop app, whose vault worker is as strong as its origin anyway.
@@ -336,23 +384,42 @@ export function desktopVaultContext(scope: object = globalThis): ((input: VaultV
   return async (input) => void (await Reflect.apply(call, holder, [input]));
 }
 
+/** The address in a start's answer; a failure in it is thrown. */
+function endpointOf(answer: unknown): LocalHostEndpoint {
+  const failure = failureOf(answer);
+  if (failure !== undefined) throw new HostStartError(failure);
+  if (!isEndpoint(answer)) throw new Error("the desktop app returned no local host address");
+  return answer;
+}
+
 export function desktopBridge(scope: object = globalThis): DesktopBridge | null {
   const bridge: unknown = Reflect.get(scope, "doriface");
   if (typeof bridge !== "object" || bridge === null) return null;
   const start: unknown = Reflect.get(bridge, "startLocalHost");
   if (typeof start !== "function") return null;
+  const startOwn: unknown = Reflect.get(bridge, "startOwnHost");
   const restart: unknown = Reflect.get(bridge, "restartLocalHost");
+  const admit: unknown = Reflect.get(bridge, "admitThisApp");
   return {
+    ...(typeof admit === "function"
+      ? { admitThisApp: async (digits: string) => (await Reflect.apply(admit, bridge, [digits])) === true }
+      : {}),
     ...(typeof restart === "function"
       ? { restartLocalHost: async () => void (await Reflect.apply(restart, bridge, [])) }
       : {}),
-    startLocalHost: async () => {
-      const answer: unknown = await Reflect.apply(start, bridge, []);
-      const failure = failureOf(answer);
-      if (failure !== undefined) throw new HostStartError(failure);
-      if (!isEndpoint(answer)) throw new Error("the desktop app returned no local host address");
-      return answer;
-    },
+    ...(typeof startOwn === "function"
+      ? {
+          startOwnHost: async (hostIds: readonly string[]) => {
+            const answer: unknown = await Reflect.apply(startOwn, bridge, [hostIds]);
+            if (answer === null) return null;
+            const hostId: unknown = Reflect.get(Object(answer), "hostId");
+            const endpoint = endpointOf(answer);
+            if (typeof hostId !== "string") throw new Error("the desktop app did not say which host it started");
+            return { ...endpoint, hostId };
+          },
+        }
+      : {}),
+    startLocalHost: async () => endpointOf(await Reflect.apply(start, bridge, [])),
   };
 }
 

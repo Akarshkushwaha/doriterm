@@ -2,7 +2,7 @@ import { useCommittedRef } from "@doriface/ui";
 import { moveSpace as movedIn } from "@doriface/protocol/layout";
 import { useCallback } from "react";
 import { spacePlace } from "./space-place.ts";
-import type { MachineLayout } from "./use-layout-docs.ts";
+import type { MachineLayout } from "../layout/use-layout-docs.ts";
 
 /**
  * Moves listed space `id` to index `to` among its own machine's spaces, as herdr-app's `space.move`: the order is that

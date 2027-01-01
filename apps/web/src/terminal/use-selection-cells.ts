@@ -1,6 +1,7 @@
 import type { WTerm } from "@wterm/dom";
 import { useEffect } from "react";
 import { heldSelection, onHeldSelection, pinHeldRanges } from "./held-selection.ts";
+import { ptyFitScaleOf } from "./pty-fit-scale.ts";
 import { cellRect, selectedCells } from "./selection-cells.ts";
 
 /** The layer the selected cells are painted in, inside the grid, above the cell backgrounds and below the text. */
@@ -62,7 +63,7 @@ export function useSelectionCells(wt: WTerm | null): void {
           ? own.map(({ row, from, to }) => cellRect(row, from, to, cell))
           : grid === null || range === null
             ? []
-            : selectedCells(range, grid, cell, wt.cols);
+            : selectedCells(range, grid, cell, wt.cols, ptyFitScaleOf(wt.element));
       wt.setSelectedCells(rects);
       if (rects.length === 0) {
         showText([]);
@@ -86,7 +87,10 @@ export function useSelectionCells(wt: WTerm | null): void {
     doc.addEventListener("selectionchange", schedule);
     const stopHeld = onHeldSelection(wt.element, schedule);
     const stopHistory = wt.onHistorySelection(schedule);
-    const stopPins = pinHeldRanges(wt.element, (range, moved) => wt.pinRange(range, moved));
+    const stopPins = pinHeldRanges(wt.element, {
+      pin: (range, moved) => wt.pinRange(range, moved),
+      text: (range) => wt.rangeText(range),
+    });
     const resized = new ResizeObserver(schedule);
     resized.observe(wt.element);
     return () => {

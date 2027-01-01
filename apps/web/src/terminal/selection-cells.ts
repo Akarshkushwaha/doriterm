@@ -11,22 +11,17 @@ export interface CellRect {
 
 const ROW = ".term-row";
 
-/** The cell span (or link) that is a direct child of `row` and holds `node`, or null for the row itself. */
+/**
+ * The cell span of `row` that holds `node`, or null for the row itself. A link holds spans of its own: the one in it is
+ * the cell, not the link, whose characters may take one cell and two.
+ */
 function cellOf(row: HTMLElement, node: Node): HTMLElement | null {
-  let element: Node | null = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
-  let child: HTMLElement | null = null;
-  while (element !== null && element !== row) {
-    if (element instanceof HTMLElement) {
-      const parent: Node | null = element.parentNode;
-      // A link holds spans of its own; the span inside it is the cell.
-      if (parent === row || (parent instanceof HTMLElement && parent.classList.contains("term-link"))) {
-        child = element;
-        if (parent === row) break;
-      }
-    }
-    element = element.parentNode;
+  for (let element: Node | null = node; element !== null && element !== row; element = element.parentNode) {
+    const parent: Node | null = element.parentNode;
+    const holdsCells = parent === row || (parent instanceof HTMLElement && parent.classList.contains("term-link"));
+    if (holdsCells && element instanceof HTMLElement) return element;
   }
-  return child;
+  return null;
 }
 
 function textBefore(cell: HTMLElement, node: Node, offset: number): number {
@@ -48,6 +43,13 @@ function textBefore(cell: HTMLElement, node: Node, offset: number): number {
  * ASCII text has one character per cell, as wterm builds it.
  */
 export function columnAt(row: HTMLElement, node: Node, offset: number, cell: number, cols: number): number {
+  // A point between a link's own spans is the edge of the one after it, or of the last one's end.
+  if (node instanceof HTMLElement && node.classList.contains("term-link")) {
+    const after = node.children[offset];
+    if (after !== undefined) return columnAt(row, after, 0, cell, cols);
+    const last = node.lastElementChild;
+    if (last !== null) return columnAt(row, last, last.childNodes.length, cell, cols);
+  }
   const target = cellOf(row, node);
   if (target === null) {
     const after = row.childNodes[offset];
@@ -89,9 +91,10 @@ export const cellRect = (row: HTMLElement, from: number, to: number, cell: numbe
  * The cells `range` selects in `grid`, one rect per row: from its start cell on its first row to its end cell on its
  * last, every cell in between, each the row's full height. A wide character is its two cells whatever font draws it,
  * as Ghostty paints a selection (#410). A range that starts or ends outside the grid takes the grid's first or last
- * row from its edge.
+ * row from its edge. The rects are in the grid's own pixels; `scale` is what the grid is shown at on screen, where the
+ * rows are measured (pty-fit-scale.ts).
  */
-export function selectedCells(range: Range, grid: HTMLElement, cell: number, cols: number): CellRect[] {
+export function selectedCells(range: Range, grid: HTMLElement, cell: number, cols: number, scale = 1): CellRect[] {
   if (range.collapsed || cell <= 0 || cols <= 0 || !range.intersectsNode(grid)) return [];
   const rows = [...grid.querySelectorAll<HTMLElement>(ROW)];
   const firstRow = rows[0];
@@ -107,8 +110,8 @@ export function selectedCells(range: Range, grid: HTMLElement, cell: number, col
     ? (endNode instanceof HTMLElement ? endNode : endNode.parentElement)?.closest<HTMLElement>(ROW)
     : lastRow;
   if (startRow === null || startRow === undefined || endRow === null || endRow === undefined) return [];
-  const startCol = inGrid(startNode) ? columnAt(startRow, startNode, range.startOffset, cell, cols) : 0;
-  const endCol = inGrid(endNode) ? columnAt(endRow, endNode, range.endOffset, cell, cols) : cols;
+  const startCol = inGrid(startNode) ? columnAt(startRow, startNode, range.startOffset, cell * scale, cols) : 0;
+  const endCol = inGrid(endNode) ? columnAt(endRow, endNode, range.endOffset, cell * scale, cols) : cols;
   const rects: CellRect[] = [];
   for (const row of rowsBetween(grid, startRow, endRow)) {
     const from = row === startRow ? startCol : 0;

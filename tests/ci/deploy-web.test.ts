@@ -114,8 +114,8 @@ test("only a dev push or a person starts this workflow, once per push, and no jo
     expect({ id, cancels: job.concurrency?.["cancel-in-progress"] }).toEqual({ id, cancels: false });
 });
 
-// #3296: production waits for CI's Check job on its own commit, never for the e2e suites or the platform jobs.
-test("the check job waits for CI's Check on the gate's commit", () => {
+// #3296, #5173: production waits for CI's Check and Web e2e on its own commit, never for the relay or platform jobs.
+test("the check job waits for CI's jobs on the gate's commit", () => {
   const { check } = workflow.jobs;
   if (check === undefined) throw new Error("deploy-web.yml lacks a check job");
   expect(check.needs).toBe("gate");
@@ -196,7 +196,7 @@ test("production deploys only from dev, and only a build that passed staging, un
   const { staging, production } = workflow.jobs;
   if (staging === undefined || production === undefined) throw new Error("deploy-web.yml lacks a job");
   // sentry: production waits for the source maps, as it waited for the build's own upload (#3832).
-  expect(production.needs).toEqual(["gate", "check", "build", "sentry", "staging"]);
+  expect(production.needs).toEqual(["gate", "check", "input", "build", "sentry", "staging"]);
   const builds = (toStaging: string, toProduction: string): Value =>
     evaluate(workflow.jobs["build"]?.if ?? "", {
       contexts: { needs: { gate: { outputs: { staging: toStaging, production: toProduction } } } },
