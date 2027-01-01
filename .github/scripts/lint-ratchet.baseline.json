@@ -274,9 +274,6 @@
   "apps/web/src/connection/direct-path.test.ts": {
     "doriterm-testing/no-flake-masking": 8
   },
-  "apps/web/src/connection/mesh-connections.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/connection/relay-only.test.ts": {
     "doriterm-testing/no-flake-masking": 4
   },
