@@ -380,8 +380,8 @@ describe("everything else passes as it came", () => {
     const it = await rig();
     await it.link.send(marked(4, "key", { at: it.time }));
     it.time += 20 * S;
-    await it.link.send(data(4, "+answer"));
-    expect(it.typed(4)).toBe("key+answer");
+    await it.link.send(data(4, "\u001b[?1;2c"));
+    expect(it.typed(4)).toBe("key\u001b[?1;2c");
   });
 
   const page = bytesOf(
