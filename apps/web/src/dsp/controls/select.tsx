@@ -28,7 +28,7 @@ import {
   selectCountLabel,
   selectEmptyText,
 } from "./select-options.ts";
-import { MarkedSelectText, SelectSearchLine } from "./select-text.tsx";
+import { MarkedSelectText, SelectSearchLine } from "./option-text.tsx";
 
 export function Select({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
