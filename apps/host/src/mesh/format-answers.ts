@@ -1,5 +1,5 @@
+import { messageOf } from "@doriface/protocol";
 import { isRecord, readJson, writePrivateJson } from "../state/files.ts";
-import { messageOf } from "./add-refusal.ts";
 import type { FormatSupport } from "./format-readiness.ts";
 
 /** In the host's state dir: what each machine last said it reads, kept across restarts. */
