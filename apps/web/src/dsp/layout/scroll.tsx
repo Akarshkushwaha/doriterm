@@ -7,7 +7,7 @@ import { type ScrollVariant, extentCss, nounOf } from "./sizes.ts";
 import { commonStyle, clips } from "./box.ts";
 import { ScrollBar } from "./scroll-bar.tsx";
 import { JumpToEnd, MoreBelow } from "./scroll-more.tsx";
-import { type Metrics, ZERO_METRICS, sameMetrics, GAPS, glide } from "./scroll-metrics.ts";
+import { type Metrics, ZERO_METRICS, sameMetrics, GAPS, edgeMask, glide, metricsOf } from "./scroll-metrics.ts";
 
 export function Scroll({ node, children }: { readonly node: DspNode; readonly children: ReactNode }): ReactNode {
   const surface = useSurface();
@@ -49,24 +49,7 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
   const measure = (): void => {
     const view = viewRef.current;
     if (view === null) return;
-    const below = view.scrollHeight - view.scrollTop - view.clientHeight;
-    const viewRect = view.getBoundingClientRect();
-    let belowCount = 0;
-    for (const child of view.children) {
-      if (child.getBoundingClientRect().top >= viewRect.bottom - 1) belowCount += 1;
-    }
-    const next: Metrics = {
-      top: view.scrollTop,
-      left: view.scrollLeft,
-      viewW: view.clientWidth,
-      viewH: view.clientHeight,
-      contentW: view.scrollWidth,
-      contentH: view.scrollHeight,
-      belowCount,
-      partial: below > 1 && belowCount === 0,
-      edgeUp: view.scrollTop > 1,
-      edgeDown: below > 1,
-    };
+    const next = metricsOf(view);
     setMetrics((previous) => (sameMetrics(previous, next) ? previous : next));
   };
 
@@ -217,15 +200,7 @@ export function Scroll({ node, children }: { readonly node: DspNode; readonly ch
   const can = metrics.contentH > metrics.viewH + 1;
   const chipShown = variant === "fade" && metrics.edgeDown && !(sticking && !pinned);
   const pillShown = sticking && !pinned && can && (metrics.edgeDown || unseen.length > 0);
-  const stops: string[] = [];
-  if (metrics.edgeUp) stops.push("transparent 0", "black 16px");
-  else stops.push("black 0");
-  if (metrics.edgeDown) stops.push("black calc(100% - 16px)", "transparent 100%");
-  else stops.push("black 100%");
-  const mask =
-    variant === "fade" && (metrics.edgeUp || metrics.edgeDown)
-      ? `linear-gradient(to bottom, ${stops.join(", ")})`
-      : undefined;
+  const mask = variant === "fade" ? edgeMask(metrics) : undefined;
   const viewStyle: CSSProperties | undefined =
     bound === undefined && mask === undefined
       ? undefined
