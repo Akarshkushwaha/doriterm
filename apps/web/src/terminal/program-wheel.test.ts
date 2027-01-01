@@ -88,6 +88,7 @@ function wiredTerminal(
     cols = COLS,
     ratio = 1,
     mac = true,
+    windows = false,
     zoom = 1,
   }: {
     tracking?: 0 | 1000;
@@ -97,6 +98,7 @@ function wiredTerminal(
     cols?: number;
     ratio?: number;
     mac?: boolean;
+    windows?: boolean;
     /** The page's zoom as the window shows it: its outer width over its inner one. */
     zoom?: number;
   } = {},
@@ -142,7 +144,7 @@ function wiredTerminal(
     getCols: () => cols,
   };
   const wt = { element, bridge, onBinary: null } as unknown as Pick<WTerm, "element" | "bridge" | "onBinary">;
-  unmounts.push(attachProgramWheel(wt, multiplier, mac ? MAC_PIXELS_PER_LINE : OTHER_PIXELS_PER_LINE));
+  unmounts.push(attachProgramWheel(wt, multiplier, mac ? MAC_PIXELS_PER_LINE : OTHER_PIXELS_PER_LINE, windows));
   return {
     layoutReads: () => layoutReads,
     turn(init, isTrusted = true) {
@@ -262,13 +264,25 @@ test.each([
   ["Windows, zoom 100%", 1, { deltaY: 100, wheelDeltaY: -120 }],
   ["Windows, zoom 110%", 1.1, { deltaY: 90.9090909090909, wheelDeltaY: -109 }],
   ["Windows, zoom 150%", 1.5, { deltaY: 66.66666666666667, wheelDeltaY: -80 }],
-])("on %s, a notch is one report and a trackpad's pixels add up to rows", (_where, zoom, notch) => {
-  const terminal = wiredTerminal(1, { mac: false, zoom });
+])("on %s, a notch is one report and a trackpad's pixels add up to rows", (where, zoom, notch) => {
+  const system = { mac: false, windows: where.startsWith("Windows"), zoom };
+  const terminal = wiredTerminal(1, system);
   expect(heard(terminal, [notch, notch, notch])).toEqual([1, 1, 1]);
   const up = { deltaY: -notch.deltaY, wheelDeltaY: -notch.wheelDeltaY };
   expect(heard(terminal, [up])).toEqual([1]);
-  expect(heard(wiredTerminal(1, { mac: false, zoom }), SLOW_TRACKPAD)).toEqual([0, 0, 1, 0, 0]);
+  expect(heard(wiredTerminal(1, system), SLOW_TRACKPAD)).toEqual([0, 0, 1, 0, 0]);
 });
+
+test.each([
+  ["100%", 1, { deltaY: 120, wheelDeltaY: -120 }, 6],
+  ["110%", 1.1, { deltaY: 109.0909090909091, wheelDeltaY: -109 }, 5],
+])(
+  "on Windows at zoom %s, a trackpad event as large as a notch on Linux is worth its rows",
+  (_at, zoom, event, rows) => {
+    expect(heard(wiredTerminal(1, { mac: false, windows: true, zoom }), [event])).toEqual([rows]);
+    expect(heard(wiredTerminal(1, { mac: false, zoom }), [event])).toEqual([1]);
+  },
+);
 
 test("in Firefox off macOS, a notch in lines is one report and a trackpad's pixels add up to rows", () => {
   const terminal = wiredTerminal(1, { mac: false });

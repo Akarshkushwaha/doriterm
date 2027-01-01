@@ -13,6 +13,8 @@ const NOTCH_PIXELS = 120;
  */
 const PIXELS_PER_LINE = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac") ? 40 : NOTCH_PIXELS;
 
+const WINDOWS = typeof navigator !== "undefined" && navigator.platform.startsWith("Win");
+
 /** How far above the end of history WTerm still counts as the live end, where it reports a wheel (`input.js`). */
 const LIVE_END_TOLERANCE = 5;
 
@@ -81,6 +83,7 @@ export function attachProgramWheel(
   wt: Pick<WTerm, "element" | "bridge" | "onBinary">,
   multiplier: number,
   pixelsPerLine = PIXELS_PER_LINE,
+  windows = WINDOWS,
 ): () => void {
   const { element } = wt;
   let owed = 0;
@@ -104,7 +107,7 @@ export function attachProgramWheel(
     const pixels = Math.abs(deltaY);
     const trackpad =
       scrollsByPixels(event, devicePixelRatio) ||
-      (pixelsPerLine === NOTCH_PIXELS && touchpadOffMac(event, outerWidth / innerWidth));
+      (pixelsPerLine === NOTCH_PIXELS && touchpadOffMac(event, outerWidth / innerWidth, windows));
     const lines =
       mode !== WheelEvent.DOM_DELTA_PIXEL ? 1 : trackpad ? pixels / row.height : Math.max(1, pixels / pixelsPerLine);
     owed += lines * multiplier;
