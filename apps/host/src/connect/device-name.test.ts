@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => rmSync(stateDir, { recursive: true, force: true }));
 
 /** Pairs as `deviceName` until the relay is dialed, which is where this ends. */
-async function pairAs(deviceName: string): Promise<string> {
+async function pairAs(deviceName: string, code?: string): Promise<string> {
   const identity = generateHostIdentity();
   const link = buildPairingDeepLink({
     hostId: identity.hostId,
@@ -26,7 +26,7 @@ async function pairAs(deviceName: string): Promise<string> {
     linkSecret: createPairingOffer().linkSecret,
     relayUrl: "wss://relay.example",
   });
-  const paired = dial(parseTarget(link), {
+  const paired = dial(code === undefined ? parseTarget(link) : { kind: "code", code }, {
     stateDir,
     device: generateX25519(),
     relayUrl: undefined,
@@ -45,6 +45,7 @@ async function pairAs(deviceName: string): Promise<string> {
 
 test("a machine whose hostname is longer than a device name pairs under the start of it", async () => {
   expect(MAC.length).toBeGreaterThan(64);
+  expect(deviceNameOf(undefined, MAC)).toBe(MAC.slice(0, 64));
   expect(await pairAs(deviceNameOf(undefined, MAC))).toContain("dialed");
   expect(deviceNameOf(undefined, "build-box")).toBe("build-box");
 });
@@ -57,4 +58,8 @@ test("a long hostname is cut between characters, never through one", async () =>
 
 test("a --name no host accepts is refused in its own words, before anything is dialed", async () => {
   expect(await pairAs(deviceNameOf("a".repeat(65)))).toContain("a device name is 1-64 characters");
+});
+
+test("with a typed code such a --name is refused before the relay is asked for the code", async () => {
+  expect(await pairAs("a".repeat(65), "ABC-DEF-GHJ")).toContain("a device name is 1-64 characters");
 });
