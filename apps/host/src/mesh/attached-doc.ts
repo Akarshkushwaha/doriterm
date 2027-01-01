@@ -18,7 +18,7 @@ export type AttachedDoc = {
   readonly v: typeof ATTACHED_DOC_VERSION;
   /** The hostId of the member that wrote it. */
   readonly self: string;
-  /** `cutsOff`: its line is cut off when it falls silent, for the words a page finds then (#5322); hosts don't read it. */
+  /** `cutsOff`: its line is cut off by the time a page speaks of a silence, for its words (#5322); hosts don't read it. */
   readonly machines: readonly (AttachedMachine & { readonly cutsOff: boolean })[];
 };
 

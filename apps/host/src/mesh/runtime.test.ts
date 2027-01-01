@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ATTACHED_DOC, cutsOffIn, type JsonValue } from "@doriface/protocol";
 import { base64urlDecode, type ByteLink, type SecureLink, SecureLinkError } from "@doriface/crypto";
 import { MeshRuntime, type MeshRuntimeOptions } from "./runtime.ts";
+import { cutsOffInTime } from "./ssh-line.ts";
 import { FakeClock, seededRandom } from "./testing/fake-clock.ts";
 import type { MeshStore } from "../state/mesh.ts";
 import { cardFor } from "../testing/mesh-history.ts";
@@ -222,7 +223,7 @@ describe("the running host's mesh wiring (sections 8.1 and 8.2)", () => {
     await mesh.attached?.viewChanged(mesh.gossip.view);
     expect([written !== null, says()]).toEqual([true, false]);
     await lineTo();
-    expect(says()).toBe(true);
+    expect(says()).toBe(cutsOffInTime(process.platform));
     // The person names a way of their own to it: the next line is ssh's as it was.
     config = "proxycommand own %h";
     await lineTo();
