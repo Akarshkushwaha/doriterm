@@ -316,9 +316,6 @@
   "apps/web/src/terminal/use-terminal-attach.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/terminal/use-terminal-input.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/vault/mesh-vault.ts": {
     "eslint/max-lines": 1
   },
@@ -332,9 +329,6 @@
     "eslint/max-lines": 1
   },
   "apps/web/src/workspace/phone-terminal.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/workspace/workspace.tsx": {
     "eslint/max-lines": 1
   },
   "packages/client/src/event-feed.test.ts": {
