@@ -4,6 +4,7 @@ import { AttachedMirror } from "./attached-mirror.ts";
 import { shareable } from "./attached-doc.ts";
 import { type AttachedServeOptions, serveAttached } from "./attached-serve.ts";
 import { spawnChildLink } from "./hc-machines.ts";
+import { readSshConfig } from "./ssh-line.ts";
 import type { DocStore } from "./status-doc.ts";
 import { DialPolicy, type DialLimits, type DueReason } from "./dial-policy.ts";
 import { MeshDriver } from "./driver.ts";
@@ -30,7 +31,9 @@ export interface MeshRuntimeOptions extends Omit<GossipOptions, "policy"> {
   /** Runs the reach to a machine attached here, for a member's line to it; a child process by default. */
   /** This core's own look at a terminal: what a member types into a machine attached here is held to it. */
   readonly look: AttachedServeOptions["look"];
-  readonly spawnReach?: (argv: readonly string[]) => ByteLink;
+  readonly spawnReach?: AttachedServeOptions["spawn"];
+  /** Reads the person's ssh configuration for that machine; ssh -G by default. */
+  readonly sshConfig?: AttachedServeOptions["sshConfig"];
   readonly limits?: DialLimits;
 }
 
@@ -127,6 +130,8 @@ export class MeshRuntime {
       list: () => machines.list(),
       shareable: (machine) => shareable(machine, this.gossip.view, { program, stateDir }),
       spawn: this.#options.spawnReach ?? ((argv) => spawnChildLink(argv)),
+      program,
+      sshConfig: this.#options.sshConfig ?? ((args, gone) => readSshConfig(["ssh", "-G", ...args], gone)),
       look,
       refusal: (coreId) => {
         const index = store.authorizeIndex();
