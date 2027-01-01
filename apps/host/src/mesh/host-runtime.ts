@@ -1,9 +1,9 @@
 import { HcConnectionClosedError } from "@doriface/client";
-import { ATTACHED_DOC } from "./attached-doc.ts";
 import { docLeaseDir, type DocLeases, openDocLeases } from "./doc-leases.ts";
 import { coreLook } from "../core-look.ts";
 import type { ByteLink, HostIdentity } from "@doriface/crypto";
 import type { Signed } from "@doriface/mesh";
+import { ATTACHED_DOC } from "@doriface/protocol";
 import { join } from "node:path";
 import type { MeshStore } from "../state/mesh.ts";
 import type { MemberEntry } from "../state/authorize-index.ts";

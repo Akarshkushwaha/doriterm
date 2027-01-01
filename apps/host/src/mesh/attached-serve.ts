@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import { type ByteLink, CloseCode, concatBytes, type Unsubscribe } from "@doriface/crypto";
 import type { MachineView } from "@doriface/protocol";
 import type { CoreLook } from "../core-look.ts";
@@ -7,7 +8,6 @@ import type { DataHandler, Link } from "../link.ts";
 import { memberLink } from "../member-link.ts";
 import { field } from "../rpc-lines.ts";
 import { isRecord } from "../state/files.ts";
-import { messageOf } from "./add-refusal.ts";
 import { MAX_EARLY_BYTES } from "./line-socket.ts";
 import { ownLineOptions } from "./ssh-line.ts";
 import { shellQuote } from "./via.ts";
@@ -61,6 +61,8 @@ export interface AttachedServeOptions {
   readonly program: string;
   /** What `ssh -G` with these arguments prints; a proxycommand, whatever it is, when it fails or `gone` ends it. */
   readonly sshConfig: (args: readonly string[], gone: AbortSignal) => Promise<string>;
+  /** Told as each line starts whether it is one that is cut off. */
+  readonly startsCutOff: (machine: MachineView, cutsOff: boolean) => void;
   /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
   readonly look: Pick<CoreLook, "asksPerson" | "accepts" | "press">;
   /** Why this member's hello may not name that core, as on its line to this host's own core; undefined when it may. */
@@ -176,6 +178,7 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
         ? null
         : ownLineOptions(await options.sshConfig(sshArgs(machine.target), gone.signal), options.program);
     if (!open) return;
+    options.startsCutOff(machine, own !== null);
     let link: Link;
     try {
       const there = (terminal: unknown): string => `${name}/${String(terminal)}`;

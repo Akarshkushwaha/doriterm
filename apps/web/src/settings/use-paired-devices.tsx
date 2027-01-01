@@ -1,4 +1,4 @@
-import { MESH_STATUS_DOC, PAIRED_DEVICES_DOC } from "@doriface/protocol";
+import { MESH_STATUS_DOC, PAIRED_DEVICES_DOC, messageOf } from "@doriface/protocol";
 import { ConfirmDialog } from "@doriface/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConnection } from "../connection/store.ts";
@@ -53,9 +53,7 @@ export function usePairedDevices(): PairedDevices {
         : devicesFromDoc(async (name) =>
             connection === null ? null : (await connection.call("doc.get", { name })).value,
           )
-      ).then(shown, (error: unknown) =>
-        shown({ state: "unavailable", reason: error instanceof Error ? error.message : String(error) }),
-      );
+      ).then(shown, (error: unknown) => shown({ state: "unavailable", reason: messageOf(error) }));
     };
     list();
     const roster = connection === null ? undefined : rosterFor(connection);
@@ -85,7 +83,7 @@ export function usePairedDevices(): PairedDevices {
           : "That device was already gone.",
       );
     } catch (error) {
-      setNote(error instanceof Error ? error.message : String(error));
+      setNote(messageOf(error));
     }
   };
 

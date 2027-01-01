@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import { phoneInspectorView } from "../inspector/phone-inspector.tsx";
@@ -132,7 +133,7 @@ function WorkspaceScreen({ connection }: WorkspaceProps) {
     (address, pinned) => {
       const labels = { [PIN_LABEL]: pinned ? "1" : "" };
       connection.call("terminal.label", { terminal: address, labels }).catch((error: unknown) => {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = messageOf(error);
         toasts.add({ type: "error", title: pinned ? "Could not pin it" : "Could not unpin it", description: reason });
       });
     },
