@@ -8,6 +8,12 @@ import { encodeFrame, FrameKind, HEADER_BYTES } from "@doriface/protocol";
 const BEFORE_MS = 50;
 /** How long what follows a signal stays behind it: before that bash can still have the old line. */
 const BEHIND_MS = 100;
+/**
+ * How long a letter stays behind another one, to go out with all that come meanwhile. A line that stood still delivers
+ * what was typed letter by letter at once, and on Windows Git Bash can read such letters out of order when each is a
+ * write of its own (#5837). A person's next letter comes later than this and waits for nothing.
+ */
+const TOGETHER_MS = 2;
 /** Input as long as this is no key: a paste, or a file sent through the terminal. */
 const TYPED_BYTES = 256;
 const PASTE_START = "\u001b[200~";
@@ -15,12 +21,26 @@ const PASTE_START = "\u001b[200~";
 /** Ctrl+C, Ctrl+Z and Ctrl+\\, as a terminal sends them. */
 const isSignal = (byte: number | undefined): boolean => byte === 0x03 || byte === 0x1a || byte === 0x1c;
 
+/** Nothing a program could take for a key with a meaning of its own, such as Enter: any cut of it reads the same. */
+const isLetters = (payload: Uint8Array): boolean =>
+  payload.length > 0 && payload.every((byte) => byte >= 0x20 && byte !== 0x7f);
+
 interface Waiting {
   readonly bytes: Uint8Array;
   /** The terminal this is input for; undefined for anything else, which only keeps its place. */
   readonly channel: number | undefined;
   readonly signal: boolean;
+  /** Typed letters, which may go out with the ones behind them. */
+  readonly letters: boolean;
   readonly sent: (taken: Promise<void>) => void;
+}
+
+/** DATA frames of one terminal as one frame. */
+function together(frames: readonly Uint8Array[]): Uint8Array {
+  const [first] = frames;
+  if (first === undefined || frames.length === 1) return first ?? new Uint8Array(0);
+  const channel = new DataView(first.buffer, first.byteOffset).getUint32(0, true);
+  return encodeFrame(channel, FrameKind.Data, Buffer.concat(frames.map((frame) => frame.subarray(HEADER_BYTES))));
 }
 
 /** Where the input of one terminal stands. */
@@ -32,13 +52,16 @@ interface Last {
 /**
  * Sends to the core, in order, with a signal key kept apart from the input around it: a line that delivers all at once
  * what was typed one after the other takes away the time a shell needs. While one waits, everything behind it on the
- * connection waits as well, so that no answer of the core says that a key is there which is not.
+ * connection waits as well, so that no answer of the core says that a key is there which is not. Letters that come all at
+ * once go out together.
  */
 export class SignalSpace {
   readonly #send: (bytes: Uint8Array) => Promise<void>;
   readonly #terminals = new Map<number, Last>();
   readonly #typed = new WeakMap<Uint8Array, { readonly channel: number; readonly cut: boolean }>();
   readonly #waiting: Waiting[] = [];
+  /** The letters that went out last, when nothing else did since. */
+  #letters: { readonly channel: number; readonly at: number } | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #whenSent: (() => void) | undefined;
 
@@ -69,9 +92,9 @@ export class SignalSpace {
   async send(parts: readonly Uint8Array[]): Promise<void> {
     await Promise.all(
       parts.flatMap((part) =>
-        this.#pieces(part).map(({ bytes, channel, signal }) => {
+        this.#pieces(part).map((piece) => {
           const { promise, resolve } = Promise.withResolvers<void>();
-          this.#waiting.push({ bytes, channel, signal, sent: resolve });
+          this.#waiting.push({ ...piece, sent: resolve });
           this.#go();
           return promise;
         }),
@@ -94,7 +117,8 @@ export class SignalSpace {
   }
 
   #of(channel: number): Last {
-    const last = this.#terminals.get(channel) ?? { input: Number.NEGATIVE_INFINITY, signal: Number.NEGATIVE_INFINITY };
+    const never = Number.NEGATIVE_INFINITY;
+    const last = this.#terminals.get(channel) ?? { input: never, signal: never };
     this.#terminals.set(channel, last);
     return last;
   }
@@ -102,11 +126,12 @@ export class SignalSpace {
   #go(): void {
     if (this.#timer !== undefined) return;
     for (let next = this.#waiting[0]; next !== undefined; next = this.#waiting[0]) {
-      const { bytes, channel, signal, sent } = next;
+      const { channel, signal, letters } = next;
       const now = performance.now();
       if (channel !== undefined) {
         const last = this.#of(channel);
-        const wait = (signal ? last.input + BEFORE_MS : last.signal + BEHIND_MS) - now;
+        const rightBehind = letters && this.#letters?.channel === channel ? this.#letters.at + TOGETHER_MS : 0;
+        const wait = (signal ? last.input + BEFORE_MS : Math.max(last.signal + BEHIND_MS, rightBehind)) - now;
         if (wait > 0) {
           this.#timer = setTimeout(() => {
             this.#timer = undefined;
@@ -117,8 +142,11 @@ export class SignalSpace {
         if (signal) last.signal = now;
         else last.input = now;
       }
-      this.#waiting.shift();
-      sent(this.#send(bytes));
+      this.#letters = letters && channel !== undefined ? { channel, at: now } : undefined;
+      const end = letters ? this.#waiting.findIndex((each) => !each.letters || each.channel !== channel) : 1;
+      const going = this.#waiting.splice(0, end === -1 ? this.#waiting.length : end);
+      const taken = this.#send(together(going.map(({ bytes }) => bytes)));
+      for (const { sent } of going) sent(taken);
     }
     const run = this.#whenSent;
     this.#whenSent = undefined;
@@ -126,21 +154,23 @@ export class SignalSpace {
   }
 
   /** A typed frame cut at its signals; every other part as it is. */
-  #pieces(part: Uint8Array): readonly Pick<Waiting, "bytes" | "channel" | "signal">[] {
+  #pieces(part: Uint8Array): readonly Omit<Waiting, "sent">[] {
     const typed = this.#typed.get(part);
     const channel = typed?.channel;
-    if (channel === undefined || typed?.cut !== true) return [{ bytes: part, channel, signal: false }];
     const payload = part.subarray(HEADER_BYTES);
-    const first = payload.findIndex(isSignal);
-    if (first === -1 || Buffer.from(payload).includes(PASTE_START)) return [{ bytes: part, channel, signal: false }];
+    const whole = { bytes: part, channel, signal: false, letters: false };
+    if (channel === undefined || typed?.cut !== true) return [whole];
     const kind = part[4] ?? FrameKind.Data;
-    const pieces: Pick<Waiting, "bytes" | "channel" | "signal">[] = [];
+    if (kind === FrameKind.Data && isLetters(payload)) return [{ ...whole, letters: true }];
+    const first = payload.findIndex(isSignal);
+    if (first === -1 || Buffer.from(payload).includes(PASTE_START)) return [whole];
+    const pieces: Omit<Waiting, "sent">[] = [];
     for (let from = 0; from < payload.length;) {
       const signal = isSignal(payload[from]);
       const rest = payload.subarray(from);
       const length = rest.findIndex((byte) => isSignal(byte) !== signal);
       const piece = length === -1 ? rest : rest.subarray(0, length);
-      pieces.push({ bytes: encodeFrame(channel, kind, piece), channel, signal });
+      pieces.push({ bytes: encodeFrame(channel, kind, piece), channel, signal, letters: false });
       from += piece.length;
     }
     return pieces;
