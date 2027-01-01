@@ -1,4 +1,4 @@
-import { machineOf } from "@doriface/protocol";
+import { machineOf, messageOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import type { Terminal } from "@doriface/protocol";
 import { useEffect, useRef, useState } from "react";
@@ -54,7 +54,7 @@ export function useAdoptLoose(
         .catch((cause: unknown) => {
           const current = looks.current.get(key);
           if (current !== undefined) looks.current.set(key, refused(current, step.adopt, Date.now()));
-          if (firstTry) failed(cause instanceof Error ? cause.message : String(cause));
+          if (firstTry) failed(messageOf(cause));
           lookAgain((count) => count + 1);
         });
     }

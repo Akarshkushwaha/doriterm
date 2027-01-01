@@ -1,5 +1,5 @@
 import type { HcConnection } from "@doriface/client";
-import { HOST_INFO_DOC, type SkillStatus } from "@doriface/protocol";
+import { HOST_INFO_DOC, type SkillStatus, messageOf } from "@doriface/protocol";
 import { Button } from "@doriface/ui";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { rosterFor } from "../roster/roster.ts";
@@ -90,7 +90,7 @@ function watchSkill(source: SkillSource, show: (row: SkillRow) => void): () => v
       read = { skill };
       trackFeatureUsed("skill_install");
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = messageOf(cause);
     } finally {
       busy = false;
       publish();

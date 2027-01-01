@@ -1,6 +1,6 @@
 import { fallbacks } from "@doriface/mesh";
-import { ATTACHED_DOC, type MachineView } from "@doriface/protocol";
-import { addRefusalOf, messageOf } from "./add-refusal.ts";
+import { ATTACHED_DOC, type MachineView, messageOf } from "@doriface/protocol";
+import { addRefusalOf } from "./add-refusal.ts";
 import { type AttachedMachine, attachedDocOf, type LineForms, parseAttachedDoc } from "./attached-doc.ts";
 import { ATTACHED_ADD_LIMITS, AddPacer, type Paced, runLimited } from "./attached-pacing.ts";
 import type { Clock } from "./clock.ts";

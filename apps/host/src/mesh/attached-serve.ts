@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import { type ByteLink, CloseCode, concatBytes, type Unsubscribe } from "@doriface/crypto";
 import type { MachineView } from "@doriface/protocol";
 import type { CoreLook } from "../core-look.ts";
@@ -7,7 +8,6 @@ import type { DataHandler, Link } from "../link.ts";
 import { memberLink } from "../member-link.ts";
 import { field } from "../rpc-lines.ts";
 import { isRecord } from "../state/files.ts";
-import { messageOf } from "./add-refusal.ts";
 import { MAX_EARLY_BYTES } from "./line-socket.ts";
 import { ownLineOptions } from "./ssh-line.ts";
 import { shellQuote } from "./via.ts";

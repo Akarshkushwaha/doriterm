@@ -1,4 +1,4 @@
-import { localOf } from "@doriface/protocol";
+import { localOf, messageOf } from "@doriface/protocol";
 import { useCommittedRef } from "@doriface/ui";
 import type { Terminal } from "@doriface/protocol";
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -355,7 +355,7 @@ export function useLayout(
             if (noteRefusal(pending, cause) && (pending.interrupted || !linkUpNow.current)) {
               afterReconnect.current.push(pending);
               setRefusals((count) => count + 1);
-            } else failed(cause instanceof Error ? cause.message : String(cause));
+            } else failed(messageOf(cause));
             return false;
           })
           .finally(() => inFlight.current.delete(pending));
@@ -384,7 +384,7 @@ export function useLayout(
           if (noteRefusal(pending, cause) && pending.tries < REPLAY_TRIES) {
             afterReconnect.current.push(pending);
             setRefusals((count) => count + 1);
-          } else failed(cause instanceof Error ? cause.message : String(cause));
+          } else failed(messageOf(cause));
         });
       }
     }
