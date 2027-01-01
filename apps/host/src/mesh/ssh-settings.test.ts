@@ -57,3 +57,23 @@ for (const [what, person, computer] of [
   test.skipIf(ssh === null)(`a check of the address that somebody asked for, ${what}, stays (#5322)`, async () => {
     expect(await ownLine(person, computer)).toBe(false);
   });
+
+test.skipIf(ssh === null)(
+  "a check that is on stays when ssh cannot be asked once more, and the line still opens (#5322)",
+  async () => {
+    const before = process.env["TMPDIR"];
+    const dir = mkdtempSync(join(tmpdir(), "ssh-set-"));
+    try {
+      writeFileSync(join(dir, "set"), "CheckHostIP yes\n");
+      process.env["TMPDIR"] = join(dir, "gone");
+      const config = await sshConfigOf(["--", "box"], new AbortController().signal, {
+        ssh: [ssh ?? "ssh", "-F", join(dir, "set")],
+      });
+      expect(config).toMatch(/^checkhostip yes$/m);
+    } finally {
+      if (before === undefined) delete process.env["TMPDIR"];
+      else process.env["TMPDIR"] = before;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

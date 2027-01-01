@@ -120,6 +120,24 @@ export interface SshSettings {
   readonly files?: readonly string[];
 }
 
+/** Whether `CheckHostIP` is on only because this ssh has it on by itself: it says "no" when that stands behind all settings. */
+async function onByItself(
+  args: readonly string[],
+  gone: AbortSignal,
+  ssh: readonly string[],
+  files: readonly string[],
+) {
+  const dir = mkdtempSync(join(tmpdir(), "ssh-settings-"));
+  try {
+    const behind = join(dir, "config");
+    const lines = [...files.map((file) => `Include "${file}"`), "Match final all", "CheckHostIP no", ""];
+    writeFileSync(behind, lines.join("\n"));
+    return /^checkhostip no$/im.test(await readSshConfig([...ssh, "-F", behind, "-G", ...args], gone));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /**
  * What `ssh -G` with `args` prints, with `checkhostip` as somebody set it. Before OpenSSH 8.5 it is on when nobody did,
  * and ssh does not say which. So ssh is asked once more with "no" put behind all that is set: it keeps the first value it
@@ -131,17 +149,9 @@ export async function sshConfigOf(
   { ssh = ["ssh"], files = SETTINGS }: SshSettings = {},
 ): Promise<string> {
   const said = await readSshConfig([...ssh, "-G", ...args], gone);
-  if (!/^checkhostip yes$/im.test(said)) return said;
-  const dir = mkdtempSync(join(tmpdir(), "ssh-settings-"));
-  try {
-    const behind = join(dir, "config");
-    const lines = [...files.map((file) => `Include "${file}"`), "Match final all", "CheckHostIP no", ""];
-    writeFileSync(behind, lines.join("\n"));
-    const set = await readSshConfig([...ssh, "-F", behind, "-G", ...args], gone);
-    return /^checkhostip no$/im.test(set) ? said.replace(/^checkhostip yes$/im, "checkhostip no") : said;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const yes = /^checkhostip yes$/im;
+  if (!yes.test(said) || !(await onByItself(args, gone, ssh, files).catch(() => false))) return said;
+  return said.replace(yes, "checkhostip no");
 }
 
 /** What ssh applies to a connection that it opens itself, and not to one through a command: each unset, by its name. */
