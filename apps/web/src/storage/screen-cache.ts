@@ -7,9 +7,10 @@ import { DELETED_KEY } from "./stored-key.ts";
 export interface CachedScreen {
   readonly cols: number;
   readonly rows: number;
-  /** The lines above the screen, oldest first; the last `TAIL_LINES` of them are kept. */
+  /** The lines above the screen, oldest first, with their colors; the last `TAIL_LINES` of them are kept. */
   readonly tail: readonly string[];
   readonly screen: string;
+  readonly cursor: { readonly row: number; readonly col: number; readonly visible: boolean };
 }
 
 export const TAIL_LINES = 200;
@@ -39,7 +40,11 @@ export function evicted(entries: readonly RecordEntry[], limit: number): readonl
   return names;
 }
 
-const nameOf = (hostId: string, terminal: string): string => JSON.stringify([hostId, terminal]);
+/** Another number for a shape this version cannot draw: what an earlier version kept is then ignored. */
+const FORMAT = 1;
+
+const screenName = (core: string, address: string): string => JSON.stringify([core, address]);
+const workspaceName = (target: string): string => JSON.stringify([target]);
 
 interface Parts {
   readonly storage?: KeyValueStore;
@@ -49,7 +54,7 @@ interface Parts {
 }
 
 /**
- * The last screen of each terminal, kept on this device only and sealed with a key that cannot be exported (#3232).
+ * The last screen of each terminal and the workspace around it, kept on this device only and sealed with a key that cannot be exported (#3232).
  * It is a convenience and never an error: where the browser cannot seal or keep a screen, nothing is stored and reads
  * find nothing. Use one instance per page: once its key is forgotten (`forgetScreenCache`, in any tab) it stays empty,
  * so a page still showing a terminal of a mesh this device left does not write that terminal down again.
@@ -69,40 +74,60 @@ export class ScreenCache {
     this.#maxBytes = maxBytes;
   }
 
-  async write(hostId: string, terminal: string, screen: CachedScreen, shownAt = Date.now()): Promise<void> {
-    const name = nameOf(hostId, terminal);
-    const text = new TextEncoder().encode(JSON.stringify({ ...screen, tail: screen.tail.slice(-TAIL_LINES) }));
+  /** Keeps what a terminal of `core` shows now. */
+  writeScreen(core: string, address: string, screen: CachedScreen, shownAt = Date.now()): Promise<void> {
+    return this.#write(screenName(core, address), { ...screen, tail: screen.tail.slice(-TAIL_LINES) }, shownAt);
+  }
+
+  readScreen(core: string, address: string): Promise<CachedScreen | undefined> {
+    return this.#read<CachedScreen>(screenName(core, address));
+  }
+
+  /** Terminals of `core` ended: the screens `gone` picks by address go with them. */
+  removeScreens(core: string, gone: (address: string) => boolean): Promise<void> {
+    const picked = (name: string): boolean => {
+      const [of, address]: readonly string[] = JSON.parse(name);
+      return of === core && address !== undefined && gone(address);
+    };
+    return withScreenCacheLock(() => this.#records.remove(picked)).catch(() => undefined);
+  }
+
+  /** Keeps the workspace around the screens, by the machine this device dials for it. */
+  writeWorkspace(target: string, workspace: object, shownAt = Date.now()): Promise<void> {
+    return this.#write(workspaceName(target), workspace, shownAt);
+  }
+
+  readWorkspace<T>(target: string): Promise<T | undefined> {
+    return this.#read<T>(workspaceName(target));
+  }
+
+  async #write(name: string, value: object, shownAt: number): Promise<void> {
+    const text = new TextEncoder().encode(JSON.stringify({ format: FORMAT, value }));
     await withScreenCacheLock(async () => {
       const key = (await this.#key()) ?? (await this.#createKey());
       if (key === undefined || this.#subtle === null) return;
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const data = await this.#subtle.encrypt(sealing(iv, name), key, text);
       const bytes = data.byteLength + iv.byteLength;
-      // Kept, it would push out every other screen and then itself; the older copy is no longer what was shown.
-      if (bytes > this.#maxBytes) return this.#records.remove(name);
+      // Kept, it would push out every other record and then itself; the older copy is no longer what was shown.
+      if (bytes > this.#maxBytes) return this.#records.remove((each) => each === name);
       await this.#records.put({ name, bytes, shownAt }, { iv, data }, (all) => evicted(all, this.#maxBytes));
     }).catch(() => undefined);
   }
 
-  async read(hostId: string, terminal: string): Promise<CachedScreen | undefined> {
-    const name = nameOf(hostId, terminal);
+  async #read<T>(name: string): Promise<T | undefined> {
     try {
       const key = await this.#key();
       if (key === undefined || this.#subtle === null) return undefined;
       const record = await this.#records.get(name);
       if (record === undefined) return undefined;
       const text = await this.#subtle.decrypt(sealing(record.iv, name), key, record.data);
-      // Authenticated by the seal: only this class, holding the key, can have written it.
-      const screen: CachedScreen = JSON.parse(new TextDecoder().decode(text));
-      return screen;
+      // Authenticated by the seal: only this class, holding the key, can have written it, and in this format.
+      const kept: { readonly format: number; readonly value: T } = JSON.parse(new TextDecoder().decode(text));
+      return kept.format === FORMAT ? kept.value : undefined;
     } catch {
       return undefined;
     }
-  }
-
-  /** The terminal ended: its last screen goes with it. */
-  async remove(hostId: string, terminal: string): Promise<void> {
-    await withScreenCacheLock(() => this.#records.remove(nameOf(hostId, terminal))).catch(() => undefined);
   }
 
   /** The stored key, read on every use so that a forget in another tab holds here at once. */

@@ -22,7 +22,8 @@ export interface RecordStore {
     record: SealedRecord,
     evict: (entries: readonly RecordEntry[]) => readonly string[],
   ): Promise<void>;
-  remove(name: string): Promise<void>;
+  /** Deletes the records whose names `gone` picks. */
+  remove(gone: (name: string) => boolean): Promise<void>;
 }
 
 const RECORDS = "records";
@@ -94,11 +95,18 @@ export const browserRecords: RecordStore = {
     });
     await done;
   },
-  async remove(name) {
+  async remove(gone) {
     const transaction = (await open()).transaction([RECORDS, ENTRIES], "readwrite");
     const done = committed(transaction);
-    transaction.objectStore(RECORDS).delete(name);
-    transaction.objectStore(ENTRIES).delete(name);
+    const entries = transaction.objectStore(ENTRIES);
+    const all: IDBRequest<RecordEntry[]> = entries.getAll();
+    all.addEventListener("success", () => {
+      for (const { name } of all.result) {
+        if (!gone(name)) continue;
+        transaction.objectStore(RECORDS).delete(name);
+        entries.delete(name);
+      }
+    });
     await done;
   },
 };
