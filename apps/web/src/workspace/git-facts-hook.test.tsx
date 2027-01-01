@@ -142,15 +142,17 @@ test("an event from a peer reads only that peer", async () => {
 test("a late remote read cannot roll back a newer branch", async () => {
   await act(async () => root.render(<Branch remote />));
   await reply(1, "local");
-  await reply(1, "old", "remote");
   await openFeed();
   await reply(2, "local");
   await reply(2, "new", "remote");
   expect(container.textContent).toBe("new");
 
+  // The first remote read is still pending: it answers only now, after a newer one was applied.
+  await reply(1, "old", "remote");
+  expect(container.textContent).toBe("new");
+
   await emit("doc", { name: GIT_FACTS_DOC, version: 4 }, "remote");
   await reply(3, "newer", "remote");
-  await reply(1, "old", "remote");
   expect(container.textContent).toBe("newer");
 });
 
