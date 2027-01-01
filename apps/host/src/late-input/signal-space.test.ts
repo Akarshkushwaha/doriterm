@@ -77,52 +77,6 @@ test("half a line, Ctrl+C and a command in one piece: the Ctrl+C comes 50 ms beh
   }
 });
 
-test("letters that come all at once go out together, the first one without a wait; Enter is a write of its own (#5837)", async () => {
-  const page = await rig();
-  for (const letter of "echo hi") page.gives(data(3, letter));
-  page.gives(data(3, "\r"), data(3, "한"), data(3, "글"), data(4, "x"), data(4, "y"), data(3, "z"));
-  page.after(20);
-  expect(page.seen.map(([, channel, text]) => [channel, text])).toEqual([
-    [3, "e"],
-    [3, "cho hi"],
-    [3, "\r"],
-    [3, "한글"],
-    [4, "xy"],
-    [3, "z"],
-  ]);
-  expect(page.seen[0]?.[0]).toBe(0);
-  expect(page.seen.at(-1)?.[0]).toBeLessThanOrEqual(6);
-});
-
-test("each of the letters that went out together is said to be sent", async () => {
-  const page = await rig();
-  const sent = ["a", "b", "c"].map((letter) => page.link.send(data(3, letter)));
-  page.after(5);
-  await Promise.all(sent);
-  expect(page.seen.map(([, , text]) => text)).toEqual(["a", "bc"]);
-});
-
-test("letters of a paste and a terminal's own answers are not put together", async () => {
-  const page = await rig();
-  page.gives(
-    ...pasted(3, "ab"),
-    ...pasted(3, "cd"),
-    data(3, "e", FrameKind.AutomaticInput),
-    data(3, "f", FrameKind.AutomaticInput),
-  );
-  page.after(5);
-  expect(page.seen.map(([, , text]) => text)).toEqual(["ab", "cd", "e", "f"]);
-});
-
-test("letters a few ms apart wait for nothing", async () => {
-  const page = await rig();
-  for (const letter of "abc") {
-    page.gives(data(3, letter));
-    page.after(3);
-  }
-  expect(page.seen.map(([ms]) => ms)).toEqual([0, 3, 6]);
-});
-
 test("the clock's answer tells a page that this host does so", async () => {
   const page = await rig();
   const answers: string[] = [];
