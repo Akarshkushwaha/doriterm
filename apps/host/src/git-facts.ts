@@ -17,7 +17,6 @@ const TICK_MS = 5_000;
 
 /** At most this many directories are read per tick, and this many at once. */
 const MAX_DIRS = 64;
-
 const PARALLEL = 4;
 
 /**

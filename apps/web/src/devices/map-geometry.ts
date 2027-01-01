@@ -62,9 +62,7 @@ export function dockAngle(count: number, step: number): number {
 }
 
 export const r1 = (value: number) => Math.round(value * 10) / 10;
-
 export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-
 export const pt = (x: number, y: number) => `${r1(x)} ${r1(y)}`;
 
 /** The unit vector from `from` towards `node`. */

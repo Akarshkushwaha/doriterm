@@ -19,9 +19,7 @@ export interface DocTab {
 }
 
 const unreadable = (reason: string): ReadDocument => ({ kind: "unreadable", reason });
-
 const textOrMissing = (value: JsonValue | undefined): boolean => value === undefined || typeof value === "string";
-
 const list = (value: JsonValue | undefined): readonly JsonValue[] | null =>
   value === undefined ? [] : Array.isArray(value) ? value : null;
 
@@ -52,7 +50,6 @@ export function readDocument(value: JsonValue): ReadDocument {
 }
 
 export const text = (value: JsonValue | undefined): string => (typeof value === "string" ? value : "");
-
 export const EMPTY_ROOT: Node = { children: [], id: "", type: "row" };
 
 export function tabsIn(space: JsonObject): readonly JsonObject[] {

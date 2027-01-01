@@ -14,7 +14,6 @@ import {
 import type { MeshStuckReason } from "./mesh-status.ts";
 
 type StuckKind = Exclude<MeshStuckReason["kind"], "unknown">;
-
 type StuckOf<K extends StuckKind> = Extract<MeshStuckReason, { readonly kind: K }>;
 
 /** One reader per STUCK kind; `satisfies` makes a kind added to MeshStuckReason without a reader a type error. */

@@ -1,8 +1,6 @@
 /** Past this many nodes the orbit splits into two staggered bands, as GOAT's does. */
 export const BANDS_PAST = 14;
-
 export const MAX_RY = 230;
-
 export const MAX_RY_BANDED = 275;
 
 interface Metrics {
@@ -32,7 +30,6 @@ export const WIDE: Metrics = {
   badgeW: 24,
   badgeH: 16,
 };
-
 export const COMPACT: Metrics = {
   node: 13,
   hub: 20,

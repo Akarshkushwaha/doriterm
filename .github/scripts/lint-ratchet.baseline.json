@@ -343,18 +343,6 @@
   "apps/web/src/roster/roster.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/routes/perf-route.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/settings/appearance-section.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/settings/terminal-control.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/settings/terminal-section.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/terminal/hangul-width-parity.hc.test.ts": {
     "doriterm-testing/no-flake-masking": 2
   },
@@ -371,9 +359,6 @@
     "eslint/max-lines": 1
   },
   "apps/web/src/terminal/prediction.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/terminal/terminal-links.tsx": {
     "eslint/max-lines": 1
   },
   "apps/web/src/terminal/terminal-view.tsx": {
@@ -398,15 +383,6 @@
     "eslint/max-lines": 1
   },
   "apps/web/src/workspace/phone-terminal.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/workspace/push-stack.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/workspace/spaces-group.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/workspace/split-panes.tsx": {
     "eslint/max-lines": 1
   },
   "apps/web/src/workspace/use-layout.ts": {
@@ -484,22 +460,7 @@
   "packages/telemetry/src/client.ts": {
     "eslint/max-lines": 1
   },
-  "packages/ui/src/components/agent-row.tsx": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/approval-banner.tsx": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/menu.tsx": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/scroll-area.tsx": {
-    "eslint/max-lines": 1
-  },
   "packages/ui/src/components/tab-bar.tsx": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/tab-item.tsx": {
     "eslint/max-lines": 1
   },
   "tests/ci/web-build-version.test.ts": {

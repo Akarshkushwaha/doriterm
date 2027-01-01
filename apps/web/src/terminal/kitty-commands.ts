@@ -1,19 +1,12 @@
 import { MAX_DECODED_BYTES, type TerminalPixels } from "./png-decoder.ts";
 
 export const ESC = 0x1b;
-
 export const APC_INTRODUCER = "_".charCodeAt(0);
-
 const GRAPHICS = "G".charCodeAt(0);
-
 export const ST_FINAL = "\\".charCodeAt(0);
-
 export const SEMICOLON = ";".charCodeAt(0);
-
 export const CAN = 0x18;
-
 export const SUB = 0x1a;
-
 export const INTRODUCER = Uint8Array.of(ESC, APC_INTRODUCER, GRAPHICS);
 
 /** A PNG (inflated, if it came compressed) is never bigger than the pixels it may decode to. */
@@ -35,9 +28,7 @@ const PLAIN_KEY = /^[A-Za-z]=(?:[A-Za-z]|-?\d{1,10})$/;
 const DIRECT_ACTIONS = new Set(["t", "T"]);
 
 export const latin1 = new TextDecoder("latin1");
-
 export const ascii = new TextEncoder();
-
 export const NOTHING = new Uint8Array(0);
 
 /** Bound every search to the current chunk, even if a single write contains many images. */

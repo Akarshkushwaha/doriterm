@@ -49,9 +49,7 @@ const readLineState: Reader<MeshLineState | "unknown"> = oneOfOrUnknown<MeshLine
   "needs_login",
   "absent",
 );
-
 const readText = when((value): value is string => typeof value === "string" && value.length > 0);
-
 const readGate = objectOf<MeshGate>({ kind: oneOf("offline"), refusals: readCount, nextProbeAt: readTime });
 
 /** A gate of a kind a newer host added reads as none: a gate is display only, and this reader cannot show that one. */
@@ -64,7 +62,6 @@ const readReplaced = objectOf<MeshReplacedMachine>({
   name: readName,
   kind: oneOfOrUnknown("ssh", "connect", "command"),
 });
-
 const readMemberBase = objectOf<Omit<MeshMemberStatus, "lastSessionAt" | "kind">>({
   hostId: readId,
   name: nullable(readName),
@@ -85,7 +82,6 @@ const readMemberBase = objectOf<Omit<MeshMemberStatus, "lastSessionAt" | "kind">
   unreachableSince: nullable(readTime),
   revokeSuggested: readBoolean,
 });
-
 const readMember: Reader<MeshMemberStatus> = (value) => {
   const base = readMemberBase(value);
   if (base === undefined || !isJsonObject(value)) return undefined;
@@ -101,7 +97,6 @@ const readMember: Reader<MeshMemberStatus> = (value) => {
     ...(kind === "machine" || kind === "client" ? { kind } : {}),
   };
 };
-
 const readRevoked = objectOf<MeshRevokedStatus>({
   hostId: readId,
   name: readName,
@@ -111,11 +106,8 @@ const readRevoked = objectOf<MeshRevokedStatus>({
   reason: oneOfOrUnknown("revoke", "compromised", "leave"),
   at: nullable(readTime),
 });
-
 const readEntry = objectOf<{ readonly hostId: string; readonly name: string }>({ hostId: readId, name: readName });
-
 const readRemoved = objectOf<MeshRemovedStatus>({ members: listOf(readEntry), revokedKey: readEntry });
-
 const readNoticeBase = objectOf<Omit<MeshNotice, "unasked">>({
   id: when((value): value is string => typeof value === "string" && value.length > 0 && value.length <= 128),
   hostId: readId,
@@ -125,13 +117,11 @@ const readNoticeBase = objectOf<Omit<MeshNotice, "unasked">>({
   seenAt: readTime,
   until: readTime,
 });
-
 const readNotice: Reader<MeshNotice> = (value) => {
   const base = readNoticeBase(value);
   if (base === undefined || !isJsonObject(value)) return undefined;
   return { ...base, ...(value["unasked"] === true ? { unasked: true } : {}) };
 };
-
 const readPendingBase = objectOf<Omit<MeshPendingJoin, "code" | "joinerConfirmed" | "via" | "mcp">>({
   nonce: readString,
   name: readDeviceName,
@@ -147,7 +137,6 @@ const readScopes = (value: unknown): readonly McpScope[] | undefined => {
   const known = MCP_SCOPES.filter((scope) => listed.includes(scope));
   return known.length === listed.length && known.includes("read") ? known : undefined;
 };
-
 const readPending: Reader<MeshPendingJoin> = (value) => {
   const base = readPendingBase(value);
   if (base === undefined || !isJsonObject(value)) return undefined;
@@ -193,9 +182,7 @@ const STATUS: Shape<Omit<MeshStatus, keyof MeshStatusExtras>> = {
   pending: readPendingList,
   budget: readBudget,
 };
-
 const readStatusBase = objectOf(STATUS);
-
 const readMeshStatus: Reader<MeshStatus> = (value) => {
   const base = readStatusBase(value);
   if (base === undefined || !isJsonObject(value)) return base;
