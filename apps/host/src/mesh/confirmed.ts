@@ -12,7 +12,8 @@ const hashesOf = (stored: unknown): readonly string[] | undefined =>
  * What each peer is known to hold (section 5.3: owed is what it is not known to hold). With a file it outlives a restart
  * (#5404): without one a host that starts again owes everything to everybody, and in a larger mesh the dials that say so
  * use up the budget its lines wait for. A file that is behind says less than the truth, so more is sent; a peer that lost
- * its own state asks for it when it starts, and its next hello replaces what is remembered of it.
+ * its own state asks for it when it starts, and its next hello replaces what is remembered of it. Until then the file can
+ * say more than that peer holds: the sweeps must go on whatever the count here says, since they find out.
  */
 export class Confirmed {
   readonly #records: () => readonly Signed[];
@@ -57,8 +58,9 @@ export class Confirmed {
 
   #hold(peer: string, hashes: readonly string[]): void {
     const before = new Set(this.held(peer));
-    if (before.size === hashes.length && hashes.every((hash) => before.has(hash))) return;
-    this.#held.set(peer, hashes);
+    const now = new Set(hashes);
+    if (before.size === now.size && now.isSubsetOf(before)) return;
+    this.#held.set(peer, [...now]);
   }
 
   #stored(hashes: readonly string[]): readonly string[] {

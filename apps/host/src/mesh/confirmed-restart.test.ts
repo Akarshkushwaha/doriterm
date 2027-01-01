@@ -78,6 +78,27 @@ test("a file that cannot be read is reported, and everything is owed as without 
   expect(logs[0]).toStartWith("mesh: what the members hold not read, asked again:");
 });
 
+test("a hello that names one head twice still replaces what was remembered", () => {
+  const { records } = meshOf(["a", "b", "c"].map(peer));
+  const [oldest, newest] = [records[0], records.at(-1)].map((record) => (record === undefined ? "" : hashOf(record)));
+  const confirmed = new Confirmed(() => records, fileIn());
+  confirmed.heard("c", [oldest ?? "", newest ?? ""]);
+  confirmed.heard("c", [oldest ?? "", oldest ?? ""]);
+  expect(confirmed.held("c")).toEqual([oldest ?? ""]);
+});
+
+test("a damaged entry is reported, and the good ones beside it are kept", () => {
+  const { records } = meshOf(["a", "b", "c"].map(peer));
+  const head = records.slice(-1).map(hashOf).join();
+  const logs: string[] = [];
+  const file = fileIn(logs);
+  writeFileSync(file.path, JSON.stringify({ v: 1, held: { b: [head], c: "damaged" } }));
+  const confirmed = new Confirmed(() => records, file);
+  expect(confirmed.held("b")).toEqual([head]);
+  expect(confirmed.owedCount("c")).toBe(records.length);
+  expect(logs).toEqual(["mesh: what the members hold: 1 of 2 entries not read, asked again"]);
+});
+
 test("a hello replaces what the file says of its peer, also when it names less", () => {
   const { records } = meshOf(["a", "b", "c"].map(peer));
   const file = fileIn();

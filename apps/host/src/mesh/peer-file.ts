@@ -63,10 +63,14 @@ export class PeerValues<T> {
       if (value === undefined) return [];
       const held = isRecord(value) && value["v"] === 1 ? value[field] : undefined;
       if (!isRecord(held)) throw new Error("not a file of this kind");
-      return Object.entries(held).flatMap(([peer, stored]) => {
-        const read = parse(stored);
-        return read === undefined ? [] : [[peer, read] as const];
+      const entries = Object.entries(held);
+      const read = entries.flatMap(([peer, stored]) => {
+        const one = parse(stored);
+        return one === undefined ? [] : [[peer, one] as const];
       });
+      const lost = entries.length - read.length;
+      if (lost > 0) file.log(`mesh: ${what}: ${lost} of ${entries.length} entries not read, asked again`);
+      return read;
     } catch (error) {
       file.log(`mesh: ${what} not read, asked again: ${messageOf(error)}`);
       return [];
