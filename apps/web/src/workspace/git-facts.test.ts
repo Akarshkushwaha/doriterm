@@ -144,14 +144,24 @@ describe("settleRead: one machine's read", () => {
       ["", doc("main")],
       ["laptop", doc("feat/a")],
     ]),
-    misses: new Map([["laptop", 2]]),
+    misses: new Map([
+      ["", 1],
+      ["laptop", 2],
+    ]),
   };
 
   test("replaces only that machine's document and clears its run of failures", () => {
     const next = settleRead(before, ["", doc("dev")]);
     expect(next.docs.get("")).toEqual(doc("dev"));
     expect(next.docs.get("laptop")).toEqual(doc("feat/a"));
-    expect(next.misses.has("laptop")).toBe(true);
+    expect(next.misses.has("")).toBe(false);
+    expect(next.misses.get("laptop")).toBe(2);
+  });
+
+  test("keeps the order of the machines it does not touch, so an unchanged round reads as unchanged", () => {
+    const next = settleRead(before, ["", doc("main")]);
+    expect([...next.docs.keys()]).toEqual(["", "laptop"]);
+    expect([...next.misses.keys()]).toEqual(["laptop"]);
   });
 
   test("a failed read keeps that machine's last document and counts the failure", () => {

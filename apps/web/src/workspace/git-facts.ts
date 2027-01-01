@@ -81,10 +81,12 @@ export function settleRead(before: FactsRounds, read: FactsRead): FactsRounds {
   const one = nextDocs(before.docs, before.misses, [read]);
   const docs = new Map(before.docs);
   const misses = new Map(before.misses);
-  docs.delete(machine);
-  misses.delete(machine);
-  for (const [key, doc] of one.docs) docs.set(key, doc);
-  for (const [key, count] of one.misses) misses.set(key, count);
+  const doc = one.docs.get(machine);
+  if (doc === undefined) docs.delete(machine);
+  else docs.set(machine, doc);
+  const count = one.misses.get(machine);
+  if (count === undefined) misses.delete(machine);
+  else misses.set(machine, count);
   return { docs, misses };
 }
 
