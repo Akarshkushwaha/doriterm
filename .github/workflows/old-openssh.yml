@@ -8,23 +8,18 @@ on:
     paths:
       - "apps/host/src/mesh/ssh-*.ts"
       - ".github/workflows/old-openssh.yml"
-  push:
-    branches: [dev]
-    paths:
-      - "apps/host/src/mesh/ssh-*.ts"
-      - ".github/workflows/old-openssh.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   settings:
     name: ssh settings with OpenSSH 8.4
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
