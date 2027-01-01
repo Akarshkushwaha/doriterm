@@ -102,7 +102,7 @@ for (const first of ["wide", "narrow"] as const)
               timeout: 15_000,
             })
             .toBe(LINES);
-        expect(sizes().slice(before), `turn ${turn}`).toEqual([size[name]]);
+        await expect.poll(() => sizes().slice(before), { message: `turn ${turn}` }).toEqual([size[name]]);
       }
       /* oxlint-enable no-await-in-loop */
     } finally {
