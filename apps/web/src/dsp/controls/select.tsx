@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { useWidthTier } from "../../device/width-tier.ts";
 import type { DspNode } from "../document.ts";
 import { useSurface } from "../interaction.tsx";
-import { clampOffset } from "../kinds-input.tsx";
+import { clampOffset } from "../input/input-props.ts";
 import { Popover, useAsked } from "../popover.tsx";
 import { nonEmpty, object, str } from "../props.ts";
 import { disabledState } from "./disabled.ts";

@@ -2,19 +2,12 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import type { DspNode } from "./document.ts";
-import { SurfaceProvider } from "./interaction.tsx";
-import {
-  Input,
-  clampOffset,
-  fieldStatus,
-  fieldVariant,
-  gridLabelWidth,
-  inputAriaLabel,
-  inputVariant,
-  keyChordLabel,
-  maskSecret,
-} from "./kinds-input.tsx";
+import type { DspNode } from "../document.ts";
+import { SurfaceProvider } from "../interaction.tsx";
+import { fieldStatus, fieldVariant, gridLabelWidth } from "./field-props.ts";
+import { clampOffset, inputAriaLabel, inputVariant, maskSecret } from "./input-props.ts";
+import { Input } from "./input.tsx";
+import { keyChordLabel } from "./key-label.ts";
 
 describe("maskSecret", () => {
   test("draws one bullet per UTF-16 unit", () => {

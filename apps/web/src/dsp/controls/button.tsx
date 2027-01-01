@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { DspNode, DspProps } from "../document.ts";
 import { useSurface } from "../interaction.tsx";
 import { Glyph } from "../icons.tsx";
-import { keyChordLabel } from "../kinds-input.tsx";
+import { keyChordLabel } from "../input/key-label.ts";
 import { isDisabled, nonEmpty, object, str, strings } from "../props.ts";
 import { Spinner } from "../step-glyph.tsx";
 import { sendAction } from "../acting.tsx";
