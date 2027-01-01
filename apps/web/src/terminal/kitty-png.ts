@@ -1,4 +1,4 @@
-import { browserPngDecoder, type TerminalDecoder, type TerminalPixels } from "./png-decoder.ts";
+import { browserPngDecoder, type TerminalDecoder } from "./png-decoder.ts";
 import {
   ESC,
   APC_INTRODUCER,
@@ -22,27 +22,8 @@ import {
   carriesPng,
   isContinuation,
   command,
-  directHeader,
-  rgbaCommand,
 } from "./kitty-commands.ts";
-
-/**
- * Takes a decoded PNG's pixels straight to the engine: `header` is the whole RGBA command (ESC _ G, its keys, ESC \)
- * with no payload, and `pixels` the pixels it declares. Returns the bytes that, written next, carry both; or null, and
- * the command goes as base64 instead.
- */
-export type DirectRgba = (header: Uint8Array, pixels: Uint8Array, format: "RGBA" | "BGRX") => Uint8Array | null;
-
-/** A decoded PNG waiting its turn: it becomes its RGBA command only as it is written (#rgba). */
-interface Decoded {
-  readonly keys: Keys;
-  readonly image: TerminalPixels;
-}
-
-/** Output in order; `bytes` is null while the command in it is still decoding. */
-interface Slot {
-  bytes: Uint8Array | Decoded | null;
-}
+import { type Decoded, type DirectRgba, KittyOutput, type Slot } from "./kitty-output.ts";
 
 /** A PNG transmission being received: its first command's keys, and its payload so far, in parts. */
 interface Transmission {
@@ -69,11 +50,8 @@ type Mode = "text" | "control" | "payload" | "pass" | "drop";
  * only behind a complete PNG while it decodes, so the image keeps its place.
  */
 export class KittyPngTranscoder {
-  readonly #write: (bytes: Uint8Array) => void;
+  readonly #out: KittyOutput;
   readonly #decode: TerminalDecoder;
-  readonly #direct: DirectRgba;
-  /** Output waiting behind a decode, in order. */
-  #queue: Slot[] = [];
   #mode: Mode = "text";
   /** The start of a graphics command's introducer, split from its end at a write's end. */
   #prefix: Uint8Array = NOTHING;
@@ -95,15 +73,14 @@ export class KittyPngTranscoder {
     decode: TerminalDecoder = browserPngDecoder,
     direct: DirectRgba = () => null,
   ) {
-    this.#write = write;
+    this.#out = new KittyOutput(write, direct);
     this.#decode = decode;
-    this.#direct = direct;
   }
 
   /** Forgets everything held: the stream it came from is gone (an attach replay redraws the screen). */
   reset(): void {
     this.#epoch += 1;
-    this.#queue = [];
+    this.#out.reset();
     this.#mode = "text";
     this.#prefix = NOTHING;
     this.#head = [];
@@ -200,7 +177,7 @@ export class KittyPngTranscoder {
       this.#head.push(bytes.slice());
       this.#control += latin1.decode(bytes);
       if (this.#control.length > MAX_CONTROL_BYTES) this.#keysRead(false);
-    } else if (this.#mode === "pass") this.#emit(bytes);
+    } else if (this.#mode === "pass") this.#out.emit(bytes);
     else if (this.#mode === "payload") this.#hold(bytes);
   }
 
@@ -217,15 +194,13 @@ export class KittyPngTranscoder {
     this.#interrupt();
     this.#dropping = false;
     if (whole && carriesPng(keys)) {
-      const slot: Slot = { bytes: null };
-      this.#queue.push(slot);
-      this.#png = { keys, control: this.#control, parts: [], size: 0, slot };
+      this.#png = { keys, control: this.#control, parts: [], size: 0, slot: this.#out.wait() };
       this.#mode = "payload";
       this.#head = [];
       return;
     }
     this.#mode = "pass";
-    this.#emit(concat(this.#head));
+    this.#out.emit(concat(this.#head));
     this.#head = [];
   }
 
@@ -252,7 +227,7 @@ export class KittyPngTranscoder {
       return;
     }
     if (mode === "pass") {
-      if (terminated) this.#emit(ascii.encode("\u001b\\"));
+      if (terminated) this.#out.emit(ascii.encode("\u001b\\"));
       return;
     }
     const more = this.#keys.get("m") === "1";
@@ -279,13 +254,13 @@ export class KittyPngTranscoder {
 
   #drop(png: Transmission): void {
     if (this.#png === png) this.#png = null;
-    this.#settle(png.slot, NOTHING);
+    this.#out.settle(png.slot, NOTHING);
   }
 
   async #settleDecoded(png: Transmission): Promise<void> {
     const epoch = this.#epoch;
     const bytes = await this.#transcode(png);
-    if (epoch === this.#epoch) this.#settle(png.slot, bytes);
+    if (epoch === this.#epoch) this.#out.settle(png.slot, bytes);
   }
 
   /**
@@ -304,37 +279,11 @@ export class KittyPngTranscoder {
     return compressed ? NOTHING : unchanged(png, payload);
   }
 
-  #settle(slot: Slot, bytes: Uint8Array | Decoded): void {
-    slot.bytes = bytes;
-    for (let head = this.#queue[0]?.bytes; head != null; head = this.#queue[0]?.bytes) {
-      this.#queue.shift();
-      const out = head instanceof Uint8Array ? head : this.#rgba(head);
-      if (out.byteLength > 0) this.#write(out);
-    }
-  }
-
-  /**
-   * A decoded PNG's RGBA command, made as it is written: the engine takes the pixels straight where it can, and what it
-   * hands back is written at once, to it; otherwise they go as base64.
-   */
-  #rgba({ keys, image }: Decoded): Uint8Array {
-    const header = directHeader(keys, image);
-    if (header === null) return rgbaCommand(keys, image);
-    const bytes = "bgrx" in image ? this.#direct(header, image.bgrx, "BGRX") : this.#direct(header, image.rgba, "RGBA");
-    return bytes ?? rgbaCommand(keys, image);
-  }
-
   /** Output that is not a graphics command ends a PNG still arriving in chunks, then goes out in order. */
   #emitText(bytes: Uint8Array): void {
     if (bytes.byteLength === 0) return;
     this.#interrupt();
-    this.#emit(bytes);
-  }
-
-  #emit(bytes: Uint8Array): void {
-    if (bytes.byteLength === 0) return;
-    if (this.#queue.length === 0) this.#write(bytes);
-    else this.#queue.push({ bytes: bytes.slice() });
+    this.#out.emit(bytes);
   }
 }
 
