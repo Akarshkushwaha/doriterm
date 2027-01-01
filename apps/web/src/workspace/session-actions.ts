@@ -8,7 +8,7 @@ import {
   type TerminalRmParams,
   messageOf,
 } from "@doriface/protocol";
-import type { Layout } from "./use-layout.ts";
+import type { Layout } from "./tab-layout.ts";
 
 /**
  * The label a renamed session carries; terminalTitle reads it before hc's name and the program's title. herdr-app's

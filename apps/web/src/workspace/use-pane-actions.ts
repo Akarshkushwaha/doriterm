@@ -8,7 +8,7 @@ import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts"
 import { findTerminal } from "../layout/find-tab.ts";
 import type { PanelActions } from "./pane-kinds.tsx";
 import type { PaneActions } from "./pane-slot.tsx";
-import type { Layout, PaneTarget } from "./use-layout.ts";
+import type { Layout, PaneTarget } from "./tab-layout.ts";
 
 /** What the pane actions act through: the layout, and the workspace's own terminal starts, closes and ends. */
 export interface PaneActionTargets {

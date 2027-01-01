@@ -346,9 +346,6 @@
   "apps/web/src/workspace/phone-terminal.tsx": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/workspace/use-layout.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/workspace/workspace.tsx": {
     "eslint/max-lines": 1
   },

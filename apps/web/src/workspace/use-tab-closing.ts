@@ -6,7 +6,7 @@ import { findTabByKeyOrInstance, findTerminal, TAB_NOT_TOLD_APART, tabInstance }
 import { type LayoutTab, TRANSIENT } from "../layout/layout-model.ts";
 import { expectToGo } from "./session-actions.ts";
 import type { SessionAsk } from "./session-context.ts";
-import type { Layout } from "./use-layout.ts";
+import type { Layout } from "./tab-layout.ts";
 
 /** What a close asked of the terminal shown alone does once the tabs change. */
 export type HeldClose = "wait" | "close" | "drop";
