@@ -23,7 +23,7 @@ import { landsAfter } from "./terminal-drop.ts";
 import { targetIn, usePaneDrag } from "./use-pane-drag.ts";
 import { draggedTab, panelId } from "./tab-identifiers.ts";
 import { useTabStripDrop, useTerminalDrag, useTerminalDropSurface } from "./terminal-drag.tsx";
-import type { Layout, PaneTarget } from "./use-layout.ts";
+import type { Layout, PaneTarget } from "./tab-layout.ts";
 import { axisAround, type Preview, shownPreview, HIDDEN, grantIn, givenIn, driverIn } from "./split-facts.ts";
 
 /** Space between panes, px: the gap shows the canvas, so panes read as separate cards. */

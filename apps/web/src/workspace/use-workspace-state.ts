@@ -89,7 +89,7 @@ export function useWorkspaceState(connection: HcConnection) {
     },
     [saveMove, toasts],
   );
-  // A write the link dropped under is made again once it is back (use-layout.ts), so only a write refused on a live link
+  // A write the link dropped under is made again once it is back (use-layout-edits.ts), so only a write refused on a live link
   // says it failed.
   const failed = useCallback(
     (message: string) => toasts.add({ type: "error", title: "The layout was not saved", description: message }),

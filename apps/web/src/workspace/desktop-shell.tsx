@@ -71,7 +71,7 @@ import type { MachineIds } from "../roster/tab-keys.ts";
 import { readDisplay } from "../terminal/display.ts";
 import { attachAhead, openingCallsOf } from "../terminal/opening-attach.ts";
 import type { Axis } from "@doriface/protocol/layout";
-import type { Layout, PaneTarget } from "./use-layout.ts";
+import type { Layout, PaneTarget } from "./tab-layout.ts";
 import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
 import { SpaceDragProvider } from "./space-drop.tsx";
 import { TerminalDragProvider } from "./terminal-drag.tsx";

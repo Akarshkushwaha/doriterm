@@ -3,7 +3,7 @@ import type { WorkspaceTab } from "@doriface/ui";
 import { type ReactNode, useState } from "react";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import { RenameDialog } from "./rename-dialog.tsx";
-import type { Layout } from "./use-layout.ts";
+import type { Layout } from "./tab-layout.ts";
 
 /** The tab whose Rename question is open, and how its write went. */
 interface Renaming {

@@ -36,7 +36,7 @@
     {
       "id": "layout-edit-replay",
       "spec": "specs/tla/layout-edit-replay.tla.ts",
-      "watch": ["apps/web/src/workspace/use-layout.ts"],
+      "watch": ["apps/web/src/workspace/use-layout-edits.ts"],
       "description": "A layout edit caught by a lost link is applied once, whether its session resumes or a new one opens"
     },
     {

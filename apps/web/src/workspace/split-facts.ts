@@ -5,7 +5,7 @@ import type { LayoutPane, LayoutTab } from "../layout/layout-model.ts";
 import { grantOf, handoverIn, paneAddress } from "@doriface/protocol/panels";
 import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import type { PaneGrant } from "../browser/use-agent-grant.ts";
-import type { Layout } from "./use-layout.ts";
+import type { Layout } from "./tab-layout.ts";
 
 /** The axis of the row or column a pane sits in: a fresh pane grows out of its neighbour along it. */
 export function axisAround(root: Node, pane: string): "row" | "column" | null {

@@ -11,7 +11,7 @@ import type { ListedSpace } from "../layout/listed-space.ts";
 import { SpaceCloseContext } from "./space-close-context.ts";
 import * as findTab from "../layout/find-tab.ts";
 import type { LayoutTab } from "../layout/layout-model.ts";
-import type { Layout } from "./use-layout.ts";
+import type { Layout } from "./tab-layout.ts";
 import { useLayout } from "./use-layout.ts";
 import type { MachineLayout } from "../layout/use-layout-docs.ts";
 

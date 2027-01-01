@@ -5,7 +5,7 @@ import { endedNotices } from "./ended-notice.ts";
 import { findTerminal } from "../layout/find-tab.ts";
 import { TRANSIENT } from "../layout/layout-model.ts";
 import { stays, whyGoing } from "./session-actions.ts";
-import type { Layout } from "./use-layout.ts";
+import type { Layout } from "./tab-layout.ts";
 import type { TypeAhead } from "./use-type-ahead.ts";
 
 /** Whether nothing else has the keyboard: it was in the terminal at `address`, whose view may be hidden or gone by now. */
