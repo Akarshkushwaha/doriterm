@@ -313,9 +313,6 @@
   "apps/web/src/dsp/layout/scroll.tsx": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/dsp/layout/split.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/session.ts": {
     "eslint/max-lines": 1
   },
