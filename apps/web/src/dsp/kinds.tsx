@@ -25,7 +25,7 @@ import { Breadcrumb } from "./nav/breadcrumb.tsx";
 import { Menu } from "./nav/menu.tsx";
 import { Nav } from "./nav/nav-list.tsx";
 import { Pager } from "./nav/pager.tsx";
-import { Table } from "./kinds-table.tsx";
+import { Table } from "./table/table.tsx";
 import { Checklist } from "./work/checklist.tsx";
 import { Rows } from "./work/rows.tsx";
 import { Stacktrace } from "./work/stacktrace.tsx";
