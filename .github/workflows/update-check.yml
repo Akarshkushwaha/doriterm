@@ -80,8 +80,11 @@ jobs:
           $FETCH -O "$RELEASES/v$INSTALL/$setup"
           echo "$(sum "$INSTALL")  $setup" | sha256sum --check
           if [ "$KIND" = appimage ]; then
-            echo "OLD_SHA256=$(sum "$OLD")" >> "$GITHUB_ENV"
-            echo "NEW_SHA256=$(sum "$NEW")" >> "$GITHUB_ENV"
+            # On their own, so that a failed download ends the step here: inside echo it would pass as an empty sum.
+            old_sum=$(sum "$OLD")
+            new_sum=$(sum "$NEW")
+            echo "OLD_SHA256=$old_sum" >> "$GITHUB_ENV"
+            echo "NEW_SHA256=$new_sum" >> "$GITHUB_ENV"
           fi
       - name: Install the release
         run: |
