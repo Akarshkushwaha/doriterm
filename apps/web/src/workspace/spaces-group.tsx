@@ -16,6 +16,7 @@ import { desktopBridge } from "../desktop/bridge.ts";
 import { useConnectionSettings } from "../connection/store.ts";
 import { SpaceActions, SpaceMenuItems } from "./space-actions.tsx";
 import { type HeaderButton, MachineGroup } from "./machine-group.tsx";
+import { ComingNote, ComingRow } from "./coming-machine.tsx";
 import { MachineNotice } from "./machine-notice.tsx";
 import { stateLabel, type MachineEntry } from "../roster/machine-entries.ts";
 import { MachinesListError } from "./machines-list-error.tsx";
@@ -28,7 +29,7 @@ import { machineGroups } from "./sidebar-model.ts";
 import { useCollapsed, useSpaceColors } from "./sidebar-prefs.ts";
 import { RAIL_GROUP_GAP } from "./sidebar-split.tsx";
 import { useMachineReorder } from "./use-machine-reorder.tsx";
-import { useSpaceSelection } from "./space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { useCutOff, useLines } from "../roster/line-wait.ts";
 
@@ -45,6 +46,7 @@ export interface SpacesGroupProps {
 }
 
 const ALARM = new Set(["unreachable", "needs_login"]);
+const COMING_STATES = new Set(["connecting", "unreachable"]);
 
 /**
  * herdr-app's row under a machine with no spaces yet: starts the first one there. It is a ghost Button's inks, so its
@@ -191,24 +193,45 @@ function SpacesLists({
   const waitOf = (machine: MachineEntry) => lines.of(machine.local ? null : machine.name);
   // While this device's own link is down, the machine list it last read is not news: no row claims a live link (#476).
   const linkDown = useCutOff() !== null;
-  const header = (machine: MachineEntry, tabs: number | undefined, button: HeaderButton | undefined) => (
-    <MachineHeader
-      {...(button === undefined ? {} : { buttonProps: button })}
-      name={machine.name}
-      local={machine.local && ownComputer}
-      state={linkDown ? "unknown" : machine.local && ownComputer ? "this machine" : stateLabel(machine.state)}
-      alarm={!linkDown && ALARM.has(machine.state)}
-      tabs={tabs}
-      connected={!linkDown && machine.state === "connected"}
-      rail={rail}
-      collapsed={folded.has(machine.core)}
-      // A filter opens every machine to show its matches, so a fold toggle there would change a state nothing shows (#850).
-      {...(filtering ? {} : { onToggle: () => toggle(machine.core) })}
-      onNewSpace={() => newSpaceOn(machine)}
-      waiting={waitOf(machine)}
-      {...(machine.first === undefined ? {} : { onOpen: () => onOpen(machine.first ?? "") })}
-    />
-  );
+  const unreadableOf = use(CountsReadContext).unreadable;
+  const whatOf = (machine: MachineEntry): string | undefined => unreadableOf?.(machine.local ? null : machine.name);
+  // One that dropped a moment ago reads reconnecting, as after any blip (#904): the sentence is for a longer wait.
+  const comes = ({ local: here, name, state }: MachineEntry): boolean =>
+    !here && COMING_STATES.has(state) && machines.coming.some((one) => one.listed && one.name === name);
+  const unlisted = filtering || linkDown ? [] : machines.coming.filter((one) => !one.listed);
+  const noteOf = (machine: MachineEntry) =>
+    comes(machine) ? <ComingNote name={machine.name} /> : <MachineNotice name={machine.name} />;
+  const header = (machine: MachineEntry, tabs: number | undefined, button: HeaderButton | undefined) => {
+    const unreadable = whatOf(machine);
+    return (
+      <MachineHeader
+        {...(button === undefined ? {} : { buttonProps: button })}
+        name={machine.name}
+        local={machine.local && ownComputer}
+        state={
+          linkDown
+            ? "unknown"
+            : unreadable !== undefined
+              ? `layout unreadable: ${unreadable}`
+              : machine.local && ownComputer
+                ? "this machine"
+                : comes(machine)
+                  ? "connecting"
+                  : stateLabel(machine.state)
+        }
+        alarm={!linkDown && (unreadable !== undefined || (ALARM.has(machine.state) && !comes(machine)))}
+        tabs={tabs}
+        connected={!linkDown && unreadable === undefined && machine.state === "connected"}
+        rail={rail}
+        collapsed={folded.has(machine.core)}
+        // A filter opens every machine to show its matches, so a fold toggle there would change a state nothing shows (#850).
+        {...(filtering ? {} : { onToggle: () => toggle(machine.core) })}
+        onNewSpace={() => newSpaceOn(machine)}
+        waiting={waitOf(machine)}
+        {...(machine.first === undefined ? {} : { onOpen: () => onOpen(machine.first ?? "") })}
+      />
+    );
+  };
   return (
     <SidebarSection
       title="Spaces"
@@ -257,12 +280,19 @@ function SpacesLists({
                   {/* On the desktop, the space on screen already shows this machine's offline pane, which says it and
                       offers Reconnect; the header keeps its quiet offline state and the callout waits until another
                       machine's space is shown (#3195). The phone's list is its own screen, so it keeps the callout. */}
-                  {machine.local || rail || (!phone && own.some((space) => space.id === selected)) ? null : (
-                    <MachineNotice name={machine.name} />
-                  )}
+                  {machine.local || rail || (!phone && own.some((space) => space.id === selected))
+                    ? null
+                    : noteOf(machine)}
                 </>
               )}
             </MachineGroup>
+          ))}
+        </div>
+      )}
+      {unlisted.length === 0 ? null : (
+        <div className="mt-2 flex flex-col">
+          {unlisted.map((machine) => (
+            <ComingRow key={machine.hostId} machine={machine} rail={rail} />
           ))}
         </div>
       )}

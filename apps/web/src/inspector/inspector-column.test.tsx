@@ -9,11 +9,12 @@ import { InspectorColumn } from "./inspector-column.tsx";
 import { InspectorDrawer } from "./inspector-drawer.tsx";
 import { inspectorTabs, registerInspectorTab, type InspectorTabSpec } from "./inspector-registry.ts";
 import { runAction } from "../keys/dispatcher.ts";
-import { LAYOUT_LOADING, type MachineLayout } from "../workspace/use-layout-docs.ts";
+import { LAYOUT_LOADING, type MachineLayout } from "../layout/use-layout-docs.ts";
 import { type Inspector, TOGGLE_INSPECTOR, useInspector } from "./use-inspector.ts";
 
 const changes: InspectorTabSpec = { id: "changes", label: "Changes", render: (ctx) => <p>changes of {ctx.folder}</p> };
 const files: InspectorTabSpec = { id: "files", label: "Files", render: (ctx) => <p>files of {ctx.folder}</p> };
+const worktrees: InspectorTabSpec = { id: "worktrees", label: "Worktrees", render: () => null };
 
 const inspector: Inspector = {
   tabs: [files, changes],
@@ -38,9 +39,12 @@ const inspector: Inspector = {
 
 describe("the inspector column (#3130)", () => {
   test("registered tabs come back in the design's order, whatever order they registered in", () => {
+    // All three: another test file may have loaded the desktop shell, which registers its own for the whole run.
+    registerInspectorTab(worktrees);
     registerInspectorTab(changes);
     registerInspectorTab(files);
-    expect(inspectorTabs(["files", "changes", "worktrees"]).map((tab) => tab.id)).toEqual(["files", "changes"]);
+    const order = ["files", "changes", "worktrees"] as const;
+    expect(inspectorTabs(order).map((tab) => tab.id)).toEqual([...order]);
   });
 
   test("draws its tabs and only the selected tab's body", () => {

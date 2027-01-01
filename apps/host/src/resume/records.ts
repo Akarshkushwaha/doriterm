@@ -3,6 +3,7 @@
  * itself restarts while the core runs on), the run facts a relaunch repeats, and at most one record, last write wins.
  * Every change is written at once to an owner-only file, as a record is as sensitive as a shell startup file.
  */
+import { isJsonObject } from "@doriface/protocol";
 import { join } from "node:path";
 import { ensureStateDir, readJson, writePrivateJson } from "../state/files.ts";
 import { hasControl } from "./osc7577.ts";
@@ -37,6 +38,11 @@ export interface TrackedTerminal {
 }
 
 export interface TerminalEntry extends TrackedTerminal {
+  /**
+   * An agent opened it, as the core showed it when it was first watched. A relaunch starts a shell under the old name,
+   * from which that can no longer be told. False until then, and in a file from before this was kept.
+   */
+  readonly byAgent: boolean;
   readonly record: ResumeRecord | undefined;
   /** The time of the last accepted report, by pid. */
   readonly lastTimes: Readonly<Record<string, number>>;
@@ -44,16 +50,14 @@ export interface TerminalEntry extends TrackedTerminal {
 
 export type Accepted = "accepted" | "unknown" | "full";
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const isStringMap = (value: unknown): value is Record<string, string> =>
-  isObject(value) && Object.values(value).every((item) => typeof item === "string");
+  isJsonObject(value) && Object.values(value).every((item) => typeof item === "string");
 const isNumberMap = (value: unknown): value is Record<string, number> =>
-  isObject(value) && Object.values(value).every((item) => Number.isSafeInteger(item));
+  isJsonObject(value) && Object.values(value).every((item) => Number.isSafeInteger(item));
 const isPositive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 
 function recordOf(value: unknown): ResumeRecord | undefined {
-  if (!isObject(value)) return undefined;
+  if (!isJsonObject(value)) return undefined;
   const { argv, cwd, cwdReported, pid, started, firstProcess, time, uid } = value;
   if (!Array.isArray(argv) || argv.length === 0 || argv[0] === "") return undefined;
   if (!argv.every((item): item is string => typeof item === "string" && !hasControl(item))) return undefined;
@@ -66,14 +70,14 @@ function recordOf(value: unknown): ResumeRecord | undefined {
 
 /** A stored entry, read back whole or not at all: the file is the host's own, but it is still read from disk. */
 function entryOf(value: unknown): TerminalEntry | undefined {
-  if (!isObject(value)) return undefined;
-  const { token, name, env, record, lastTimes } = value;
+  if (!isJsonObject(value)) return undefined;
+  const { token, name, env, record, lastTimes, byAgent } = value;
   if (typeof token !== "string" || !TOKEN.test(token)) return undefined;
   if (name !== null && typeof name !== "string") return undefined;
   if (!isStringMap(env) || !isNumberMap(lastTimes)) return undefined;
   const parsed = record === undefined ? undefined : recordOf(record);
   if (record !== undefined && parsed === undefined) return undefined;
-  return { token, name, env, record: parsed, lastTimes };
+  return { token, name, env, record: parsed, lastTimes, byAgent: byAgent === true };
 }
 
 export class ResumeStore {
@@ -92,7 +96,7 @@ export class ResumeStore {
     ensureStateDir(dir);
     const stored = readJson(join(dir, FILE));
     const entries = new Map<string, TerminalEntry>();
-    if (isObject(stored) && stored["version"] === VERSION && isObject(stored["terminals"])) {
+    if (isJsonObject(stored) && stored["version"] === VERSION && isJsonObject(stored["terminals"])) {
       for (const [address, value] of Object.entries(stored["terminals"])) {
         const entry = entryOf(value);
         if (entry !== undefined) entries.set(address, entry);
@@ -115,7 +119,13 @@ export class ResumeStore {
 
   /** A terminal the host just started with a token. */
   track(address: string, terminal: TrackedTerminal): void {
-    this.#set(address, { ...terminal, record: undefined, lastTimes: {} });
+    this.#set(address, { ...terminal, record: undefined, lastTimes: {}, byAgent: false });
+  }
+
+  /** What the core showed of a terminal tracked just now: whether an agent opened it. */
+  opened(address: string, byAgent: boolean): void {
+    const entry = this.#entries.get(address);
+    if (entry !== undefined) this.#set(address, { ...entry, byAgent });
   }
 
   /** Keeps `record` as the terminal's one record; "unknown" for a terminal the host did not start. */

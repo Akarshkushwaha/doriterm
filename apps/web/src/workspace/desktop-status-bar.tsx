@@ -1,7 +1,8 @@
-import { terminalSpaceName } from "@doriface/protocol";
+import { machineOf, terminalSpaceName } from "@doriface/protocol";
 import { DEVICES_MOD } from "@doriface/protocol/layout";
 import type { HcConnection } from "@doriface/client";
 import { Button, Kbd, StatusBar, StatusBarItem } from "@doriface/ui";
+import { EndedStatus } from "./ended-status.tsx";
 import { Keyboard, KeyboardOff, Monitor } from "lucide-react";
 import { staysOnThisComputer } from "../connection/settings.ts";
 import { useConnectionSettings } from "../connection/store.ts";
@@ -9,7 +10,7 @@ import { useActionKeys } from "../keys/use-action-keys.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { useMeshUplink } from "../mesh/use-mesh-uplink.ts";
 import { agentStatus, nextNeedingYou } from "./attention.ts";
-import { machineOf, type Session } from "./model.ts";
+import { type Session } from "./model.ts";
 import { HistoryGapStatus, UnsentStatus } from "./history-gap-status.tsx";
 import { HostDownHelp } from "./host-down-help.tsx";
 import { useMachineDownWhy } from "./machine-down.tsx";
@@ -72,6 +73,7 @@ export function DesktopStatusBar(props: DesktopStatusBarProps) {
         <>
           <WorkspacePlace {...props} />
           {loaded ? <TerminalCount {...props} /> : null}
+          <EndedStatus />
           <ConnectionItems {...props} />
         </>
       }
@@ -201,7 +203,9 @@ function ConnectionItems({ connection, focusedTerminal, focusedAddress }: Deskto
       {recovery.outage === null ? <ReconnectStatus /> : null}
       <HostDownHelp />
       {/* Past its grace the pane says the machine is offline in place, so the bar no longer says it reconnects. */}
-      {reconnecting || away === null ? null : <MachineLineStatus away={away} why={awayWhy} />}
+      {reconnecting || away === null || watched === null ? null : (
+        <MachineLineStatus away={away} why={awayWhy} address={watched} />
+      )}
       {offline === undefined ? null : <MachineOfflineStatus machine={offline} />}
       {/* One connection item at a time: the focused terminal's machine, when it is down, takes Connected's place, */}
       {/* and so does this machine's own host while the mesh cannot reach it (#2378). */}

@@ -5,12 +5,14 @@ import { IconButton } from "@doriface/ui";
 import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { PhoneFilesScreen } from "../files/phone-files-screen.tsx";
-import type { ListedSpace, Session } from "./model.ts";
+import type { Session } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { TabPanel } from "./phone-bottom-bar.tsx";
-import type { PhoneSection } from "./phone-route.ts";
+import type { PhoneSection } from "../layout/phone-route.ts";
+import { EndedLine } from "./ended-line.tsx";
 import { PhoneSpace, useSpaceLine } from "./phone-space.tsx";
 import { needsYouCount } from "./attention.ts";
-import { PushedScreen } from "./pushed-screen.tsx";
+import { PushedScreen } from "../transitions/pushed-screen.tsx";
 import { useSpaceClosing } from "./space-close-context.ts";
 import { SpaceMore } from "./space-more.tsx";
 import { SpaceNewTab } from "./space-new-tab.tsx";
@@ -94,6 +96,7 @@ export function PhoneSpaceScreen(props: PhoneSpaceScreenProps) {
         onSearch={props.onPalette}
         onNew={props.onNew}
       />
+      <EndedLine />
       <main className="flex min-h-0 flex-1 flex-col">
         <TabPanel activeKey={tab} order={SPACE_TABS}>
           {body}

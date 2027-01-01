@@ -16,12 +16,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useHeldGrid } from "./use-held-grid.ts";
-import { localTerminal, useGridHold } from "./grid-hold.ts";
+import { localTerminal, useGridHold, WINDOW_RESIZE } from "./grid-hold.ts";
 import { answersFromAnotherMachine } from "../approval/answerer.ts";
 import { ResizeVeil } from "./resize-veil.tsx";
 import { DIVIDER_DRAG } from "../layout/pane-resizing.ts";
-import { WINDOW_RESIZE } from "../layout/window-resize.ts";
-import { LAYOUT_MOVE } from "../workspace/layout-motion.ts";
+import { LAYOUT_MOVE } from "../layout/layout-motion.ts";
 import { handBack } from "./hand-back.ts";
 import { useScreenAwake } from "../device/keep-awake.ts";
 import { rendererOptions } from "../ghostty/render-options.ts";
@@ -35,18 +34,14 @@ import { useBehaviors, type PendingPaste } from "./use-behaviors.ts";
 import { useFocusAfterSelect } from "./use-focus-after-select.ts";
 import { useProgramWheel } from "./program-wheel.ts";
 import { useTouchWheel } from "./touch-wheel.ts";
+import { HeldNotice } from "./held-notice.tsx";
+import { useHold } from "./typing-state.ts";
 import { useWheelScroll } from "./use-wheel-scroll.ts";
 import { useSelectionCells } from "./use-selection-cells.ts";
-import { useShiftDragSelect } from "./use-shift-drag-select.ts";
+import { useDragSelect } from "./use-drag-select.ts";
 import { Ended } from "./ended.tsx";
-import {
-  askingForKeyboard,
-  isRegainingReport,
-  quietKeyboard,
-  regainingFocus,
-  useTerminalPort,
-} from "./terminal-port.ts";
-import type { TerminalEnd } from "./terminal-end.ts";
+import { askingForKeyboard, isFocusReport, quietKeyboard, regainingFocus, useTerminalPort } from "./terminal-port.ts";
+import type { TerminalEnd, TerminalEndFacts } from "./terminal-end.ts";
 import type { TerminalViewProps } from "./terminal-view-props.ts";
 import { Unopened } from "./unopened.tsx";
 import { JumpToBottom, TerminalScrollbar, useTerminalScroll } from "./terminal-scroll.tsx";
@@ -90,6 +85,7 @@ export function TerminalView(props: TerminalViewProps) {
   const { connection, address, pid, live, focused, label, className, transformInput, onPort, onEnd } = props;
   const { onEnded, jumpClearance, claimed = true, softKeyboard = false, typesComposition = false } = props;
   const { browsing = false, below } = props;
+  const inputHeld = useHold(address) !== null;
   const [wt, setWt] = useState<WTerm | null>(null);
   const pane = useRef<HTMLDivElement | null>(null);
   const answer = useHeldGrid(wt, pane, below);
@@ -101,7 +97,10 @@ export function TerminalView(props: TerminalViewProps) {
     started.current = true;
     sizeFromHere();
   }, [sizeFromHere]);
-  const endWith = useCallback((ended: string, end: TerminalEnd): void => onEnd?.(ended, end, started.current), [onEnd]);
+  const endWith = useCallback(
+    (ended: string, end: TerminalEnd, facts?: TerminalEndFacts): void => onEnd?.(ended, end, started.current, facts),
+    [onEnd],
+  );
   const veil = useGridHold(
     wt,
     pane,
@@ -192,8 +191,21 @@ export function TerminalView(props: TerminalViewProps) {
     predict,
     inputStarts,
   });
-  const { pending, answered, typedInto, typed, pasteFiles, unconfirmed, linkReady } = input;
-  useRendererAnswers(wt, handle, answered);
+  const {
+    pending,
+    answered,
+    typedInto,
+    typed,
+    pasted,
+    pasteFiles,
+    connectionEnded,
+    programLost,
+    drainTo,
+    streamEnded,
+    linkReady,
+    lost,
+  } = input;
+  useRendererAnswers(wt, answered);
   useTerminalPort(handle, typed, onPort, pasteFiles, softKeyboard);
   // A touch surface's field asks for no soft keyboard on its own: a press in the terminal leaves it down, and only the
   // keys that ask for one raise it (#1375).
@@ -225,9 +237,11 @@ export function TerminalView(props: TerminalViewProps) {
   useTerminalActions(wt, input, focused, shown, openFind);
   useFocusAfterSelect(wt, options.trimCopy);
   useTouchWheel(wt);
-  useWheelScroll(wt, options.scrollMultiplier, browsing);
-  useProgramWheel(wt, options.scrollMultiplier, browsing);
-  useShiftDragSelect(wt);
+  // While input is held the wheel is the reader's, whatever the program asks for: it would not get the report (#5286).
+  const scrollsPage = browsing || inputHeld;
+  useWheelScroll(wt, options.scrollMultiplier, scrollsPage);
+  useProgramWheel(wt, options.scrollMultiplier, scrollsPage);
+  useDragSelect(wt, () => hostSize.pressed(stream.current));
   useSelectionCells(wt);
   useBrowseMode(wt, browsing);
   const attachment = useTerminalAttach({
@@ -240,7 +254,11 @@ export function TerminalView(props: TerminalViewProps) {
     setWt,
     stream,
     pending,
-    unconfirmed,
+    connectionEnded,
+    programLost,
+    drainTo,
+    streamEnded,
+    lost,
     pacer,
     output,
     dsp: bridge,
@@ -253,7 +271,7 @@ export function TerminalView(props: TerminalViewProps) {
     hostSize,
   });
   // Shared once the core's screen is in the grid: a blank grid before the attach would read as no dialog on screen.
-  useSharedScreen(address, attachment.painted, pacer);
+  useSharedScreen(address, attachment.painted, pacer, input);
 
   const status = terminalStatus(attachment, props, error, setWt);
   if (status !== null) return status;
@@ -282,15 +300,16 @@ export function TerminalView(props: TerminalViewProps) {
           data-slot="terminal-viewport"
           data-terminal={address}
           data-ready={wt !== null}
+          data-input-held={inputHeld ? true : undefined}
           data-predictor-ready={prediction !== null}
-          className={cn("min-h-0 flex-1 bg-term-bg", options.hollowCursor && "cursor-hollow", className)}
+          className={cn("min-h-0 flex-1 bg-term-bg", (options.hollowCursor || inputHeld) && "cursor-hollow", className)}
           onReady={(ready) => {
             // The renderer no longer focuses itself as it starts (patches/@wterm%2Fdom@0.6.1.patch); the view decides.
             focusWhenFree(ready);
             // It attaches once it is shown (useTerminalAttach): a pane that mounts out of view opens no stream yet.
             setWt(ready);
           }}
-          onData={(data) => isRegainingReport(handle, data) || typedInto(data)}
+          onData={(data) => isFocusReport(data) || typedInto(data)}
           onResize={(cols, rows) => {
             // The core reflows its rows to the new width, with no output: the cells a find read have moved.
             written.current += 1;
@@ -312,6 +331,7 @@ export function TerminalView(props: TerminalViewProps) {
         {nativeSurfaces ? (
           <Suspense fallback={null}>
             <NativeSurfaceLayer
+              address={address}
               bridge={bridge}
               stream={stream}
               wt={wt}
@@ -349,6 +369,14 @@ export function TerminalView(props: TerminalViewProps) {
                 }}
               />
             )}
+            <HeldNotice
+              address={address}
+              connection={connection}
+              wt={wt}
+              pacer={pacer}
+              onTypeOn={input.typeOn}
+              onInterrupt={input.interruptAndTypeOn}
+            />
             {surfaceDrawn ? null : (
               <JumpToBottom
                 wt={wt}
@@ -362,11 +390,16 @@ export function TerminalView(props: TerminalViewProps) {
           paste={paste}
           onCancel={() => setPaste(null)}
           onPaste={(text) => {
-            typed(text);
+            pasted(text);
+            // What waited on the paste goes after it, never ahead (#2773): the phone card's Return.
+            paste?.after?.();
             setPaste(null);
-            // The confirmed paste is the line now being typed: the terminal takes the keyboard back, as its keys do.
-            askingForKeyboard(handle, softKeyboard);
-            handle.current?.focus();
+            // The confirmed paste is the line now being typed: the terminal takes the keyboard back, as its keys do. A
+            // draft the phone card sent (`after`) keeps the focus where its Send left it: the card's field (#2773).
+            if (paste?.after === undefined) {
+              askingForKeyboard(handle, softKeyboard);
+              handle.current?.focus();
+            }
           }}
         />
         <TerminalMenus
@@ -387,22 +420,18 @@ export function TerminalView(props: TerminalViewProps) {
   );
 }
 
-function useRendererAnswers(
-  wt: WTerm | null,
-  handle: RefObject<TerminalHandle | null>,
-  answered: (data: string) => void,
-): void {
-  // The renderer's own answers (query replies, focus reports) go to the program as they are, never as the person typing
-  // (#2794). The port's pass at the field's focus is unseen here too, as on onData.
+function useRendererAnswers(wt: WTerm | null, answered: (data: string) => void): void {
+  // The renderer's own answers (query replies) go to the program as they are, never as the person typing (#2794). Its
+  // focus reports stay here, as on onData: the core writes them (#5148).
   useEffect(() => {
     if (wt === null) return undefined;
     wt.onAnswer = (data) => {
-      if (!isRegainingReport(handle, data)) answered(data);
+      if (!isFocusReport(data)) answered(data);
     };
     return () => {
       wt.onAnswer = null;
     };
-  }, [wt, handle, answered]);
+  }, [wt, answered]);
 }
 
 function useTerminalPrediction(

@@ -6,7 +6,8 @@ import { Palette, type PaletteProps } from "./palette.tsx";
 import { availableActions } from "./shell-actions.ts";
 import type { Waiting } from "@doriface/ui";
 import type { MachineEntry } from "../roster/machine-entries.ts";
-import type { ListedSpace, Session } from "./model.ts";
+import type { Session } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import type { WorkspaceState } from "./use-workspace-state.ts";
 
 export interface WorkspacePaletteProps extends Pick<PaletteProps, "onOpenFile" | "onOpenDiff" | "onOpenTerminal"> {
@@ -34,7 +35,7 @@ export function WorkspacePalette(props: WorkspacePaletteProps) {
       spaces={spaces}
       host={attachedName}
       connection={connection}
-      fileRoot={fileRootOf(spaces, layout.active?.spaceKey)}
+      fileRoot={fileRootOf(spaces, layout.selectedSpace ?? layout.active?.spaceKey ?? undefined)}
       onOpenFile={onOpenFile}
       onOpenDiff={onOpenDiff}
       machines={machines.map((entry) => entry.name)}

@@ -20,7 +20,7 @@ import {
 } from "electron";
 // The state folder alone, not the package root, whose server modules need Bun (main-bundle-node.test.ts).
 import { defaultStateDir } from "@doriface/host/state-dir";
-import { installHc } from "@doriface/host/hc-install";
+import { type HcInstalled, installHc } from "@doriface/host/hc-install";
 import electronUpdater from "electron-updater";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -41,7 +41,7 @@ import { openDeepLink, routeDeepLinksTo, takePairingLink } from "./deep-link.ts"
 import { DictationHost } from "./dictation.ts";
 import { DirectForwarder } from "./direct-forward.ts";
 import { hcSocketPath, RemoteForwardClient } from "./remote-forward.ts";
-import { applyDevCsp, hardenContents, lockPermissions } from "./harden.ts";
+import { applyDevCsp, hardenContents, lockPermissions, openExternal } from "./harden.ts";
 import { InputGestures } from "./paste-invite.ts";
 import { findHc, hostChildEnv, hostCommand, type HostContext, saveHc, savedHc, usualHcDirs } from "./host-command.ts";
 import { registerIpc } from "./ipc.ts";
@@ -95,6 +95,7 @@ import { applyMacTitlebar } from "./titlebar.ts";
 import { WINDOW_OPACITY, windowOpacity } from "../config/window-material.ts";
 import { applyWindowMaterial, systemMaterial } from "./material.ts";
 import { readSaved, rememberPlacement, placedWindow, savedPlacement, writeSaved } from "./window-state.ts";
+import { pageRecovery } from "./page-crash.ts";
 import { revealWhenReady } from "./window-reveal.ts";
 import { updatesOn } from "./update-mode.ts";
 import { takeNoSpaceNotice } from "./update-no-space.ts";
@@ -122,7 +123,7 @@ import { registerTelemetryIpc } from "./ipc-telemetry.ts";
 import { desktopSentryBuild, startDesktopCrashReporting } from "./crash-reporting.ts";
 import { isPanePage } from "./browser-views.ts";
 import { browserPanes } from "./browser-panes.ts";
-import { isUpdateChannel, type UpdateChannel } from "../shared/update.ts";
+import { isUpdateChannel, type UpdateChannel } from "@doriface/protocol/desktop";
 
 const platform = parsePlatform(process.platform);
 /** macOS: the installed app this program lies in. */
@@ -184,10 +185,6 @@ const hostContext = (): HostContext => ({
   env: process.env,
 });
 
-const openExternal = (url: string): void => {
-  shell.openExternal(url).catch((error: unknown) => console.error(`openExternal failed: ${String(error)}`));
-};
-
 let mainWindow: BrowserWindow | undefined;
 /** The OS's own clicks and keys per page: Paste invite reads the clipboard only right after one (#2656). */
 const gestures = new InputGestures();
@@ -201,7 +198,11 @@ const backgroundFile = (): string => savedFile("run-in-background.json");
 const liveWindow = (): BrowserWindow | undefined =>
   mainWindow !== undefined && !mainWindow.isDestroyed() ? mainWindow : undefined;
 
-const { views: browserViews, agents: paneCdp } = browserPanes(liveWindow);
+const {
+  views: browserViews,
+  agents: paneCdp,
+  turns: handedTurns,
+} = browserPanes(liveWindow, savedFile("handed-pages.json"));
 
 /** The app has one window: brings it back when it exists and creates it, at `path`, only when it does not. */
 
@@ -212,6 +213,7 @@ function showWindow(path = "/"): BrowserWindow {
   }
   const window = liveWindow();
   if (window === undefined) return createWindow(path);
+  showPage?.();
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
@@ -277,6 +279,8 @@ const macKeeper =
           updateWaits(join(homedir(), "Library", "Caches"), bundleValue(macApp, "CFBundleIdentifier") ?? ""),
         log: (line) => console.log(line),
       });
+/** Reloads the window's page if it crashed and is still gone; set with each window. */
+let showPage: (() => void) | undefined;
 
 function createWindow(path: string): BrowserWindow {
   const placementFile = savedFile("window-placement.json");
@@ -313,9 +317,17 @@ function createWindow(path: string): BrowserWindow {
     (appImageKeeper ?? macKeeper)?.started();
     if (macKeeper !== undefined) startedVersions.shown(app.getVersion());
   });
+  const recovery = pageRecovery(window.webContents, () => performance.now(), realTimer);
+  showPage = recovery.shown;
+  window.webContents.on("render-process-gone", (_event, { reason, exitCode }) => {
+    if (reason === "clean-exit") return;
+    console.error(`the window's page ended: ${reason}, exit code ${exitCode}`);
+    recovery.crashed();
+  });
   // A page reload or crash drops the panes it drew; their views go with them.
   window.webContents.on("did-start-loading", () => browserViews.closeAll());
   window.on("closed", () => {
+    recovery.closed();
     browserViews.closeAll();
     dropForwards();
     if (mainWindow === window) mainWindow = undefined;
@@ -379,7 +391,7 @@ function ready(): void {
   });
   app.on("will-quit", () => void crashes.stop());
   const hc = () => findHc(context, usualHcDirs(context), savedHc(savedFile("hc.json")));
-  const remoteForward = new RemoteForwardClient(hcSocketPath(context.env));
+  const remoteForward = new RemoteForwardClient(() => hcSocketPath(context.env));
   app.on("will-quit", () => remoteForward.close());
   const localHost = new LocalHost({
     command: hostCommand(context),
@@ -518,7 +530,7 @@ function ready(): void {
       openSettings();
     };
   }
-  registerBrowserIpc(origin, browserViews, paneCdp);
+  registerBrowserIpc(origin, browserViews, paneCdp, handedTurns);
   registerTelemetryIpc({
     origin,
     client: telemetry,
@@ -595,7 +607,14 @@ function ready(): void {
   });
   registerLocalFilesIpc({ origin, hc, env: hostChildEnv(context) });
   registerOpenPathIpc({ origin, takeGesture: (contentsId) => gestures.take(contentsId) });
-  const hostOwner = createHostOwner(localHost);
+  // Kept as the chosen hc, so the next start runs the one just installed even where another hc comes first on PATH.
+  const installCore = async (onPhase: (phase: string) => void): Promise<HcInstalled> => {
+    const shipped = app.isPackaged ? shippedCore(platform, process.arch, process.resourcesPath) : undefined;
+    const installed = await installHc({ home: context.home, env: process.env, onPhase, shipped });
+    saveHc(savedFile("hc.json"), installed.path);
+    return installed;
+  };
+  const hostOwner = createHostOwner(localHost, () => installCore((phase) => console.log(`herdr-core: ${phase}`)));
   registerMeshJoinIpc({
     origin,
     takeGesture: (contentsId) => gestures.take(contentsId),
@@ -618,6 +637,7 @@ function ready(): void {
         (line) => console.log(line),
       ),
     restartLocalHost: () => localHost.stop(),
+    admitThisApp: (digits) => localHost.admitThisApp(digits),
     pairOffer: hostOwner.pairOffer,
     pairedDevices: hostOwner.pairedDevices,
     revokeDevice: hostOwner.revokeDevice,
@@ -645,13 +665,7 @@ function ready(): void {
       if (updates === undefined || staged === null) return false;
       return restartToUpdate(kept, app.getVersion(), staged.version, () => updates.install());
     },
-    // Kept as the chosen hc, so a Retry starts the one just installed even where another hc comes first on PATH.
-    installHc: async (onPhase) => {
-      const shipped = app.isPackaged ? shippedCore(platform, process.arch, process.resourcesPath) : undefined;
-      const installed = await installHc({ home: context.home, env: process.env, onPhase, shipped });
-      saveHc(savedFile("hc.json"), installed.path);
-      return installed;
-    },
+    installHc: installCore,
     noticesSupported: () => noticesSupported(platform, Notification),
     noticePermission: () =>
       readNoticeAuthorization(systemPreferences, noticeAuthorization, () => noticeRequest.pending),

@@ -1,15 +1,10 @@
+import { machineOf } from "@doriface/protocol";
 import type { HcConnection } from "@doriface/client";
 import { Button, Dialog } from "@doriface/ui";
 import { useEffect, useState } from "react";
 
 /** How much of a named file the card shows: enough to see what an edit or a plan touches, not a whole log. */
 const SHOWN_LINES = 400;
-
-/** The machine a terminal address lives on (`box/t3` is on `box`), for a file read there. */
-const machineOf = (address: string): string | undefined => {
-  const slash = address.indexOf("/");
-  return slash === -1 ? undefined : address.slice(0, slash);
-};
 
 type Read =
   | { readonly kind: "reading" }

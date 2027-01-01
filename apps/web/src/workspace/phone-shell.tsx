@@ -1,9 +1,9 @@
-import { useStableCallback } from "./use-stable-callback.ts";
+import { useStableCallback } from "@doriface/ui";
 import { useMachineName } from "../connection/attached-name.ts";
 import { type ReactNode, useRef, useState } from "react";
 import { folderPath } from "../files/phone-files-place.ts";
 import { PhoneFilesScreen } from "../files/phone-files-screen.tsx";
-import { PhoneViewerScreen } from "../viewer/phone-viewer-screen.tsx";
+import { PhoneViewerScreen } from "./phone-viewer-screen.tsx";
 import { fileName } from "../viewer/viewer-kind.ts";
 import { TabPanel } from "./phone-bottom-bar.tsx";
 import { PhoneListScreen } from "./phone-list-screen.tsx";
@@ -69,6 +69,7 @@ export function PhoneShell(props: PhoneShellProps) {
               onPalette={onPalette}
               query={query}
               onQuery={setQuery}
+              unread={props.layout.unread}
             />
           )}
         </TabPanel>
