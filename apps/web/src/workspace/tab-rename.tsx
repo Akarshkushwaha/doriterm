@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import type { WorkspaceTab } from "@doriface/ui";
 import { type ReactNode, useState } from "react";
 import { trackFeatureUsed } from "../telemetry/track.ts";
@@ -40,8 +41,7 @@ export function useTabRename(
         trackFeatureUsed("tab_rename");
         return setRenaming(null);
       },
-      (cause: unknown) =>
-        setRenaming({ key, busy: false, error: cause instanceof Error ? cause.message : String(cause) }),
+      (cause: unknown) => setRenaming({ key, busy: false, error: messageOf(cause) }),
     );
   };
   const open = (key: string): void => setRenaming({ key, busy: false, error: null });

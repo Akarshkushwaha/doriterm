@@ -9,6 +9,7 @@ import {
   type RouteCores,
   NoticeTrigger,
   type NoticeHit,
+  messageOf,
 } from "@doriface/protocol";
 import { type ConnectionState, connectionStore } from "../connection/store.ts";
 import { type NoticeBridge, noticeBridge, permissionOf } from "./notice-bridge.ts";
@@ -31,8 +32,6 @@ export interface DesktopNoticesOptions {
   readonly now?: () => number;
   readonly schedule?: Schedule;
 }
-
-const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * Settings > Notifications in the desktop app: native notifications from this app's own event feed, on the same
@@ -190,7 +189,7 @@ export class DesktopNotices {
       });
       if (!answer.accepted) this.#refused(answer.reason);
     } catch (error) {
-      this.#refused(message(error));
+      this.#refused(messageOf(error));
     }
   }
 
@@ -232,7 +231,7 @@ export class DesktopNotices {
     try {
       feed = await connection.subscribe();
     } catch (error) {
-      if (this.#connection === connection) this.#retry(connection, message(error));
+      if (this.#connection === connection) this.#retry(connection, messageOf(error));
       return;
     }
     if (this.#connection !== connection) return feed.close();
@@ -285,7 +284,7 @@ export class DesktopNotices {
       await step();
       this.#set({ busy: null });
     } catch (error) {
-      this.#set({ busy: null, error: `Could not ${what}. ${message(error)}` });
+      this.#set({ busy: null, error: `Could not ${what}. ${messageOf(error)}` });
     }
   }
 

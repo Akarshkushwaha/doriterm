@@ -15,6 +15,7 @@ export * from "./git-marks.ts";
 export * from "./hc-version.ts";
 export * from "./host-info.ts";
 export * from "./agent-skill.ts";
+export * from "./message-of.ts";
 export * from "./mesh-status.ts";
 export * from "./push.ts";
 export * from "./push-mutes.ts";
