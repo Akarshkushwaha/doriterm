@@ -43,8 +43,13 @@ async function linesIn(page: Page, terminal: Locator): Promise<number> {
     return at;
   };
   await terminal.hover();
-  await page.mouse.wheel(0, -100_000);
-  await expect.poll(() => terminal.evaluate((element) => element.scrollTop)).toBe(0);
+  // Again until it is there: a size taken after the wheel keeps the rows in view, which are then no longer the first ones.
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, -100_000);
+      return terminal.evaluate((element) => element.scrollTop);
+    })
+    .toBe(0);
   /* oxlint-disable no-await-in-loop -- each step is read once its rows are drawn */
   for (let at = await drawnAt(); at.top < at.end - 1; at = await drawnAt()) {
     const { top } = at;
