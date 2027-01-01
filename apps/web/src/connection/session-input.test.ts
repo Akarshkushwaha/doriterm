@@ -181,6 +181,7 @@ test("a line that answers in time says nothing, and typing on costs one question
 for (const { what, enter } of [
   { what: "Enter", enter: "\r" },
   { what: "Enter as the kitty protocol writes it", enter: "\u001b[13u" },
+  { what: "Enter with Caps Lock on, as the kitty protocol writes it", enter: "\u001b[13;65u" },
   { what: "a line sent whole", enter: "echo hi\r" },
 ])
   test(`${what} within a second of an answer is asked for at once: a connection that ends then leaves it in no doubt (#5539)`, async () => {
@@ -208,7 +209,7 @@ for (const { what, enter } of [
   });
 
 test("Enter behind a question that is still out is asked for as soon as that has its answer (#5539)", async () => {
-  const { terminal, answers } = session();
+  const { input, terminal, answers } = session();
   const { held } = terminal();
   held.send("l");
   jest.advanceTimersByTime(8);
@@ -220,6 +221,7 @@ test("Enter behind a question that is still out is asked for as soon as that has
   jest.advanceTimersByTime(8);
   expect(answers).toHaveLength(1);
   // Unanswered it stays in doubt, whatever the terminal has printed.
+  input.heard();
   held.ended();
   expect(held.held).toBe(true);
 });

@@ -69,6 +69,7 @@ for (const [size, viewport] of [
 test("a command that has run as its machine goes away is in no doubt, and typing goes on once it is back (#5539)", async ({
   page,
 }) => {
+  await noteAnswers(page);
   const id = startIdleShell("machine", "ran");
   const terminal = page.locator(`[data-terminal="${MACHINE_NAME}/${id}"]`);
   try {
@@ -79,7 +80,9 @@ test("a command that has run as its machine goes away is in no doubt, and typing
     await page.keyboard.type("echo before-$((40+2))");
     await page.keyboard.press("Enter");
     await expect(terminal).toContainText("before-42", { timeout: 15_000 });
-    // Within the second that the page leaves between two questions behind typed keys.
+    // What was printed is no proof that the Enter arrived: its answer is. That the page asks for it at once, and not up to
+    // a second later, session-input.test.ts holds with a clock of its own.
+    await lastKeyAnswered(page);
     switchTo("drop");
     await expect(away(page).first()).toBeVisible({ timeout: OFFLINE_BOUND_MS });
     await expect(page.locator("[data-held-input]")).toHaveCount(0);
