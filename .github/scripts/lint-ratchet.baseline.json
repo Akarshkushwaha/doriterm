@@ -286,37 +286,10 @@
   "apps/web/src/desktop/bridge.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/dsp/controls/slider.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/icons.tsx": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/dsp/kinds-chat.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/kinds-input.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/kinds-table.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/kinds.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/layout/scroll.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/layout/split.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/motion/meter.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/session.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/table-columns.ts": {
     "eslint/max-lines": 1
   },
   "apps/web/src/mesh/join-command.test.ts": {
