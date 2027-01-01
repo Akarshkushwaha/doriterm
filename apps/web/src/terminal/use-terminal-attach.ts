@@ -377,7 +377,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           let from = leftOff;
           if (otherGrid()) hostSize.repaintAt(ready, attached.terminal, () => (from = leftOffOf(ready)));
           readBack = {
-            history: catchUp(connection, address, from, repaint.lines),
+            history: catchUp(connection, address, from, repaint.lines, leftOff),
             repaint,
             otherGrid,
             repaintAt: (paint) => hostSize.repaintAt(ready, attached.terminal, paint),

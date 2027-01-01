@@ -146,6 +146,29 @@ describe("catchUp", () => {
     });
   });
 
+  test("that part is found also once newer output moved the repaint, and once the line has grown", async () => {
+    const repaint = Promise.resolve([" four", "$ one", "$"]);
+    const moved = core(["one"], ["two three four", "$ one", "$ seq", "1", "2", "$"]);
+    expect(await catchUp(moved as never, "t1", past(["one"]), repaint)).toEqual({
+      kind: "recovered",
+      lines: ["two three"],
+    });
+    const grown = core(["one"], ["two three four five", "six"]);
+    expect(await catchUp(grown as never, "t1", past(["one"]), Promise.resolve([" three", " four"]))).toEqual({
+      kind: "recovered",
+      lines: ["two"],
+    });
+  });
+
+  test("a stream without a repaint is measured by the view at its own grid", async () => {
+    const reads = core(["one", "two", "three"], ["$"]);
+    const none = Promise.resolve(null);
+    expect(await catchUp(reads as never, "t1", past(["one"]), none, past(["one", "two"]))).toEqual({
+      kind: "recovered",
+      lines: ["three"],
+    });
+  });
+
   test("what comes again lower on a screen painted whole is not extra history", async () => {
     const reads = core(["one"], ["four", "five", "four", "five", "$"]);
     const repaint = Promise.resolve(["four", "five", "four", "five", "$"]);

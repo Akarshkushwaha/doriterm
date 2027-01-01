@@ -106,13 +106,22 @@ for (const beside of ["a tall wide window", "a low wide window", "no other windo
         const dials = link.opened();
         await link.drop(true);
         await expect.poll(() => coreSize(address)).not.toBe(narrow);
+        // Printed at the wide window's size, where the phone never saw it. No blanks: linesOf takes one at a row's end for the line's.
+        if (desk !== null) {
+          const away = "the-wide-window-waters-the-beans-and-the-peas-while-the-phone-is-away";
+          await desk.locator(`[data-terminal="${address}"]`).getByRole("textbox").focus();
+          await desk.keyboard.type(`echo ${away}\n`);
+          expected.push(`${PROMPT} echo ${away}`, away);
+          await expect(desk.locator(`[data-terminal="${address}"]`)).toContainText(new RegExp(`${away}[^]*${away}`));
+        }
         link.restore();
         await expect.poll(() => link.opened(), { timeout: 30_000 }).toBeGreaterThan(dials);
-        await expect.poll(() => coreSize(address), { timeout: 15_000 }).toBe(narrow);
+        await expect(terminal).toContainText(expected.at(-1)?.slice(-20) ?? "", { timeout: 15_000 });
 
         // Typed on the prompt's own row, under everything that was there.
         await page.keyboard.type("echo and the $((1+1)) beds\n");
         await expect(terminal).toContainText("and the 2 beds", { timeout: 15_000 });
+        await expect.poll(() => coreSize(address), { timeout: 15_000 }).toBe(narrow);
         await expect
           .poll(() => linesOf(page, terminal), { timeout: 10_000 })
           .toBe([...expected, `${PROMPT} echo and the $((1+1)) beds`, "and the 2 beds", PROMPT].join("\n"));

@@ -1,6 +1,6 @@
 import type { HcConnection } from "@doriface/client";
 import type { WTerm } from "@wterm/react";
-import { joinedRows } from "./joined-rows.ts";
+import { endPlace, type Place, placeOf } from "./repaint-place.ts";
 
 /**
  * A reattach to a view the core painted asks for the screen alone (#1997), so the rows that scrolled off the core's
@@ -167,36 +167,6 @@ function beginsWith(lines: readonly string[], held: readonly string[]): boolean 
 }
 
 /**
- * Whether the screen the reattach's first paint drew (repaint-lines.ts) is the end of what was read: then nothing was
- * printed between the two. Its last line may have grown since, a prompt that took what was typed, so it is a prefix.
- */
-function endsWith(read: readonly string[], repaint: readonly string[]): boolean {
-  const from = read.length - repaint.length;
-  const last = repaint.length - 1;
-  if (last < 0 || from < 0) return false;
-  return repaint.every((line, row) => (row === last ? read[from + row]?.startsWith(line) : read[from + row] === line));
-}
-
-/**
- * Where the repaint begins in a read made after it was taken, which holds its place whatever was drawn over since: the
- * last place where more than the upper half of its written lines stands unbroken. An agent at work redraws the last rows
- * of its screen all the time, never the first. The last place, since an earlier one can be a print of the same view, and
- * the lines behind it would be cut; one behind the true place only shows a few lines twice. Found nowhere, it is taken to
- * stand at the end if any of its lines does there.
- */
-function placeOf(repaint: readonly string[], read: readonly string[]): number {
-  const written = repaint.flatMap((line, row) => (line === "" ? [] : [row]));
-  const upper = written.slice(0, Math.floor(written.length / 2) + 1);
-  // One line, a prompt, stands anywhere.
-  const place =
-    written.length > 1 ? read.findLastIndex((_, at) => upper.every((row) => read[at + row] === repaint[row])) : -1;
-  if (place !== -1) return place;
-  // Rows erased since make the read shorter, and its end is history: where nothing of the repaint stands, nothing is cut.
-  const end = Math.max(0, read.length - repaint.length);
-  return written.some((row) => read[end + row] === repaint[row]) ? end : read.length;
-}
-
-/**
  * The bytes that put `lines` into the view's history, written after reattachClear has blanked the screen and before the
  * core's repaint: each line from the top, plain, then enough line feeds to carry the last of them above the screen,
  * which is left blank with the cursor home, as the core's own history paint does (ghostty-vt paint()).
@@ -292,26 +262,29 @@ async function readBack(
  * screen and is not in what was read. A read asked for once the repaint is here can only be newer, so unless the repaint is
  * the end of the first read, the history is read once more. A screen drawn over as a whole meanwhile is in neither read:
  * then some lines can come twice.
+ *
+ * `view` is how the view stands at the repaint's grid. Without a repaint it keeps its own, and `unpainted` is how it stands
+ * there: where a grid's history ends depends on its size.
  */
 export async function catchUp(
   connection: Pick<HcConnection, "call">,
   address: string,
   view: LeftOff,
   repaint: Promise<readonly string[] | null> = Promise.resolve(null),
+  unpainted: LeftOff = view,
 ): Promise<Backfill> {
   const { found, core } = await readBack(connection, address, view, READ_STEPS);
   if (core === null) return found;
   const shown = await repaint;
-  if (shown === null) return found;
+  if (shown === null) return unpainted === view ? found : missedBy(unpainted, core);
   const rows = written(shown);
   const first = written([...core.lines, ...core.screen]);
-  const painted = joinedRows(rows, first);
-  if (endsWith(first, painted)) return missedAbove(view, core, first, first.length - painted.length);
+  const end = endPlace(rows, first);
+  if (end !== null) return missedAbove(view, core, first, end);
   const again = await readBack(connection, address, view, READ_STEPS);
   if (again.core === null) return { kind: "gap", lines: "lines" in found ? found.lines : [] };
   const newer = written([...again.core.lines, ...again.core.screen]);
-  const drawn = joinedRows(rows, newer);
-  return missedAbove(view, again.core, newer, placeOf(drawn, newer), drawn[0]);
+  return missedAbove(view, again.core, newer, placeOf(rows, newer));
 }
 
 /** `lines` without the empty ones at their end. */
@@ -319,15 +292,14 @@ const written = (lines: readonly string[]): readonly string[] =>
   lines.slice(0, lines.findLastIndex((line) => line !== "") + 1);
 
 /**
- * What the view misses of the lines `read` above `place`, where the repaint begins with the line `top`. The repaint can
- * begin inside a wrapped line: the part of it above the screen is history.
+ * What the view misses of the lines `read` above the place where the repaint begins. It can begin inside a wrapped line:
+ * the part of that line above the screen is history.
  */
-function missedAbove(view: LeftOff, core: CoreHistory, read: readonly string[], place: number, top = ""): Backfill {
-  const line = read[place] ?? "";
-  const head = top !== "" && line.endsWith(top) ? lineOf(line.slice(0, -top.length)) : "";
+function missedAbove(view: LeftOff, core: CoreHistory, read: readonly string[], { line, offset }: Place): Backfill {
+  const [top = "", ...below] = read.slice(line);
   return missedBy(view, {
     ...core,
-    lines: [...read.slice(0, place), ...(head === "" ? [] : [head])],
-    screen: read.slice(place),
+    lines: [...read.slice(0, line), ...(offset === 0 ? [] : [lineOf(top.slice(0, offset))])],
+    screen: [top.slice(offset), ...below],
   });
 }
