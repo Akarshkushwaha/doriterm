@@ -111,7 +111,8 @@ test("what waits behind a Ctrl+C is taken only once it goes out", async () => {
   let taken = false;
   const sent = page.link.send(data(3, "l")).then(() => (taken = true));
   page.after(99);
-  await Promise.resolve();
+  // Longer than a promise takes that is settled already.
+  await Array.from({ length: 20 }).reduce<Promise<void>>((before) => before.then(() => undefined), Promise.resolve());
   expect(taken).toBe(false);
   page.after(1);
   await sent;
