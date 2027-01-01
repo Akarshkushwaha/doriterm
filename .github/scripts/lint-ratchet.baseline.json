@@ -301,9 +301,6 @@
   "apps/web/src/mesh/mesh-reader.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/push/desktop-notices.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/push/push-route.test.ts": {
     "doriterm-testing/no-flake-masking": 3
   },
@@ -359,9 +356,6 @@
     "doriterm-testing/no-fixed-sleep": 1
   },
   "packages/client/src/terminal-stream.ts": {
-    "eslint/max-lines": 1
-  },
-  "packages/client/src/wire.ts": {
     "eslint/max-lines": 1
   },
   "packages/crypto/src/secure-link.ts": {

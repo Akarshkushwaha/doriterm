@@ -16,7 +16,7 @@ import { type NoticeBridge, noticeBridge, permissionOf } from "./notice-bridge.t
 import { wanted } from "./notice-wanted.ts";
 import type { NoticeStep, PushView } from "./push-settings.ts";
 import { describeHit } from "./describe-hit.ts";
-import { readRouteCores } from "./route-cores.ts";
+import { CoreIds } from "./core-ids.ts";
 import { DESKTOP_NOTICES_KEY, type NoticeStorage, parseSavedNotices, type SavedNotices } from "./saved-notices.ts";
 import { guardedLocalStorage } from "../storage/guarded.ts";
 import { REFUSAL_REPORT_MS, retryDelay, type Schedule, timers } from "./notice-timing.ts";
@@ -49,10 +49,10 @@ export class DesktopNotices {
   #attempts = 0;
   #pendingRetry: (() => void) | null = null;
   #refusalReportedAt: number | null = null;
-  /** The connected core's ids, which a hit's machine resolves to its mute key by (#2567); none until read. */
-  #cores: RouteCores | undefined;
-  /** The read of `#cores` in flight, so the feed opening and a notice naming a new machine share one. */
-  #reading: Promise<void> | undefined;
+  readonly #cores = new CoreIds(
+    (connection) => this.#connection === connection,
+    (cores) => this.#coresRead(cores),
+  );
   /** Notices show in the order the feed told them, each after the one before, whatever their lookups take. */
   #shows: Promise<void> = Promise.resolve();
 
@@ -111,7 +111,7 @@ export class DesktopNotices {
         view: this.#view,
         following: this.#feed !== undefined,
         machines: this.#trigger.machines(),
-        cores: this.#cores,
+        cores: this.#cores.known,
         hostName: () => this.#hostName(),
       });
       if (refusal !== undefined) throw new Error(refusal);
@@ -139,36 +139,26 @@ export class DesktopNotices {
   #heard(event: HcEvent): void {
     const hit = this.#trigger.event(event, this.#now());
     this.#count();
-    if (hit === undefined || !this.#view.on || !wanted(hit, this.#view.prefs, this.#shown, this.#cores)) return;
+    if (hit === undefined || !this.#view.on || !wanted(hit, this.#view.prefs, this.#shown, this.#cores.known)) return;
     const connection = this.#connection;
     const described =
       connection === null
         ? Promise.resolve(undefined)
         : describeHit(connection, hit, this.#options.hostName?.() ?? "").catch(() => undefined);
     // A machine the ids do not list yet (added since they were read) is looked up before the notice is decided.
-    const cores = this.#cores;
+    const cores = this.#cores.known;
     const resolved =
       connection === null || (cores !== undefined && coreOfMachine(hit.machine, cores) !== undefined)
         ? undefined
-        : this.#readCores(connection);
+        : this.#cores.read(connection);
     this.#shows = this.#shows.then(async () => {
       await resolved;
       return this.#show(hit, await described);
     });
   }
 
-  #readCores(connection: HcConnection): Promise<void> {
-    this.#reading ??= this.#loadCores(connection).finally(() => {
-      this.#reading = undefined;
-    });
-    return this.#reading;
-  }
-
-  /** Reads the connection's core ids, and keeps mutes saved before #2567 as the ids they meant on this host. */
-  async #loadCores(connection: HcConnection): Promise<void> {
-    const cores = await readRouteCores(connection);
-    if (this.#connection !== connection) return;
-    this.#cores = cores;
+  /** Keeps mutes saved before #2567 as the ids they meant on this host. */
+  #coresRead(cores: RouteCores): void {
     const { prefs } = this.#view;
     const muted = migrateMuted(prefs.muted, cores);
     if (muted.join("\n") !== prefs.muted.join("\n")) this.#save({ prefs: { ...prefs, muted } });
@@ -180,7 +170,7 @@ export class DesktopNotices {
    * preference or the pane brought into view while it was looked up wins: it shows nothing (#1929).
    */
   async #show(hit: NoticeHit, context: NoticeContext | undefined): Promise<void> {
-    if (!this.#view.on || !wanted(hit, this.#view.prefs, this.#shown, this.#cores)) return;
+    if (!this.#view.on || !wanted(hit, this.#view.prefs, this.#shown, this.#cores.known)) return;
     try {
       const answer = await this.#options.bridge.show({
         kind: hit.kind,
@@ -205,7 +195,7 @@ export class DesktopNotices {
     const waiting =
       this.#feed === undefined
         ? null
-        : this.#trigger.waiting().filter((hit) => wanted(hit, this.#view.prefs, null, this.#cores)).length;
+        : this.#trigger.waiting().filter((hit) => wanted(hit, this.#view.prefs, null, this.#cores.known)).length;
     if (waiting !== this.#view.waiting) this.#set({ waiting });
   }
 
@@ -217,8 +207,7 @@ export class DesktopNotices {
     const old = this.#feed;
     this.#feed = undefined;
     this.#connection = connection;
-    this.#cores = undefined;
-    this.#reading = undefined;
+    this.#cores.forget();
     this.#stopRetrying();
     old?.close();
     this.#count();
@@ -227,7 +216,7 @@ export class DesktopNotices {
 
   async #attach(connection: HcConnection): Promise<void> {
     let feed: EventFeed;
-    if (this.#cores === undefined) void this.#readCores(connection);
+    if (this.#cores.known === undefined) void this.#cores.read(connection);
     try {
       feed = await connection.subscribe();
     } catch (error) {
