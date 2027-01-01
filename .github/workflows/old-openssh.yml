@@ -27,20 +27,19 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    container: buildpack-deps:bullseye-scm@sha256:c1b6469f8abc3b1064ff8e58c9334dd34f461789966455f2571e99628ab03125
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: bun
-        run: |
-          apt-get -o Acquire::Check-Valid-Until=false update -qq && apt-get install -y -qq unzip > /dev/null
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      - name: The ssh of Debian 11
+      - name: The tests, beside the ssh of Debian 11
+        env:
+          DEBIAN_11: buildpack-deps:bullseye-scm@sha256:c1b6469f8abc3b1064ff8e58c9334dd34f461789966455f2571e99628ab03125
         run: |
-          ssh -V 2>&1 | tee /dev/stderr | grep -q '^OpenSSH_8\.4'
-          ssh -F none -G box | grep -qx 'checkhostip yes'
-      - run: bun test apps/host/src/mesh/ssh-settings.test.ts apps/host/src/mesh/ssh-line.test.ts
+          docker run --rm -v "$PWD:/repo:ro" -v "$(command -v bun):/usr/local/bin/bun:ro" -w /repo "$DEBIAN_11" sh -ec '
+            ssh -V 2>&1 | grep "^OpenSSH_8\.4"
+            ssh -F none -G box | grep -x "checkhostip yes"
+            bun test apps/host/src/mesh/ssh-settings.test.ts apps/host/src/mesh/ssh-line.test.ts'
