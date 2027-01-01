@@ -18,7 +18,7 @@
 
 ### Known issues
 
-- After a break in the connection, a command typed right after Ctrl+C can still join an older line when this app or the computer the terminal runs on has a version before v0.1.186, or while a paste of more than 16 KB or a file is still on its way. Windows was tested on a server system, not on a person's own PC. Check the line before you type on. (#5328)
+- A command typed right after Ctrl+C can still join an older line after a break in the connection, when this app or the computer the terminal runs on has a version before v0.1.186. It can also happen to a command typed while a paste of more than 16 KB or a file is still on its way. Windows was tested on a server system, not on a person's own PC. Check the line before you type on. (#5328)
 - "Type on" (F8) after such a break sends nothing by itself: if the old line is still there, your next command goes on with it. "Send Ctrl+C, then type on" clears it first. (#5328)
 - An assistant or a script that sends Ctrl+C and a command by separate calls is not covered: the command can join an older line. (#5328)
 - In Git Bash on Windows, a letter can now and then land a few places too early when many are sent at once, for example when a short break of the connection ends. Check the line before you press Enter, and if you pressed Enter during the break, check what ran. (#5837)
