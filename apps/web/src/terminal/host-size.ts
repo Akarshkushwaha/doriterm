@@ -208,11 +208,7 @@ export class HostSize {
   attached(
     stream: SizedStream,
     view: ViewGrid,
-    answer: {
-      readonly asked: GridSize;
-      readonly size: GridSize;
-      readonly reattach: "in use" | "background" | null;
-    },
+    answer: { readonly asked: GridSize; readonly size: GridSize; readonly reattach: "in use" | "background" | null },
   ): void {
     this.#view = view;
     const own = { cols: view.cols, rows: view.rows };
@@ -274,7 +270,8 @@ export class HostSize {
     if (stream?.resize(grid.cols, grid.rows) !== true) return;
     this.#sent = grid;
     this.#given.push(grid);
-    if (this.#given.length > 8) this.#given = this.#given.slice(-8);
+    // Forgotten as the core names them (ptySized), however many are on their way; this is for a core that never does.
+    if (this.#given.length > 1_000) this.#given = this.#given.slice(-1_000);
     for (const listener of this.#sentListeners) listener(grid);
   }
 
@@ -349,11 +346,11 @@ export class HostSize {
     if (this.#touch) {
       // A phone in use draws its own grid while it leads; once another viewer took the size it follows, as one that only
       // watches does, until it is used again (#2976).
-      if (!this.#watching && !this.#followingPty && (leads ?? matched >= 0)) return;
+      if (!this.#watching && !this.#followingPty && (leads ?? matched >= 0)) return this.#named(matched);
     } else if (!this.#background && this.#focused && !this.#followingPty && (leads ?? (matched >= 0 || !news))) {
       // The view in use keeps its box while the pty has its size. Once another viewer was used, the program draws for that
       // one's grid, and in this one its redraw would write over lines that never reached the history (#5562).
-      return;
+      return this.#named(matched);
     }
     this.#leads = leads ?? matched >= 0;
     // The core may say this view leads at a size it has not given yet (its preference applied on taking control).
@@ -381,6 +378,11 @@ export class HostSize {
       }
     }
     if (this.#background) this.#sendUnsent(stream);
+  }
+
+  /** The core named one of the sizes this view gave: those sent before it are behind the core now. */
+  #named(matched: number): void {
+    if (matched > 0) this.#given = this.#given.slice(matched);
   }
 
   /** Called before each person's input is sent: the first one makes this view the one in use. */

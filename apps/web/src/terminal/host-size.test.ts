@@ -328,6 +328,26 @@ test("a desk in use keeps its grid at a size that is only read, and at its reatt
   expect(desk.followingPty).toBe(false);
 });
 
+test("a desk in use that is dragged keeps its box, however late the core names the sizes it gave (#5562)", () => {
+  const stream = recorder();
+  const view = grid({ cols: 80, rows: 30 });
+  const desk = new HostSize(false);
+  const asked = desk.asks(view);
+  desk.attached(stream, view, { asked, size: asked, reattach: null });
+  desk.focus(stream, true);
+  const late = 12;
+  for (let cols = 81; cols <= 100; cols += 1) {
+    view.resize(cols, 30);
+    desk.resize(stream, cols, 30);
+    if (cols - late >= 80) desk.ptySized(stream, view, { cols: cols - late, rows: 30 });
+    expect([view.cols, desk.followingPty]).toEqual([cols, false]);
+  }
+  for (let cols = 89; cols <= 100; cols += 1) desk.ptySized(stream, view, { cols, rows: 30 });
+  expect([view.cols, desk.followingPty]).toEqual([100, false]);
+  desk.ptySized(stream, view, { cols: 90, rows: 30 });
+  expect(desk.followingPty).toBe(true);
+});
+
 test("a phone that starts typing keeps its size against a desk that stays focused but idle (D1)", () => {
   const host = core();
   const [desk, phone] = [host.viewer("desk"), host.viewer("phone")];
