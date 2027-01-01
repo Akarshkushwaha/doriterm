@@ -1,25 +1,17 @@
 import { cn } from "@doriface/ui";
-import {
-  Fragment,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useWidthTier } from "../../device/width-tier.ts";
 import type { DspNode } from "../document.ts";
-import { Glyph, hasGlyph } from "../icons.tsx";
 import { useSurface } from "../interaction.tsx";
 import { clampOffset } from "../kinds-input.tsx";
-import { Popover, useAsked, type PopoverAnchor, type PopoverRect } from "../popover.tsx";
+import { Popover, useAsked } from "../popover.tsx";
 import { nonEmpty, object, str } from "../props.ts";
 import { disabledState } from "./disabled.ts";
+import { SelectSearchLine } from "./option-text.tsx";
+import { BackToGroups, SelectGroupList, SelectTabs } from "./select-groups.tsx";
 import {
+  type SelectGroup,
   type SelectOption,
-  groupGlyphName,
   selectGroups,
   selectTab,
   selectChoosesGroup,
@@ -28,7 +20,9 @@ import {
   selectCountLabel,
   selectEmptyText,
 } from "./select-options.ts";
-import { MarkedSelectText, SelectSearchLine } from "./option-text.tsx";
+import { SelectRows } from "./select-rows.tsx";
+import { SelectTrigger } from "./select-trigger.tsx";
+import { useMenuPlace } from "./use-menu-place.ts";
 
 export function Select({ node }: { readonly node: DspNode }): ReactNode {
   const surface = useSurface();
@@ -61,43 +55,8 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
     openRef.current = open;
   }, [open]);
 
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const rowsRef = useRef<HTMLDivElement | null>(null);
-  const activeRowRef = useRef<HTMLDivElement | null>(null);
+  const { triggerRef, contentRef, anchor, style } = useMenuPlace(open);
   const listId = useId();
-  const [rect, setRect] = useState<PopoverRect | null>(null);
-  const [menuBox, setMenuBox] = useState<{ readonly width: number; readonly height: number } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setRect(null);
-      setMenuBox(null);
-      return;
-    }
-    const trigger = triggerRef.current;
-    if (trigger === null) return;
-    const box = trigger.getBoundingClientRect();
-    setRect((previous) =>
-      previous !== null &&
-      previous.left === box.left &&
-      previous.top === box.top &&
-      previous.right === box.right &&
-      previous.bottom === box.bottom
-        ? previous
-        : { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
-    );
-  }, [open]);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const content = contentRef.current;
-    if (content === null) return;
-    const next = { width: content.offsetWidth + 10, height: content.offsetHeight + 10 };
-    setMenuBox((previous) =>
-      previous !== null && previous.width === next.width && previous.height === next.height ? previous : next,
-    );
-  });
 
   const current = options.find((option) => option.value === value);
   const shownText = nonEmpty(p["shown"]) ?? current?.label ?? value;
@@ -109,20 +68,9 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
   useEffect(() => {
     if (!open) pickTab(undefined);
   }, [open]);
-  const listed = open && rect !== null && !choosingGroup;
-  useLayoutEffect(() => {
-    if (!listed) return;
-    const rows = rowsRef.current;
-    const row = activeRowRef.current;
-    if (rows === null || row === null) return;
-    const top = row.offsetTop;
-    const bottom = top + row.offsetHeight;
-    if (top < rows.scrollTop) rows.scrollTop = top;
-    else if (bottom > rows.scrollTop + rows.clientHeight) rows.scrollTop = bottom - rows.clientHeight;
-  }, [listed, tab, active, options.length, small, search, quiet]);
 
-  const visible = tab === null ? options : options.filter((option) => option.group === tab);
-  const rowHeight = small ? 26 : 30;
+  const maxHeight = `${(small ? 26 : 30) * 10}px`;
+  const iconOf = (group: SelectGroup): string | undefined => str(groupIcons?.[group.id]);
   const emptyText = selectEmptyText(p["empty"], search, query);
   const countLabel = selectCountLabel(options.length, p["total"], query);
   const searchPlaceholder = placeholder !== "" ? placeholder : "Search…";
@@ -148,84 +96,16 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
     surface.send({ ev: "toggle", id: node.id, open: false });
   };
 
-  const closeOutside = (): void => {
+  const close = (): void => {
     if (surface === null || !openRef.current) return;
     openRef.current = false;
     askOpen(false);
     surface.send({ ev: "toggle", id: node.id, open: false });
   };
 
-  const viewportWidth = typeof window === "undefined" ? 1024 : window.innerWidth;
-  // What the person can see: a phone's soft keyboard shrinks the visual viewport, not the layout one.
-  const viewportHeight = typeof window === "undefined" ? 768 : (window.visualViewport?.height ?? window.innerHeight);
-  const alignEnd = rect !== null && menuBox !== null && rect.left + menuBox.width > viewportWidth - 8;
-  const flipUp =
-    rect !== null &&
-    menuBox !== null &&
-    viewportHeight - rect.bottom < menuBox.height + 8 &&
-    rect.top > menuBox.height + 8;
-  const anchor: PopoverAnchor | null =
-    rect === null ? null : { rect, align: alignEnd ? "end" : "start", trigger: triggerRef.current };
-  const popoverStyle: CSSProperties | undefined =
-    flipUp && rect !== null && menuBox !== null ? { top: Math.max(8, rect.top - 4 - menuBox.height) } : undefined;
-
-  const rows = visible.map((option, index) => {
-    const previous = index > 0 ? visible[index - 1] : undefined;
-    const header = tab === null && option.group !== undefined && option.group !== previous?.group;
-    const icon = iconFor(option);
-    const isCurrent = option.value === value;
-    const isActive = option.value === active;
-    return (
-      <Fragment key={`${index}-${option.value}`}>
-        {header ? (
-          <div
-            role="presentation"
-            className="mi-sec sf-select-group px-2 py-1 text-[11px] font-medium text-muted-foreground"
-          >
-            {groups.find((group) => group.id === option.group)?.label ?? option.group}
-          </div>
-        ) : null}
-        <div
-          ref={isActive ? activeRowRef : undefined}
-          role="option"
-          data-i={index}
-          aria-selected={isCurrent}
-          aria-disabled={option.disabled || undefined}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => pick(option)}
-          className={cn(
-            "sf-select-opt mi flex min-w-0 items-center gap-2 rounded-md px-2",
-            small ? "min-h-[26px] text-[12.5px]" : "min-h-[30px] text-[13px]",
-            option.disabled ? "cursor-default opacity-45" : "cursor-pointer hover:bg-muted",
-            isActive && !option.disabled && "sel bg-muted",
-            isCurrent && (quiet ? "cur bg-muted font-medium" : "cur"),
-          )}
-        >
-          {quiet ? null : (
-            <span
-              className="mi-ck inline-flex w-4 shrink-0 items-center justify-center text-primary"
-              aria-hidden="true"
-            >
-              {isCurrent ? <Glyph name="check" size={14} /> : null}
-            </span>
-          )}
-          {icon !== undefined && hasGlyph(icon) ? (
-            <span className="sf-select-ic inline-flex shrink-0 items-center text-muted-foreground">
-              <Glyph name={icon} size={small ? 12 : 14} />
-            </span>
-          ) : null}
-          <span className="sf-select-name min-w-0 flex-1 truncate">
-            {search ? <MarkedSelectText text={option.label} query={query} /> : option.label}
-          </span>
-          {option.detail === undefined ? null : (
-            <span className="sub min-w-0 max-w-[55%] truncate font-mono text-[11.5px] tabular-nums text-muted-foreground">
-              {option.detail}
-            </span>
-          )}
-        </div>
-      </Fragment>
-    );
-  });
+  const searchLine = (
+    <SelectSearchLine query={query} cursor={cursor} count={countLabel} placeholder={searchPlaceholder} />
+  );
 
   return (
     <div
@@ -240,82 +120,30 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
         disabled && "disabled",
       )}
     >
-      <button
-        ref={triggerRef}
-        type="button"
-        role="combobox"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open && anchor !== null ? listId : undefined}
-        aria-label={name}
-        aria-disabled={disabled || undefined}
+      <SelectTrigger
+        triggerRef={triggerRef}
+        open={open}
+        controls={open && anchor !== null ? listId : undefined}
+        name={name}
         title={reason ?? str(p["title"])}
-        tabIndex={-1}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={toggleOpen}
-        className={cn(
-          "sf-select-btn inline-flex min-w-0 max-w-full items-center gap-1.5 text-left font-sans transition-colors duration-150 motion-reduce:transition-none",
-          quiet
-            ? cn(
-                "rounded-md text-[12.5px] font-medium text-foreground",
-                small ? "h-[22px] px-1.5" : "h-7 px-2",
-                open ? "bg-muted" : "hover:bg-muted",
-              )
-            : cn(
-                "rounded-lg border bg-card text-[13px]",
-                small ? "h-[26px] px-2" : "h-[30px] px-2.5",
-                open
-                  ? "border-primary/60 ring-[3px] ring-primary/15"
-                  : "border-border hover:border-muted-foreground/40",
-              ),
-          searching && "searching",
-          shownText === undefined && "empty",
-          disabled ? "cursor-default opacity-45" : "cursor-pointer",
-        )}
-      >
-        {searching ? (
-          <SelectSearchLine query={query} cursor={cursor} count={countLabel} placeholder={searchPlaceholder} />
-        ) : (
-          <>
-            {shownIcon !== undefined && hasGlyph(shownIcon) ? (
-              <span className="sf-select-ic inline-flex shrink-0 items-center text-muted-foreground">
-                <Glyph name={shownIcon} size={small ? 12 : 14} />
-              </span>
-            ) : null}
-            {label === "" ? null : <span className="sf-select-label shrink-0 text-muted-foreground">{label}</span>}
-            <span
-              className={cn(
-                "sf-select-v v min-w-0 truncate",
-                shownText === undefined
-                  ? "ph text-muted-foreground"
-                  : quiet
-                    ? "font-medium text-foreground"
-                    : "text-foreground",
-              )}
-            >
-              {shownText ?? triggerPlaceholder}
-            </span>
-            <Glyph name="chev" size={12} className="sf-select-chev shrink-0 text-muted-foreground" />
-          </>
-        )}
-      </button>
+        disabled={disabled}
+        quiet={quiet}
+        small={small}
+        label={label}
+        text={shownText}
+        icon={shownIcon}
+        placeholder={triggerPlaceholder}
+        searchLine={searching ? searchLine : undefined}
+        onToggle={toggleOpen}
+      />
       {open && anchor !== null ? (
         <Popover
           anchor={anchor}
-          onClose={(closeReason) => {
-            if (closeReason === "escape") {
-              if (!openRef.current) return;
-              openRef.current = false;
-              askOpen(false);
-              surface?.send({ ev: "toggle", id: node.id, open: false });
-              return;
-            }
-            closeOutside();
-          }}
+          onClose={close}
           id={listId}
           role="listbox"
           label={name}
-          style={popoverStyle}
+          style={style}
           className={cn(
             "min-w-40 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-popover p-1 text-[13px] text-popover-foreground shadow-lg",
             tabbed && compact ? "w-[calc(100vw-1rem)]" : "w-max",
@@ -323,43 +151,17 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
         >
           <div ref={contentRef} className={cn("min-w-0", tabbed && !compact && "flex items-start gap-1")}>
             {tabbed && !compact ? (
-              <div
-                role="tablist"
-                aria-orientation="vertical"
-                aria-label={name}
-                className="sf-select-tabs flex w-44 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border pr-1"
-                style={{ maxHeight: `${rowHeight * 10}px` }}
-              >
-                {[
-                  { id: null, label: allLabel, count: options.length, icon: undefined },
-                  ...groups.map((group) => ({
-                    id: group.id,
-                    label: group.label,
-                    count: group.count,
-                    icon: str(groupIcons?.[group.id]),
-                  })),
-                ].map((entry) => (
-                  <button
-                    key={entry.id ?? ""}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === entry.id}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => pickTab(entry.id)}
-                    className={cn(
-                      "sf-select-tab flex min-w-0 items-center gap-2 rounded-md px-2 text-left",
-                      small ? "min-h-[26px] text-[12.5px]" : "min-h-[30px] text-[13px]",
-                      tab === entry.id ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted",
-                    )}
-                  >
-                    {entry.icon !== undefined && hasGlyph(entry.icon) ? (
-                      <Glyph name={entry.icon} size={small ? 12 : 14} />
-                    ) : null}
-                    <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-                    <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{entry.count}</span>
-                  </button>
-                ))}
-              </div>
+              <SelectTabs
+                groups={groups}
+                iconOf={iconOf}
+                maxHeight={maxHeight}
+                onTab={pickTab}
+                tab={tab}
+                allLabel={allLabel}
+                total={options.length}
+                name={name}
+                small={small}
+              />
             ) : null}
             <div className="min-w-0 flex-1">
               {search && quiet ? (
@@ -367,63 +169,35 @@ export function Select({ node }: { readonly node: DspNode }): ReactNode {
                   className="sf-select-find mb-1 flex h-7 items-center gap-1.5 rounded-md bg-muted px-2 text-[12.5px]"
                   onMouseDown={(event) => event.preventDefault()}
                 >
-                  <SelectSearchLine query={query} cursor={cursor} count={countLabel} placeholder={searchPlaceholder} />
+                  {searchLine}
                 </div>
               ) : null}
               {choosingGroup ? (
-                <div
-                  className="sf-select-groups flex min-w-0 flex-col gap-0.5 overflow-y-auto"
-                  style={{ maxHeight: `${rowHeight * 10}px` }}
-                >
-                  {groups.map((group) => {
-                    const icon = str(groupIcons?.[group.id]);
-                    return (
-                      <button
-                        key={group.id}
-                        type="button"
-                        aria-label={group.label}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => pickTab(group.id)}
-                        className="sf-select-group flex min-h-11 min-w-0 items-center gap-3 rounded-md px-3 text-left text-[14px] hover:bg-muted"
-                      >
-                        <Glyph name={groupGlyphName(icon)} size={18} />
-                        <span className="min-w-0 flex-1 truncate">{group.label}</span>
-                        <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">{group.count}</span>
-                        <Glyph name="chev-r" size={14} className="shrink-0 text-muted-foreground" />
-                      </button>
-                    );
-                  })}
-                </div>
+                <SelectGroupList groups={groups} iconOf={iconOf} maxHeight={maxHeight} onTab={pickTab} />
               ) : (
                 <>
                   {tabbed && compact && tab !== null ? (
-                    <button
-                      type="button"
-                      aria-label="Back to providers"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => pickTab(undefined)}
-                      className="sf-select-back mb-1 flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[14px] font-medium hover:bg-muted"
-                    >
-                      <Glyph name="back" size={16} />
-                      <span className="min-w-0 flex-1 truncate">
-                        {groups.find((group) => group.id === tab)?.label ?? tab}
-                      </span>
-                    </button>
+                    <BackToGroups
+                      label={groups.find((group) => group.id === tab)?.label ?? tab}
+                      onBack={() => pickTab(undefined)}
+                    />
                   ) : null}
-                  <div
-                    ref={rowsRef}
-                    className={cn(
-                      "sf-select-rows relative flex min-w-0 flex-col overflow-y-auto",
-                      tabbed && !compact && "min-w-64",
-                    )}
-                    style={{ maxHeight: `${rowHeight * 10}px` }}
-                  >
-                    {visible.length === 0 ? (
-                      <div className="sf-select-empty px-2 py-1.5 text-muted-foreground">{emptyText}</div>
-                    ) : (
-                      rows
-                    )}
-                  </div>
+                  <SelectRows
+                    options={options}
+                    groups={groups}
+                    tab={tab}
+                    value={value}
+                    active={active}
+                    query={query}
+                    search={search}
+                    quiet={quiet}
+                    small={small}
+                    wide={tabbed && !compact}
+                    maxHeight={maxHeight}
+                    emptyText={emptyText}
+                    iconFor={iconFor}
+                    onPick={pick}
+                  />
                 </>
               )}
             </div>
