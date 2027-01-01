@@ -1,5 +1,5 @@
+import { messageOf } from "@doriface/protocol";
 import { isRecord, readJson, writePrivateJson } from "../state/files.ts";
-import { messageOf } from "./add-refusal.ts";
 
 /** Where the values are kept, and where a file that cannot be read or written is reported. */
 export interface PeerFile {

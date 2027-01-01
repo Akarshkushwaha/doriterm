@@ -30,6 +30,7 @@ import {
   type UsageCounts,
 } from "./usage-events.ts";
 import { followUsage, type UsageConnections } from "./usage-follow.ts";
+import { reportError } from "./report-error.ts";
 
 export { browserTelemetryEnv };
 
@@ -58,7 +59,6 @@ const send: SendEvent = (eventName, attributes) => telemetryConsentStore.track(e
 const track: TrackEvent = (eventName, attributes) => void send(eventName, attributes);
 const storage = guardedLocalStorage();
 const daily = new DailyOnce(storage);
-const reportError = (error: unknown): void => console.error(`telemetry: ${String(error)}`);
 
 /** Usage analytics is on and no gate holds it: only then does anything count toward the day (usage-day.ts). */
 export const usageAllowed = (): boolean =>

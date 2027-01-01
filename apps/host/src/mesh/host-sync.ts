@@ -4,7 +4,7 @@ import { type CreateSocket, type RelayProofs, type TrafficClass, type WakeClock 
 import type { RelayUsage } from "../relay/relay-usage.ts";
 import type { MeshStore } from "../state/mesh.ts";
 import { SuitePins } from "../state/suite-pins.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { type Clock, monotonicClock, type Random } from "./clock.ts";
 import { join } from "node:path";
 import { FORMATS_FILE, FormatAnswers } from "./format-answers.ts";

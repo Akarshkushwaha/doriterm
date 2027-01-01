@@ -1,3 +1,4 @@
+import { messageOf } from "@doriface/protocol";
 import {
   type MotionStyle,
   AA_GRAPHIC,
@@ -163,7 +164,7 @@ export function AppearanceSection() {
       await importThemeFile(file);
       setImportError(null);
     } catch (cause) {
-      setImportError(cause instanceof Error ? cause.message : String(cause));
+      setImportError(messageOf(cause));
     }
   };
   const options: ThemeOption[] = [...themeChoices(appearance.custom)].map(([id, { name, source, theme }]) => ({

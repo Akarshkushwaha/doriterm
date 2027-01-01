@@ -1,3 +1,4 @@
+import { localOf, messageOf } from "@doriface/protocol";
 import { useCommittedRef } from "@doriface/ui";
 import type { Terminal } from "@doriface/protocol";
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -25,7 +26,14 @@ import {
 } from "../layout/view.ts";
 import { seenOn, storedSeen, storedView, viewOn } from "../layout/view-keys.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
-import { type PaneAt, splitWrite, stillInView, transientSplitWrite, viewInstead, written } from "./pane-writes.ts";
+import {
+  type PaneAt,
+  splitWrite,
+  stillInView,
+  transientSplitWrite,
+  viewInstead,
+  written,
+} from "../layout/pane-writes.ts";
 import {
   awayCore,
   blockFor,
@@ -34,7 +42,6 @@ import {
   layoutIds,
   findTabByKeyOrInstance,
   tabInstance,
-  localOf,
   looseKey,
   pick,
   spaceTabs,
@@ -44,8 +51,8 @@ import {
   keepMounts,
   newMounts,
   selectionOf,
-} from "./layout-model.ts";
-import { storedTerminalKey, tabAddress, tabKey as terminalKey, terminalKeyOn } from "../layout/tab-keys.ts";
+} from "../layout/layout-model.ts";
+import { storedTerminalKey, tabAddress, tabKey as terminalKey, terminalKeyOn } from "../roster/tab-keys.ts";
 import { usePaneMoves, type PaneMoves } from "./use-pane-moves.ts";
 import { splitLanding } from "./split-landing.ts";
 import type { TabMove } from "./tab-order.ts";
@@ -56,7 +63,7 @@ import { type Panels, usePanels } from "../panels/use-panels.ts";
 import { useTabMoves } from "./use-tab-moves.ts";
 import { type TerminalDrops, useTerminalDrops } from "./use-terminal-drops.ts";
 import { PICKED, type Showing } from "./showing.ts";
-import { layoutsRestored, type MachineLayout, type UnreadLayout, unreadLayouts } from "./use-layout-docs.ts";
+import { layoutsRestored, type MachineLayout, type UnreadLayout, unreadLayouts } from "../layout/use-layout-docs.ts";
 
 export interface Layout extends PaneMoves, TerminalDrops {
   /** Every tab of every machine's document, and this screen's own. */
@@ -348,7 +355,7 @@ export function useLayout(
             if (noteRefusal(pending, cause) && (pending.interrupted || !linkUpNow.current)) {
               afterReconnect.current.push(pending);
               setRefusals((count) => count + 1);
-            } else failed(cause instanceof Error ? cause.message : String(cause));
+            } else failed(messageOf(cause));
             return false;
           })
           .finally(() => inFlight.current.delete(pending));
@@ -377,7 +384,7 @@ export function useLayout(
           if (noteRefusal(pending, cause) && pending.tries < REPLAY_TRIES) {
             afterReconnect.current.push(pending);
             setRefusals((count) => count + 1);
-          } else failed(cause instanceof Error ? cause.message : String(cause));
+          } else failed(messageOf(cause));
         });
       }
     }

@@ -1,3 +1,4 @@
+import type { ComingMachine } from "../mesh/coming.ts";
 import type { Session } from "./session.ts";
 import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
@@ -59,6 +60,8 @@ export interface Machines {
    * resolves true once saved, false when the move no longer applies or was not saved (the person was told why).
    */
   readonly moveMachine: (core: string, to: number) => Promise<boolean>;
+  /** The mesh's computers whose line this core's host is still putting up, listed here or not yet (#5414). */
+  readonly coming: readonly ComingMachine[];
 }
 
 export const MachinesContext = createContext<Machines>({
@@ -79,6 +82,7 @@ export const MachinesContext = createContext<Machines>({
   remove: async () => {},
   refresh: () => {},
   moveMachine: async () => false,
+  coming: [],
 });
 
 export const useMachinesContext = (): Machines => useContext(MachinesContext);

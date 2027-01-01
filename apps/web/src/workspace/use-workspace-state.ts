@@ -11,8 +11,8 @@ import { usePanelActions } from "./use-pane-actions.ts";
 import { useMachines } from "../roster/use-machines.ts";
 import { phoneView, useSourceView } from "../transitions/source.ts";
 import { useWorkspaceCompact } from "../transitions/presentation.ts";
-import { machineIds } from "../layout/tab-keys.ts";
-import { findTerminal, type LayoutTab } from "./layout-model.ts";
+import { machineIds } from "../roster/tab-keys.ts";
+import { findTerminal, type LayoutTab } from "../layout/layout-model.ts";
 import { notConnectedTo } from "./connection-notices.ts";
 import { OWN_LINE, useLineOwner } from "../roster/line-wait.ts";
 import { stateReason } from "../roster/machine-state.ts";
@@ -21,12 +21,13 @@ import { endedNotices } from "./ended-notice.ts";
 import { afterEnd } from "./session-actions.ts";
 import { useDeadPanes } from "./use-dead-panes.ts";
 import { useDropOnce } from "./use-drop-once.ts";
-import { useLayoutDocs } from "./use-layout-docs.ts";
+import { useLayoutDocs } from "../layout/use-layout-docs.ts";
 import { useGitFacts } from "./git-facts.ts";
 import { useHostInfos } from "./host-facts.ts";
 import { useSkillUpdateNotice } from "./skill-update-toast.ts";
 import { useTodoProgress } from "./todo-progress.ts";
 import { phoneTabTitle, tabName, type Session } from "./model.ts";
+import { useComingMachines } from "../mesh/coming.ts";
 import { useAdoptLoose } from "./use-adopt-loose.ts";
 import { orderNotSaved } from "./machine-order.ts";
 import { useMachineOrder } from "./use-machine-order.ts";
@@ -65,6 +66,7 @@ export function useWorkspaceState(connection: HcConnection) {
   const todoOf = useTodoProgress(connection, fed.terminals);
   const order = useMachineOrder(connection, listed);
   const entries = order.entries;
+  const coming = useComingMachines(connection);
   const toasts: WorkspaceToasts = useToastManager();
   const { move: saveMove } = order;
   const moveMachine = useCallback(
@@ -164,6 +166,7 @@ export function useWorkspaceState(connection: HcConnection) {
     todoOf,
     entries,
     moveMachine,
+    coming,
     toasts,
     failed,
     told,

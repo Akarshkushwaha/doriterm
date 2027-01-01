@@ -10,7 +10,7 @@ import type { PaneTarget } from "./use-layout.ts";
 import { chainedSplit, SplitChain } from "./split-chain.ts";
 import { useClosedElsewhere } from "./use-closed-elsewhere.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
-import type { ListedSpace } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 
 /** New terminals and splits share one placement queue and the keyboard catcher. */
 export function useWorkspaceLaunch(

@@ -3,7 +3,7 @@ import type { Signed } from "@doriface/mesh";
 import type { Clock, Random } from "./clock.ts";
 import { type DialPolicy, type DialPurpose, type DueReason } from "./dial-policy.ts";
 import { ownN } from "../state/mesh-tx.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { MeshStore } from "../state/mesh.ts";
 import type { LineLink } from "./lines.ts";
 import type { MeshView } from "./mesh-view.ts";

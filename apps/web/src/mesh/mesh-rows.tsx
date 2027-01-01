@@ -3,7 +3,7 @@ import { IconButton, SettingRow, TechnicalDetails, cn, formatAge } from "@dorifa
 import { Check, Copy, Monitor, Server } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import type { MeshRevoke } from "../desktop/mesh-revoke.ts";
-import { describeProblem, type Problem } from "../problems/problem.ts";
+import { describeProblem, type Problem } from "./problem.ts";
 import { DisconnectMachineButton } from "./disconnect-machine.tsx";
 import { REACH_LABEL, reachOf } from "./reach.ts";
 

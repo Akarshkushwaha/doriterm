@@ -4,7 +4,7 @@ import { BROWSER_MOD } from "../browser/browser-kind.ts";
 import { homeOf } from "../browser/browser-route.ts";
 import { CHANGES_MOD } from "../changes/changes-kind.ts";
 import { fileName, VIEWER_MODS, viewerKind } from "../viewer/viewer-kind.ts";
-import { samePanelTarget } from "./layout-model.ts";
+import { samePanelTarget } from "../layout/layout-model.ts";
 import type { Layout } from "./use-layout.ts";
 
 /**

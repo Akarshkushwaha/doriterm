@@ -21,7 +21,7 @@ import { type AgentGroup, agentGroups, type AgentSort, foldAgentGroups } from ".
 import { IdleFold, PhoneAgentSection, type PhoneAgentFilter, PhoneFilterPills } from "./phone-agent-sections.tsx";
 import { RAIL_GROUP_GAP } from "./sidebar-split.tsx";
 import { useAgentSort, useFolded, useSpaceColors } from "./sidebar-prefs.ts";
-import { useSpaceSelection } from "./space-selection.ts";
+import { useSpaceSelection } from "../layout/space-selection.ts";
 import { useSteadyAgents } from "./steady-agents.ts";
 import { useTodoOf } from "./todo-progress.ts";
 import { useAgentPlaces } from "./use-agent-places.ts";

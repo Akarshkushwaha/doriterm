@@ -1,3 +1,4 @@
+import { machineOf } from "@doriface/protocol";
 import { useMachineName } from "../connection/attached-name.ts";
 import type { HcConnection } from "@doriface/client";
 import {
@@ -32,7 +33,8 @@ import { DictateButton } from "../voice/dictate-button.tsx";
 import { useDictation } from "../voice/use-dictation.ts";
 import { VoiceDock } from "../voice/voice-dock.tsx";
 import { nextNeedingYou, waitingBesides } from "./attention.ts";
-import { machineOf, type ListedSpace, type Session, tabTitleKey } from "./model.ts";
+import { type Session, tabTitleKey } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { NewTabMenu } from "./new-tab-menu.tsx";
 import { FirstRunGuideCard } from "../pair/first-run-guide-card.tsx";
 import { guideStore } from "../pair/first-run-guide.ts";
@@ -64,8 +66,8 @@ import { useArrivalReady, workspaceSettled } from "./use-arrival-ready.ts";
 import { behindModal, useFocusSidebar } from "./use-focus-sidebar.ts";
 import { SIDEBAR_TARGET, TERMINAL_TARGET } from "./focus-targets.ts";
 import { useSidebarShown, useSidebarSize } from "./layout-store.ts";
-import { findTerminal, tabInstance } from "./layout-model.ts";
-import type { MachineIds } from "../layout/tab-keys.ts";
+import { findTerminal, tabInstance } from "../layout/layout-model.ts";
+import type { MachineIds } from "../roster/tab-keys.ts";
 import { readDisplay } from "../terminal/display.ts";
 import { attachAhead, openingCallsOf } from "../terminal/opening-attach.ts";
 import type { Axis } from "@doriface/protocol/layout";

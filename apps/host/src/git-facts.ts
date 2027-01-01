@@ -5,15 +5,16 @@ import {
   GIT_FACTS_DOC,
   type GitFacts,
   type GitFactsDoc,
-  HcRpcError,
   type JsonValue,
   parseGitFacts,
   type Terminal,
+  isConflict,
 } from "@doriface/protocol";
 import { guardFor, workTreeOf } from "./git-guard.ts";
 import { GIT_TIMED_OUT, GIT_TIMEOUT_MS, type GitEnv, gitReader, type RunGit, runGit } from "./git-run.ts";
 import { type GitPlace, GitWatches } from "./git-watch.ts";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./mesh/hc-machines.ts";
+import { isMissing } from "./state/files.ts";
 
 export { GIT_TIMED_OUT, gitRunner, type RunGit, runGit } from "./git-run.ts";
 
@@ -64,8 +65,6 @@ const ASK_GIT: unique symbol = Symbol("ask git");
 
 const ORIGIN_HEAD_REF = /^ref: refs\/remotes\/(origin\/\S+)\s*$/;
 
-const missing = (error: unknown): boolean => error instanceof Error && "code" in error && error.code === "ENOENT";
-
 /**
  * What `git symbolic-ref --short refs/remotes/origin/HEAD` prints, from the loose ref file a files-backend repository
  * keeps it in (git never packs a symbolic ref): `origin/<branch>`, or undefined when there is no such ref. A reftable
@@ -79,11 +78,11 @@ async function originHeadFromFile(commonDir: string): Promise<string | undefined
     if (!stats.isFile()) return ASK_GIT;
     return ORIGIN_HEAD_REF.exec(await readFile(file, "utf8"))?.[1] ?? ASK_GIT;
   } catch (error) {
-    if (!missing(error)) return ASK_GIT;
+    if (!isMissing(error)) return ASK_GIT;
     // No loose ref: no origin HEAD, unless the refs live in a reftable (or that cannot be told).
     const reftable = await lstat(join(commonDir, "reftable")).then(
       () => true,
-      (failure: unknown) => !missing(failure),
+      (failure: unknown) => !isMissing(failure),
     );
     return reftable ? ASK_GIT : undefined;
   }
@@ -253,8 +252,6 @@ export async function collectGitFacts(
   const dirsInOrder = Object.fromEntries(dirs.filter((dir) => dir in found).map((dir) => [dir, found[dir]]));
   return { v: 1, dirs: dirsInOrder as Record<string, GitFacts> };
 }
-
-const isConflict = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "conflict";
 
 const same = (a: GitFactsDoc | undefined, b: GitFactsDoc): boolean => JSON.stringify(a) === JSON.stringify(b);
 

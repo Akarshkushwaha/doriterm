@@ -1,5 +1,5 @@
 import type { MachineRoute } from "./devices-model.ts";
-import { placeLabel, type Box } from "./map-labels.ts";
+import { placeLabel, type Box, boxOf } from "./map-labels.ts";
 
 /**
  * Where the Devices map draws each node and link (#3329): one orbit, after GOAT's Fleet graph (github.com/goat-si/goat,
@@ -121,13 +121,6 @@ export function countBadgeBox(node: MapPoint & { readonly r: number }, mode: Map
   const m = mode === "wide" ? WIDE : COMPACT;
   return { x: node.x + node.r + 6 - m.badgeW, y: node.y - node.r - 5, w: m.badgeW, h: m.badgeH };
 }
-
-const boxOf = (label: MapLabel): Box => ({
-  x: label.anchor === "start" ? label.x : label.anchor === "end" ? label.x - label.width : label.x - label.width / 2,
-  y: label.y,
-  w: label.width,
-  h: label.height,
-});
 
 const grown = (box: Box, by: number): Box => ({ x: box.x - by, y: box.y - by, w: box.w + by * 2, h: box.h + by * 2 });
 

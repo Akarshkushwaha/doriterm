@@ -79,7 +79,7 @@ one of theirs, and a client can tell a Doriterm panel from someone else's by its
 - `url` is http or https only; the desktop shell refuses anything else (`apps/desktop/src/shared/browser.ts`). The
   pane writes the address back to `props.url` as the page navigates, so a reload or another device reopens it there.
 - One tab per target: opening a panel whose kind and target (`path` and `on`, or `url`) are already shown selects
-  that tab instead of adding another (`samePanelTarget`, `apps/web/src/workspace/layout-model.ts`).
+  that tab instead of adding another (`samePanelTarget`, `apps/web/src/layout/layout-model.ts`).
 - Where a pane opens, for every kind (#3330): opened from a pane (a link in a terminal's output, a file in Files, a
   diff's Open file) it goes beside the focused pane; opened from the app itself (the tab strip's +, the palette, the
   sidebar's Devices) it gets a tab of its own. Agents open panes through one SDK call, `dt.panes.open({ kind, ... })`.

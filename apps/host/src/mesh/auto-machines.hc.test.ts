@@ -7,7 +7,7 @@ import { FakeClock, seededRandom } from "./testing/fake-clock.ts";
 import { meshOf, type Peer, peer } from "./testing/mesh-peers.ts";
 import { type Core, dialCore, localHost, startCore } from "./testing/hc-mesh.ts";
 import { MeshNet } from "./testing/mesh-net.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { meshHostOf } from "./via.ts";
 
 const started: Core[] = [];
