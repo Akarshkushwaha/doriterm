@@ -1,5 +1,5 @@
 import type { HostStartFailure } from "../desktop/bridge.ts";
-import type { OpenConnection } from "./connect.ts";
+import type { OpenConnection } from "./open-connection.ts";
 import { sameTarget, scopedSettings } from "./member-scope.ts";
 import type { SavedRoster } from "./saved-roster.ts";
 import { type ConnectionSettings, lockRelay, type MemberTarget, type Saver } from "./settings.ts";
