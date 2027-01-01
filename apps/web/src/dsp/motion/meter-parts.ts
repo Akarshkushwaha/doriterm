@@ -14,7 +14,13 @@ export interface MeterPart {
   readonly gap: boolean;
 }
 
-interface MeterMark {
+/** A part and where it begins, from 0 to 1. */
+export interface PlacedPart {
+  readonly part: MeterPart;
+  readonly start: number;
+}
+
+export interface MeterMark {
   readonly at: number;
   readonly tone: string;
   readonly title: string;

@@ -295,9 +295,6 @@
   "apps/web/src/devices/map-layout.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/dsp/controls/slider.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/icons.tsx": {
     "eslint/max-lines": 1
   },
@@ -314,12 +311,6 @@
     "eslint/max-lines": 1
   },
   "apps/web/src/dsp/layout/scroll.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/layout/split.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/motion/meter.tsx": {
     "eslint/max-lines": 1
   },
   "apps/web/src/dsp/session.ts": {
