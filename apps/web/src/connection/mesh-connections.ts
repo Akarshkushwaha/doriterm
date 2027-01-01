@@ -1,6 +1,6 @@
 import type { HostStartFailure } from "../desktop/bridge.ts";
 import { Listeners } from "../storage/listeners.ts";
-import type { OpenConnection } from "./connect.ts";
+import type { OpenConnection } from "./open-connection.ts";
 import { HeldMembers, type Member, type MemberConnection, type StoreFactory } from "./held-members.ts";
 import { shownSettings } from "./member-scope.ts";
 import { placeInAddress } from "./place-in-address.ts";

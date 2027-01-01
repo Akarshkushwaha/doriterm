@@ -4,14 +4,8 @@ import { RedialStreak } from "./redial-streak.ts";
 import { useSyncExternalStore } from "react";
 import type { HostStartFailure } from "../desktop/bridge.ts";
 import { AttemptBudget, AttemptTimeoutError } from "./attempt-budget.ts";
-import {
-  connect,
-  DeviceNotPairedError,
-  LoopbackTokenError,
-  type ConnectionPath,
-  type OpenConnection,
-  type OpenOptions,
-} from "./connect.ts";
+import { connect, DeviceNotPairedError, LoopbackTokenError } from "./connect.ts";
+import { type ConnectionPath, type OpenConnection, type OpenOptions } from "./open-connection.ts";
 import type { DirectReason } from "./direct-attempt.ts";
 import { helloName } from "./hello-name.ts";
 import { closeCodeOf, isFinal } from "./host-failure.ts";

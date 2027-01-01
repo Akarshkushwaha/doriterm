@@ -1,7 +1,7 @@
 import type { HcConnection } from "@doriface/client";
 import { RelayCloseError } from "@doriface/relay-client";
 import { afterEach, expect, jest, test } from "bun:test";
-import type { OpenConnection } from "./connect.ts";
+import type { OpenConnection } from "./open-connection.ts";
 import { turns } from "./session-resume.test-support.ts";
 import { DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "./settings.ts";
 import { silentFrames } from "./silent-frames.test-support.ts";

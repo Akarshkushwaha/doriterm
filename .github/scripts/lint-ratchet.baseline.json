@@ -265,9 +265,6 @@
   "apps/web/src/browser/browser-pane.tsx": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/connection/connect.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/connection/direct-budget.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
@@ -355,9 +352,6 @@
   "packages/client/src/rtt.test.ts": {
     "doriterm-testing/no-fixed-sleep": 1
   },
-  "packages/client/src/terminal-stream.ts": {
-    "eslint/max-lines": 1
-  },
   "packages/crypto/src/secure-link.ts": {
     "eslint/max-lines": 1
   },
@@ -407,9 +401,6 @@
     "eslint/max-lines": 1
   },
   "packages/telemetry/src/client.ts": {
-    "eslint/max-lines": 1
-  },
-  "packages/ui/src/components/tab-bar.tsx": {
     "eslint/max-lines": 1
   },
   "tests/ci/web-build-version.test.ts": {
