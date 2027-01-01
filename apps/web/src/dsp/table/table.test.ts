@@ -1,23 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { cellCharacterWidth, cellText, rowCopyText } from "./text.ts";
 import {
-  cellCharacterWidth,
-  cellText,
   columnGrow,
   columnMaxChars,
   columnPriority,
-  enabledRowIds,
-  pickAfterClick,
   naturalWidth,
-  rowDisabled,
-  rowRangeIds,
   neededWidth,
-  rowCopyText,
   trackWidths,
-  truncateOf,
-  truncateRuns,
-  truncateText,
   visibleColumns,
-} from "./table-columns.ts";
+} from "./widths.ts";
+import { enabledRowIds, pickAfterClick, rowDisabled, rowRangeIds } from "./picking.ts";
+import { truncateOf, truncateRuns, truncateText } from "./truncate.ts";
 
 describe("column parsing and widths", () => {
   test("unknown truncate reads as end and missing numbers read as zero", () => {

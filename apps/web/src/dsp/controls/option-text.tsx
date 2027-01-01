@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { Glyph } from "../icons.tsx";
 import { useSurfacePreedit } from "../interaction.tsx";
-import { clampOffset } from "../kinds-input.tsx";
+import { clampOffset } from "../input/input-props.ts";
 import { markSelectLabel } from "./select-options.ts";
 
 export function MarkedSelectText({ text, query }: { readonly text: string; readonly query: string }): ReactNode {

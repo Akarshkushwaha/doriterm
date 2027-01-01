@@ -298,22 +298,7 @@
   "apps/web/src/dsp/icons.tsx": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/dsp/kinds-chat.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/kinds-input.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/kinds-table.tsx": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/kinds.tsx": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/dsp/session.ts": {
-    "eslint/max-lines": 1
-  },
-  "apps/web/src/dsp/table-columns.ts": {
     "eslint/max-lines": 1
   },
   "apps/web/src/layout/layout-model.ts": {
