@@ -3,6 +3,17 @@ import { APART_MS, SETTLE_MS } from "../src/remembered/saver.ts";
 import { endAgent } from "./agents.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
+import { MACHINE_NAME } from "./machine.ts";
+import {
+  hcOn,
+  machineRow,
+  machineState,
+  OFFLINE_TEST_TIMEOUT_MS,
+  reconnect,
+  STATE_BOUND_MS,
+  switchOn,
+  switchTo,
+} from "./machine-switch.ts";
 
 // #3232: a reload draws the workspace this device last showed while its first connection is still opening, and the live
 // terminal takes its place without an empty frame between them.
@@ -119,4 +130,44 @@ test("a terminal that ended is kept no longer", async ({ page }) => {
       timeout: 20_000,
     })
     .toBe(0);
+});
+
+test("a terminal whose machine is away at the reload keeps its last screen, and goes live once it is back", async ({
+  page,
+}) => {
+  test.setTimeout(OFFLINE_TEST_TIMEOUT_MS);
+  const socket = await routeHcSocket(page);
+  const shell = ["env", "PS1=away$ ", "bash", "--norc", "--noprofile", "-i"];
+  const { address }: { address: string } = JSON.parse(hcOn("machine", ["run", "--bg", "--", ...shell]));
+  const shown = `${MACHINE_NAME}/${address}`;
+  const terminal = page.locator(`[data-terminal="${shown}"]`);
+  try {
+    await page.goto(`/?t=${encodeURIComponent(shown)}`);
+    await expect(terminal).toContainText("away$", { timeout: 30_000 });
+    await terminal.click();
+    await print(page, terminal, "before");
+    await keptInFull(page, shown);
+
+    await socket.drop(true);
+    switchTo("drop");
+    await expect.poll(machineState, { timeout: STATE_BOUND_MS }).toBe("unreachable");
+    await page.reload();
+    await expect(terminal).toContainText("before-printed", { timeout: 10_000 });
+    await watchFor(terminal, "before-printed");
+    socket.restore();
+    // The live list has come, and the core refuses this attach: its machine is being dialled again.
+    await expect(machineRow(page)).toContainText("reconnecting", { timeout: 30_000 });
+    await expect(page.getByText(/can't be reached right now|is unreachable/)).toHaveCount(0);
+    await expect(terminal).toContainText("before-printed");
+
+    switchOn();
+    await expect(terminal).toHaveAttribute("data-size-control", /on|off/, { timeout: 60_000 });
+    await terminal.click();
+    await print(page, terminal, "after");
+    const seen: { frames: number; without: number } = await page.evaluate(() => Reflect.get(globalThis, "__seen"));
+    expect(seen.without).toBe(0);
+  } finally {
+    reconnect();
+    endAgent("machine", address);
+  }
 });

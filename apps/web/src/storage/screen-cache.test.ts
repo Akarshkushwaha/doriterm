@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type KeyValueStore, memoryStore } from "./idb.ts";
 import { type CachedScreen, evicted, ScreenCache, TAIL_LINES } from "./screen-cache.ts";
-import { forgetScreenCache, SCREEN_CACHE_KEY } from "./screen-cache-key.ts";
+import { forgetScreenCache, SCREEN_CACHE_KEY, withScreenCacheLock } from "./screen-cache-key.ts";
 import { memoryRecords } from "./screen-records.test-support.ts";
 
 const screen = (text: string, tail: readonly string[] = []): CachedScreen => ({
@@ -75,6 +75,37 @@ describe("the screen cache (#3232)", () => {
     expect(await cache.readScreen("host", "older-host")).toBeUndefined();
     expect((await cache.readScreen("host", "old"))?.screen).toStartWith("c");
     expect((await cache.readScreen("host", "new"))?.screen).toStartWith("d");
+  });
+
+  test("a workspace counts towards the limit, and goes by its time like a screen", async () => {
+    const cache = new ScreenCache({ storage: memoryStore(), records: memoryRecords().records, maxBytes: 2800 });
+    await cache.writeScreen("host", "t1", screen("a".repeat(1000)), 1);
+    expect(await cache.writeWorkspace("host", { text: "w".repeat(1000) }, 2)).toBe(true);
+    await cache.writeScreen("host", "t2", screen("b".repeat(1000)), 3);
+    expect(await cache.readScreen("host", "t1")).toBeUndefined();
+    expect(await cache.readWorkspace<object>("host")).toBeDefined();
+    await cache.writeScreen("host", "t3", screen("c".repeat(1000)), 4);
+    expect(await cache.readWorkspace<object>("host")).toBeUndefined();
+  });
+
+  test("without Web Locks writes and a forget still run in the order asked for", async () => {
+    const order: string[] = [];
+    const slow = Promise.withResolvers<void>();
+    const first = withScreenCacheLock(async () => {
+      await slow.promise;
+      order.push("write");
+    });
+    const second = withScreenCacheLock(async () => void order.push("forget"));
+    slow.resolve();
+    await Promise.all([first, second]);
+    expect(order).toEqual(["write", "forget"]);
+  });
+
+  test("a write that fails says so", async () => {
+    const { records } = memoryRecords();
+    const full = { ...records, put: () => Promise.reject(new DOMException("full", "QuotaExceededError")) };
+    const cache = new ScreenCache({ storage: memoryStore(), records: full });
+    expect(await cache.writeWorkspace("host", {})).toBe(false);
   });
 
   test("a screen larger than the whole limit is not stored, and evicts nothing but its own older copy", async () => {
@@ -166,6 +197,22 @@ describe("a browser that cannot keep the key stores no screen", () => {
     await new ScreenCache({ storage, records }).writeScreen("host", "t1", screen("one"));
     expect(held.size).toBe(0);
     expect(await storage.get(SCREEN_CACHE_KEY)).toBeNull();
+  });
+
+  test("once the device is unlocked, the same page keeps screens again", async () => {
+    const storage = memoryStore();
+    let locked = false;
+    const keys: KeyValueStore = { get: async (key) => (locked ? null : storage.get(key)), put: storage.put };
+    const { held, records } = memoryRecords();
+    const cache = new ScreenCache({ storage: keys, records });
+    await cache.writeScreen("host", "t1", screen("one"));
+    locked = true;
+    await cache.writeScreen("host", "t2", screen("two"));
+    expect(held.size).toBe(1);
+    locked = false;
+    await cache.writeScreen("host", "t2", screen("two"));
+    expect(await cache.readScreen("host", "t1")).toEqual(screen("one"));
+    expect(await cache.readScreen("host", "t2")).toEqual(screen("two"));
   });
 });
 

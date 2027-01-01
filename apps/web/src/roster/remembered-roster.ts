@@ -1,3 +1,4 @@
+import type { DocState } from "@doriface/protocol/layout";
 import type { JsonObject, MachineView, Terminal } from "@doriface/protocol";
 import type { KeptDocs } from "./docs.ts";
 import type { RosterSnapshot } from "./roster-snapshot.ts";
@@ -24,3 +25,19 @@ export const rememberedSnapshot = ({
   terminals: { terminals, loaded: true, machines: 0, error: null, remembered: true },
   order: order === undefined ? { phase: "loading" } : { phase: "ready", doc: order, version: 0 },
 });
+
+/**
+ * Tells `changed` the machine order. The one an earlier page kept stays until one is read, or the machines would change
+ * places twice; a read that fails is made again (Reread) and says nothing meanwhile.
+ */
+export function onceRead(
+  remembered: RememberedRoster | undefined,
+  changed: (state: DocState) => void,
+): (state: DocState) => void {
+  let kept = remembered?.order !== undefined;
+  return (state) => {
+    if (kept && (state.phase === "loading" || state.phase === "unavailable")) return;
+    kept = false;
+    changed(state);
+  };
+}

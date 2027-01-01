@@ -18,6 +18,8 @@ export function workspaceOf(hello: HelloResult, roster: Roster): RememberedWorks
   const { machines, order } = roster.snapshot;
   if (!loaded || remembered === true || machines.listed === 0 || roster.docs.live(null)?.state.phase !== "ready")
     return undefined;
+  // A core without these documents answers that it has none, so neither is waited for in vain.
+  if ([roster.pins, roster.ui].some((docs) => docs.live(null)?.state.phase === "loading")) return undefined;
   return {
     hello,
     roster: {
@@ -39,10 +41,16 @@ export function hasEnded({ terminals, machines }: RememberedRoster, address: str
   return machine === undefined || view === undefined || view.state === "connected";
 }
 
-/** Keeps the workspace for the next page, and forgets the screens of the terminals that ended. */
-export async function keepWorkspace(cache: ScreenCache, target: string, kept: RememberedWorkspace): Promise<void> {
-  await cache.removeScreens(kept.hello.core.id, (address) => hasEnded(kept.roster, address));
-  await cache.writeWorkspace(target, kept);
+/**
+ * Keeps the workspace for the next page, and forgets the screens of the terminals that ended; answers whether it is kept.
+ * Both are asked for at once, so the cache does them in turn and a later save comes after both.
+ */
+export async function keepWorkspace(cache: ScreenCache, target: string, kept: RememberedWorkspace): Promise<boolean> {
+  const [written] = await Promise.all([
+    cache.writeWorkspace(target, kept),
+    cache.removeScreens(kept.hello.core.id, (address) => hasEnded(kept.roster, address)),
+  ]);
+  return written;
 }
 
 /**

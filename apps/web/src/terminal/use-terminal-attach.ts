@@ -245,8 +245,10 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
           const cause = "error" in answer ? answer.error : refusal?.cause;
           const machine = machineOf(address);
           const away = machine !== undefined && isAway(cause);
-          // It had opened, and keeps its picture: the pane says that its machine is away (reconnect-status.tsx).
-          const waits = away && attachedBefore.current;
+          // It had opened, here or on an earlier page, and keeps its picture: the pane says that its machine is away
+          // (reconnect-status.tsx).
+          const kept = rememberedView.current !== null && rememberedView.current === attachedView.current;
+          const waits = away && (attachedBefore.current || kept);
           if (!waits) {
             unopenedAt(address);
             setUnopened(openFailure(address, cause));
@@ -292,7 +294,7 @@ export function useTerminalAttach(sources: AttachSources): Attachment {
       const kept = rememberedScreen(connection, address);
       if (kept === undefined || rememberedView.current === ready) return;
       rememberedView.current = ready;
-      ready.write(replayOf(kept, ready.rows));
+      ready.write(replayOf(kept, ready));
       return;
     }
     // The same connection attaching again means the core ended this terminal's stream while the line stayed up.

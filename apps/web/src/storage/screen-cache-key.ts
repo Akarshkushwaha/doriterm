@@ -6,10 +6,20 @@ export const SCREEN_CACHE_KEY = "screen-cache-key";
 /** A database of its own, so that forgetting the cache deletes all of it. */
 export const SCREEN_CACHE_DB = "doriface-screens";
 
-/** One tab at a time writes or forgets, so no write that began before a forget lands after it. */
+let chain: Promise<unknown> = Promise.resolve();
+
+/**
+ * One at a time writes or forgets, in the order asked for, so no write that began before a forget lands after it: in this
+ * page through one chain, and across tabs through a Web Lock where the browser has them.
+ */
 export function withScreenCacheLock<T>(action: () => Promise<T>): Promise<T> {
-  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  return locks === undefined ? action() : locks.request("doriface-screen-cache", action);
+  const locked = async (): Promise<T> => {
+    const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+    return locks === undefined ? action() : locks.request("doriface-screen-cache", action);
+  };
+  const result = chain.then(locked, locked);
+  chain = result;
+  return result;
 }
 
 /** Settles when the database is gone, or when the browser will delete it once another tab lets go of it. */

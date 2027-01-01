@@ -22,7 +22,7 @@ const SCREEN = { cols: 80, rows: 24, tail: [], screen: "$ ls", cursor: { row: 0,
 const workspace = (id: string): RememberedWorkspace => ({
   hello: hello(id),
   roster: {
-    terminals: [terminal("t1"), terminal("t2", { state: "finished" })],
+    terminals: [terminal("t1"), terminal("t2", { state: "finished" }), terminal("away/t9", { state: "finished" })],
     machines: [machine("bee"), machine("away", "offline")],
     docs: [[null, { spaces: [] }]],
     pins: [],
@@ -77,6 +77,7 @@ test("a terminal of a machine that is away is not taken for ended", () => {
   expect(hasEnded(roster, "t1")).toBe(false);
   expect(hasEnded(roster, "t2")).toBe(true);
   expect(hasEnded(roster, "gone")).toBe(true);
+  // It is finished in what was kept, but its machine cannot be asked.
   expect(hasEnded(roster, "away/t9")).toBe(false);
   expect(hasEnded(roster, "bee/t9")).toBe(true);
 });

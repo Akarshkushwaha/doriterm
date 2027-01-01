@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { LAYOUT_DOC } from "@doriface/protocol/layout";
 import { FakeCore, machine, space, terminal } from "./fake-core.test-support.ts";
-import type { RememberedRoster } from "./remembered-roster.ts";
+import { onceRead, type RememberedRoster } from "./remembered-roster.ts";
 import { Roster } from "./roster.ts";
 import { until } from "./roster-wait.test-support.ts";
 
@@ -43,7 +43,8 @@ test("a roster an earlier page kept is shown before the core answers, and asks i
 test("the core's own answer replaces it, and until then its terminals are marked as remembered", async () => {
   const core = new FakeCore();
   core.terminals = [terminal("stays"), terminal("new")];
-  core.setDoc(LAYOUT_DOC, LAYOUT);
+  const live = { spaces: [space("s1"), space("s2")] };
+  core.setDoc(LAYOUT_DOC, live);
   const held = Promise.withResolvers<void>();
   core.holdSubscribe = held.promise;
   const roster = ended(core);
@@ -60,7 +61,21 @@ test("the core's own answer replaces it, and until then its terminals are marked
   expect(roster.snapshot.terminals.terminals.map(({ address }) => address)).toEqual(["stays", "new"]);
   expect(roster.snapshot.machines).toMatchObject({ views: [], listed: 1 });
   expect(roster.snapshot.machines.remembered).toBeUndefined();
+  await until(roster, () => roster.docs.stateOf(null)?.phase === "ready", "the core's layout");
+  expect(roster.docs.kept(null)).toEqual(live);
   // A machine the earlier page listed is asked for no document, and its absence is no news.
+  expect([...roster.docs.held.keys()]).toEqual([null]);
   expect(changes.filter((change) => change.includes("gone"))).toEqual([]);
   stop();
+});
+
+test("the kept machine order stays over a read that fails, until one is read", () => {
+  const heard: string[] = [];
+  const told = onceRead(REMEMBERED, (state) => heard.push(state.phase));
+  told({ phase: "loading" });
+  told({ phase: "unavailable", reason: "timeout" });
+  expect(heard).toEqual([]);
+  told({ phase: "ready", doc: null, version: 1 });
+  told({ phase: "unavailable", reason: "timeout" });
+  expect(heard).toEqual(["ready", "unavailable"]);
 });

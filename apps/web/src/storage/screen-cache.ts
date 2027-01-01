@@ -75,8 +75,8 @@ export class ScreenCache {
   }
 
   /** Keeps what a terminal of `core` shows now. */
-  writeScreen(core: string, address: string, screen: CachedScreen, shownAt = Date.now()): Promise<void> {
-    return this.#write(screenName(core, address), { ...screen, tail: screen.tail.slice(-TAIL_LINES) }, shownAt);
+  async writeScreen(core: string, address: string, screen: CachedScreen, shownAt = Date.now()): Promise<void> {
+    await this.#write(screenName(core, address), { ...screen, tail: screen.tail.slice(-TAIL_LINES) }, shownAt);
   }
 
   readScreen(core: string, address: string): Promise<CachedScreen | undefined> {
@@ -92,8 +92,8 @@ export class ScreenCache {
     return withScreenCacheLock(() => this.#records.remove(picked)).catch(() => undefined);
   }
 
-  /** Keeps the workspace around the screens, by the machine this device dials for it. */
-  writeWorkspace(target: string, workspace: object, shownAt = Date.now()): Promise<void> {
+  /** Keeps the workspace around the screens, by the machine this device dials for it; answers whether it did. */
+  writeWorkspace(target: string, workspace: object, shownAt = Date.now()): Promise<boolean> {
     return this.#write(workspaceName(target), workspace, shownAt);
   }
 
@@ -101,24 +101,29 @@ export class ScreenCache {
     return this.#read<T>(workspaceName(target));
   }
 
-  async #write(name: string, value: object, shownAt: number): Promise<void> {
+  async #write(name: string, value: object, shownAt: number): Promise<boolean> {
     const text = new TextEncoder().encode(JSON.stringify({ format: FORMAT, value }));
-    await withScreenCacheLock(async () => {
-      const key = (await this.#key()) ?? (await this.#createKey());
-      if (key === undefined || this.#subtle === null) return;
+    return withScreenCacheLock(async () => {
+      const stored = await this.#key();
+      const key = stored === undefined ? await this.#createKey() : stored;
+      if (key === undefined || key === null || this.#subtle === null) return false;
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const data = await this.#subtle.encrypt(sealing(iv, name), key, text);
       const bytes = data.byteLength + iv.byteLength;
       // Kept, it would push out every other record and then itself; the older copy is no longer what was shown.
-      if (bytes > this.#maxBytes) return this.#records.remove((each) => each === name);
+      if (bytes > this.#maxBytes) {
+        await this.#records.remove((each) => each === name);
+        return true;
+      }
       await this.#records.put({ name, bytes, shownAt }, { iv, data }, (all) => evicted(all, this.#maxBytes));
-    }).catch(() => undefined);
+      return true;
+    }).catch(() => false);
   }
 
   async #read<T>(name: string): Promise<T | undefined> {
     try {
       const key = await this.#key();
-      if (key === undefined || this.#subtle === null) return undefined;
+      if (key === undefined || key === null || this.#subtle === null) return undefined;
       const record = await this.#records.get(name);
       if (record === undefined) return undefined;
       const text = await this.#subtle.decrypt(sealing(record.iv, name), key, record.data);
@@ -130,16 +135,19 @@ export class ScreenCache {
     }
   }
 
-  /** The stored key, read on every use so that a forget in another tab holds here at once. */
-  async #key(): Promise<CryptoKey | undefined> {
+  /**
+   * The stored key, read on every use so that a forget in another tab holds here at once; undefined when there is none,
+   * and null for one WebKit will not hand back now (a locked iPhone, #4735): it is left alone, and asked for again later.
+   */
+  async #key(): Promise<CryptoKey | undefined | null> {
     if (this.#off || this.#subtle === null) return undefined;
     const stored = await this.#storage.get(SCREEN_CACHE_KEY);
     if (isCacheKey(stored) && (this.#keyId === undefined || this.#keyId === stored.id)) {
       this.#keyId = stored.id;
       return stored.key;
     }
-    // Forgotten since this page used it. A key WebKit will not hand back now (a locked iPhone answers null, #4735) is
-    // left alone as well: only `undefined` says there is none.
+    if (stored === null) return null;
+    // Forgotten since this page used it, or nothing this version knows.
     if (this.#keyId !== undefined || stored !== DELETED_KEY) this.#off = true;
     return undefined;
   }
@@ -152,7 +160,7 @@ export class ScreenCache {
     try {
       await this.#storage.put(SCREEN_CACHE_KEY, made);
       const kept = await this.#key();
-      if (kept !== undefined) return kept;
+      if (kept !== undefined && kept !== null) return kept;
     } catch {
       // Refused to store it or to read it back: the same answer as a key that came back empty.
     }

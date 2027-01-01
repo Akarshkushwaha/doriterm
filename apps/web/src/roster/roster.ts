@@ -16,7 +16,7 @@ import { SharedOrder } from "./shared-order.ts";
 import { NO_TERMINALS, sameShape, type TerminalsState } from "./terminals-state.ts";
 import type { TerminalMap } from "./terminals.ts";
 import { UnheardDocs } from "./unheard-docs.ts";
-import { knownOf, rememberedSnapshot, type RememberedRoster } from "./remembered-roster.ts";
+import { knownOf, onceRead, rememberedSnapshot, type RememberedRoster } from "./remembered-roster.ts";
 import type { RosterSnapshot } from "./roster-snapshot.ts";
 
 /**
@@ -113,12 +113,10 @@ export class Roster {
     this.ui = new LayoutDocs(calls(UI_DOC), landed, { read: readUiDocument, ...reads, remembered: remembered?.ui });
     this.order = new SharedOrder(
       calls(ORDER_DOC),
-      (state) => {
-        // The order an earlier page kept stays until one is read, or the machines would change places twice.
-        if (state.phase === "loading" && remembered?.order !== undefined) return;
+      onceRead(remembered, (state) => {
         this.#snapshot = { ...this.#snapshot, order: state };
         this.#emit();
-      },
+      }),
       reads,
     );
     this.#snapshot = { terminals: NO_TERMINALS, machines: this.machines.read, order: this.order.state, docsLanded: 0 };

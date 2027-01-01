@@ -10,13 +10,20 @@ const FLAGS = [
   [0x01, "1"],
   [0x02, "2"],
   [0x04, "3"],
-  [0x08, "4"],
   [0x10, "5"],
   [0x20, "7"],
   [0x40, "8"],
   [0x80, "9"],
 ] as const;
-const INVERSE = 0x20;
+const UNDERLINE = 0x08;
+/** The flags that show on a cell without a character: underline, inverse and strike. */
+const SHOWS_ON_BLANK = UNDERLINE | 0x20 | 0x80;
+const UNDERLINES = { none: "", single: ";4", double: ";4:2", curly: ";4:3", dotted: ";4:4", dashed: ";4:5" } as const;
+
+const underlineOf = ({ flags, underlineStyle, underlineRgb: rgb }: Cell): string => {
+  const line = UNDERLINES[underlineStyle ?? ((flags & UNDERLINE) === 0 ? "none" : "single")];
+  return line === "" || rgb === undefined ? line : `${line};58;2;${(rgb >> 16) & 255};${(rgb >> 8) & 255};${rgb & 255}`;
+};
 
 const color = (on: "38" | "48", index: number, rgb: number | undefined): string => {
   if (rgb !== undefined) return `;${on};2;${(rgb >> 16) & 255};${(rgb >> 8) & 255};${rgb & 255}`;
@@ -25,7 +32,7 @@ const color = (on: "38" | "48", index: number, rgb: number | undefined): string 
 
 function styleOf(cell: Cell): string {
   const flags = FLAGS.map(([bit, sgr]) => ((cell.flags & bit) === 0 ? "" : `;${sgr}`)).join("");
-  return `\u001b[0${flags}${color("38", cell.fg, cell.fgRgb)}${color("48", cell.bg, cell.bgRgb)}m`;
+  return `\u001b[0${flags}${underlineOf(cell)}${color("38", cell.fg, cell.fgRgb)}${color("48", cell.bg, cell.bgRgb)}m`;
 }
 
 /** A cell holds what was printed; a control character in one would be run when the screen is written back. */
@@ -33,7 +40,7 @@ const printed = (char: string): string => (/\p{Cc}/u.test(char) || char === "" ?
 const textOf = (cell: Cell): string => printed(cell.chars ?? String.fromCodePoint(cell.char));
 
 const isBlank = (cell: Cell): boolean =>
-  textOf(cell) === " " && cell.bg === DEFAULT_COLOR && cell.bgRgb === undefined && (cell.flags & INVERSE) === 0;
+  textOf(cell) === " " && cell.bg === DEFAULT_COLOR && cell.bgRgb === undefined && (cell.flags & SHOWS_ON_BLANK) === 0;
 
 /** One row as the bytes that draw it. A row that `wraps` is kept to its last column, so that writing it wraps again. */
 function rowText(cells: readonly Cell[], wraps: boolean): string {
@@ -67,6 +74,8 @@ function tailOf(grid: Grid, limit: number): string[] {
     lines.push(line);
     line = "";
   }
+  // The history was cut inside its oldest line: what is left of it is kept.
+  if (wraps && lines.length < limit) lines.push(line);
   return lines.toReversed();
 }
 
@@ -86,11 +95,11 @@ export function captureScreen(grid: Grid): CachedScreen {
   return { cols, rows, tail: tailOf(grid, TAIL_LINES), screen, cursor: { row, col, visible } };
 }
 
-/** The bytes that draw `kept` on a new terminal of `rows` rows. */
-export function replayOf(kept: CachedScreen, rows: number): string {
+/** The bytes that draw `kept` on a new terminal of this size. */
+export function replayOf(kept: CachedScreen, size: Pick<CachedScreen, "cols" | "rows">): string {
   const { row, col, visible } = kept.cursor;
-  // On a screen of another height the rows are elsewhere: the cursor stays after the last one.
-  const cursor = rows === kept.rows ? `\u001b[${row + 1};${col + 1}H` : "";
+  // On a screen of another size the rows are elsewhere: the cursor stays after the last one.
+  const cursor = size.rows === kept.rows && size.cols === kept.cols ? `\u001b[${row + 1};${col + 1}H` : "";
   return `${kept.tail.map((line) => `${line}\r\n`).join("")}${kept.screen}${cursor}${visible ? "" : "\u001b[?25l"}`;
 }
 

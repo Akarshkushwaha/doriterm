@@ -12,11 +12,13 @@ export function useKeepScreen(
   connection: HcConnection,
   address: string,
   painted: WTerm | null,
-  pacer: Pick<OutputPacer, "onWrite">,
+  pacer: Pick<OutputPacer, "onWrite" | "replaying">,
 ): void {
   useEffect(() => {
     if (painted === null || connection.closed) return undefined;
     const saver = new Saver(() => {
+      // Half a replay is not what the terminal showed.
+      if (pacer.replaying) return saver.changedShape();
       const { bridge } = painted;
       const live = rosterFor(connection).live.get(address)?.state === "live";
       if (bridge === null || connection.closed || !live) return;

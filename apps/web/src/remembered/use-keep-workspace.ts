@@ -14,14 +14,20 @@ export function useKeepWorkspace(connection: HcConnection): void {
     let last = "";
     const saver = new Saver(() => {
       const { state, settings } = connectionStore;
-      // Only what the chosen machine shows, over the link it shows it on: a page that left it keeps nothing of it.
-      if (connection.closed || state.phase !== "open" || state.connection !== connection) return;
+      // Only what the chosen machine shows, over the link it shows it on: a page that left it keeps nothing of it. A link
+      // that has just dropped still shows its last, such as a terminal that ended right before.
+      const shown = state.phase === "open" ? state.connection : "stale" in state ? state.stale : null;
+      if (shown !== connection) return;
       const kept = workspaceOf(connection.hello, roster);
       if (kept === undefined) return;
       const now = JSON.stringify(kept);
       if (now === last) return;
       last = now;
-      void keepWorkspace(screenCache, targetOf(settings), kept);
+      void keepWorkspace(screenCache, targetOf(settings), kept).then((written) => {
+        // Not kept this time: the next save tries again, changed or not.
+        if (!written && last === now) last = "";
+        return written;
+      });
     });
     const stops = [roster.subscribe(saver.changedShape), roster.live.subscribe(saver.changed)];
     saver.changed();
