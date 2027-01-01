@@ -2,6 +2,7 @@ import type { HcConnection, TerminalStream } from "@doriface/client";
 import { type InputKind, type InputNotices, type SessionInput, sessionInput } from "../connection/session-input.ts";
 import { KEY_LATE_MS } from "../connection/input-answers.ts";
 import { ageMs, type Moment, momentNow } from "../connection/moment.ts";
+import { waitingInput } from "../connection/waiting-input.ts";
 import type { UnprovenLinks } from "../connection/wake.ts";
 import type { Refused } from "./input-marks.ts";
 import { addsNothing, isInterrupt, isSignal, lineBegunAfter, textOf } from "./line-begun.ts";
@@ -645,6 +646,7 @@ export class HeldInput {
     this.#heldBytes += sizeOf(entry);
     this.pending.push({ ...entry, waited: true });
     if (this.#tooMuch()) return this.#drop("overflow", machine);
+    if (this.#sink() === null) waitingInput.typed(this.#connection());
     if (machine !== undefined || this.#sink() === null || !this.#markable(entry.kind) || this.#apart?.waits === true)
       this.#expireIn(machine);
     this.#age();
