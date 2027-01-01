@@ -2,11 +2,20 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import type { DspNode } from "./document.ts";
-import { SurfaceProvider } from "./interaction.tsx";
+import type { DspNode } from "../document.ts";
+import { SurfaceProvider } from "../interaction.tsx";
 import {
   actionIcon,
   actionParts,
+  messageCopyText,
+  messageSide,
+  messageVariant,
+  parseActions,
+  parseReactions,
+  reactionCount,
+  type MessageReaction,
+} from "./message-props.ts";
+import {
   allRequiredAnswered,
   answerGiven,
   answeredCount,
@@ -15,25 +24,18 @@ import {
   clampStep,
   isChoicePicked,
   mergeAnswer,
-  Message,
-  messageCopyText,
-  messageSide,
-  messageVariant,
   movedStep,
-  parseActions,
   parseAnswers,
   parseQuestions,
-  parseReactions,
   pickChoice,
   questionHint,
-  reactionCount,
   submitAnswers,
   toggleChoice,
   type Answer,
   type Answers,
-  type MessageReaction,
   type Question,
-} from "./kinds-chat.tsx";
+} from "./question-answers.ts";
+import { Message } from "./message.tsx";
 
 const reaction = (overrides: Partial<MessageReaction> = {}): MessageReaction => ({
   text: "👍",

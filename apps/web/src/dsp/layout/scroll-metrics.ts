@@ -39,6 +39,36 @@ export function sameMetrics(a: Metrics, b: Metrics): boolean {
   );
 }
 
+/** What `view` shows of its content now. */
+export function metricsOf(view: HTMLDivElement): Metrics {
+  const below = view.scrollHeight - view.scrollTop - view.clientHeight;
+  const viewRect = view.getBoundingClientRect();
+  let belowCount = 0;
+  for (const child of view.children) {
+    if (child.getBoundingClientRect().top >= viewRect.bottom - 1) belowCount += 1;
+  }
+  return {
+    top: view.scrollTop,
+    left: view.scrollLeft,
+    viewW: view.clientWidth,
+    viewH: view.clientHeight,
+    contentW: view.scrollWidth,
+    contentH: view.scrollHeight,
+    belowCount,
+    partial: below > 1 && belowCount === 0,
+    edgeUp: view.scrollTop > 1,
+    edgeDown: below > 1,
+  };
+}
+
+/** Fades the edges behind which there is more. */
+export function edgeMask({ edgeUp, edgeDown }: Pick<Metrics, "edgeUp" | "edgeDown">): string | undefined {
+  if (!edgeUp && !edgeDown) return undefined;
+  const top = edgeUp ? "transparent 0, black 16px" : "black 0";
+  const bottom = edgeDown ? "black calc(100% - 16px), transparent 100%" : "black 100%";
+  return `linear-gradient(to bottom, ${top}, ${bottom})`;
+}
+
 export const GAPS: Readonly<Record<string, string>> = {
   none: "gap-0",
   xs: "gap-0.5",
