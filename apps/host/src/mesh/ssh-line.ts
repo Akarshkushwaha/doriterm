@@ -24,6 +24,12 @@ const GIVE_UP: Partial<
 export const canCutOff = (platform: NodeJS.Platform = process.platform): boolean => GIVE_UP[platform] !== undefined;
 
 /**
+ * Whether it is cut off by the time a page speaks of what was typed ({@link INPUT_LATE_MS}): a page then says that the
+ * input may not have arrived. macOS took 11.7 s for its 10, so there a key can still run after that.
+ */
+export const cutsOffInTime = (platform: NodeJS.Platform): boolean => platform === "linux";
+
+/**
  * Has the system give this connection up, with all that it has not delivered, once the other side has acknowledged nothing
  * for {@link INPUT_LATE_MS} (#5322). A slow line acknowledges all the time, and a slow login does as well.
  */

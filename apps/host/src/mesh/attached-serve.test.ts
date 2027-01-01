@@ -54,7 +54,11 @@ function endpoint(): ByteLink & {
 }
 
 /** `config`: what ssh says of the person's own configuration; by default it names a way to the machine. */
-function served(asks: readonly string[] = [], config: string | Promise<string> = "proxycommand own %h\n") {
+function served(
+  asks: readonly string[] = [],
+  config: string | Promise<string> = "proxycommand own %h\n",
+  platform: NodeJS.Platform = "linux",
+) {
   const looked: string[] = [];
   const secure = endpoint();
   const reach = endpoint();
@@ -67,6 +71,7 @@ function served(asks: readonly string[] = [], config: string | Promise<string> =
     shareable: (entry) => shareable(entry, view, forms),
     spawn: (argv) => (spawned.push(argv), reach),
     program: PROGRAM,
+    platform,
     sshConfig: async (args, gone) => (configured.push(args), waits.push(gone), config),
     startsCutOff: ({ name }, cutsOff) => void started.push([name, cutsOff]),
     look: {
@@ -189,6 +194,14 @@ ${line}${JSON.stringify(press)}
     const [argv = []] = spawned;
     expect(argv.some((each) => each.startsWith("ProxyCommand=") && each.includes(PROGRAM))).toBe(true);
     expect(started).toEqual([["box1", true]]);
+  });
+
+  test("on a Mac the line is cut off as well, but later than a page speaks of what was typed: it isn't said to be (#5322)", async () => {
+    const { secure, spawned, started } = served([], "controlmaster false\nhostname 10.0.0.7\n", "darwin");
+    secure.deliver('{"v":1,"name":"box1"}\n');
+    await settle();
+    expect(spawned[0]?.join(" ")).toContain("ssh-line");
+    expect(started).toEqual([["box1", false]]);
   });
 
   test("a member that goes while ssh is asked for the configuration: nobody waits for the answer (#5322)", async () => {

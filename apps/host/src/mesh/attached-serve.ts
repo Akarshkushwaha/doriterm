@@ -9,7 +9,7 @@ import { memberLink } from "../member-link.ts";
 import { field } from "../rpc-lines.ts";
 import { isRecord } from "../state/files.ts";
 import { MAX_EARLY_BYTES } from "./line-socket.ts";
-import { ownLineOptions } from "./ssh-line.ts";
+import { cutsOffInTime, ownLineOptions } from "./ssh-line.ts";
 import { shellQuote } from "./via.ts";
 
 /** The first line of an attached line, `{"v":1,"name":"…"}`: anything longer is not one. */
@@ -63,6 +63,8 @@ export interface AttachedServeOptions {
   readonly sshConfig: (args: readonly string[], gone: AbortSignal) => Promise<string>;
   /** Told as each line starts whether it is one that is cut off. */
   readonly startsCutOff: (machine: MachineView, cutsOff: boolean) => void;
+  /** The system this host runs on. */
+  readonly platform?: NodeJS.Platform;
   /** This core's own look at a terminal and its keys: a terminal of the machine is `<name>/<terminal>` there. */
   readonly look: Pick<CoreLook, "asksPerson" | "accepts" | "press">;
   /** Why this member's hello may not name that core, as on its line to this host's own core; undefined when it may. */
@@ -95,6 +97,7 @@ const linkTo = (child: ByteLink): Link => ({
  * rules, its terminals looked at through this core.
  */
 export function serveAttached(secure: ByteLink, from: string, options: AttachedServeOptions): void {
+  const { platform = process.platform } = options;
   let head: Uint8Array | undefined = new Uint8Array(0);
   let reach: Link | undefined;
   let open = true;
@@ -176,9 +179,9 @@ export function serveAttached(secure: ByteLink, from: string, options: AttachedS
     const own =
       machine.via === true
         ? null
-        : ownLineOptions(await options.sshConfig(sshArgs(machine.target), gone.signal), options.program);
+        : ownLineOptions(await options.sshConfig(sshArgs(machine.target), gone.signal), options.program, platform);
     if (!open) return;
-    options.startsCutOff(machine, own !== null);
+    options.startsCutOff(machine, own !== null && cutsOffInTime(platform));
     let link: Link;
     try {
       const there = (terminal: unknown): string => `${name}/${String(terminal)}`;
