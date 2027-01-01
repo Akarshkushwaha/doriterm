@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatElapsed } from "./kinds-motion.tsx";
+import { formatElapsed } from "./elapsed.tsx";
 
 describe("formatElapsed", () => {
   test("short format shows tenths rounded down under a minute", () => {
