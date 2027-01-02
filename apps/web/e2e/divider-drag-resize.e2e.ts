@@ -147,11 +147,33 @@ interface Restyle {
 const recordOf = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : {};
 
-/** An invalidation in words: its reason, the node, the attribute or detail, and the function that made it. */
+/** The selectors of the style rules that an invalidation came from. */
+const selectorsOf = (data: Record<string, unknown>): string =>
+  (Array.isArray(data["selectors"]) ? data["selectors"] : [])
+    .map((each: unknown) => recordOf(each)["selector"])
+    .filter((selector) => typeof selector === "string")
+    .join(", ");
+
+/**
+ * An invalidation in words: its reason, the node and whether all below it is meant, the style rules it came from, the
+ * attribute or detail, and the function that made it.
+ */
 function reasonOf(event: Record<string, unknown>): string {
   const data = recordOf(recordOf(event["args"])["data"]);
   const by = recordOf(Array.isArray(data["stackTrace"]) ? data["stackTrace"][0] : undefined);
-  return [data["reason"], data["nodeName"], data["changedAttribute"], data["extraData"], by["functionName"], by["url"]]
+  const below = data["subtree"] === true ? "and all below it" : "";
+  const rules = selectorsOf(data);
+  return [
+    data["reason"],
+    data["nodeName"],
+    below,
+    rules && `by ${rules}`,
+    data["selectorPart"],
+    data["changedAttribute"],
+    data["extraData"],
+    by["functionName"],
+    by["url"],
+  ]
     .filter((part) => typeof part === "string" && part !== "")
     .join(" ");
 }
@@ -239,10 +261,11 @@ for (const source of ["local", "networked"] as const) {
     await page.mouse.up();
     expect(passes.length, "style recalculations while the divider moved").toBeGreaterThan(0);
     const largest = passes.reduce((most, pass) => (pass.elements > most.elements ? pass : most));
-    // A restyle of the whole page names a node near the root; the first reasons are enough to tell which (#5100).
+    // A restyle of the whole page names a node near the root, and a style rule its selector (#5100).
+    const told = largest.why.toSorted((a, b) => Number(/ below it| by /.test(b)) - Number(/ below it| by /.test(a)));
     expect(
       largest.elements,
-      `elements restyled at once, against ${Math.min(...held)} in a terminal, because: ${largest.why.slice(0, 12).join("; ")}`,
+      `elements restyled at once, against ${Math.min(...held)} in a terminal, because: ${told.slice(0, 12).join("; ")}`,
     ).toBeLessThan(Math.min(...held));
   });
 }
