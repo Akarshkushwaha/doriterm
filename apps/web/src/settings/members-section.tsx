@@ -1,4 +1,4 @@
-import { rowListClass } from "../appearance/row-classes.ts";
+import { rowListClass, rowReachClass } from "../appearance/row-classes.ts";
 import { Button, Notice, SettingRow, TechnicalDetails, cn, RetryButton } from "@doriface/ui";
 import { Monitor, Server } from "lucide-react";
 import type { ReactNode } from "react";
@@ -108,7 +108,7 @@ export function MembersSection() {
   const summary = summarizeMembers(members);
   if (!summary.listed) return null;
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col gap-3", rowReachClass)}>
       <MemberConnections members={members} selectedHostId={selectedHostId} />
       {summary.open === summary.total ? null : (
         <Notice tone="info" title="One machine down is one machine down">
