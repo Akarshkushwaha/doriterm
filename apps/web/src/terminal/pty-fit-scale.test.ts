@@ -353,6 +353,28 @@ describe("applyPtyFitScale and clearPtyFitScale idempotency (#3406)", () => {
     expect([ptyFitScaleOf(element), harness.dataset["ptyZoomed"]]).toEqual([0.3, undefined]);
   });
 
+  test("a pinch after the screen's width changed starts from the whole width as it is now (#5544)", () => {
+    stubComputedStyle();
+    const harness = createMockTerminal({ width: 360, cols: 120, charWidth: 10, dpr: 3, offsetHeight: 400 });
+    Object.assign(harness.element, { clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0 });
+    Object.assign(harness.wt, {
+      bridge: { usingAltScreen: () => true, getScrollbackCount: () => 0 },
+      scrollViewTo: () => {},
+    });
+    const at = { x: 0, y: 0 };
+    applyPtyFitScale(harness.wt);
+    startPtyZoom(harness.wt, at)?.(2, at);
+    expect(ptyFitScaleOf(harness.element)).toBeCloseTo(0.6, 9);
+
+    // Turned, or split: the zoom is shown as it was, and the whole width is now 0.2.
+    harness.setRectWidth(240);
+    applyPtyFitScale(harness.wt);
+    expect(ptyFitScaleOf(harness.element)).toBeCloseTo(0.6, 9);
+    startPtyZoom(harness.wt, at)?.(0.25 / 0.6, at);
+    expect(ptyFitScaleOf(harness.element)).toBeCloseTo(0.25, 9);
+    expect(harness.dataset["ptyZoomed"]).toBe("");
+  });
+
   test("clearPtyFitScale is a zero-query, zero-write no-op when already clear", () => {
     stubComputedStyle();
     const harness = createMockTerminal({ width: 360, cols: 120, charWidth: 10, dpr: 3, offsetHeight: 400 });

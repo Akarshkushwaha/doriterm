@@ -134,6 +134,8 @@ export function applyPtyFitScale(wt: WTerm): void {
     prev.marginRight === marginRight &&
     prev.marginBottom === marginBottom
   ) {
+    // Zoomed in, a new width of the screen changes only what the whole width is: the next pinch measures from it.
+    if (prev.fit !== fit) appliedFits.set(element, { ...prev, fit });
     return;
   }
   wt.setFitScale(scale, zoomed);
