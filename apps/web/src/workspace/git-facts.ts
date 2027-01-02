@@ -180,8 +180,9 @@ export function useGitFacts(connection: HcConnection, machines: readonly Machine
     };
     const visible = (): boolean => typeof document === "undefined" || document.visibilityState !== "hidden";
 
-    held.current = pruned(held.current, keys);
-    setRounds(held.current);
+    const before = held.current;
+    held.current = pruned(before, keys);
+    if (!sameRounds(before, held.current)) setRounds(held.current);
     // Holds the roster's feed open, as the surfaces that read its documents do, so its events arrive here.
     const stopFeed = roster.subscribe(() => undefined);
     const stops = [
