@@ -1,5 +1,6 @@
 // The pane matrix (#3330): every kind of pane against every action a pane takes, one test per cell, so the run's report
 // is the matrix. A kind is one plain pane when its whole row passes, the same as the terminal's.
+import { atRest } from "./at-rest.ts";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -286,6 +287,8 @@ for (const kind of KINDS) {
       const { subject, sibling } = await splitTab(page, kind);
       await subject.getByRole("button", { name: "Zoom pane" }).click();
       await expect(sibling).toBeHidden();
+      // The header slides with the pane: a press on a moving button can be let go over the one beside it, and is no click.
+      await atRest(page);
       await subject.getByRole("button", { name: "Show every pane" }).click();
       await expect(sibling).toBeVisible();
     });
