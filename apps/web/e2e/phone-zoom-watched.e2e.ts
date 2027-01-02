@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test";
 import { coreSize, sizesAgree } from "./core-size.ts";
 import { expect, test } from "./fixtures.ts";
 import { fakeSoftKeyboard } from "./phone-key-bar.ts";
-import { pinch, twoFingers } from "./pinch.ts";
+import { pinch, twoFingersOn } from "./pinch.ts";
 import { drawWithDom, drawWithWebgl } from "./preedit-ink.ts";
 import { cellAt, desktopLeads, endLedTerminals, enter, numbered, watch } from "./scaled-view.ts";
 import { Touch } from "./touch.ts";
@@ -118,12 +118,12 @@ test("two quick taps with two fingers show the whole width again (#5544)", async
       { x: 120, y: 400 },
       { x: 220, y: 400 },
     ];
-    const cdp = await page.context().newCDPSession(page);
+    const fingers = await twoFingersOn(page);
     for (let tap = 0; tap < 2; tap++) {
       // oxlint-disable-next-line no-await-in-loop -- the second tap follows the first
-      await twoFingers(cdp, "touchStart", pair);
+      await fingers("touchStart", pair);
       // oxlint-disable-next-line no-await-in-loop -- a tap lifts before the next lands
-      await twoFingers(cdp, "touchEnd", []);
+      await fingers("touchEnd", []);
     }
     await expect.poll(() => seen(terminal)).toMatchObject({ letter: before.letter, left: 0, font: before.font });
   } finally {
@@ -135,6 +135,8 @@ test("a zoomed full-screen program pans to each corner and stays there as it red
   page,
   browser,
 }) => {
+  // WebKit would draw on a canvas, and the page's text waits while a program writes all the time.
+  await drawWithDom(page);
   // Lower than the desktop's screen at this size, as with a keyboard or in a small window.
   await page.setViewportSize({ width: 390, height: 520 });
   const { address, pc } = await desktopLeads(browser, "zoom-full");

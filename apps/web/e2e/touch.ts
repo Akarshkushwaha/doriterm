@@ -69,12 +69,12 @@ export class Touch {
  * listener cancels pans the nearest scroller by script, without the browser's own fling.
  */
 function scriptedTouch({ type, at }: { readonly type: TouchInput; readonly at: TouchPoint | undefined }): void {
-  const held = window as Window & { scriptedFinger?: { target: Element; y: number } };
+  const held = window as Window & { scriptedFinger?: { target: Element; x: number; y: number } };
   if (at === undefined) return;
   if (type === "touchStart") {
     const target = document.elementFromPoint(at.x, at.y);
     if (target === null) return;
-    held.scriptedFinger = { target, y: at.y };
+    held.scriptedFinger = { target, x: at.x, y: at.y };
   }
   const finger = held.scriptedFinger;
   if (finger === undefined) return;
@@ -98,8 +98,9 @@ function scriptedTouch({ type, at }: { readonly type: TouchInput; readonly at: T
   if (type === "touchMove" && free) {
     let scroller: Element | null = target;
     while (scroller !== null && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
-    if (scroller !== null) scroller.scrollTop -= at.y - finger.y;
+    scroller?.scrollBy(finger.x - at.x, finger.y - at.y);
   }
+  finger.x = at.x;
   finger.y = at.y;
   if (over) delete held.scriptedFinger;
 }
