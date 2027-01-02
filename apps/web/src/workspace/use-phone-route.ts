@@ -1,75 +1,21 @@
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { guideStore } from "../pair/first-run-guide.ts";
-import { hasLaunchNotice, hasPendingNotice, useLaunchTapPending } from "../push/notice-open.ts";
 import { trackFeatureUsed } from "../telemetry/track.ts";
 import { useEntryRoute } from "./phone-entry-route.ts";
-import { keepsPlace, loadPhonePlace, placeStart, savePhonePlace } from "./phone-place.ts";
+import { usePhonePlace } from "./use-phone-place.ts";
 import {
   PHONE_LIST,
-  type PanelPlace,
   type PhoneRoute,
   type PhoneSection,
   phoneHref,
   phoneParent,
   spaceBackDepth,
-} from "./phone-route.ts";
+} from "../layout/phone-route.ts";
 import { type SpaceTab, lastSpaceTab, rememberSpaceTab, spaceTabRoute } from "./space-segment-memory.ts";
-import { type MachineIds, storedTerminalKey, tabAddress, tabKey } from "../layout/tab-keys.ts";
-
-/** The phone's navigation: what it shows, from the route, and the moves between its screens. */
-export interface PhoneNavigation {
-  /** The open terminal's address; null on a desktop, or with none open. */
-  readonly open: string | null;
-  /** The key of the space whose screen the phone shows (under an open terminal too); null on the list or a desktop. */
-  readonly space: string | null;
-  /** The section the phone shows, its bottom tab bar's current tab. */
-  readonly section: PhoneSection;
-  /** Shows a section's list: the bottom tab bar's tabs. */
-  readonly showSection: (section: PhoneSection) => void;
-  /** Opens a terminal full screen: from a list or a space screen it is one entry more, a switch replaces the entry. */
-  readonly show: (address: string) => void;
-  /** Opens a space's screen, one entry over the list. */
-  readonly showSpace: (key: string) => void;
-  /** The Files folder shown over the space screen (`/` for the space's own folder); null when Files is not open. */
-  readonly folder: string | null;
-  /** The file shown over Files, from the space's folder; null when none is open. */
-  readonly file: string | null;
-  /** Whether the space's Changes screen is open over it (design screen 10). */
-  readonly changes: boolean;
-  /** The pane that shows no terminal open over the space in view; null when none is. */
-  readonly panel: PanelPlace | null;
-  /** Opens a pane that shows no terminal over the space in view, one entry over it. */
-  readonly showPanel: (tab: string, pane: string) => void;
-  /** The space's views (Terminals, Files, Changes), switched in place under its nav bar. */
-  readonly showSpaceTab: (tab: SpaceTab) => void;
-  /** Opens Files at a folder of the space in view, one entry over the screen it is opened from. */
-  readonly showFolder: (folder: string) => void;
-  /** Opens a file of the Files folder in view as its own screen, one entry over Files. */
-  readonly showFile: (path: string) => void;
-  /** One level up: the screen under this one, never out of the app. */
-  readonly back: () => void;
-  /** The space screen's Back: to the list, including from root tabs (Files `/`, Changes) or a gone terminal over it. */
-  readonly backFromSpace: () => void;
-  /** Forgets a space that is no longer listed (closed here or elsewhere), in place: the list shows, no entry is added. */
-  readonly dropSpace: () => void;
-  /**
-   * Whether the space screen in view was reached by a push: only then does it slide in. One shown again under an open
-   * terminal's entry (the terminal went away) was not pushed, whichever way the last move went.
-   */
-  readonly pushed: boolean;
-  /** Whether the open terminal was reached by a push (from the list or a space): only then does its screen slide in. */
-  readonly terminalPushed: boolean;
-  /**
-   * Leaves the open terminal, whose tab has closed: to `next` in its place (a switch, replacing its entry), else up to
-   * the screen it was opened from (#1478).
-   */
-  readonly leave: (next: string | null) => void;
-  /** Whether the switch sheet is open over the open terminal (`&sheet=switch`). */
-  readonly sheet: boolean;
-  /** Opens the switch sheet (one entry over its terminal) or closes it (Back off that entry). */
-  readonly showSheet: (open: boolean) => void;
-}
+import { type MachineIds, storedTerminalKey, tabAddress, tabKey } from "../roster/tab-keys.ts";
+import type { Showing } from "./showing.ts";
+import type { PhoneNavigation } from "./phone-navigation.ts";
 
 /**
  * The history entry this page loaded on. Every entry above it was pushed by this page, so Back can pop it; at or below
@@ -77,14 +23,6 @@ export interface PhoneNavigation {
  * for the document, not the component: a workspace mounted again (a reconnect) has not loaded the page again.
  */
 let landed: number | null = null;
-
-/**
- * Whether this page has decided where a cold start on the bare list goes (the remembered place, or nowhere), and the
- * address it sent the phone to: the place is kept again only once the route has reached it.
- */
-let placeDecided = false;
-let restoring: string | null = null;
-let saved: string | null = null;
 
 /** The router's place of an entry in this tab's history (@tanstack/history), counted from the page's first entry. */
 const ENTRY_INDEX = "__TSR_index";
@@ -120,6 +58,8 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
   useLayoutEffect(() => {
     if (moving) last.current = { index, href, forward };
   }, [moving, index, href, forward]);
+  /** Set as the app itself goes to another screen, until that screen is shown (`moves`). */
+  const byItself = useRef(false);
   const go = useCallback(
     (next: PhoneRoute, replace: boolean) => {
       // A push records the place it leaves, the entry now under it; a replace keeps the record of the entry it replaces,
@@ -169,6 +109,16 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
   /** Set while a Back off a space pops down to the space's own landing entry, which the list then replaces (#2200). */
   const listAfterPop = useRef(false);
   const sheetOn = narrow && path === "/" && listed.sheet;
+  const place = phoneHref({ ...listed, sheet: false });
+  const wasAt = useRef(place);
+  const moveCount = useRef(0);
+  const moves = useCallback((): number => moveCount.current, []);
+  useLayoutEffect(() => {
+    if (wasAt.current === place) return;
+    wasAt.current = place;
+    if (narrow && !byItself.current) moveCount.current += 1;
+    byItself.current = false;
+  }, [narrow, place]);
   const showSheet = useCallback(
     (opening: boolean) => {
       if (opening) {
@@ -182,13 +132,17 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     [back, go, listed],
   );
   const show = useCallback(
-    (address: string) => {
+    (address: string, how?: Showing) => {
+      if (how?.select === false) return;
       // Opening a terminal is what the first-run guide is waiting for (#668); this stays even when no entry is pushed.
       guideStore.opened(address, ids);
       trackFeatureUsed("terminal_open");
       // A desktop keeps no history entries of its own: its New tab and its notices are not navigations, and pushing one
       // made Back step through no-op entries and a landing run close the screen behind it.
       if (!narrow) return;
+      // The address names the terminal by its permanent key, so a load through another core finds it (#2532).
+      const terminal = storedTerminalKey(tabKey(address, ids), ids.core ?? "");
+      if (how !== undefined) byItself.current = terminal !== listed.terminal;
       // From the sheet: its entry goes first, so the switch replaces the terminal's own entry, not the sheet's.
       if (sheetOn) {
         afterSheet.current = address;
@@ -196,8 +150,7 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
         return;
       }
       // Switching inside an open terminal replaces its entry, so one Back still leaves the terminal for where it came from.
-      // The address names the terminal by its permanent key, so a load through another core finds it (#2532).
-      go({ ...listed, terminal: storedTerminalKey(tabKey(address, ids), ids.core ?? "") }, listed.terminal !== null);
+      go({ ...listed, terminal }, listed.terminal !== null);
     },
     [go, ids, listed, narrow, sheetOn, showSheet],
   );
@@ -290,42 +243,16 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     listAfterPop.current = false;
     if (depth === 1) back();
   }, [back, listed]);
-  // A cold start on the bare list (the home screen's icon) picks up where the phone was; an address that names a place, a
-  // tapped notice, or a page that has already moved, wins. From then on every place the list route reaches is kept.
-  const place = phoneHref({ ...listed, sheet: false });
-  const launchPending = useLaunchTapPending();
-  useEffect(() => {
-    if (!narrow || path !== "/") return;
-    if (!placeDecided) {
-      const remembered = loadPhonePlace(ids.core ?? "");
-      const start = placeStart({
-        atBareList: place === "/",
-        landedHere: landed === index,
-        noticePending: hasPendingNotice() || hasLaunchNotice(),
-        launchPending,
-        remembered: phoneHref(remembered),
-      });
-      // Nothing is decided, or kept, until an app knows whether a notice launched it.
-      if (start === "wait") return;
-      placeDecided = true;
-      if (start === "restore") {
-        restoring = phoneHref(remembered);
-        go(remembered, true);
-        return;
-      }
-    }
-    if (!keepsPlace(place, restoring !== null)) return;
-    restoring = null;
-    if (place === saved) return;
-    saved = place;
-    savePhonePlace(listed, ids.core ?? "");
-  }, [go, ids.core, index, launchPending, listed, narrow, path, place]);
+  usePhonePlace({ go, core: ids.core, landedHere: landed === index, listed, narrow, path, place });
   const dropSpace = useCallback(() => {
-    if (path === "/" && listed.space !== null) go({ ...listed, space: null }, true);
+    if (path !== "/" || listed.space === null) return;
+    byItself.current = true;
+    go({ ...listed, space: null }, true);
   }, [go, listed, path]);
   const leave = useCallback(
     (next: string | null) => {
       if (!narrow) return;
+      byItself.current = true;
       if (next !== null) show(next);
       else if (sheetOn) {
         upAfterSheet.current = true;
@@ -351,6 +278,7 @@ export function usePhoneRoute(narrow: boolean, ids: MachineIds, core: string): P
     leave,
     sheet: sheetOn,
     showSheet,
+    moves,
   };
 }
 

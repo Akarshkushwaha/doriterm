@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect } from "react";
+import { StoredValue, useValue } from "../storage/value-store.ts";
 import { ScreenAwake, type ScreenWakeLock } from "./wake-lock.ts";
-import { guardedLocalStorage } from "../storage/guarded.ts";
 
 const KEY = "doriface.device.keep-awake";
 
@@ -15,37 +15,15 @@ export function screenWakeLock(scope: object = globalThis.navigator): ScreenWake
 }
 
 /** Off unless stored as on; storage that refuses the read leaves it off, so the app still starts. */
-function storedKeepAwake(): boolean {
-  return guardedLocalStorage().getItem(KEY) === "true";
-}
+export const keepAwakeStore = new StoredValue(KEY, (stored) => stored === "true");
 
-class KeepAwakeStore {
-  #value = storedKeepAwake();
-  #listeners = new Set<() => void>();
-  get value(): boolean {
-    return this.#value;
-  }
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
-  set(value: boolean): void {
-    this.#value = value;
-    guardedLocalStorage().setItem(KEY, String(value));
-    for (const listener of this.#listeners) listener();
-  }
-}
-
-export const keepAwakeStore = new KeepAwakeStore();
-
-export function useKeepAwake(): boolean {
-  return useSyncExternalStore(keepAwakeStore.subscribe, () => keepAwakeStore.value);
-}
+export const useKeepAwake = (): boolean => useValue(keepAwakeStore);
 
 const lock = screenWakeLock();
 const awake = lock === null ? null : new ScreenAwake(lock, document);
 let screens = 0;
-const sync = (): void => void awake?.want(keepAwakeStore.value && screens > 0);
+let holds = 0;
+const sync = (): void => void awake?.want(holds > 0 || (keepAwakeStore.value && screens > 0));
 keepAwakeStore.subscribe(sync);
 
 /**
@@ -54,6 +32,16 @@ keepAwakeStore.subscribe(sync);
  * the workspace shows again.
  */
 export const TerminalsOnScreen = createContext(true);
+
+/** Keeps the screen awake whatever the setting says, for a wait that a locked screen would end; returns the release. */
+export function holdScreenAwake(): () => void {
+  holds += 1;
+  sync();
+  return () => {
+    holds -= 1;
+    sync();
+  };
+}
 
 /** Marks a terminal as on screen while it is mounted in a shown workspace, so the screen stays awake. */
 export function useScreenAwake(): void {

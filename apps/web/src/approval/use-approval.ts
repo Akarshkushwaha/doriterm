@@ -1,3 +1,4 @@
+import type { Session } from "../roster/session.ts";
 import type { HcConnection } from "@doriface/client";
 import {
   type AnswerResult,
@@ -12,10 +13,9 @@ import {
   waitsOnApproval,
 } from "@doriface/protocol";
 import { type ApprovalBannerState, useCommittedRef } from "@doriface/ui";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { trackFeatureUsed, trackPromptAnswered } from "../telemetry/track.ts";
 import { mirroredScreen, onMirroredScreen } from "../terminal/mirrored-screens.ts";
-import type { Session } from "../workspace/model.ts";
 import { approvalCore } from "./approval-core.ts";
 import { showsPrompt, stateAfterAnswer, stateAfterPrompt } from "./approval-view.ts";
 import { answersFromAnotherMachine, thisAnswerer } from "./answerer.ts";
@@ -82,18 +82,39 @@ export function useApproval(
   // The screen read for this wait (its address and turn) that has finished, found a dialog or not.
   const readKey = readKeyOf(terminal);
   const [read, setRead] = useState<string | undefined>(undefined);
+  // The wait whose dialog the agent drew only in part.
+  const [part, setPart] = useState<string | undefined>(undefined);
+  // The wait whose card the person put away: it stays away until the agent asks again.
+  const put = useRef<string | undefined>(undefined);
   const screen = useSyncExternalStore(
     (changed) => onMirroredScreen(terminal.address, changed),
     () => mirroredScreen(terminal.address),
   );
 
   useEffect(() => {
-    const shown = current.current;
-    if (!waiting || (shown !== undefined && showsPrompt(shown.mark, latest.current))) return;
+    if (!waiting) return;
     const abort = new AbortController();
     watchCard(core, latest.current, screen, abort.signal, {
+      part: () => {
+        setPart(readKey);
+        // One already answered keeps what it says; one still open was read from a bigger screen, and goes.
+        setView((now) => (now?.state.kind === "waiting" ? undefined : now));
+      },
       drawn: (mark, confirmed) => {
-        setView({ mark, state: { kind: "waiting" }, confirmed });
+        setPart(undefined);
+        // Only a card nobody has answered yet follows the agent's screen: one on its way or done keeps what it says.
+        setView((now) => {
+          const open =
+            now === undefined
+              ? put.current !== readKey
+              : now.state.kind === "waiting" || !showsPrompt(now.mark, latest.current);
+          // The core tells `blocked` before the wait's turn: a card drawn in between takes the turn when it comes, or it
+          // would count as a prompt already over.
+          const renumbered = now?.state.kind === "waiting" && now.mark.turn !== mark.turn;
+          return open && (renumbered || now?.mark.screen !== mark.screen)
+            ? { mark, state: { kind: "waiting" }, confirmed }
+            : now;
+        });
         // Once confirmed, the card holds the core's mark itself, so an answer starts in the tap with nothing to wait on.
         void confirmed.then((sure) =>
           setView((now) => {
@@ -106,7 +127,7 @@ export function useApproval(
       finished: () => setRead(readKey),
     });
     return () => abort.abort();
-  }, [core, current, latest, waiting, readKey, screen]);
+  }, [core, latest, waiting, readKey, screen]);
 
   useEffect(() => {
     const shown = current.current;
@@ -150,7 +171,7 @@ export function useApproval(
 
   // The pane may show another terminal by now: a card belongs to the one whose agent asked.
   if (view === undefined || view.mark.terminal !== terminal.address)
-    return { approval: undefined, card: cardState(terminal, false, read) };
+    return { approval: undefined, card: part === readKey ? "part" : cardState(terminal, false, read) };
   const approval: Approval = {
     ...view,
     answer: (choice) => {
@@ -207,7 +228,10 @@ export function useApproval(
       if (confirmed === undefined) void send(view.mark);
       else void confirmed.then((sure) => send(sure ?? view.mark));
     },
-    dismiss: () => setView(undefined),
+    dismiss: () => {
+      put.current = readKey;
+      setView(undefined);
+    },
   };
   return { approval, card: cardState(terminal, true, read) };
 }

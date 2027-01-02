@@ -1,9 +1,10 @@
 import { afterEach, expect, jest, test } from "bun:test";
 import type { HcConnection } from "@doriface/client";
-import type { OpenConnection } from "./connect.ts";
+import type { OpenConnection } from "./open-connection.ts";
 import { LoopbackAddressError } from "./loopback-address.ts";
 import { MeshConnections } from "./mesh-connections.ts";
 import { type ConnectionSettings, DEFAULT_RELAY_URL, DEFAULT_SETTINGS } from "./settings.ts";
+import { silentFrames } from "./silent-frames.test-support.ts";
 
 // store.ts builds the app's store from localStorage as it loads; bun has none, so an empty one stands in for that load only.
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
@@ -29,6 +30,7 @@ afterEach(() => jest.useRealTimers());
 function standIn(name = ""): { readonly connection: HcConnection; readonly closes: ((error?: Error) => void)[] } {
   const closes: ((error?: Error) => void)[] = [];
   const connection = {
+    ...silentFrames,
     hello: { core: { id: "c0re", name } },
     onClose: (listener: (error?: Error) => void) => (closes.push(listener), () => undefined),
     close: () => undefined,

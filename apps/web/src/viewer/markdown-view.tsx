@@ -152,11 +152,11 @@ export default function MarkdownView({
   /** Custom Markdown-to-HTML renderer, used in tests to exercise render failures without module mocks. */
   readonly render?: (text: string) => Promise<string>;
 }) {
+  // New text (a reload) keeps the page it replaces on screen, at its scroll, until it is rendered.
   const [rendered, setRendered] = useState<Rendered>({ phase: "rendering" });
   const read = useEffectEvent(readImage);
   useEffect(() => {
     let current = true;
-    setRendered({ phase: "rendering" });
     const run = async () => {
       const renderedHtml = await render(text);
       if (current) setRendered({ phase: "done", html: renderedHtml });

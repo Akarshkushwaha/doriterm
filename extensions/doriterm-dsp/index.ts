@@ -2,13 +2,24 @@ import type { ExtensionAPI, ExtensionContext } from "@code-yeongyu/senpi";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { answerQuestionWidget, askUserAnswerText, askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
+import {
+  ActivityLedger,
+  outcomeLine,
+  parseMonitorState,
+  parseOutcomes,
+  parseWakeSource,
+  type Outcome,
+  type OutcomeTone,
+} from "./activity.ts";
+import { askUserQuestionNode, askUserRequestId } from "./ask-user.ts";
 import {
   focusedComponent,
   resolveEditorCursor,
   type EditorUiSurface,
   type FocusedTuiSurface,
 } from "./editor-cursor.ts";
+import { questionKeys } from "./question-keys.ts";
+import { viewSight } from "./question-sight.ts";
 
 const ESC = "\u001b";
 const ST = `${ESC}\\`;
@@ -25,6 +36,8 @@ const BEACON_MS = 1500;
 const MAX_KEPT_BLOB_CHARS = 8 * 1024 * 1024;
 const ACK_TIMEOUT_MS = 1500;
 const HELLO_RETRY_MS = 2000;
+const QUESTION_NOTE = "dock/question";
+const ANSWERS = "answers";
 
 type Op = unknown[];
 interface Node {
@@ -72,12 +85,17 @@ const thinkingOf = (content: unknown): string => {
     .join("\n\n");
 };
 
-const targetOf = (args: unknown): string => {
-  if (typeof args !== "object" || args === null) return "";
+/** What a tool call works on. A path goes whole, with its last name as `targetShort` for a row too narrow for it. */
+const targetOf = (args: unknown): { target: string; targetShort?: string } => {
+  if (typeof args !== "object" || args === null) return { target: "" };
   const named = args as Record<string, unknown>;
-  const first =
-    named["command"] ?? named["path"] ?? named["file_path"] ?? named["pattern"] ?? named["query"] ?? named["url"];
-  return typeof first === "string" ? (first.split("\n")[0] ?? "").slice(0, 120) : "";
+  const path = named["path"] ?? named["file_path"];
+  if (named["command"] === undefined && typeof path === "string") {
+    const name = path.split(/[/\\]/).findLast((part) => part !== "");
+    return name === undefined || name === path ? { target: path } : { target: path, targetShort: name };
+  }
+  const first = named["command"] ?? named["pattern"] ?? named["query"] ?? named["url"];
+  return { target: typeof first === "string" ? (first.split("\n")[0] ?? "").slice(0, 120) : "" };
 };
 
 const compactArgs = (args: unknown): string => {
@@ -92,6 +110,13 @@ const keep = (node: Node): Held => ({ id: node.id, k: node.k, p: { ...node.p }, 
 const MODEL_ID = "dock/bar/model";
 const THINK_ID = "dock/bar/think";
 const ATTACHMENTS_ID = "dock/attachments";
+const ACTIVITY_ID = "dock/activity";
+/** The glyph and tone each kind of outcome line is drawn with; only an outcome that said so is drawn as a success. */
+const OUTCOME_LOOK: Readonly<Record<OutcomeTone, { icon: string; tone: string }>> = {
+  ok: { icon: "check", tone: "success" },
+  failed: { icon: "x-circle", tone: "error" },
+  neutral: { icon: "info", tone: "dim" },
+};
 const SLASH_MENU_ID = "dock/slashmenu";
 /**
  * omo's own built-in slash commands - `pi.getCommands()` covers only extension-registered commands, prompt
@@ -257,6 +282,7 @@ export default function (pi: ExtensionAPI) {
   let uiContext: {
     ui: EditorUiSurface & {
       setEditorText?: (text: string) => void;
+      notify?: (message: string, type?: "info") => void;
       onTerminalInput: (handler: (data: string) => unknown) => unknown;
     };
   } | null = null;
@@ -280,7 +306,7 @@ export default function (pi: ExtensionAPI) {
   let currentTurn: string | null = null;
   const structural: Op[] = [];
   const propUpdates = new Map<string, Record<string, unknown>>();
-  const textUpdates = new Map<string, string>();
+  const textUpdates = new Map<string, { mode: "append" | "replace"; text: string }>();
   const toolIds = new Map<string, string>();
   const thoughts = new Set<string>();
   const surface: Held = { id: SURFACE, k: "col", p: {}, c: [] };
@@ -291,6 +317,12 @@ export default function (pi: ExtensionAPI) {
   let tps: number | null = null;
   let streamStart = 0;
   let ticks = 0;
+  const sight = viewSight();
+  /**
+   * What no view has drawn yet, with the frame that carries it (Infinity until it is sent): a question's card by its id,
+   * and the answers given last by ANSWERS.
+   */
+  const undrawn = new Map<string, number>();
   const picker = { open: false, query: "", cursor: 0, active: "" };
   const slashMenu: {
     open: boolean;
@@ -303,36 +335,47 @@ export default function (pi: ExtensionAPI) {
     index: 0,
     dismissedFor: null,
   };
-  const subagents = new Map<string, { label: string; status: string }>();
   /**
-   * Whether a tool call is one of the session's own subagent spawns. omo's extension API exposes no dedicated event
-   * for this (pi.lifecycle.reportChild / SessionLifecycle.waitingOn.childReports is an RPC-session-state concept
-   * with no documented ctx accessor here), so this reads the one signal an in-process extension does get - the tool
-   * call's own name - matched exactly (not as a substring, so an unrelated todo/task-list tool such as TaskCreate,
-   * TaskUpdate, TaskList or TaskGet does not count as one) against this best guess at the built-in names, pending a
-   * live run to confirm them (issue DSP backlog 2026-12-22).
+   * Whether a tool call is a subagent spawn, read from the tool call's own name, matched exactly (not as a substring,
+   * so an unrelated todo/task-list tool such as TaskCreate, TaskUpdate, TaskList or TaskGet does not count as one).
+   * Only a foreground spawn is told by its tool call: a background one (`run_in_background`) ends in an instant while
+   * its child runs on, and omo's own bus snapshots (`wake_source_state`) tell of that child.
    */
   const SUBAGENT_TOOL_NAMES = new Set(["task", "subagent", "spawn_subagent"]);
   const looksLikeSubagentTool = (name: string): boolean => SUBAGENT_TOOL_NAMES.has(name.toLowerCase());
+  const runsInBackground = (args: unknown): boolean =>
+    typeof args === "object" && args !== null && (args as Record<string, unknown>)["run_in_background"] === true;
   /** A subagent spawn's own target fields, read before falling back to the raw tool name as its dock label. */
   const subagentLabel = (args: unknown, toolName: string): string => {
     if (typeof args !== "object" || args === null) return toolName;
     const named = args as Record<string, unknown>;
-    const fields = ["description", "subagent_type", "agent", "prompt", "task_summary"] as const;
+    const fields = ["description", "task_summary", "subagent_type", "agent", "prompt"] as const;
     const first = fields.map((field) => named[field]).find((value) => typeof value === "string" && value !== "");
     return typeof first === "string" ? (first.split("\n")[0] ?? "").slice(0, 120) : toolName;
   };
-  const refreshSubagents = (): void => {
-    const items = [...subagents.entries()].map(([id, value]) => ({ id, label: value.label, status: value.status }));
+  const refreshActivity = (): void => {
+    if (!opened) return;
+    const view = activity.view();
     present(
-      "dock/subagents",
-      items.length > 0,
+      ACTIVITY_ID,
+      view.count > 0 || view.items.length > 0,
       "dock/bar/badges",
-      () => ({ id: "dock/subagents", k: "subagents", p: {} }),
+      () => ({ id: ACTIVITY_ID, k: "activity", p: {} }),
       null,
     );
-    put("dock/subagents", { count: items.length, items });
+    put(ACTIVITY_ID, { ...view });
   };
+  const activity = new ActivityLedger(refreshActivity);
+  // Subscribed here, not at session_start: omo publishes its first (empty) snapshots before the session starts, and
+  // each snapshot replaces its source's last, so the current state must be kept whether or not the dock is open.
+  pi.events.on("wake_source_state", (event: unknown) => {
+    const parsed = parseWakeSource(event);
+    if (parsed !== null) activity.replace(parsed.kind, parsed.snapshot);
+  });
+  pi.events.on("terminal_monitor_state", (event: unknown) => {
+    const snapshot = parseMonitorState(event);
+    if (snapshot !== null) activity.replace("monitor", snapshot);
+  });
   const pendingQuestions = new Map<string, string>();
   const isQuestionNode = (id: string): boolean => [...pendingQuestions.values()].includes(id);
 
@@ -426,11 +469,13 @@ export default function (pi: ExtensionAPI) {
     const ops: Op[] = structural.splice(0);
     for (const [id, props] of propUpdates) ops.push(["set", id, props]);
     propUpdates.clear();
-    for (const [id, text] of textUpdates) ops.push(["text", id, "replace", text]);
+    for (const [id, { mode, text }] of textUpdates) ops.push(["text", id, mode, text]);
     textUpdates.clear();
     if (ops.length === 0) return;
     inflight = true;
     seq += 1;
+    sight.sent();
+    for (const [what, frame] of undrawn) if (frame === Infinity) undrawn.set(what, seq);
     write("f", { sf: SURFACE, s: seq, ops });
     ackTimer = setTimeout(() => {
       releaseFrame();
@@ -447,7 +492,13 @@ export default function (pi: ExtensionAPI) {
     idle = null;
   };
 
-  const acked = (): void => {
+  /**
+   * Any answer is a sign of life. An answer covers its frame and every one before it, and they come in order: only one
+   * that reaches the newest frame ends the wait for it, while an older one arrived past its own wait.
+   */
+  const acked = (s: unknown): void => {
+    sight.answered();
+    if (typeof s !== "number" || s < seq) return;
     releaseFrame();
     schedule();
   };
@@ -478,8 +529,17 @@ export default function (pi: ExtensionAPI) {
 
   const setText = (id: string, text: string): void => {
     const node = find(id);
-    if (node !== undefined) node.p["text"] = text;
-    textUpdates.set(id, text);
+    if (node === undefined) return;
+    const held = typeof node.p["text"] === "string" ? node.p["text"] : "";
+    if (text === held) return;
+    node.p["text"] = text;
+    const unsent = textUpdates.get(id);
+    textUpdates.set(
+      id,
+      text.startsWith(held)
+        ? { mode: unsent?.mode ?? "append", text: (unsent?.text ?? "") + text.slice(held.length) }
+        : { mode: "replace", text },
+    );
     schedule();
   };
 
@@ -533,10 +593,32 @@ export default function (pi: ExtensionAPI) {
     add(parent, {
       id,
       k: "tool",
-      p: { name, title: name, status: "running", target: targetOf(args) },
+      p: { name, title: name, status: "running", ...targetOf(args) },
       c: [
         { id: `${id}/in`, k: "code", p: { label: "Input", text: compactArgs(args) } },
         { id: `${id}/out`, k: "ansi", p: { label: "Output", text: "" } },
+      ],
+    });
+  };
+
+  /** One compact transcript line for a finished piece of work, kept in the turn the way a tool call is. */
+  const addOutcome = (outcome: Outcome): void => {
+    const { label, durationMs } = activity.settle(outcome);
+    const look = OUTCOME_LOOK[outcome.tone];
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("n")}`;
+    add(parent, {
+      id,
+      k: "row",
+      p: {},
+      c: [
+        { id: `${id}/i`, k: "icon", p: { name: look.icon, tone: look.tone }, c: [] },
+        {
+          id: `${id}/t`,
+          k: "text",
+          p: { text: outcomeLine(outcome, label, durationMs), tone: look.tone, truncate: true },
+          c: [],
+        },
       ],
     });
   };
@@ -710,6 +792,41 @@ export default function (pi: ExtensionAPI) {
     else if (!wanted && there) remove(id);
   };
 
+  const addQuestion = (requestId: string, request: Record<string, unknown>): void => {
+    const parent = currentTurn ?? "main";
+    const id = `${parent}/${nextId("ask")}`;
+    pendingQuestions.set(requestId, id);
+    undrawn.set(id, Infinity);
+    add(parent, askUserQuestionNode(id, request));
+  };
+
+  const questions = questionKeys({
+    focused: () => focusedComponent(hostTui),
+    looks: sight.looks,
+    cardOf: (requestId) => pendingQuestions.get(requestId),
+    props: (cardId) => find(cardId)?.p,
+    mount: addQuestion,
+    answer: (cardId, answers) => {
+      // Sent even when it is what the program held already: a card keeps its own click until then.
+      setProps(cardId, { answers });
+      undrawn.set(ANSWERS, Infinity);
+      hostTui?.requestRender?.();
+    },
+    shown: () => !undrawn.has(ANSWERS),
+    drawn: (cardId) => !undrawn.has(cardId),
+    composed: () => uiContext?.ui.getEditorText?.() ?? "",
+    compose: (text) => {
+      uiContext?.ui.setEditorText?.(text);
+      scheduleEditorSync();
+    },
+    say: (text) => {
+      const note = (): Node => ({ id: QUESTION_NOTE, k: "text", p: { text, tone: "warn" } });
+      present(QUESTION_NOTE, text !== "", "dock", note, "dock/editor");
+      put(QUESTION_NOTE, { text });
+    },
+    tell: (text) => uiContext?.ui.notify?.(text, "info"),
+  });
+
   const account = (usage: unknown): void => {
     const counts = (usage ?? {}) as {
       input?: unknown;
@@ -810,6 +927,7 @@ export default function (pi: ExtensionAPI) {
     const goal = goalLine(ctx);
     present("dock/goal", goal !== "", "dock/bar/badges", () => goalBadge(goal), null);
     put("dock/goal", { text: goal });
+    refreshActivity();
     put("dock/editor", { focused: !picker.open });
   };
 
@@ -851,6 +969,9 @@ export default function (pi: ExtensionAPI) {
   const tick = (): void => {
     write("o", { id: SURFACE, adopt: true });
     ticks += 1;
+    questions.showWaiting();
+    // An empty change is still answered: while a question waits, this tells within seconds whether a view draws it.
+    if (pendingQuestions.size > 0) setProps("dock/editor", {});
     syncEditor();
     refreshChrome();
     if (ticks % 7 === 1) void refreshBranch();
@@ -955,6 +1076,7 @@ export default function (pi: ExtensionAPI) {
     }
     opened = true;
     publish();
+    questions.showWaiting();
     syncEditor();
     refreshChrome();
     void refreshBranch();
@@ -1099,6 +1221,7 @@ export default function (pi: ExtensionAPI) {
         pickerKey(data);
         return { consume: true };
       }
+      if (opened && questions.key(data)) return { consume: true };
       if (opened && slashMenu.open && slashMenuKey(data)) return { consume: true };
       if (opened && isEnterKey(data)) {
         const redirect = SLASH_REDIRECTS.get((uiContext?.ui.getEditorText?.() ?? "").trim());
@@ -1128,9 +1251,20 @@ export default function (pi: ExtensionAPI) {
       helloRetryTimer = null;
       active = true;
       void open();
-    } else if (verb === "e" && json["ev"] === "ack") acked();
-    else if (verb === "e" && json["ev"] === "gone" && opened) publish();
-    else if (verb === "e" && json["ev"] === "change" && json["id"] === MODEL_ID && typeof json["value"] === "string") {
+    } else if (verb === "e" && json["ev"] === "ack") {
+      for (const [what, frame] of undrawn) if (Number(json["s"]) >= frame) undrawn.delete(what);
+      acked(json["s"]);
+    } else if (verb === "e" && json["ev"] === "gone" && opened) {
+      sight.answered();
+      // A page loaded anew, or another device: it has drawn no card yet.
+      for (const what of [...undrawn.keys(), ...pendingQuestions.values()]) undrawn.set(what, Infinity);
+      publish();
+    } else if (
+      verb === "e" &&
+      json["ev"] === "change" &&
+      json["id"] === MODEL_ID &&
+      typeof json["value"] === "string"
+    ) {
       const [provider, ...rest] = json["value"].split("/");
       const model = sessionCtx?.modelRegistry.find(provider ?? "", rest.join("/"));
       void (model === undefined ? Promise.resolve(false) : pi.setModel(model)).then(refreshChrome);
@@ -1183,10 +1317,7 @@ export default function (pi: ExtensionAPI) {
       const node = find(json["id"]);
       const item = json["item"];
       const previous = (node?.p["answers"] as Record<string, unknown> | undefined) ?? {};
-      const answers = typeof item === "string" ? { ...previous, [item]: json["value"] } : previous;
-      setProps(json["id"], { answers });
-      const text = askUserAnswerText(answers);
-      if (text !== "") uiContext?.ui.setEditorText?.(text);
+      questions.picked(json["id"], typeof item === "string" ? { ...previous, [item]: json["value"] } : previous);
     } else if (
       verb === "e" &&
       json["ev"] === "action" &&
@@ -1197,16 +1328,8 @@ export default function (pi: ExtensionAPI) {
       // While a blocking question waits, omo's own question widget has the focus, and nothing an extension can send
       // resolves it: pi.sendUserMessage is refused mid-turn without a delivery mode and, with one, only queues behind
       // the question. So a lone single-select answer is typed into that widget as its choice number, once the widget
-      // is confirmed to be showing this very question, and the picks the composer was holding are dropped. Any other
-      // answer stays in the composer for the user to send.
-      const cardId = json["id"];
-      const requestId = [...pendingQuestions].find(([, id]) => id === cardId)?.[0] ?? "";
-      if (answerQuestionWidget(focusedComponent(hostTui), requestId, find(cardId)?.p["items"], json["value"])) {
-        uiContext?.ui.setEditorText?.("");
-      } else {
-        const text = askUserAnswerText(json["value"]);
-        if (text !== "") uiContext?.ui.setEditorText?.(text);
-      }
+      // is confirmed to be showing this very question. Any other answer stays in the composer for the user to send.
+      questions.submit(json["id"], json["value"]);
     }
     return { consume: true };
   };
@@ -1215,18 +1338,18 @@ export default function (pi: ExtensionAPI) {
     const request =
       typeof event?.request === "object" && event.request !== null ? (event.request as Record<string, unknown>) : {};
     const requestId = askUserRequestId(request);
-    if (!opened || requestId === "" || pendingQuestions.has(requestId)) return;
-    const parent = currentTurn ?? "main";
-    const id = `${parent}/${nextId("ask")}`;
-    pendingQuestions.set(requestId, id);
-    add(parent, askUserQuestionNode(id, request));
+    if (requestId === "") return;
+    questions.asked(requestId, request);
+    if (opened && !pendingQuestions.has(requestId)) addQuestion(requestId, request);
   });
 
   pi.events.on("ask-user:closed", (event: { requestId?: unknown }) => {
     const requestId = typeof event?.requestId === "string" ? event.requestId : "";
+    questions.closed(requestId);
     const id = pendingQuestions.get(requestId);
     if (id === undefined) return;
     pendingQuestions.delete(requestId);
+    undrawn.delete(id);
     remove(id);
   });
 
@@ -1271,6 +1394,7 @@ export default function (pi: ExtensionAPI) {
       pendingCursorKeys.length = 0;
       setProps("dock/editor", { text: "", cursor: 0 });
     } else if (event.message.role === "assistant") currentAssistant = addAssistant(text);
+    else for (const outcome of parseOutcomes(event.message)) addOutcome(outcome);
   });
 
   pi.on("message_update", async (event) => {
@@ -1303,12 +1427,11 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("tool_execution_start", async (event) => {
+    if (looksLikeSubagentTool(event.toolName) && !runsInBackground(event.args)) {
+      activity.startForeground(event.toolCallId, subagentLabel(event.args, event.toolName));
+    }
     if (!active) return;
     addTool(event.toolCallId, event.toolName, event.args);
-    if (looksLikeSubagentTool(event.toolName)) {
-      subagents.set(event.toolCallId, { label: subagentLabel(event.args, event.toolName), status: "running" });
-      refreshSubagents();
-    }
   });
 
   pi.on("tool_execution_update", async (event) => {
@@ -1319,7 +1442,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("tool_execution_end", async (event) => {
     const id = toolIds.get(event.toolCallId);
-    if (subagents.delete(event.toolCallId)) refreshSubagents();
+    activity.endForeground(event.toolCallId);
     if (!active || id === undefined) return;
     setProps(id, { status: event.isError ? "error" : "done", collapsed: !event.isError });
     const result = (event.result as { content?: unknown } | undefined)?.content;
@@ -1345,14 +1468,12 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("agent_end", async () => {
+    // A turn that ends without every tool call's own tool_execution_end firing (aborted mid-tool) would otherwise
+    // leave that foreground subagent running forever, also when the dock opens only later; work the bus reports is not
+    // the turn's to clear.
+    activity.dropForeground();
     if (!active) return;
     remove("dock/work");
-    // A turn that ends without every tool call's own tool_execution_end firing (aborted mid-tool) would otherwise
-    // leave that tool's subagent entry marked running forever.
-    if (subagents.size > 0) {
-      subagents.clear();
-      refreshSubagents();
-    }
     refreshChrome();
     void refreshBranch();
   });
@@ -1365,6 +1486,7 @@ export default function (pi: ExtensionAPI) {
     flushTimer = null;
     if (helloRetryTimer !== null) clearTimeout(helloRetryTimer);
     helloRetryTimer = null;
+    activity.dispose();
     if (!opened) return;
     if (beacon !== null) clearInterval(beacon);
     beacon = null;

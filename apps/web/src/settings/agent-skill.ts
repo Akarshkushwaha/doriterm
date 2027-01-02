@@ -1,6 +1,5 @@
 import type { HcConnection } from "@doriface/client";
 import {
-  HcRpcError,
   HOST_INFO_DOC,
   isJsonObject,
   parseHostInfo,
@@ -10,6 +9,7 @@ import {
   SKILL_REQUEST_DOC,
   type SkillStatus,
   skillsOf,
+  isConflict,
 } from "@doriface/protocol";
 import type { DocHeard } from "../roster/roster.ts";
 
@@ -40,11 +40,15 @@ function oneLine({ name, bundled, dirs }: NamedSkillStatus): { readonly text: st
     unmanaged.length === 0 ? "" : `; not installed by Doriterm in ${unmanaged.join(", ")}, so left alone`,
   ].join("");
   const outdated = dirs.find((dir) => dir.state === "outdated");
-  if (outdated !== undefined)
+  if (outdated !== undefined) {
+    const waits = dirs.some((dir) => dir.state === "outdated" && dir.waiting !== undefined);
     return {
-      text: `${label} outdated${outdated.version === undefined ? "" : ` (v${outdated.version})`}${note}`,
+      text: waits
+        ? `${label} update to v${bundled} waits until no omo session is open${note}`
+        : `${label} outdated${outdated.version === undefined ? "" : ` (v${outdated.version})`}${note}`,
       action: "update",
     };
+  }
   if (dirs.some((dir) => dir.state === "missing")) return { text: `${label} not installed${note}`, action: "install" };
   const installed = dirs.find((dir) => dir.state === "installed");
   if (installed !== undefined)
@@ -99,8 +103,6 @@ export async function readSkill(
   }
 }
 
-const conflict = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "conflict";
-
 async function writeRequest(link: SkillLink, machine: string | undefined, request: string): Promise<void> {
   const write = async (): Promise<void> => {
     const { version } = await link.call("doc.get", { name: SKILL_REQUEST_DOC, ...where(machine) });
@@ -110,7 +112,7 @@ async function writeRequest(link: SkillLink, machine: string | undefined, reques
     await write();
   } catch (error) {
     // Another write came first: read the version it left and write once more.
-    if (!conflict(error)) throw error;
+    if (!isConflict(error)) throw error;
     await write();
   }
 }

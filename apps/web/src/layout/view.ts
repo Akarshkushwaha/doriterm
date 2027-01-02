@@ -1,4 +1,4 @@
-import { isJsonObject } from "@doriface/protocol";
+import { isJsonObject, messageOf } from "@doriface/protocol";
 import { browserStorage, guardedLocalStorage } from "../storage/guarded.ts";
 import { storedSeen, storedView, viewOn } from "./view-keys.ts";
 
@@ -124,7 +124,7 @@ export function saveView(
     storage.setItem(VIEW_KEY, JSON.stringify(storedView(view, core)));
     return null;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return messageOf(error);
   }
 }
 
@@ -148,26 +148,6 @@ const SPACE = "space:";
 /** A space key made through core `from` as the page keys it through core `to`, as reroutedTabKey. */
 export const reroutedSpaceKey = (key: string, from: string, to: string): string =>
   key.startsWith(SPACE) ? SPACE + reroutedTabKey(key.slice(SPACE.length), from, to) : key;
-
-/**
- * This screen's view, kept while the page went through core `from`, as it reads through core `to` (#2588): the selected
- * tab, its panes and each space's tab follow the move, over what `there` (the view kept for `to`) had. Seen marks are
- * kept by terminal address, which names machines as the core the page goes through names them, so `from`'s would name
- * other terminals here: `there`'s own marks are read instead.
- */
-export function reroutedView(view: View, from: string, to: string, there: View): View {
-  const tab = (key: string): string => reroutedTabKey(key, from, to);
-  const byTab = (record: Readonly<Record<string, string>>): Record<string, string> =>
-    Object.fromEntries(Object.entries(record).map(([key, pane]) => [tab(key), pane]));
-  const spaces = Object.entries(view.spaces).map(([key, shown]) => [reroutedSpaceKey(key, from, to), tab(shown)]);
-  return {
-    active: view.active === null ? there.active : tab(view.active),
-    focused: { ...there.focused, ...byTab(view.focused) },
-    zoomed: { ...there.zoomed, ...byTab(view.zoomed) },
-    spaces: { ...there.spaces, ...Object.fromEntries(spaces) },
-    seen: there.seen,
-  };
-}
 
 /** The space's id in its document, back from its key: what the space's inspector state is filed under. */
 export const spaceIdOfKey = (key: string): string => key.slice(key.lastIndexOf("/") + 1).replace(/^space:/, "");

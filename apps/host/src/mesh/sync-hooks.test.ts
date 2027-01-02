@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { viewOf } from "@doriface/mesh";
 import { MeshCommands } from "./commands.ts";
 import { NOT_ASKED, READY } from "./format-readiness.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import { Reconciler } from "./reconciler.ts";
 import { syncHooks } from "./sync-hooks.ts";
 import { NOT_RUNNING } from "./live-facts.ts";
@@ -30,14 +30,14 @@ function threeMembers(closeRevokedOnMerge = false) {
     }
   };
   const [atA, atB, atC] = [a, b, c].map((member) =>
-    net.add(member, records, closeRevokedOnMerge ? closeOnMerge(member.name) : undefined),
+    net.add(member, records, { onView: closeRevokedOnMerge ? closeOnMerge(member.name) : undefined }),
   );
   if (atA === undefined || atB === undefined || atC === undefined) throw new Error("no hosts");
   const sync = {
     gossip: atA.gossip,
     runtime: undefined,
     changed: () => undefined,
-    stop: () => atA.gossip.stop(),
+    leave: () => atA.gossip.stop(),
     formatReady: () => NOT_ASKED,
     live: () => NOT_RUNNING,
   };
@@ -156,7 +156,7 @@ async function coreWithMachines(machines: FakeMachines) {
     changed: () => undefined,
     formatReady: () => NOT_ASKED,
     live: () => NOT_RUNNING,
-    stop: () => {
+    leave: () => {
       stopped.push("sync");
       return Promise.resolve();
     },
@@ -200,7 +200,7 @@ test("the mesh hooks forward the records and the transaction's view to sync's fo
     gossip: undefined,
     runtime: undefined,
     changed: () => undefined,
-    stop: () => undefined,
+    leave: () => undefined,
     formatReady: (...args: unknown[]) => {
       seen.push(args);
       return READY;

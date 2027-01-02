@@ -1,4 +1,5 @@
-import type { LayoutTab } from "./layout-model.ts";
+import { type LayoutTab } from "../layout/layout-model.ts";
+import { tabInstance } from "../layout/find-tab.ts";
 
 /**
  * The tabs a pending "Close tabs to the right" or "Close other tabs" still closes, read from the tabs as they are now:
@@ -6,5 +7,5 @@ import type { LayoutTab } from "./layout-model.ts";
  */
 export function stillClosing(tabs: readonly LayoutTab[], keys: readonly string[]): readonly LayoutTab[] {
   const selected = new Set(keys);
-  return tabs.filter((tab) => selected.has(tab.key) && !tab.pinned);
+  return tabs.filter((tab) => selected.has(tabInstance(tab)) && !tab.pinned);
 }

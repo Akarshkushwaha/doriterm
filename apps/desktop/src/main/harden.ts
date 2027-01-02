@@ -6,7 +6,7 @@ import { routeWindowOpen } from "../config/window-open.ts";
 import { openInAppLink, openPairingLink } from "./deep-link.ts";
 
 /** Opens a URL that already passed the allowlist in the system browser. */
-const openExternal = (url: string): void => {
+export const openExternal = (url: string): void => {
   shell.openExternal(url).catch((error: unknown) => console.error(`openExternal failed: ${String(error)}`));
 };
 
@@ -39,13 +39,14 @@ export function hardenContents(contents: WebContents, origin: string, navigate: 
   });
 }
 
-/** Denies every permission except the clipboard write the app origin needs. */
+/** Denies every permission except the clipboard write and microphone the app origin needs. */
 export function lockPermissions(session: Session, origin: string): void {
   session.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    callback(isGrantable(permission, details.requestingUrl, origin));
+    const media = "mediaTypes" in details ? details.mediaTypes : undefined;
+    callback(isGrantable(permission, details.requestingUrl, origin, media));
   });
-  session.setPermissionCheckHandler((_contents, permission, requestingOrigin) =>
-    isGrantable(permission, requestingOrigin, origin),
+  session.setPermissionCheckHandler((_contents, permission, requestingOrigin, { mediaType }) =>
+    isGrantable(permission, requestingOrigin, origin, mediaType === undefined ? [] : [mediaType]),
   );
   session.setDevicePermissionHandler(() => false);
 }
