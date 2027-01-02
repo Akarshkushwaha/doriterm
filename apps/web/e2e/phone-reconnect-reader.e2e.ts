@@ -108,6 +108,8 @@ for (const use of ["sized the terminal", "watched only"] as const)
         });
         const selected = await selectLine(page, terminal);
         await watch(terminal);
+        // The line they are on now is noted before the link goes: without it, a jump would leave one line noted too.
+        await expect.poll(() => topsSeen(page)).toHaveLength(1);
 
         const dials = link.opened();
         await link.drop(true);

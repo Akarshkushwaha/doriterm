@@ -15,8 +15,9 @@ export function readerPlaceOf({ element, bridge }: Pick<WTerm, "element" | "brid
   const height = rowHeightOf(element);
   if (height === 0) return null;
   const padding = Number.parseFloat(getComputedStyle(element).paddingTop) || 0;
-  const rows = Math.max(0, (element.scrollTop - padding) / height);
-  const row = Math.floor(rows);
+  // Below zero for a reader in the padding above the first line: they are put back there.
+  const rows = (element.scrollTop - padding) / height;
+  const row = Math.max(0, Math.floor(rows));
   const pin = bridge?.trackPosition?.({ row, col: 0 }) ?? null;
   if (pin === null) return null;
   return {
