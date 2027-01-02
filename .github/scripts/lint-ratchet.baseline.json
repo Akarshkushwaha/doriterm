@@ -304,9 +304,6 @@
   "apps/web/src/terminal/held-input.ts": {
     "eslint/max-lines": 1
   },
-  "apps/web/src/terminal/host-size.ts": {
-    "eslint/max-lines": 1
-  },
   "apps/web/src/terminal/terminal-view.tsx": {
     "eslint/max-lines": 1
   },
