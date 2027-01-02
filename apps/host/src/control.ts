@@ -1,6 +1,6 @@
 import type { Socket, UnixSocketListener } from "bun";
 import { chmodSync, rmSync } from "node:fs";
-import { connectCode, controlSocketPath, nobodyListens } from "./control-socket-path.ts";
+import { connectCode, controlSocketPath, controlSocketPathProblem, nobodyListens } from "./control-socket-path.ts";
 import { type ControlRequest, parseRequest } from "./control-requests.ts";
 import { HostUnreached, unreached } from "./host-unreached.ts";
 import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
@@ -50,14 +50,23 @@ export interface ControlListener {
   stop(): void;
 }
 
-/** Whether a running host answers on this state dir's control socket (a stale socket file refuses connections). */
+/**
+ * Whether a running host answers on this state dir's control socket (a stale socket file refuses connections). Throws
+ * {@link HostUnreached} when that cannot be told, so nobody starts a second host beside one. Two failures never stop a start:
+ * a path too long for a socket, which the host only logs (#5390), and any on Windows, where they can have other names.
+ */
 export async function controlIsLive(stateDir: string): Promise<boolean> {
   try {
     const socket = await Bun.connect({ unix: controlSocketPath(stateDir), socket: { data() {} } });
     socket.end();
     return true;
   } catch (error) {
-    return connectCode(error) === "EAGAIN";
+    const code = connectCode(error);
+    if (code === "EAGAIN") return true;
+    const none =
+      nobodyListens(code) || process.platform === "win32" || controlSocketPathProblem(stateDir) !== undefined;
+    if (none) return false;
+    throw unreached(error);
   }
 }
 

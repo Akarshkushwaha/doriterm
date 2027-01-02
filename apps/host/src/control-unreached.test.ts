@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +72,20 @@ describe.skipIf(process.platform === "win32")("a request that no host answers (#
       expect(await controlIsLive(dir)).toBe(true);
     },
   );
+
+  // Root may open any socket.
+  test.skipIf(process.getuid?.() === 0)("a socket that cannot be opened says nothing about the host", async () => {
+    await listening("");
+    chmodSync(controlSocketPath(dir), 0);
+    expect(await asked()).toBeInstanceOf(HostUnreached);
+    const live = await controlIsLive(dir).catch((error: unknown) => error);
+    expect(live).toBeInstanceOf(HostUnreached);
+    expect(String(live)).toContain("could not be reached (EACCES)");
+  });
+
+  test("a state dir whose path is too long for a socket has no host", async () => {
+    expect(await controlIsLive(join(dir, "d".repeat(200)))).toBe(false);
+  });
 
   test("a host that closes the connection without an answer may have stopped", async () => {
     await listening("");
