@@ -1,7 +1,7 @@
 // #5902: a keyboard that slides up changes the screen's height step by step. The program in the terminal hears the last.
 import { FrameKind } from "@doriface/protocol";
 import { atRest } from "./at-rest.ts";
-import { coreSize, gridSize } from "./core-size.ts";
+import { coreSize, gridSize, sizesAgree } from "./core-size.ts";
 import { expect, test } from "./fixtures.ts";
 import { type HcSocket, routeHcSocket } from "./hc-socket.ts";
 import type { Page } from "@playwright/test";
@@ -46,7 +46,7 @@ test("a keyboard sliding down and up again gives the program one size each way",
   const terminal = await openPhoneTerminal(page);
   const address = (await terminal.getAttribute("data-terminal")) ?? "";
   await atRest(page);
-  await expect.poll(() => coreSize(address)).toBe(await gridSize(terminal));
+  await expect.poll(() => sizesAgree(address, terminal)).toBe("agree");
   /* oxlint-disable no-await-in-loop -- one way after the other */
   for (const down of [true, false]) {
     const before = sizesSent(link).length;

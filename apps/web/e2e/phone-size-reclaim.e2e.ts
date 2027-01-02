@@ -53,7 +53,7 @@ async function sharedShell(phonePage: Page, browser: Browser, loopbackUrl: strin
   await expect(onPhone).toContainText("$", { timeout: 20_000 });
   if (startsInput) {
     await phonePage.getByRole("button", { name: "Show keyboard", exact: true }).click();
-    await expect.poll(() => coreSize(address), { timeout: 15_000 }).toBe(await gridSize(onPhone));
+    await expect.poll(() => sizesAgree(address, onPhone), { timeout: 15_000 }).toBe("agree");
   }
 
   const desktopPage = await desktopWindow(browser, loopbackUrl);
@@ -66,7 +66,7 @@ async function sharedShell(phonePage: Page, browser: Browser, loopbackUrl: strin
   const onDesktop = desktopPage.locator(`[data-terminal="${address}"]`);
   await expect(onDesktop).toContainText("$", { timeout: 20_000 });
   await onDesktop.getByRole("textbox").focus();
-  await expect.poll(() => coreSize(address), { timeout: 15_000 }).toBe(await gridSize(onDesktop));
+  await expect.poll(() => sizesAgree(address, onDesktop), { timeout: 15_000 }).toBe("agree");
   // Whether it was typed on before or only watched, the phone draws at the pty's size now (#2974, #2976).
   await expect.poll(() => gridSize(onPhone), { timeout: 10_000 }).toBe(await gridSize(onDesktop));
   return { address, onPhone, deskSize: await gridSize(onDesktop) };

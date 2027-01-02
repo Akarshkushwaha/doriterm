@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { startShell } from "./agents.ts";
-import { coreSize, gridSize } from "./core-size.ts";
+import { gridSize, sizesAgree } from "./core-size.ts";
 import { expect, test } from "./fixtures.ts";
 import { seedLayout } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
@@ -34,7 +34,7 @@ async function sizedToBox(terminal: Locator, address: string): Promise<void> {
   await expect
     .poll(async () => (await gridSize(terminal)) === (await boxGrid(terminal)), { timeout: 15_000 })
     .toBe(true);
-  await expect.poll(() => coreSize(address), { timeout: 15_000 }).toBe(await gridSize(terminal));
+  await expect.poll(() => sizesAgree(address, terminal), { timeout: 15_000 }).toBe("agree");
 }
 
 /** Opens a new shell's session straight from its address, as a phone's home-screen icon reopens it. */
