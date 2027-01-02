@@ -69,12 +69,12 @@ export class Touch {
  * listener cancels pans the nearest scroller by script, without the browser's own fling.
  */
 function scriptedTouch({ type, at }: { readonly type: TouchInput; readonly at: TouchPoint | undefined }): void {
-  const held = window as Window & { scriptedFinger?: { target: Element; y: number } };
+  const held = window as Window & { scriptedFinger?: { target: Element; x: number; y: number } };
   if (at === undefined) return;
   if (type === "touchStart") {
     const target = document.elementFromPoint(at.x, at.y);
     if (target === null) return;
-    held.scriptedFinger = { target, y: at.y };
+    held.scriptedFinger = { target, x: at.x, y: at.y };
   }
   const finger = held.scriptedFinger;
   if (finger === undefined) return;
@@ -96,10 +96,15 @@ function scriptedTouch({ type, at }: { readonly type: TouchInput; readonly at: T
   Object.defineProperties(touch, { touches: { value: over ? [] : touches }, changedTouches: { value: touches } });
   const free = target.dispatchEvent(touch);
   if (type === "touchMove" && free) {
+    const by = { left: finger.x - at.x, top: finger.y - at.y };
+    const sideways = Math.abs(by.left) > Math.abs(by.top);
+    const scrolls = (each: Element): boolean =>
+      sideways ? each.scrollWidth > each.clientWidth : each.scrollHeight > each.clientHeight;
     let scroller: Element | null = target;
-    while (scroller !== null && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
-    if (scroller !== null) scroller.scrollTop -= at.y - finger.y;
+    while (scroller !== null && !scrolls(scroller)) scroller = scroller.parentElement;
+    scroller?.scrollBy(by);
   }
+  finger.x = at.x;
   finger.y = at.y;
   if (over) delete held.scriptedFinger;
 }

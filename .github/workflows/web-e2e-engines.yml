@@ -95,6 +95,12 @@ jobs:
         working-directory: apps/web
         env:
           CI: "1"
+      # Two fingers on a terminal (#5544): WebKit is every iPhone's engine, and no other job pinches in it.
+      - name: Pinch a terminal in WebKit
+        run: E2E_BROWSERS=all bun run test:e2e e2e/phone-zoom-watched.e2e.ts e2e/pinch-font.e2e.ts --project=webkit --workers=1
+        working-directory: apps/web
+        env:
+          CI: "1"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

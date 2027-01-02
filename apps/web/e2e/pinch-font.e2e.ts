@@ -5,7 +5,7 @@ import { coreSize, gridSize } from "./core-size.ts";
 import { expect, test } from "./fixtures.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { openPhoneTerminal, PHONE, settledGrid } from "./phone-key-bar.ts";
-import { pinch, twoFingers } from "./pinch.ts";
+import { pinch, twoFingersOn } from "./pinch.ts";
 
 // Pinch on a terminal changes its text size (#2787): the glyphs follow the fingers, the grid changes once on release,
 // and a phone only watching a terminal another device types into leaves that terminal's size alone (D1).
@@ -23,13 +23,13 @@ test("a pinch resizes the text as the fingers move, and the grid and pty once, o
   const address = (await terminal.getAttribute("data-terminal")) ?? "";
   const [sizeBefore, gridBefore, coreBefore] = [await fontSize(terminal), await gridSize(terminal), coreSize(address)];
 
-  const cdp = await pinch(page, terminal, 80, 160, false);
+  const fingers = await pinch(page, terminal, 80, 160, false);
   await expect(readout(page)).toHaveText(/^\d+(\.5)? pt · \d+ × \d+ on this phone$/);
   expect(await fontSize(terminal)).toBeGreaterThan(sizeBefore);
   // Mid-pinch the program is not asked to redraw: the pty keeps its size.
   expect(coreSize(address)).toBe(coreBefore);
 
-  await twoFingers(cdp, "touchEnd", []);
+  await fingers("touchEnd", []);
   await expect(readout(page)).toHaveCount(0);
   await expect.poll(() => gridSize(terminal)).not.toBe(gridBefore);
   await settledGrid(page, terminal);
@@ -54,12 +54,12 @@ test("a two-finger double tap puts the device's size back", async ({ page }) => 
     { x: box.x + 120, y: box.y + 100 },
     { x: box.x + 220, y: box.y + 100 },
   ];
-  const cdp = await page.context().newCDPSession(page);
+  const fingers = await twoFingersOn(page);
   for (let tap = 0; tap < 2; tap++) {
     // oxlint-disable-next-line no-await-in-loop -- the second tap follows the first
-    await twoFingers(cdp, "touchStart", pair);
+    await fingers("touchStart", pair);
     // oxlint-disable-next-line no-await-in-loop -- a tap lifts before the next lands
-    await twoFingers(cdp, "touchEnd", []);
+    await fingers("touchEnd", []);
   }
   await expect.poll(() => fontSize(terminal)).toBe(start);
 });
