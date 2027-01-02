@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { getCoreDoc, setCoreDoc } from "./core-doc.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
+import { recordNotices, shownNotices } from "./notices.ts";
 import { pressShortcut, shortcut } from "./platform-keys.ts";
 import { addExtraCore, type ExtraCore } from "./extra-core.ts";
 import { MACHINE_NAME } from "./machine.ts";
@@ -259,6 +260,7 @@ test.describe("machine order follow-ups (#205, #161)", () => {
   }) => {
     const link = await routeHcSocket(page);
     setCoreDoc(ORDER_DOC, { machine_order: "not a list" });
+    await recordNotices(page);
     const local = await openWorkspace(page);
     await rowOf(page, MACHINE_NAME).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move down" }).click();
@@ -267,7 +269,7 @@ test.describe("machine order follow-ups (#205, #161)", () => {
     await expect(
       toasts.getByText("The machine order cannot be changed now: a machine order that is not a list of machine ids."),
     ).toBeVisible();
-    await expect(toasts.getByText(/layout/i)).toHaveCount(0);
+    expect((await shownNotices(page)).join("\n")).not.toMatch(/layout/i);
     expect(await order(page)).toEqual([MACHINE_NAME, local]);
     // Another client repairs the document; Retry is pressed before this page hears of it, so the move reads it again.
     const releaseEvents = link.holdFromHost('"type":"doc"');

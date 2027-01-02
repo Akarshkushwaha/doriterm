@@ -3,6 +3,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { agentRow, endAgent, startAgent } from "./agents.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
+import { openDialogs } from "./notices.ts";
 import { commandModifier, pressShortcut, pressWithCommand } from "./platform-keys.ts";
 import { hcOn } from "./machine-switch.ts";
 
@@ -159,7 +160,7 @@ test("right-clicking a split pane's header opens its session menu, and Rename…
     await menu(page).getByRole("menuitem", { name: "Rename…" }).click();
     await expect(page.getByRole("dialog", { name: /^Rename / })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(openDialogs(page)).toHaveCount(0);
   });
 });
 

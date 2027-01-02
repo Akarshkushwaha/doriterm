@@ -5,6 +5,7 @@ import { devices, type Locator, type Page } from "@playwright/test";
 import { join } from "node:path";
 import { endAgent, startAgent } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
+import { openDialogs } from "./notices.ts";
 import { showAges } from "./sidebar-measure.ts";
 
 const SPACE = "panel3020";
@@ -150,7 +151,7 @@ test.describe("phone 390", () => {
       16,
     );
     await field.fill("deploy");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(openDialogs(page)).toHaveCount(0);
     expect(context.pages()).toHaveLength(pages);
     const cards = list.locator("[data-agent-card]");
     await expect(cards).toHaveCount(1);

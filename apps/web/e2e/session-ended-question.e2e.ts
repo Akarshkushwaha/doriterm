@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { E2E_HOST_ENV } from "./config.ts";
 import { expect, openNewTerminal, terminalCount, test } from "./fixtures.ts";
+import { openDialogs } from "./notices.ts";
 import { pressShortcut } from "./platform-keys.ts";
 import { setConfirmClose } from "./close-confirm.ts";
 import { holdFrames } from "./hold-frames.ts";
@@ -96,7 +97,7 @@ test("Cmd+W's question whose session ends under it says the session ended, and o
 
   // OK leaves the keyboard where closing does: in the terminal that is left.
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
   await expect.poll(() => focusedAddress(page)).toBe(remaining);
   await expect(page.getByRole("contentinfo")).toContainText(`${before - 1} terminal`, { timeout: 15_000 });
 });
@@ -140,7 +141,7 @@ for (const [item, question] of [
     await expect(ended).toBeVisible({ timeout: 15_000 });
     await expect(ended.getByRole("button")).toHaveText(["OK"]);
     await ended.getByRole("button", { name: "OK" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(openDialogs(page)).toHaveCount(0);
   });
 }
 
@@ -247,7 +248,7 @@ test("closing from Cmd+W's question ends the session with no notice that it ende
   await pressShortcut(page, "tab.close");
   const ask = page.getByRole("dialog", { name: /^Close .+\?$/ });
   await ask.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
   // Once the feed has the session gone, nothing it could have said about the ending is still to come.
   await expect(page.getByRole("contentinfo")).toContainText(`${before - 1} terminal`, { timeout: 15_000 });
   expect(await page.evaluate(() => Reflect.get(window, "endedTitles"))).toEqual([]);
