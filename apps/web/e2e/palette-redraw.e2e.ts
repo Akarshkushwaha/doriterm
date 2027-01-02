@@ -8,7 +8,8 @@ test.use({ serviceWorkers: "block" });
 /** The mesh reader's document reads: the mesh status, its approval and the joins. */
 const MESH_READ = /"method":"doc\.get","params":\{"name":"doriface-(mesh|mesh-approve|joins)"/;
 const JOINS_READ = /"method":"doc\.get","params":\{"name":"doriface-joins"\}/;
-const FACTS_READ = new RegExp(`"method":"doc\\.get","params":\\{"name":"${GIT_FACTS_DOC}"`);
+const FACTS_READ = new RegExp(`"method":"doc\\.get","params":\\{"name":"${GIT_FACTS_DOC}"\\}`);
+const MACHINE_FACTS_READ = new RegExp(`"method":"doc\\.get","params":\\{"name":"${GIT_FACTS_DOC}","on":`);
 const idOf = (frame: string): string | undefined => /"id":(\d+)/.exec(frame)?.[1];
 
 test("opening the command palette draws nothing of the workspace again", async ({ page }) => {
@@ -19,15 +20,19 @@ test("opening the command palette draws nothing of the workspace again", async (
   // Loaded again, so that nothing the New tab menu left behind is still settling. The host's mesh answers are held so
   // that they arrive after the first look, as they did when this failed once on dev.
   const sent = socket.sent().length;
-  const releaseMeshReads = socket.holdFromHost((frame) => {
+  const answersTo = (read: RegExp) => (frame: string) => {
     if (!frame.includes('"result"') && !frame.includes('"error"')) return false;
     const id = idOf(frame);
     if (id === undefined) return false;
     return socket
       .sent()
       .slice(sent)
-      .some((each) => idOf(each) === id && MESH_READ.test(each));
-  });
+      .some((each) => idOf(each) === id && read.test(each));
+  };
+  const releaseMeshReads = socket.holdFromHost(answersTo(MESH_READ));
+  // The added machine's facts stay out: a folder an earlier test left there can go at any time, and a folder's going is
+  // drawn once even when no row stands for it.
+  socket.holdFromHost(answersTo(MACHINE_FACTS_READ));
   setCoreDoc(GIT_FACTS_DOC, null);
   await page.reload();
   const terminal = page.locator(`[data-terminal="${address}"]`);
