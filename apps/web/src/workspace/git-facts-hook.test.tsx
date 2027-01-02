@@ -199,6 +199,7 @@ test("while the page's own feed is not open, every core is read every 5 s, as be
   await reply(2, "second", "remote");
   expect(container.textContent).toBe("second");
   expect(reads()).toHaveLength(2);
+  expect(reads("remote")).toHaveLength(2);
 });
 
 test("a failed read is read again every 5 s until it answers, and keeps the last document", async () => {
