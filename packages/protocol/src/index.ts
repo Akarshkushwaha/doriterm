@@ -23,6 +23,7 @@ export * from "./push-mutes.ts";
 export * from "./notice-text.ts";
 export { type NoticeHit, NoticeTrigger, REPEAT_MS } from "./notice-trigger.ts";
 export * from "./space-name.ts";
+export * from "./terminal-dir.ts";
 export { isMeshName, meshRevokeCommand } from "./mesh-name.ts";
 export { meshLeaveWords, type MeshLeaveWords } from "./mesh-leave-words.ts";
 export { parseMeshStatus, parseSoloJoins } from "./mesh-status-parse.ts";
