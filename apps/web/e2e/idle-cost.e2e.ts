@@ -125,10 +125,12 @@ test("a hidden page asks its host nothing and blinks no cursor while it is hidde
   // Every call the page makes (a JSON-RPC request, after the frame's binary header); a stream's credit for output
   // already drawn is an answer, not a call, and may still be on its way as the page hides.
   const asked: string[] = [];
+  const from = Date.now();
   cdp.on("Network.webSocketFrameSent", (event) => {
-    const text = Buffer.from(event.response.payloadData, "base64").toString("latin1");
-    const method = /"method":"([^"]+)"/.exec(text)?.[1];
-    if (method !== undefined) asked.push(method);
+    const text = Buffer.from(event.response.payloadData, "base64").toString("utf8");
+    const call = text.indexOf('"method":"');
+    // What was asked for and when, so that a failure tells which document was written (#5323).
+    if (call !== -1) asked.push(`${Date.now() - from} ms: ${text.slice(call, call + 600)}`);
   });
   // Headless Chromium never reports a page hidden, so the page is told it is, as a switched-away tab is.
   await page.evaluate(() => {
