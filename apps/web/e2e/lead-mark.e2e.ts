@@ -108,12 +108,44 @@ test.describe("on a phone", () => {
     await expect(card("orders")).toHaveAccessibleName(/\borders Lead\b/, { timeout: 20_000 });
     await expect(badge(page.locator("[data-agent-card]"))).toHaveCount(1);
 
+    await page
+      .getByRole("navigation", { name: "Sections" })
+      .getByRole("button", { name: /^Spaces/ })
+      .click();
+    await page
+      .getByRole("button", { name: /^shop\b/ })
+      .first()
+      .click();
+    const tab = (name: string) => page.locator("[data-tab-map]").filter({ hasText: name });
+    // The split tab's header, and in its map the one pane that leads.
+    await expect(badge(tab("orders"))).toHaveCount(2);
+    await expect(badge(tab("notes"))).toHaveCount(0);
+
+    await page
+      .getByRole("navigation", { name: "Sections" })
+      .getByRole("button", { name: /^Agents/ })
+      .click();
     await card("orders").click();
     await expect(badge(page.getByRole("banner"))).toBeVisible();
     await page.getByRole("button", { name: "Back to agents" }).click();
     await card("notes").click();
     await expect(page.locator(`[data-terminal="${plain}"]`)).toBeVisible({ timeout: 20_000 });
     await expect(badge(page.getByRole("banner"))).toHaveCount(0);
+  });
+
+  test("the sheet of several leads does not come back open with a later second lead", async ({ page }) => {
+    const { lane } = seed();
+    const role = (value: string) => hcOn("host", ["label", lane, `dori.role=${value}`]);
+    role("lead");
+    await page.goto("/");
+    await place(page).filter({ hasText: "2 leads" }).click({ timeout: 20_000 });
+    const sheet = page.getByRole("dialog", { name: "Leads" });
+    await expect(sheet.getByRole("button", { name: /^Lead / })).toHaveCount(2);
+    role("lane");
+    await expect(sheet).toHaveCount(0);
+    role("lead");
+    await expect(place(page)).toContainText("2 leads");
+    await expect(sheet).toHaveCount(0);
   });
 
   test("a line over the tab bar says where a lead on another machine is, on every list, and a tap opens it", async ({

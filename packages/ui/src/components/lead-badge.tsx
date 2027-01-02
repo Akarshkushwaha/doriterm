@@ -11,3 +11,12 @@ export const LEAD_LABEL = "Lead";
 export function LeadBadge({ className }: { readonly className?: string }) {
   return <Badge className={cn("text-foreground", className)}>{LEAD_LABEL}</Badge>;
 }
+
+/** The badge where its word does not fit, on the icon rail: its initial at the row's end, the row's own label saying the word. */
+export function LeadInitial() {
+  return (
+    <span aria-hidden className="absolute -right-0.5 text-2xs font-semibold text-foreground">
+      {LEAD_LABEL.charAt(0)}
+    </span>
+  );
+}

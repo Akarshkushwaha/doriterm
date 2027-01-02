@@ -32,9 +32,10 @@ const agentLabels = (agent: Agent): string[] => [
   agent.machine ?? "",
 ];
 
-/** What a space row shows: its name, its git branch when it shows one and, unless its header says it, its machine. */
+/** What a space row shows: its name, the lead's badge, its git branch when it shows one and, unless its header says it, its machine. */
 const spaceLabels = (space: Space, hideMachine: boolean): string[] => [
   space.name,
+  space.lead === true ? LEAD_LABEL : "",
   space.git?.branch ?? "",
   ...(hideMachine ? [] : [space.machine ?? ""]),
 ];

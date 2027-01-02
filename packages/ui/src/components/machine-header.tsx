@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, Ref } from "react";
 import { cn } from "../lib/cn.ts";
 import type { Waiting } from "../lib/waiting.ts";
 import { ROW_FEEL } from "../lib/row-feel.ts";
-import { LeadBadge } from "./lead-badge.tsx";
+import { LEAD_LABEL, LeadBadge, LeadInitial } from "./lead-badge.tsx";
 import { IconButton } from "./icon-button.tsx";
 
 export interface MachineHeaderProps {
@@ -66,6 +66,7 @@ export function MachineHeader({
   // With no terminal to open only the icon dims, in a disabled ghost icon's ink (3:1), never a fade (#1243): the name
   // and count stay as legible as the state label.
   const quiet = onOpen === undefined && "text-muted-foreground/72";
+  const label = [name, ...(lead ? [LEAD_LABEL] : []), state].join(", ");
   return (
     <div className={cn("group flex h-(--row) min-w-0 items-center rounded-md", selected && "bg-selected", className)}>
       <button
@@ -74,19 +75,20 @@ export function MachineHeader({
         data-machine-header={name}
         aria-current={selected ? "true" : undefined}
         aria-disabled={onOpen === undefined || undefined}
-        {...(rail ? { "aria-label": `${name}, ${state}` } : {})}
+        {...(rail ? { "aria-label": label } : {})}
         // The state label gives way first and can end in an ellipsis: the header's title reads it whole (#576), as the
         // rail's does. The name keeps its own title, so a row's one titled span stays its name.
-        title={`${name}, ${state}`}
+        title={label}
         onClick={() => onOpen?.()}
         className={cn(
-          "flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left text-xs font-medium text-muted-foreground outline-none",
+          "relative flex h-full min-w-0 flex-1 items-center gap-2 rounded-md text-left text-xs font-medium text-muted-foreground outline-none",
           ROW_FEEL,
           "hover:bg-hover focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
           rail ? "justify-center px-0" : "px-2",
         )}
       >
         <Icon aria-hidden className={cn("size-3.5 shrink-0", quiet)} />
+        {rail && lead ? <LeadInitial /> : null}
         {rail ? null : (
           <>
             {/* The name keeps the row: it starts at its full width, and the state label gives way first. */}
@@ -94,14 +96,16 @@ export function MachineHeader({
               {name}
             </span>
             {lead ? <LeadBadge className="mr-auto" /> : null}
-            {/* Beside the badge there is room for the name alone: a state that is no alarm is left to the dot and the title. */}
-            {lead && !alarm ? null : (
-              <span
-                className={cn("min-w-0 shrink-999 truncate text-2xs font-normal", alarm && "text-status-blocked-text")}
-              >
-                {state}
-              </span>
-            )}
+            {/* Beside the badge there is room for the name alone: a state that is no alarm is drawn by the dot and only read out. */}
+            <span
+              className={
+                lead && !alarm
+                  ? "sr-only"
+                  : cn("min-w-0 shrink-999 truncate text-2xs font-normal", alarm && "text-status-blocked-text")
+              }
+            >
+              {state}
+            </span>
             {/* At least one digit wide, so single digits keep their column, and as wide as more digits need (#878). */}
             <span
               data-numeric

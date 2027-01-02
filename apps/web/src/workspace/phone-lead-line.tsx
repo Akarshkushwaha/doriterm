@@ -48,6 +48,8 @@ export function PhoneLeadLine({
 }) {
   const leads = useLeadPlaces(terminals, null);
   const [open, setOpen] = useState(false);
+  // The sheet goes with its second lead: a later one must not bring it back open.
+  if (open && leads.length < 2) setOpen(false);
   const [only] = leads;
   if (only === undefined) return null;
   const line = cn(ROW, "shrink-0 rounded-none border-t border-border bg-chrome px-4");
