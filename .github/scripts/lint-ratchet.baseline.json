@@ -379,9 +379,6 @@
   "packages/relay-client/src/uplink-sessions.test.ts": {
     "doriterm-testing/no-flake-masking": 1
   },
-  "packages/relay-client/src/uplink.ts": {
-    "eslint/max-lines": 1
-  },
   "packages/telemetry/src/client.ts": {
     "eslint/max-lines": 1
   },

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { BACKOFF_MAX_MS, BACKOFF_MIN_MS } from "./backoff.ts";
 import { ed25519Signer, generateSigningKey, type HostSigner } from "./signer.ts";
-import { Uplink, type UplinkState } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { UplinkState } from "./uplink-options.ts";
 import { AUTH_ANSWER_BYTES, authMessage, SIGN_PUB_BYTES } from "./wire/index.ts";
 
 /** A relay socket the test drives: it opens, challenges and closes only when the test says so (#2669). */

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { ed25519Signer, generateSigningKey } from "./signer.ts";
-import { Uplink, type UplinkState } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { UplinkState } from "./uplink-options.ts";
 
 /** A relay that takes the first connection and never answers its upgrade, as a path that stalls does; the next ones open. */
 let dials = 0;

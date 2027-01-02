@@ -1,7 +1,8 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { connectRelayClient } from "./connector.ts";
 import { ed25519Signer, generateSigningKey } from "./signer.ts";
-import { Uplink, type UplinkState } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { UplinkState } from "./uplink-options.ts";
 import { WAKE_TICK_MS, type WakeClock } from "./wake-watch.ts";
 import { PING, PONG } from "./wire/index.ts";
 

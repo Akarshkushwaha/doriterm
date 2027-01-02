@@ -2,7 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { RelayCloseError } from "./link.ts";
 import type { SessionLink } from "./session-link.ts";
 import { ed25519Signer, generateSigningKey } from "./signer.ts";
-import { Uplink, type SessionRefusal } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { SessionRefusal } from "./uplink-options.ts";
 import { decodeMux, encodeClose, encodeData, encodeOpen, MuxType } from "./wire/index.ts";
 
 /** Resolves `until(key)` once `record(key, value)` has happened, before or after the call. */

@@ -2,7 +2,8 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import type { ServerWebSocket } from "bun";
 import { PassBook, type PassStore, type StoredPass } from "./pass-book.ts";
 import { ed25519Signer, generateSigningKey } from "./signer.ts";
-import { Uplink, type UplinkState } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { UplinkState } from "./uplink-options.ts";
 import { MuxType, PASS_BYTES } from "./wire/index.ts";
 
 /** One scripted reaction per uplink attempt, in order: what the fake relay does after the host answers. */
