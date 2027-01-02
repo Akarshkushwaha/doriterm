@@ -485,6 +485,21 @@ describe("one connection per member", () => {
     expect(mesh.state.phase).toBe("open");
   });
 
+  it("shows that member also in a browser without iterator helpers, as Safari 17.4 is (#5922)", () => {
+    const helpers = Iterator.prototype;
+    const find = Object.getOwnPropertyDescriptor(helpers, "find");
+    if (find === undefined) throw new Error("this runtime has no iterator helpers to take away");
+    Reflect.deleteProperty(helpers, "find");
+    try {
+      const { mesh, made } = harness(settingsWith([member("a"), member("b")], "a"));
+      made[1]?.start();
+      made[0]?.fail();
+      expect(mesh.settings.hostId).toBe("b");
+    } finally {
+      Object.defineProperty(helpers, "find", find);
+    }
+  });
+
   it("keeps a start on the machine whose space or terminal the address names while a retry can bring it back (#2532)", () => {
     const { mesh, made } = harness(settingsWith([member("a"), member("b")], "a"), () => true);
     made[0]?.connecting();

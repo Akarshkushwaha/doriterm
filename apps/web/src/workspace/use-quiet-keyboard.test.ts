@@ -150,21 +150,15 @@ test("the wait ends when the page loses the focus, and only then, not on a field
   expect(quieted).toBe(1);
 });
 
-test("the wait needs no AbortSignal.any, which Firefox before 124 lacks (baseline Firefox 121)", () => {
-  const any = Reflect.get(AbortSignal, "any");
-  Reflect.deleteProperty(AbortSignal, "any");
-  try {
-    const terminal = pressed();
-    terminal.down(1, "touch");
-    let quieted = 0;
-    const abort = new AbortController();
-    whenPressEnds(terminal.view, terminal.held, () => quieted++, abort.signal);
-    abort.abort();
-    terminal.up(1, "touch");
-    expect(quieted).toBe(0);
-  } finally {
-    Object.defineProperty(AbortSignal, "any", { value: any, configurable: true, writable: true });
-  }
+test("a wait given up while the press is held never quiets, also once that press lifts", () => {
+  const terminal = pressed();
+  terminal.down(1, "touch");
+  let quieted = 0;
+  const abort = new AbortController();
+  whenPressEnds(terminal.view, terminal.held, () => quieted++, abort.signal);
+  abort.abort();
+  terminal.up(1, "touch");
+  expect(quieted).toBe(0);
 });
 
 test("a wait whose signal is already aborted never quiets, even when the held press then lifts (#2182)", () => {

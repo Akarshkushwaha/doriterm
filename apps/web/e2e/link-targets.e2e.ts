@@ -103,6 +103,40 @@ test("Settings, Links decides what Cmd/Ctrl+click on a web link does (#3091)", a
   await expect(menu).toHaveCount(0);
 });
 
+test("a link opens in a browser as old as the baseline (#5922)", async ({ page }) => {
+  // What Chrome 120 and Safari 17.4 lack of the features the app has called.
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(URL, "parse");
+    Reflect.deleteProperty(Set.prototype, "symmetricDifference");
+    Reflect.deleteProperty(Uint8Array.prototype, "toHex");
+    for (const name of [
+      "map",
+      "filter",
+      "find",
+      "some",
+      "every",
+      "toArray",
+      "flatMap",
+      "reduce",
+      "forEach",
+      "take",
+      "drop",
+    ])
+      Reflect.deleteProperty(Object.getPrototypeOf(Object.getPrototypeOf([].values())), name);
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await keepOpened(page);
+  await page.goto("/");
+  const terminal = await openNewTerminal(page);
+  await terminal.getByRole("textbox").focus();
+  await page.keyboard.type(`echo 'see ${URL_TEXT} now'`);
+  await page.keyboard.press("Enter");
+  await clickLink(page, terminal);
+  await expect.poll(() => opened(page)).toEqual([URL_TEXT]);
+  expect(errors).toEqual([]);
+});
+
 for (const { whose, own } of [
   { whose: "this computer", own: true },
   { whose: "another computer", own: false },

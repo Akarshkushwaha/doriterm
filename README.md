@@ -140,7 +140,7 @@ the window. A release build reaches your machines through the relay only. A deve
 (`bun run --cwd apps/web dev`) also offers "Loopback dev" in Settings > This device, with the token from
 `doriface-host --print-token`.
 
-Chrome or Edge 119, Safari 17.4 (iOS 17.4), or Firefox 121 and newer. An older browser gets an "Update your browser" screen
+Chrome or Edge 120, Safari 17.4 (iOS 17.4), or Firefox 124 and newer. An older browser gets an "Update your browser" screen
 naming what it lacks instead of the app (`apps/web/src/baseline.ts`).
 
 ### A host, on the machine with the terminals

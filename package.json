@@ -10,7 +10,7 @@
   ],
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && bun .github/scripts/check-browser-baseline.ts",
     "lint": "bun scripts/ci/require-bun.mjs && bun lint --no-script --deny-warnings && bun .github/scripts/lint-ratchet.ts",
     "lint:ratchet:update": "bun scripts/ci/require-bun.mjs && bun .github/scripts/lint-ratchet.ts --update",
     "fmt:check": "bun scripts/ci/require-bun.mjs && bun fmt --check",

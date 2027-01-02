@@ -30,10 +30,11 @@ import { PageFindBar } from "./page-find-bar.tsx";
 import type { EditHold } from "./page-handover.tsx";
 import { useMachinesContext } from "../roster/use-machines.ts";
 import { trackBrowserLoad } from "../telemetry/track.ts";
+import { parseUrl } from "../links/parse-url.ts";
 
 /** A sign-in often ends on an address with a code in it, and the layout can be read by every agent. */
 const withoutQuery = (url: string): string => {
-  const page = URL.parse(url);
+  const page = parseUrl(url);
   return page === null ? url : page.origin + page.pathname;
 };
 

@@ -38,6 +38,11 @@
         "no-restricted-properties": [
           "error",
           {
+            "object": "URL",
+            "property": "parse",
+            "message": "Use apps/web/src/links/parse-url.ts: the oldest supported browsers lack URL.parse (#5922)."
+          },
+          {
             "object": "globalThis",
             "property": "localStorage",
             "message": "Use apps/web/src/storage/guarded.ts (guardedLocalStorage, guardedSessionStorage, or browserStorage to see a refusal): direct storage access throws when storage is refused (#551)."

@@ -6,7 +6,8 @@ const DOMAIN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-
  * host is one plain domain name, so a policy built from it admits that one origin and nothing wider.
  */
 export function ingestOrigin(dsn: string): string {
-  const url = URL.parse(dsn);
+  // Not URL.parse: the oldest supported browsers lack it (#5922).
+  const url = URL.canParse(dsn) ? new URL(dsn) : null;
   if (url === null || url.protocol !== "https:" || !DOMAIN.test(url.hostname))
     throw new Error("a Sentry DSN must be an https URL on one domain name");
   return `https://${url.host}`;
