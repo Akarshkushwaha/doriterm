@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,9 @@ import { digitsOn, linkOn, pairInTerminal } from "./support/pair-terminal.ts";
 import { type RelayedHost, startRelayedHost, RELAYED_STOP_MS } from "./support/relayed-host.ts";
 import { within } from "./support/watch.ts";
 import { setUpOnce } from "./support/set-up-once.ts";
+
+// Each test starts programs of its own and waits for them up to 40 s: bun's 5 s would end it before its own waits can say why.
+setDefaultTimeout(60_000);
 
 const decoder = new TextDecoder();
 const mcpLine = (id: number, method: string, params: object = {}): Uint8Array =>
