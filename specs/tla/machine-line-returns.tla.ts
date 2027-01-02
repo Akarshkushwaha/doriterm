@@ -23,14 +23,12 @@ let key = 0;
 let told = false;
 /** What had waited was written although the core had not come to the viewer, and the page had heard of every break. */
 let intoTheGap = false;
-/** The repaint behind the first break was read only after the word of the second: the page takes it for the second's. */
-let late = false;
 
 const write = () => {
   key = live ? 2 : 3;
 };
 const release = () => {
-  if (up && !live && heard + 1 >= breaks * 2 && !late) intoTheGap = true;
+  if (up && !live && heard + 1 >= breaks * 2) intoTheGap = true;
   write();
 };
 /** The page opens a viewer of its own, on the present line, and reads no more of the old one. */
@@ -95,8 +93,8 @@ export const readsRepaint = () => {
   const second = sentences === 2 && repaint2 && repaints < 2;
   if (!first && !second) return;
   repaints = sentences;
-  if (first && heard >= 3) late = true;
-  if (!dead) return;
+  // A break the page has heard of and not read of: this repaint is an earlier one's.
+  if (!dead || sentences * 2 < heard) return;
   dead = false;
   repainted = true;
   if (key === 1 && !away) release();
@@ -110,5 +108,5 @@ export const answersAlone = () => {
 
 /** A key that went into a line that is gone is told of, or a sign of that break is still on its way. */
 export const aLostKeyIsTold = () => key !== 3 || told || heard + 1 < breaks * 2 || sentences < breaks;
-/** Once the line is there again, what waited for it is not lost for being early; late news of an old repaint aside. */
+/** Once the line is there again, what waited for it is not lost for being early. */
 export const whatWaitedIsNotWrittenTooEarly = () => !intoTheGap;

@@ -160,8 +160,8 @@ function rig(machine: string | undefined) {
     for (const { answer: question } of questions.splice(0)) question.reject(new Error("lost the line"));
     await settled();
   };
-  const line = (state: string): void => {
-    if (machine !== undefined) lines.heard(connection, [{ name: machine, state }]);
+  const line = (state: string, others: readonly { name: string; state: string }[] = []): void => {
+    if (machine !== undefined) lines.heard(connection, [{ name: machine, state }, ...others]);
   };
   return {
     held,
@@ -597,6 +597,53 @@ test("the repaint is there before machine.list says so: what waited goes to the 
   it.held.send("c");
   it.line("connected");
   expect(it.renewed).toHaveLength(1);
+});
+
+test("another machine's line changes meanwhile: the repaint of this one still counts (#5885)", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.line("connecting");
+  it.stream()?.prints(LOST);
+  it.stream()?.prints("\u0018\u001b[!p");
+  it.held.send("b");
+  it.line("connecting", [{ name: "c", state: "connecting" }]);
+  it.line("connected");
+  expect(it.renewed).toEqual([]);
+});
+
+test("the line breaks twice before the first repaint is read: that repaint is not taken for the second's (#5885)", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.line("connecting");
+  it.line("connected");
+  it.line("connecting");
+  it.held.send("b");
+  it.stream()?.prints(LOST);
+  it.stream()?.prints("\u0018\u001b[!p");
+  it.line("connected");
+  expect([it.renewed.length, it.took.length]).toEqual([1, 1]);
+});
+
+test("typed between two breaks' news: an earlier break's repaint does not let it go into the line that is gone (#5885)", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  for (const state of ["connecting", "connected", "connecting", "connected"]) it.line(state);
+  it.stream()?.prints(LOST);
+  it.held.send("b");
+  it.stream()?.prints("\u0018\u001b[!p");
+  expect(it.took).toHaveLength(1);
+  it.stream()?.prints(LOST);
+  it.stream()?.prints("\u0018\u001b[!p");
+  expect([it.held.held, it.renewed, it.took.map((each) => each.split(" ").at(-1))]).toEqual([false, [], ["a", "b"]]);
 });
 
 test("on the page's own computer those words are a program's output like any other", async () => {

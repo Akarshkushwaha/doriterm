@@ -72,6 +72,8 @@ export class MarkedInput {
 
   /** The stream the core has repainted since the machine's line broke: it is on the new line. */
   #repainted: Stream | null = null;
+  /** Breaks that machine.list told of and the terminal has not: a repaint read meanwhile is an earlier break's. */
+  #untold = 0;
 
   /** Looks again at a silence that was not believed. */
   #again: ReturnType<typeof setTimeout> | undefined;
@@ -108,6 +110,7 @@ export class MarkedInput {
   /** The machine's line is said to be down: a repaint from before says nothing of the next line. */
   lineDown(): void {
     this.#repainted = null;
+    this.#untold += 1;
   }
 
   /** Whether typed input can go now; if not, asks for what is missing. */
@@ -125,6 +128,7 @@ export class MarkedInput {
 
   /** A stream has opened: its output tells of the machine's line. */
   opened(stream: Stream, { go, doubt }: MarkedInputEvents): void {
+    this.#untold = 0;
     const here: Opened = {
       marks: new InputMarks(stream.channel),
       unanswered: [],
@@ -135,7 +139,11 @@ export class MarkedInput {
     stream.onData((bytes) => {
       const { machine } = this;
       const lost = machine === undefined ? null : reader.read(bytes, machine);
-      if (lost !== null) doubt();
+      if (lost !== null) {
+        doubt();
+        // The sentence can come first, and a break too short for machine.list leaves only that.
+        this.#untold = Math.max(-1, this.#untold - 1);
+      }
       if (lost === "last") {
         this.#dead = { stream, why: "lost" };
         this.#repainted = null;
@@ -145,7 +153,10 @@ export class MarkedInput {
         return;
       }
       here.heardAt = performance.now();
-      if (lost === "earlier" || (this.#dead?.stream === stream && this.#dead.why === "lost")) this.#repainted = stream;
+      const paints = lost === "earlier" || (this.#dead?.stream === stream && this.#dead.why === "lost");
+      // The repaint of an earlier break: the sentence of the last one is on its way, and its repaint behind it.
+      if (paints && this.#untold > 0) return;
+      if (paints) this.#repainted = stream;
       // Behind the sentence comes the repaint, over the new line; output alone does not say that a silent line goes on.
       if (this.#dead?.stream !== stream || (this.#dead.why !== "lost" && lost !== "earlier")) return;
       this.#dead = null;
