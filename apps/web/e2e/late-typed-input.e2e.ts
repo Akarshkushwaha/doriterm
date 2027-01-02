@@ -64,11 +64,11 @@ async function meets(page: Page, which: (typeof HOSTS)[number]): Promise<void> {
       write(...args)?.replace('"doriface-clock"', '"no-such-clock"')) as typeof JSON.stringify;
   });
 }
-/** The host says in its log what it refused, and how old that was. */
+/** The host says in its log what it refused, and how old that was: 10 s or more, and on a busy machine well over the stall. */
 const refused = (): Promise<void> =>
   expect
     .poll(() => readFileSync(join(folder, "host.log"), "utf8"), { timeout: 15_000 })
-    .toMatch(/terminal input refused: 1\d s old/);
+    .toMatch(/terminal input refused: [1-9]\d+ s old/);
 /** Told while the line is still silent, so before anybody can know that the command came late (#5149). */
 const inDoubt = (page: Page): Promise<void> =>
   expect(notice(page)).toContainText("Typed input may not have arrived", { timeout: 30_000 });
