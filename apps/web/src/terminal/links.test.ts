@@ -210,3 +210,12 @@ test("a particle right behind an address is not part of it; Korean in the addres
   ])
     expect(urls(`${url} 입니다`)).toEqual([url]);
 });
+
+test("a long run of particles that ends in none costs no time", () => {
+  const url = `https://example.com/a${"이나".repeat(26)}힣`;
+  const started = performance.now();
+  expect(urls(url)).toEqual([url]);
+  // Well under a millisecond; with a particle that two others spell as well, 4 s.
+  expect(performance.now() - started).toBeLessThan(1000);
+  expect(urls("https://example.com/a이나")).toEqual(["https://example.com/a"]);
+});

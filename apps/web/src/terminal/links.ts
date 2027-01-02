@@ -42,9 +42,10 @@ function trimEnd(url: string): string {
 /**
  * Korean writes its particles onto the word before them (`https://example.com/a에서`). An address may hold Korean itself
  * (`/wiki/한국`, `/2024년`) and cannot be looked up, so only particles straight after a Latin letter or a digit are cut.
+ * None of them is made of others (이나 is 이 and 나): a text read in two ways would take twice as long with each more.
  */
 const PARTICLES =
-  /(?<=[A-Za-z0-9])(?:에서|에게|에|의|은|는|이|가|을|를|으로|로|와|과|도|만|까지|부터|처럼|보다|라고|라는|입니다|이에요|예요|이고|이며|인데|이나|나)+$/u;
+  /(?<=[A-Za-z0-9])(?:에서|에게|에|의|은|는|이|가|을|를|으로|로|와|과|도|만|까지|부터|처럼|보다|라고|라는|입니다|이에요|예요|이고|이며|인데|나)+$/u;
 
 export interface TextSpan {
   readonly start: number;
