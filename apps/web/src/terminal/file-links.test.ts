@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { confirmed, FileChecks, fromFolder } from "./file-links.ts";
-import type { TerminalLink } from "./links.ts";
+import { type CellSource, linkAt, type TerminalLink } from "./links.ts";
 
 test("a relative path is taken from the working folder, with . and .. resolved", () => {
   expect(fromFolder("src/deploy.ts", "/repo")).toBe("/repo/src/deploy.ts");
@@ -78,6 +78,16 @@ describe("FileChecks", () => {
 
 const files = (exist: readonly string[]) => new FileChecks(async (path) => exist.includes(path));
 
+const line = (text: string): CellSource => ({
+  getScrollbackCount: () => 0,
+  getRows: () => 1,
+  getCols: () => text.length,
+  getCell: (_row, col) => ({ char: text.codePointAt(col) ?? 32 }),
+  getScrollbackCell: () => ({ char: 32 }),
+  getScrollbackLineLen: () => 0,
+});
+const linkIn = (text: string, on: string) => linkAt(line(text), { row: 0, col: text.indexOf(on) });
+
 describe("confirmed", () => {
   const relative: TerminalLink = {
     href: null,
@@ -101,6 +111,44 @@ describe("confirmed", () => {
     expect(await confirmed(relative, "/repo", checks)).toBeNull();
     expect(confirmed(relative, "/repo", checks)).toBeNull();
     expect(confirmed(relative, null, checks)).toBeNull();
+  });
+
+  describe("with Korean right behind it", () => {
+    test.each([
+      ["/tmp/report.md에도", "/tmp/report.md"],
+      ["/tmp/보고서.md를", "/tmp/보고서.md"],
+      ["/tmp/보고서는", "/tmp/보고서"],
+      ["~/문서/메모", "~/문서/메모"],
+      ["src/app.ts에서", "/repo/src/app.ts"],
+    ])("%s opens the file that is there", async (text, file) => {
+      const checks = files([file]);
+      const link = linkIn(text, "/");
+      const opened = await confirmed(link, "/repo", checks);
+      expect(opened).toMatchObject({ path: file, relative: false });
+      expect(opened?.runs).toEqual([{ row: 0, start: 0, end: opened?.text.length ?? -1 }]);
+      // Known now, so it comes at once: the hover draws only what needs no more asking.
+      expect(confirmed(link, "/repo", checks)).toMatchObject({ path: file });
+    });
+
+    test("a file whose name really ends so wins over the shorter one", async () => {
+      const both = files(["/tmp/report.md에도", "/tmp/report.md"]);
+      expect(await confirmed(linkIn("/tmp/report.md에도", "r"), null, both)).toMatchObject({
+        path: "/tmp/report.md에도",
+      });
+    });
+
+    test("no file, no link; and a pointer on the particle opens nothing", async () => {
+      expect(await confirmed(linkIn("/tmp/report.md에도", "r"), null, files([]))).toBeNull();
+      expect(await confirmed(linkIn("/tmp/report.md에도", "에"), null, files(["/tmp/report.md"]))).toBeNull();
+    });
+
+    test("an unanswered check does not open the shorter path", async () => {
+      const checks = new FileChecks(async (path) => {
+        if (path.endsWith("에도")) throw new Error("away");
+        return true;
+      });
+      expect(await confirmed(linkIn("/tmp/report.md에도", "r"), null, checks)).toBeNull();
+    });
   });
 
   test("absolute paths and URLs pass as found, with nothing asked", () => {

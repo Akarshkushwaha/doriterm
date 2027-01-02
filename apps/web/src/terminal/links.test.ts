@@ -197,3 +197,16 @@ describe("links after characters outside the basic plane", () => {
     }
   });
 });
+
+const urls = (text: string) => urlsIn(text).map((span) => span.url);
+
+test("a particle right behind an address is not part of it; Korean in the address is", () => {
+  for (const particle of ["에도", "를", "은", "는", "입니다.", "에서"])
+    expect(urls(`https://example.com/a${particle}`)).toEqual(["https://example.com/a"]);
+  for (const url of [
+    "https://ko.wikipedia.org/wiki/한국",
+    "https://example.com/2024년",
+    "https://example.com/문서/a.html",
+  ])
+    expect(urls(`${url} 입니다`)).toEqual([url]);
+});

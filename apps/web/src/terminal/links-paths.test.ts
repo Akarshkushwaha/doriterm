@@ -38,6 +38,36 @@ describe("pathsIn", () => {
   });
 });
 
+const readings = (text: string) => pathsIn(text).map((span) => span.readings);
+
+describe("pathsIn with Korean right behind a path", () => {
+  test.each(["에도", "를", "은", "는", "입니다", "에서부터입니다"])(
+    "after an extension %s is the name or not, whole",
+    (ending) => {
+      expect(readings(`보고서는 /tmp/report.md${ending} 있습니다.`)).toEqual([
+        [`/tmp/report.md${ending}`, "/tmp/report.md"],
+      ]);
+      expect(readings(`src/app.ts${ending}`)).toEqual([[`src/app.ts${ending}`, "src/app.ts"]]);
+    },
+  );
+
+  test("a Korean name is shortened a letter at a time, at most seven times", () => {
+    expect(readings("/tmp/보고서에도")).toEqual([
+      ["/tmp/보고서에도", "/tmp/보고서에", "/tmp/보고서", "/tmp/보고", "/tmp/보"],
+    ]);
+    expect(readings(`/tmp/${"가".repeat(40)}`)[0]).toHaveLength(8);
+  });
+
+  test("a path that ends in no Korean, or names a line, has one reading", () => {
+    expect(readings("~/문서/보고서.md /tmp/a.ts:12에서")).toEqual([undefined, undefined]);
+    expect(found("~/문서/보고서.md")).toEqual([{ url: "~/문서/보고서.md", line: undefined, relative: false }]);
+  });
+
+  test("a folder is no reading", () => {
+    expect(readings("/tmp/reports/에도")).toEqual([["/tmp/reports/에도", "/tmp/reports/에"]]);
+  });
+});
+
 const core = (text: string): CellSource => ({
   getScrollbackCount: () => 0,
   getRows: () => 1,
