@@ -8,6 +8,6 @@
     "emitDeclarationOnly": false,
     "noEmit": true
   },
-  "include": ["src/main.tsx", "tsconfig.baseline.d.ts"],
+  "include": ["src/main.tsx", "src/sw.ts", "tsconfig.baseline.d.ts"],
   "references": []
 }
