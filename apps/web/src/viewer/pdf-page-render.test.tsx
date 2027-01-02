@@ -121,6 +121,8 @@ interface FakePageHandles {
   readonly getPageCalls: number[];
   readonly renderScales: number[];
   readonly offscreenCanvases: HTMLCanvasElement[];
+  /** Settles with the first page that starts to draw. */
+  readonly renderStarted: Promise<void>;
   readonly cancelCount: () => number;
   readonly textCancelCount: () => number;
   readonly cleanupCount: () => number;
@@ -132,6 +134,7 @@ function createFakePdf(text = "Hello selectable PDF"): FakePageHandles {
   const getPageCalls: number[] = [];
   const renderScales: number[] = [];
   const offscreenCanvases: HTMLCanvasElement[] = [];
+  const started = Promise.withResolvers<void>();
   let cancels = 0;
   let textCancels = 0;
   let cleanups = 0;
@@ -160,6 +163,7 @@ function createFakePdf(text = "Hello selectable PDF"): FakePageHandles {
       readonly viewport: { readonly scale: number };
     }) {
       offscreenCanvases.push(canvas);
+      started.resolve();
       renderScales.push(viewport.scale);
       const deferred = nextDeferred;
       nextDeferred = null;
@@ -230,6 +234,7 @@ function createFakePdf(text = "Hello selectable PDF"): FakePageHandles {
     getPageCalls,
     renderScales,
     offscreenCanvases,
+    renderStarted: started.promise,
     cancelCount: () => cancels,
     textCancelCount: () => textCancels,
     cleanupCount: () => cleanups,
@@ -301,6 +306,11 @@ test("PdfPage gates rasterization with IntersectionObserver, frees offscreen can
     expect(fake.offscreenCanvases[0]?.width).toBe(0);
     expect(fake.offscreenCanvases[0]?.height).toBe(0);
     expect(layer.textContent).toContain("Hello selectable PDF");
+    const range = document.createRange();
+    range.selectNodeContents(layer);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range);
+    expect(getSelection()?.toString()).toContain("Hello selectable PDF");
 
     // Leaving viewport evicts the visible canvas and calls page.cleanup(), preserving placeholder box.
     await act(async () => {
@@ -351,6 +361,9 @@ test("PdfPage cancels in-flight render and text layer and zeroes offscreen canva
     fake.setNextTextDeferred();
     await act(async () => {
       observer.emit(sheet, true);
+    });
+    await act(async () => {
+      await fake.renderStarted;
     });
     expect(fake.offscreenCanvases.length).toBe(1);
     expect(fake.offscreenCanvases[0]?.width).toBe(200);

@@ -157,6 +157,8 @@ export default function MarkdownView({
   const read = useEffectEvent(readImage);
   useEffect(() => {
     let current = true;
+    // An error is about the text it came from, not about the new one.
+    setRendered((before) => (before.phase === "failed" ? { phase: "rendering" } : before));
     const run = async () => {
       const renderedHtml = await render(text);
       if (current) setRendered({ phase: "done", html: renderedHtml });

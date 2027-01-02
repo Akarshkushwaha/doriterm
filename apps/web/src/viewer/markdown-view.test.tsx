@@ -210,3 +210,40 @@ test("MarkdownView shows an error instead of hanging on Rendering when renderMar
     container.remove();
   }
 });
+
+const noImage = async (): Promise<null> => null;
+
+test("MarkdownView drops an error as soon as new text is rendered, and keeps a page it has until the next one is ready", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const gates = new Map<string, PromiseWithResolvers<string>>();
+  const gate = (text: string): PromiseWithResolvers<string> => {
+    const made = gates.get(text) ?? Promise.withResolvers<string>();
+    gates.set(text, made);
+    return made;
+  };
+  const render = (text: string): Promise<string> => gate(text).promise;
+  const show = (text: string) =>
+    act(async () =>
+      root.render(<MarkdownView path="/repo/README.md" text={text} readImage={noImage} render={render} />),
+    );
+  try {
+    await show("one");
+    await act(async () => gate("one").reject(new Error("no")));
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+
+    await show("two");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    await act(async () => gate("two").resolve("<p>second</p>"));
+    expect(container.textContent).toContain("second");
+
+    await show("three");
+    expect(container.textContent).toContain("second");
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
