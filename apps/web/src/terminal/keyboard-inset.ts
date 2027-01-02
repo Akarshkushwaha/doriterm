@@ -26,6 +26,8 @@ export function keyboardInset(layoutHeight: number, viewport: ViewportBox): numb
  * which shrinks the viewport by its scale: so it decides whether the keyboard is up.
  */
 export function keyboardHeight(layoutHeight: number, viewport: ViewportBox): number {
+  // A page that is not active has a viewport of no height at scale 0: that is no keyboard.
+  if (viewport.scale === 0) return 0;
   return Math.max(0, Math.round(layoutHeight - viewport.height * viewport.scale));
 }
 

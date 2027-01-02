@@ -86,9 +86,16 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
     const fallbackCopy = (text: string): void => {
       if (typeof document.execCommand !== "function") return;
       pending = text;
-      document.execCommand("copy");
-      const taken = pending === undefined;
-      pending = undefined;
+      let taken = false;
+      try {
+        document.execCommand("copy");
+        taken = pending === undefined;
+      } catch {
+        // A browser that throws here gets the text from the field below.
+      } finally {
+        // Left behind, it would replace what the next copy puts on the clipboard.
+        pending = undefined;
+      }
       if (taken || document.body === null) return;
       const prev = document.activeElement;
       const area = document.createElement("textarea");

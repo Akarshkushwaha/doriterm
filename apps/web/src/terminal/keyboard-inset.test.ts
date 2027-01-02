@@ -72,6 +72,7 @@ test("a pan by the keyboard's height zeroes the inset but not the keyboard's hei
 
 test("a pinch zoom is no keyboard's height either", () => {
   expect(keyboardHeight(844, { height: 422, offsetTop: 0, pageTop: 0, scale: 2 })).toBe(0);
+  expect(keyboardHeight(844, { height: 0, offsetTop: 0, pageTop: 0, scale: 0 })).toBe(0);
 });
 
 async function mountKeyboard(layoutHeight: number) {

@@ -332,4 +332,40 @@ describe("useFocusAfterSelect copy handling", () => {
       await cleanup();
     }
   });
+
+  test("a browser that throws on the first copy gets the text from the field, and the next copy is left alone", async () => {
+    const { termInput, dialogInput, cleanup } = await mountTerminal("throwing text");
+    const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const realExecCommand = Object.getOwnPropertyDescriptor(document, "execCommand");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    let calls = 0;
+    let copied = "";
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: () => {
+        calls += 1;
+        if (calls === 1) throw new Error("not allowed here");
+        if (document.activeElement instanceof HTMLTextAreaElement) copied = document.activeElement.value;
+        return true;
+      },
+    });
+    try {
+      termInput.focus();
+      const key = { key: "c", code: "KeyC", metaKey: true, bubbles: true, cancelable: true };
+      termInput.dispatchEvent(new KeyboardEvent("keydown", key));
+      expect(copied).toBe("throwing text");
+
+      dialogInput.focus();
+      const clipboardData = { setData: () => undefined };
+      const next = Object.assign(new Event("copy", { bubbles: true, cancelable: true }), { clipboardData });
+      dialogInput.dispatchEvent(next);
+      expect(next.defaultPrevented).toBe(false);
+    } finally {
+      if (realClipboard !== undefined) Object.defineProperty(navigator, "clipboard", realClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+      if (realExecCommand !== undefined) Object.defineProperty(document, "execCommand", realExecCommand);
+      else Reflect.deleteProperty(document, "execCommand");
+      await cleanup();
+    }
+  });
 });
