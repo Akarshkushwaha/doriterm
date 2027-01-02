@@ -1,4 +1,4 @@
-import { DialogPanel } from "@doriface/ui";
+import { ConfirmDialog, DialogPanel } from "@doriface/ui";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { act } from "react";
@@ -58,13 +58,14 @@ describe("PasteDialog", () => {
     const fullText = Array.from({ length: 200 }, (_, i) => `command_${i + 1}_${"x".repeat(80)}`).join("\n");
     const pasted: string[] = [];
     let cancelled = 0;
-    const dialog = PasteDialog({
+    const question = PasteDialog({
       paste: { text: fullText },
       onPaste: (text) => pasted.push(text),
       onCancel: () => {
         cancelled += 1;
       },
     });
+    const dialog = ConfirmDialog(question.props);
     expect(dialog.props.open).toBe(true);
     expect(dialog.props.title).toBe("Paste 200 lines?");
 
