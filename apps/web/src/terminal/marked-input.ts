@@ -40,6 +40,8 @@ export interface MarkedInputEvents {
 
 /** A line taken for dead is asked this often while something waits for it. */
 const DEAD_ASK_MS = 1_000;
+/** The machine that answers again is back; the core's own repaint of its viewer may still be on the way for this long. */
+const REPAINT_MS = 1_000;
 /** A host may keep input this long behind a Ctrl+C before it refuses it, while the core answers past it. */
 const REFUSED_WITHIN_MS = 2_000;
 const encoder = new TextEncoder();
@@ -66,7 +68,7 @@ export class MarkedInput {
    * The stream whose line to the machine broke or fell silent: what goes into it is lost. No single answer may decide
    * whether that ever ends, so whoever wants to type into it asks again ({@link ready}).
    */
-  #dead: { readonly stream: Stream; readonly why: "lost" | "silent" } | null = null;
+  #dead: { readonly stream: Stream; readonly why: "lost" | "silent"; answeredAt?: number } | null = null;
 
   /** Looks again at a silence that was not believed. */
   #again: ReturnType<typeof setTimeout> | undefined;
@@ -124,7 +126,7 @@ export class MarkedInput {
       if (lost === "last") {
         this.#dead = { stream, why: "lost" };
         // The core reattaches the viewer and repaints. When a program has printed the sentence no repaint comes: then the
-        // machine's answer ends the wait, with a new viewer.
+        // machine's answer ends the wait, a while after it, with a new viewer.
         this.#askDead();
         return;
       }
@@ -224,10 +226,16 @@ export class MarkedInput {
     const own = this.machine === undefined;
     clearTimeout(this.#again);
     if (news === "answered") {
-      const dead = this.#dead?.stream;
-      if (dead === undefined) return;
-      this.#dead = null;
-      if (dead === stream) (own ? go : renew)();
+      const dead = this.#dead;
+      if (dead === null) return;
+      const over = (): void => {
+        if (this.#dead !== dead) return;
+        this.#dead = null;
+        if (dead.stream === this.#stream()) (own ? go : renew)();
+      };
+      if (dead.why === "silent") return over();
+      dead.answeredAt ??= performance.now();
+      this.#again = setTimeout(over, dead.answeredAt + REPAINT_MS - performance.now());
       return;
     }
     if (news === "silent") {

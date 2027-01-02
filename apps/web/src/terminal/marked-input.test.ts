@@ -560,6 +560,21 @@ for (const [core, lost] of [
   });
 }
 
+test("the machine answers over its new line before the repaint does: the viewer the core keeps is not given up (#5885)", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.stream()?.prints(LOST);
+  it.held.send("b");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(900);
+  it.stream()?.prints("\u0018\u001b[!p");
+  jest.advanceTimersByTime(5 * S);
+  expect([it.renewed, it.took.map((each) => each.split(" ").at(-1))]).toEqual([[], ["a", "b"]]);
+});
+
 test("on the page's own computer those words are a program's output like any other", async () => {
   const it = rig(undefined);
   it.held.send("a");
@@ -592,7 +607,7 @@ for (const [core, lost] of [
   ["0.1.23", LOST],
   ["0.1.22", LOST_BEFORE_23],
 ] as const) {
-  test(`a program prints the core's own sentence: what is typed next is not lost, but goes once the machine answers (core ${core})`, async () => {
+  test(`a program prints the core's own sentence: what is typed next is not lost, but goes a second after the machine's answer (core ${core})`, async () => {
     const it = rig("b");
     it.held.send("a");
     await it.answer(near, far);
@@ -602,6 +617,7 @@ for (const [core, lost] of [
     it.held.send("b");
     expect([it.held.held, it.took.length]).toEqual([false, 1]);
     await it.answer(near, far);
+    jest.advanceTimersByTime(1 * S);
     expect(it.renewed).toHaveLength(1);
     it.opened();
     await it.answer(near, far);
