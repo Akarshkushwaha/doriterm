@@ -8,13 +8,14 @@ import { runParamsFor, type StartSpace, templateRun } from "./new-terminal.ts";
 import { PICKED, type Showing } from "./showing.ts";
 import type { PaneTarget } from "./tab-layout.ts";
 import { chainedSplit, SplitChain } from "./split-chain.ts";
+import { useAdoptLoose } from "./use-adopt-loose.ts";
 import { useClosedElsewhere } from "./use-closed-elsewhere.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { ListedSpace } from "../layout/listed-space.ts";
 
-/** New terminals and splits share one placement queue and the keyboard catcher. */
+/** New terminals and splits share one placement queue and the keyboard catcher; what nobody here starts is adopted. */
 export function useWorkspaceLaunch(
-  { connection, roster, layout, linkUp, narrow, lines, typeAhead }: WorkspaceState,
+  { connection, fed, roster, layouts, layout, linkUp, narrow, lines, typeAhead, failed }: WorkspaceState,
   { phone, showOnPhone, phoneOpen }: WorkspaceRoute,
 ) {
   const { terminals, refresh } = roster;
@@ -38,6 +39,7 @@ export function useWorkspaceLaunch(
     layout.yieldKeyboard,
     phone.moves,
   );
+  useAdoptLoose(connection, layouts, fed.loaded ? terminals : null, runs.opening, failed);
   const [splits] = useState(() => new SplitChain());
   // A split key reads focus from the last render; the chain hands a landed split's pane on until this render shows it.
   const shownTab = layout.active?.key;

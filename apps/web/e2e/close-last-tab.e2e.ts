@@ -3,6 +3,7 @@ import { expect, openNewTerminal, terminalCount, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
 import { holdRunAnswer } from "./run-answer.ts";
 import { pressShortcut } from "./platform-keys.ts";
+import { seedSpaces } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
 
 test.use({ serviceWorkers: "block" });
@@ -70,26 +71,31 @@ test("closing the only tab asks Close space?, ends its shell and empties the wor
   await expect(api).toHaveCount(1);
 });
 
-test("a close pressed while an adoption of the unplaced terminal is being written still asks Close space? once it is placed (#2913)", async ({
+test("a close pressed before another device gives the unplaced terminal a tab asks Close space? once it is placed, and the late answer changes nothing (#2913)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const link = await routeHcSocket(page);
   await page.goto("/");
-  // As on a host slower than adoption's grace: the run's answer is held past it, so adoption writes the terminal a tab
-  // (held, shown once saved) before the close key is pressed; the run's own placement is then written behind it.
+  // This page leaves a terminal it is starting alone until the run is answered (#5817). Another device does not know
+  // about that start and gives the terminal a tab after adoption's grace: the run's own placement then finds it placed.
   const answering = holdRunAnswer(link);
-  const writing = link.hold("doc.set");
-  await openNewTerminal(page);
+  const terminal = await openNewTerminal(page);
+  const address = (await terminal.getAttribute("data-terminal")) ?? "";
   const running = (await terminalCount(page)).before;
-  await expect
-    .poll(() => link.sent().some((frame) => frame.includes('"method":"doc.set"')), { timeout: 20_000 })
-    .toBe(true);
   await pressShortcut(page, "pane.close");
-  answering();
-  writing();
+  const close = page.getByRole("tablist", { name: "Tabs" }).getByRole("button", { name: /^Close / });
+  await expect(close).toHaveAttribute("aria-busy", "true");
+  seedSpaces([
+    { id: "spc-else", name: "elsewhere", folder: "/tmp", tabs: [{ id: "tb-else", name: "", terminal: address }] },
+  ]);
   const ask = page.getByRole("dialog", { name: "Close space?" });
   await expect(ask).toContainText(/\u2014 1 tab, 1 terminal/);
+  answering();
+  const run = link.sent().findLast((frame) => frame.includes('"method":"terminal.run"')) ?? "";
+  const id = /"id":(\d+)/.exec(run)?.[1] ?? "no run";
+  await expect.poll(() => link.received().some((frame) => frame.includes(`{"id":${id},`))).toBe(true);
+  await expect(ask).toHaveCount(1);
   await ask.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("contentinfo")).toContainText(`${running - 1} terminal`, { timeout: 15_000 });
   await expect(page.getByRole("tab")).toHaveCount(0);

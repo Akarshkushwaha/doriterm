@@ -51,11 +51,19 @@ async function open(answers: (() => Promise<boolean>)[]) {
   const layouts: readonly MachineLayout[] = [
     { machine: null, machineId: null, doc: { spaces: [] }, loaded: true, readOnly: null, edit },
   ];
-  function Page({ terminals }: { readonly terminals: readonly Terminal[] }) {
-    useAdoptLoose(connection, layouts, terminals, failed);
+  interface PageProps {
+    readonly terminals: readonly Terminal[];
+    readonly starting: (address: string) => boolean;
+  }
+  function Page({ terminals, starting }: PageProps) {
+    useAdoptLoose(connection, layouts, terminals, starting, failed);
     return null;
   }
-  const show = (terminals: readonly Terminal[]) => act(async () => root.render(createElement(Page, { terminals })));
+  /** The page with these terminals, of which it is starting `started` itself and has no answer yet. */
+  const show = (terminals: readonly Terminal[], started: readonly string[] = []) => {
+    const now = new Set(started);
+    return act(async () => root.render(createElement(Page, { terminals, starting: (address) => now.has(address) })));
+  };
   await show([]);
   return { show, writes: () => writes, failures };
 }
@@ -77,4 +85,16 @@ test("an adoption the host refused is tried again, with nothing else happening",
   expect(failures).toEqual(["busy"]);
   await wait(ADOPT_GRACE_MS);
   expect(writes()).toBe(2);
+});
+
+test("a terminal this page is starting is not adopted however late its answer comes, and is once the start is over without a place (#5817)", async () => {
+  const { show, writes } = await open([]);
+  await show([terminal("t1")], ["t1"]);
+  await wait(ADOPT_GRACE_MS * 4);
+  expect(writes()).toBe(0);
+  await show([terminal("t1")]);
+  await wait(ADOPT_GRACE_MS - 1);
+  expect(writes()).toBe(0);
+  await wait(1);
+  expect(writes()).toBe(1);
 });
