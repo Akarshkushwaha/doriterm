@@ -12,6 +12,8 @@
 
 - The row of keys under a terminal has Shift+Tab (`⇧tab`) from the start, right after `tab`: coding agents change their effort
   and mode with it. A row you arranged yourself stays as it is. (#5901)
+- When the keyboard slides up or the browser's bar moves, the program in the terminal now hears only the size it ends at, not
+  every step. Agents such as omo leave fewer pieces of an older screen in the history. (#5902)
 
 ### Web and phone
 
@@ -58,7 +60,7 @@
 
 Update all your computers; a host before v0.1.157 does not refuse late input and may not show a notice for late pasted lines.
 
-- On a phone, when the screen changes its size quickly while omo is writing, for example as you fold it, pieces of omo's old input line and status lines can stay further up in the terminal's history. What is on the screen now is right. The cause is in omo and is being worked on. (#5902)
+- On a phone, when you open a terminal that is also open on a computer while omo is writing, lines of its answer can stand twice further up in the terminal's history. With an app version before v0.1.195, pieces of its old input line can stay there, too. What is on the screen now is right. The cause is in omo and is being worked on. (#5902)
 
 ## v0.1.194 - 2027-01-02
 
