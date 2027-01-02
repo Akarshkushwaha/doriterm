@@ -29,6 +29,7 @@ import { useSkillUpdateNotice } from "./skill-update-toast.ts";
 import { useTodoProgress } from "./todo-progress.ts";
 import { phoneTabTitle, tabName, type Session } from "./model.ts";
 import { useComingMachines } from "../mesh/coming.ts";
+import { useAdoptLoose } from "./use-adopt-loose.ts";
 import { orderNotSaved } from "./machine-order.ts";
 import { useMachineOrder } from "./use-machine-order.ts";
 import { useTerminals } from "./use-terminals.ts";
@@ -137,6 +138,7 @@ export function useWorkspaceState(connection: HcConnection) {
     return found !== null && !found.tab.transient;
   });
   const drops = useDropOnce(terminals, layout.dropPane, inDocument);
+  useAdoptLoose(connection, layouts, fed.loaded ? terminals : null, failed);
   const narrow = useWorkspaceCompact();
   const ids = useMemo(() => machineIds(views, connection.hello.core.id), [views, connection.hello.core.id]);
   // Whatever starts a terminal asks the line it needs, never a layout: a reachable machine whose layout takes no edits

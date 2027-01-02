@@ -13,8 +13,7 @@ import type { MachineLayout } from "../layout/use-layout-docs.ts";
  * terminals (`terminals` null until then), each look at a machine whose layout is loaded and takes edits adopts what
  * `stepAdoption` says is due. A machine's first look adopts everything at once; a terminal that starts later (by
  * `hc run`, an agent, another device) is adopted a grace after it was first seen in no tab, so whoever started it
- * places it first. A terminal this page is starting itself (`starting`) is left out until its start has settled: on a busy disk the
- * answer can take longer than the grace, and a split adopted before it ended up in a space of its own (#5817). A refused write is said by `failed` the first time and tried again after a wait that grows with
+ * places it first. A refused write is said by `failed` the first time and tried again after a wait that grows with
  * each refusal (`refused`), and on the next connection. The adoption shows
  * once saved: another device adopts the same terminals under other ids, and whichever write the host takes is the one
  * every device lists (#1572).
@@ -23,7 +22,6 @@ export function useAdoptLoose(
   connection: HcConnection,
   layouts: readonly MachineLayout[],
   terminals: readonly Terminal[] | null,
-  starting: (address: string) => boolean,
   failed: (message: string) => void,
 ): void {
   const looks = useRef(new Map<string, Look>());
@@ -40,7 +38,7 @@ export function useAdoptLoose(
       if (!layout.loaded || layout.readOnly !== null) continue;
       const key = layout.machineId ?? "";
       const own = terminals.filter((terminal) => (machineOf(terminal.address) ?? null) === layout.machine);
-      const loose = looseTerminals(layout.doc, own, elsewhere).filter((terminal) => !starting(terminal.address));
+      const loose = looseTerminals(layout.doc, own, elsewhere);
       const step = stepAdoption(
         looks.current.get(key),
         loose.map((terminal) => terminal.address),
@@ -65,5 +63,5 @@ export function useAdoptLoose(
     // No feed event may come before a waiting terminal is due, so the look is repeated then.
     const timer = setTimeout(() => lookAgain((count) => count + 1), Math.max(0, Math.min(...wakes) - Date.now()));
     return () => clearTimeout(timer);
-  }, [connection, failed, layouts, looked, starting, terminals]);
+  }, [connection, failed, layouts, looked, terminals]);
 }

@@ -18,9 +18,10 @@ test("closing the only tab asks Close space?, ends its shell and empties the wor
   await page.setViewportSize({ width: 1440, height: 900 });
   const link = await routeHcSocket(page);
   await page.goto("/");
-  // The run's answer is held while the terminal opens, as a busy disk holds it back (#2911, #2913), and so are layout
-  // writes. The terminal has its tab in a space all the same, since the feed lists it (#5906): the close key waits for
-  // neither of them.
+  // The run's answer is held while the terminal opens, as a loaded host is slow to give it (#2911, #2913). The terminal
+  // is listed and shown before that answer, but only the answer places its tab in a space. Layout writes are held too,
+  // which keeps adoption's (shown once saved) off the screen however slow the host: the close key is pressed while the
+  // tab is still the terminal shown alone, in no space, and the close waits for that tab to be placed.
   const answering = holdRunAnswer(link);
   const writing = link.hold("doc.set");
   const terminal = await openNewTerminal(page);
@@ -32,10 +33,15 @@ test("closing the only tab asks Close space?, ends its shell and empties the wor
   // The pane close key: Cmd+Shift+W on macOS (herdr-app's), Ctrl+Shift+X elsewhere. The tab's only pane closes as its tab, and a space's last tab takes the
   // space with it, so it asks first, as herdr-app's space.close (#466 ruling D).
   await pressShortcut(page, "pane.close");
-  const ask = page.getByRole("dialog", { name: "Close space?" });
-  await expect(ask).toContainText(/\u2014 1 tab, 1 terminal/);
+  // The close is taken and waits for the tab to be placed: the tab's close button says so.
+  await expect(page.getByRole("tablist", { name: "Tabs" }).getByRole("button", { name: /^Close / })).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
   answering();
   writing();
+  const ask = page.getByRole("dialog", { name: "Close space?" });
+  await expect(ask).toContainText(/\u2014 1 tab, 1 terminal/);
   await ask.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("contentinfo")).toContainText(`${running - 1} terminal`, { timeout: 15_000 });
   await expect(tabs).toHaveCount(0);
