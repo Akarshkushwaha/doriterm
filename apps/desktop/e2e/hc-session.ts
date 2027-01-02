@@ -122,7 +122,8 @@ export function scratchHcSession(hc = process.env["HC_BIN"]): {
     if (!replies.some((reply) => reply.kind === "success" && reply.id === 2))
       throw new Error(`server.stop got no success reply from the scratch core\n${seen()}`);
     await waitForCoreExit(pid);
-    rmSync(dir, { recursive: true, force: true });
+    // A host that is still closing can write into its state meanwhile, and a folder that has filled again is not removed.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   };
   return { env, dispose };
 }
