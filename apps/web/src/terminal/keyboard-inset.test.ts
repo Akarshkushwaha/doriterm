@@ -164,7 +164,7 @@ describe("useSoftKeyboard blur protection", () => {
       expect(rig.state().up).toBe(true);
       expect(document.activeElement).toBe(rig.textarea);
 
-      // User pinch-zooms: visualViewport.scale changes to 2, keyboardHeight() returns 0.
+      // User pinch-zooms: the viewport halves as its scale doubles, and the keyboard is as tall as before.
       await rig.resize({ height: 254, scale: 2 });
       expect(rig.state().up).toBe(true);
       expect(document.activeElement).toBe(rig.textarea);
@@ -173,6 +173,15 @@ describe("useSoftKeyboard blur protection", () => {
       await rig.resize({ height: 508, scale: 1 });
       expect(rig.state().up).toBe(true);
       expect(document.activeElement).toBe(rig.textarea);
+
+      // The same zoomed in: the keyboard put away is gone, and the terminal blurs.
+      await rig.resize({ height: 254, scale: 2 });
+      await rig.resize({ height: 422, scale: 2 });
+      expect(rig.state().up).toBe(false);
+      expect(document.activeElement).not.toBe(rig.textarea);
+      rig.textarea.focus();
+      await rig.resize({ height: 508, scale: 1 });
+      expect(rig.state().up).toBe(true);
 
       // User dismisses the soft keyboard at scale 1: now the terminal blurs cleanly.
       await rig.resize({ height: 844, scale: 1 });

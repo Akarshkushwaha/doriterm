@@ -1,4 +1,4 @@
-const LATIN_LETTER = /^[a-z]$/i;
+const LATIN_LETTER = /^\p{Script=Latin}$/u;
 
 /**
  * Logical `c` first so non-QWERTY Latin layouts (Dvorak, Colemak) follow their own C key without treating another

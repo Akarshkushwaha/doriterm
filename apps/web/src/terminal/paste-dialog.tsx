@@ -18,44 +18,20 @@ export function countPasteLines(text: string): number {
   return lines;
 }
 
-export function previewPaste(text: string): string {
-  const totalLines = countPasteLines(text);
-  let cut = text.length;
-  let newlinesBeforeCut = 0;
-  let truncatedByLines = false;
-  for (let i = 0; i < text.length; i += 1) {
-    if (i >= PASTE_PREVIEW_MAX_CHARS) {
-      cut = i;
-      break;
-    }
-    if (text.charCodeAt(i) === 10) {
-      newlinesBeforeCut += 1;
-      if (newlinesBeforeCut >= PASTE_PREVIEW_MAX_LINES) {
-        cut = i > 0 && text.charCodeAt(i - 1) === 13 ? i - 1 : i;
-        truncatedByLines = true;
-        break;
-      }
-    }
-  }
-  if (cut === text.length) return text;
-  if (!truncatedByLines && cut > 0) {
-    const last = text.charCodeAt(cut - 1);
-    if (last >= 0xd800 && last <= 0xdbff) cut -= 1;
-  }
-  const head = text.slice(0, cut);
-  const shownLines = truncatedByLines ? PASTE_PREVIEW_MAX_LINES : newlinesBeforeCut + 1;
-  const moreLines = totalLines - shownLines;
-  const notice =
-    moreLines > 0
-      ? `... (+${moreLines} more ${moreLines === 1 ? "line" : "lines"})`
-      : `... (+${text.length - cut} more chars)`;
-  return `${head}\n${notice}`;
+/** The beginning of a paste, and how much of it is not shown; a short one as it is. */
+export function previewPaste(text: string, lines = countPasteLines(text)): string {
+  const begun = text.slice(0, PASTE_PREVIEW_MAX_CHARS).split("\n").slice(0, PASTE_PREVIEW_MAX_LINES).join("\n");
+  if (begun.length === text.length) return text;
+  // Neither half a character nor the break before the lines that are left out.
+  const head = begun.replace(/[\uD800-\uDBFF]$/, "").replace(/\r?\n?$/, "");
+  const more = lines - countPasteLines(head);
+  return `${head}\n... (+${more > 0 ? `${more} more ${more === 1 ? "line" : "lines"}` : `${text.length - head.length} more chars`})`;
 }
 
 /** clipboard-paste-protection: several lines without bracketed paste would run as commands. */
 export function PasteDialog({ paste, onPaste, onCancel }: PasteDialogProps) {
   const lines = paste === null ? 0 : countPasteLines(paste.text);
-  const preview = paste === null ? undefined : previewPaste(paste.text);
+  const preview = paste === null ? undefined : previewPaste(paste.text, lines);
   return (
     <ConfirmDialog
       open={paste !== null}

@@ -16,6 +16,14 @@ describe("paste preview truncation", () => {
     const exactLines = Array.from({ length: PASTE_PREVIEW_MAX_LINES }, (_, i) => `line ${i + 1}`).join("\n");
     expect(countPasteLines(exactLines)).toBe(PASTE_PREVIEW_MAX_LINES);
     expect(previewPaste(exactLines)).toBe(exactLines);
+    const exactChars = "x".repeat(PASTE_PREVIEW_MAX_CHARS);
+    expect(previewPaste(exactChars)).toBe(exactChars);
+    expect(previewPaste(`${exactChars}y`)).toBe(`${exactChars}\n... (+1 more chars)`);
+  });
+
+  test("a cut right behind a line break shows no empty line and counts every line that is left out", () => {
+    const begun = `${"x".repeat(PASTE_PREVIEW_MAX_CHARS - 1)}\n`;
+    expect(previewPaste(`${begun}two\nthree`)).toBe(`${begun}... (+2 more lines)`);
   });
 
   test("pastes exceeding the line cap truncate cleanly with a remaining-lines notice for LF and CRLF", () => {

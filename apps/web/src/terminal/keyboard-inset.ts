@@ -22,12 +22,11 @@ export function keyboardInset(layoutHeight: number, viewport: ViewportBox): numb
 
 /**
  * How tall the soft keyboard is, in CSS px: the visual viewport's shortfall from the layout viewport. Unlike the inset,
- * a pan (iOS scrolling the visual viewport to keep a focused field in view) leaves it unchanged, so it decides whether
- * the keyboard is up.
+ * a pan (iOS scrolling the visual viewport to keep a focused field in view) leaves it unchanged, and so does a pinch zoom,
+ * which shrinks the viewport by its scale: so it decides whether the keyboard is up.
  */
 export function keyboardHeight(layoutHeight: number, viewport: ViewportBox): number {
-  if (Math.abs(viewport.scale - 1) > 0.01) return 0;
-  return Math.max(0, Math.round(layoutHeight - viewport.height));
+  return Math.max(0, Math.round(layoutHeight - viewport.height * viewport.scale));
 }
 
 /**
@@ -146,12 +145,11 @@ export function useSoftKeyboard(scope: HTMLElement | null): {
       // The layout viewport, which the keys are placed in: WebKit on iOS shrinks window.innerHeight with the visual
       // viewport over the keyboard, so measured from it the keyboard would take no room and hide the keys (#1409).
       const layoutHeight = document.documentElement.clientHeight;
-      const zoomed = viewport !== null && Math.abs(viewport.scale - 1) > 0.01;
       const inset = viewport === null ? 0 : keyboardInset(layoutHeight, viewport);
       const overlaid = viewport === null ? 0 : keyboardHeight(layoutHeight, viewport);
       const layoutOpen = layoutKeyboard.measure(window.innerWidth, layoutHeight, performance.now());
-      const open = zoomed ? wasOpen || layoutOpen : layoutOpen || overlaid >= LAYOUT_KEYBOARD_MIN;
-      if (!zoomed && wasOpen && !open && typingIn(scope) && document.activeElement instanceof HTMLElement) {
+      const open = layoutOpen || overlaid >= LAYOUT_KEYBOARD_MIN;
+      if (wasOpen && !open && typingIn(scope) && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
       wasOpen = open;

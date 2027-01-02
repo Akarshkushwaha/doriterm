@@ -66,8 +66,15 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       drop();
     };
     let copyingFallback = false;
-    let copyHandled = false;
+    /** What a copy without the clipboard API has to put there: the selection may be another one by then. */
+    let pending: string | undefined;
     const copy = (event: ClipboardEvent): void => {
+      if (pending !== undefined && event.clipboardData !== null) {
+        event.clipboardData.setData("text/plain", pending);
+        event.preventDefault();
+        pending = undefined;
+        return;
+      }
       if (copyingFallback || !keyboardIsIdle(element)) return;
       const held = heldSelection(element);
       if (held === null || event.defaultPrevented || event.clipboardData === null) return;
@@ -75,14 +82,14 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       if (selection !== null && !selection.isCollapsed) return;
       event.clipboardData.setData("text/plain", copiedText(held.text, trimCopy));
       event.preventDefault();
-      copyHandled = true;
     };
     const fallbackCopy = (text: string): void => {
       if (typeof document.execCommand !== "function") return;
-      copyHandled = false;
-      const ok = document.execCommand("copy");
-      if (copyHandled || ok) return;
-      if (document.body === null) return;
+      pending = text;
+      document.execCommand("copy");
+      const taken = pending === undefined;
+      pending = undefined;
+      if (taken || document.body === null) return;
       const prev = document.activeElement;
       const area = document.createElement("textarea");
       area.value = text;

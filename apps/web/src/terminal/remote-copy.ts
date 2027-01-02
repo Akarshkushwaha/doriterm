@@ -7,7 +7,8 @@ import { heldSelection } from "./held-selection.ts";
 const LIMIT = 100_000;
 const PREFIX = "\x1b]52;";
 const MAX_TARGETS = 16;
-const TARGETS = /^[cps0-7]*$/u;
+/** The clipboards xterm names: the clipboard, the primary and secondary selection, and the cut buffers. */
+const TARGETS = /^[cpqs0-7]*$/u;
 const MAX_FRAME = PREFIX.length + MAX_TARGETS + 1 + 4 * Math.ceil(LIMIT / 3);
 
 function decode(frame: string): string | null {
