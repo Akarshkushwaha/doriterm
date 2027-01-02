@@ -1,7 +1,8 @@
 import { afterAll, afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { ServerWebSocket } from "bun";
 import { generateSigningKey, ed25519Signer } from "./signer.ts";
-import { Uplink, type UplinkState } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { UplinkState } from "./uplink-options.ts";
 
 /** What the fake relay does with each attempt, in order: answer it and keep it, or end it before any challenge. */
 type Step = "keep" | "drop-at-once";

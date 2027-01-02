@@ -52,13 +52,8 @@ export { SessionLink, type SessionTransport } from "./session-link.ts";
 export type { SendWindowStalls } from "./send-window.ts";
 export { ed25519Signer, generateSigningKey, type HostSigner } from "./signer.ts";
 export { type CreateSocket, relaySocketUrl } from "./socket.ts";
-export {
-  PAIR_SLOT_REPLY_TIMEOUT_MS,
-  type SessionRefusal,
-  Uplink,
-  type UplinkOptions,
-  type UplinkState,
-} from "./uplink.ts";
+export { PAIR_SLOT_REPLY_TIMEOUT_MS, Uplink } from "./uplink.ts";
+export type { SessionRefusal, UplinkOptions, UplinkState } from "./uplink-options.ts";
 export { systemWakeClock, WAKE_TICK_MS, type WakeClock } from "./wake-watch.ts";
 export { WebSocketLink } from "./websocket-link.ts";
 export { readRestoreMessage, restoreLink } from "./restore-link.ts";

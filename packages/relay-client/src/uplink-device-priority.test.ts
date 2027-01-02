@@ -2,7 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { RelayCloseError } from "./link.ts";
 import type { SessionLink } from "./session-link.ts";
 import { ed25519Signer, generateSigningKey } from "./signer.ts";
-import { type SessionRefusal, Uplink } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { SessionRefusal } from "./uplink-options.ts";
 import { decodeMux, encodeOpen, MuxType } from "./wire/index.ts";
 
 /** Every frame the host sent, in order, and a wait for the first one matching a line. */

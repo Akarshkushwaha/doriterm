@@ -1,109 +1,32 @@
-import { admission, countSessions, type SessionCounts } from "./admission.ts";
+import type { SessionCounts } from "./admission.ts";
 import { redialDelay } from "./backoff.ts";
 import { RELAY_CONNECT_TIMEOUT_MS } from "./connector.ts";
-import { AckCounter, keepAlive, watchLiveness } from "./flow-control.ts";
-import { FrameBatcher } from "./frame-batcher.ts";
-import { rethrowAfter } from "./inbox.ts";
+import { keepAlive, watchLiveness } from "./flow-control.ts";
 import { LinkClosedError } from "./link.ts";
 import { PairSlotMalformedError, type PairSlotResult, PairSlotRequests } from "./pair-requests.ts";
-import type { RelayProofs } from "./pass-book.ts";
 import { UplinkPasses } from "./uplink-passes.ts";
-import { SessionLink } from "./session-link.ts";
-import { SessionProgress } from "./session-progress.ts";
-import { systemWakeClock, type WakeClock } from "./wake-watch.ts";
-import type { HostSigner } from "./signer.ts";
-import { closeSocket, type CreateSocket, defaultCreateSocket, isConnecting, isOpen, relaySocketUrl } from "./socket.ts";
+import { closeSocket, defaultCreateSocket, isConnecting, isOpen, relaySocketUrl } from "./socket.ts";
 import {
   authMessage,
   BATCH_QUERY,
   CHALLENGE_BYTES,
   CloseCode,
   CREDIT_QUERY,
-  decodeBatch,
-  decodeMux,
   encodeAuthAnswer,
-  encodeClose,
   encodePairSlotClear,
   encodePairSlotRequest,
   type MuxFrame,
   pairSlotStatement,
   hostIdOf,
-  MAX_PENDING_SESSIONS,
-  MuxError,
   MuxType,
   PING_INTERVAL_MS,
   PONG,
   relayOriginOf,
   TRAFFIC_QUERY,
-  type TrafficClass,
 } from "./wire/index.ts";
-
-export type UplinkState =
-  | { readonly state: "connecting"; readonly attempt: number }
-  /** The challenge answer is sent; the relay closes with 4403 if it is wrong. */
-  | { readonly state: "answered" }
-  /** The uplink closed and redials; `reason` is the close frame's text, empty when the socket died without one. */
-  | { readonly state: "waiting"; readonly code: number; readonly reason: string; readonly retryInMs: number }
-  /** The uplink stopped for good; `reason` is the final close frame's text, or the host's own for `stop()`. */
-  | { readonly state: "stopped"; readonly code: number; readonly reason: string };
-
-/**
- * A session the uplink refused with CLOSE 4429 because a contract cap was full: an OPEN while 8 sessions wait for the
- * host's first DATA (`pending_cap`), or a first DATA while 32 sessions are active (`active_cap`). The host enforces the
- * caps so that a relay that ignores them cannot make it allocate sessions without bound.
- */
-export interface SessionRefusal {
-  readonly sessionId: number;
-  readonly reason: "pending_cap" | "active_cap";
-}
-
-export interface UplinkOptions {
-  /** e.g. `https://relay-doriface.omo.dev`. */
-  readonly relayUrl: string;
-  readonly signer: HostSigner;
-  /** Called for every client session the relay opens; the link ends when the client leaves or the uplink drops. */
-  readonly onSession: (session: SessionLink) => void;
-  readonly onState?: (state: UplinkState) => void;
-  /** Called for every session refused over the session caps; the refused session allocates nothing. */
-  readonly onRefused?: (refusal: SessionRefusal) => void;
-  /** Called for an active mesh line closed with 4429 to admit a device at the active cap (#3488). */
-  readonly onEvicted?: (sessionId: number) => void;
-  /**
-   * The relay refused this connection's signed PAIR_SLOT, so a slot went unsigned for that request (#22): told at most
-   * once per connection. Clients of contract v1.9 refuse an unsigned slot, so this names an outdated relay.
-   */
-  readonly onUnsignedPairSlot?: (slot: string) => void;
-  readonly createSocket?: CreateSocket;
-  readonly random?: () => number;
-  readonly pingIntervalMs?: number;
-  /** How long the socket has to open, as a client's has (#4770); default {@link RELAY_CONNECT_TIMEOUT_MS}. */
-  readonly openMs?: number;
-  /** How long the uplink may hear nothing, not even a `pong`, before it counts as lost; default {@link UPLINK_SILENCE_MS}. */
-  readonly silenceMs?: number;
-  /** The clocks the uplink's wake watch reads (#3485); tests pass fake time. */
-  readonly wakeClock?: WakeClock;
-  /** Ask the relay for session credit (contract v1.4); default true. */
-  readonly credit?: boolean;
-  /** The host's relay passes (contract v1.6): with them the uplink asks for passes and presents proofs. */
-  readonly proofs?: RelayProofs | undefined;
-  /** Optional traffic bucket (`?traffic=test` or `?traffic=internal`); omitted for normal end-user uplinks. */
-  readonly traffic?: TrafficClass | undefined;
-  /**
-   * Batch mux frames both ways (contract v1.13, `?batch=1`); default false, since a relay older than v1.13 ignores the
-   * query and refuses the BATCH frames the host would send. Frames sent within one `batchWindowMs` leave as one message; 0 (the default) batches the
-   * frames of one task.
-   */
-  readonly batch?: boolean;
-  readonly batchWindowMs?: number;
-}
-
-/** One socket's way out for mux frames, and its acks for what came in. */
-interface Wire {
-  readonly ws: WebSocket;
-  arrived(bytes: number): void;
-  /** The socket took the frame ("sent"), a batch holds it ("held"), or it can no longer be carried ("refused"). */
-  send(frame: Uint8Array<ArrayBuffer>, settled?: (delivered: boolean) => void): "sent" | "held" | "refused";
-}
+import type { UplinkOptions } from "./uplink-options.ts";
+import { UplinkSessions } from "./uplink-sessions.ts";
+import { framesOf, UplinkWire } from "./uplink-wire.ts";
 
 /**
  * Reconnecting cannot fix these: another uplink for this host took over. A 4403 is not one of them: the relay sends it
@@ -129,13 +52,12 @@ export class Uplink {
   readonly #options: UplinkOptions;
   readonly #url: string;
   readonly #relayOrigin: string;
-  readonly #sessions = new Map<number, SessionLink>();
+  readonly #sessions: UplinkSessions;
   readonly #stop = Promise.withResolvers<number>();
   readonly #pairSlots = new PairSlotRequests();
   readonly #passes: UplinkPasses | undefined;
-  readonly #progress: SessionProgress;
   #socket: WebSocket | undefined;
-  #batcher: FrameBatcher | undefined;
+  #wire: UplinkWire | undefined;
   #stopPings: (() => void) | undefined;
   #stopDeadline: (() => void) | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -160,7 +82,7 @@ export class Uplink {
     this.#url = relaySocketUrl(options.relayUrl, `/v1/host/${hostId}${query}`);
     this.#relayOrigin = relayOriginOf(this.#url);
     this.stopped = this.#stop.promise;
-    this.#progress = new SessionProgress(options.wakeClock ?? systemWakeClock);
+    this.#sessions = new UplinkSessions(options);
     const { proofs } = options;
     this.#passes =
       proofs === undefined
@@ -250,7 +172,7 @@ export class Uplink {
   #connect(): void {
     this.#timer = undefined;
     this.#answeredAt = undefined;
-    this.#progress.connected();
+    this.#sessions.connected();
     this.#options.onState?.({ state: "connecting", attempt: this.#attempt });
     const url = this.#passes?.attemptUrl(this.#url) ?? this.#url;
     const ws = (this.#options.createSocket ?? defaultCreateSocket)(url);
@@ -258,32 +180,8 @@ export class Uplink {
     this.#socket = ws;
     this.#passes?.attempting(ws);
     let challenged = false;
-    const acks = new AckCounter();
-    const batcher =
-      this.#options.batch === true
-        ? new FrameBatcher((message) => {
-            if (!isOpen(ws)) return false;
-            ws.send(message);
-            return true;
-          }, this.#options.batchWindowMs)
-        : undefined;
-    this.#batcher = batcher;
-    const wire: Wire = {
-      ws,
-      arrived: (bytes) => {
-        const ack = acks.ackFor(bytes);
-        if (ack !== undefined && isOpen(ws)) ws.send(ack);
-      },
-      send: (frame, settled) => {
-        if (!isOpen(ws)) return "refused";
-        if (batcher === undefined) {
-          ws.send(frame);
-          return "sent";
-        }
-        batcher.push(frame, (fate) => settled?.(fate === "sent"));
-        return "held";
-      },
-    };
+    const wire = new UplinkWire(ws, this.#options.batch === true, this.#options.batchWindowMs);
+    this.#wire = wire;
     this.#stopPings = keepAlive(ws, this.#options.pingIntervalMs ?? PING_INTERVAL_MS);
     const { openMs = RELAY_CONNECT_TIMEOUT_MS, silenceMs = UPLINK_SILENCE_MS } = this.#options;
     // A half-open socket never fires close: the uplink drops it and redials as if the relay had closed it (#2378), within
@@ -322,19 +220,10 @@ export class Uplink {
    * Handles one relay message; every message is acked on arrival, a BATCH as a whole, and each session bounds its own
    * backlog. A BATCH is decoded completely before any of its frames is handled, so a malformed one handles none.
    */
-  #message(wire: Wire, bytes: Uint8Array): void {
+  #message(wire: UplinkWire, bytes: Uint8Array): void {
     const { ws } = wire;
-    let frames: MuxFrame[];
-    try {
-      const frame = decodeMux(bytes);
-      if (frame.type !== MuxType.Batch) frames = [frame];
-      else if (this.#options.batch !== true)
-        return closeSocket(ws, CloseCode.RelayProtocolError, "BATCH on an uplink that did not dial ?batch=1");
-      else frames = decodeBatch(frame.payload).map((inner) => decodeMux(inner));
-    } catch (error) {
-      if (error instanceof MuxError) return closeSocket(ws, CloseCode.ProtocolError, error.message);
-      throw error;
-    }
+    const frames = framesOf(bytes, this.#options.batch === true);
+    if ("code" in frames) return closeSocket(ws, frames.code, frames.reason);
     wire.arrived(bytes.byteLength);
     for (const frame of frames) {
       if (!isOpen(ws)) return;
@@ -342,17 +231,12 @@ export class Uplink {
     }
   }
 
-  #frame(wire: Wire, frame: MuxFrame): void {
+  #frame(wire: UplinkWire, frame: MuxFrame): void {
     const { ws } = wire;
     if (frame.type === MuxType.Batch) return closeSocket(ws, CloseCode.ProtocolError, "a BATCH cannot carry a BATCH");
     if (frame.type === MuxType.Pass) {
       if (this.#passes?.frame(frame.payload) !== true) closeSocket(ws, CloseCode.RelayProtocolError, "bad PASS");
       return;
-    }
-    const session = this.#sessions.get(frame.sessionId);
-    if (frame.type === MuxType.Data && session !== undefined) {
-      if (!session.answered && frame.payload.byteLength > 0) this.#progress.requested(session);
-      return session.deliver(frame.payload);
     }
     if (frame.type === MuxType.PairSlotAck) {
       if (!this.#pairSlots.settle(frame.payload)) closeSocket(ws, CloseCode.RelayProtocolError, "bad PAIR_SLOT_ACK");
@@ -360,78 +244,26 @@ export class Uplink {
     }
     if (frame.type === MuxType.PairSlot)
       return closeSocket(ws, CloseCode.RelayProtocolError, "PAIR_SLOT is host to relay");
-    if (frame.type === MuxType.Data) return;
-    if (frame.type === MuxType.Credit) {
-      if (session !== undefined && !session.credited(frame.bytes))
-        closeSocket(ws, CloseCode.RelayProtocolError, `credit for unsent bytes on session ${frame.sessionId}`);
-      return;
-    }
-    if (frame.type === MuxType.Close) {
-      if (session === undefined) return;
-      // Keep serving existing sessions. With none left, use the same redial path as a silent relay.
-      const reason =
-        frame.code === CloseCode.IdleTimeout && !session.answered && this.#activeSessions().length === 0
-          ? this.#progress.stalled(session)
-          : undefined;
-      if (reason !== undefined) {
-        this.#stopPings?.();
-        this.#stopDeadline?.();
-        closeSocket(ws, CloseCode.IdleTimeout, reason);
-        this.#lost(ws, CloseCode.IdleTimeout, reason);
-        return;
-      }
-      return session.ended(frame.code);
-    }
-    if (session !== undefined)
-      return closeSocket(ws, CloseCode.ProtocolError, `session ${frame.sessionId} is already open`);
-    if (this.#sessions.size - this.#activeSessions().length >= MAX_PENDING_SESSIONS) {
-      wire.send(encodeClose(frame.sessionId, CloseCode.RateLimited));
-      return this.#options.onRefused?.({ sessionId: frame.sessionId, reason: "pending_cap" });
-    }
-    const link = new SessionLink(
-      frame.sessionId,
-      frame.pairSlot,
-      {
-        sendFrame: wire.send,
-        release: (sessionId) => this.#sessions.delete(sessionId),
-        answer: (sessionId, sessionClass) => {
-          const verdict = admission(sessionClass, this.#activeSessions());
-          if (verdict.kind === "evict") this.#evict(verdict.session);
-          if (verdict.kind !== "refuse") {
-            this.#progress.answered();
-            return true;
-          }
-          this.#options.onRefused?.({ sessionId, reason: "active_cap" });
-          return false;
-        },
-      },
-      frame.restore,
-    );
-    this.#sessions.set(frame.sessionId, link);
-    this.#options.onSession(link);
+    const fault = this.#sessions.handle(frame, wire.send);
+    if (fault === undefined) return;
+    if (!fault.silent) return closeSocket(ws, fault.code, fault.reason);
+    // The relay still answers and new sessions do not get through: the same redial path as a silent relay.
+    this.#stopPings?.();
+    this.#stopDeadline?.();
+    closeSocket(ws, fault.code, fault.reason);
+    this.#lost(ws, fault.code, fault.reason);
   }
 
   /** Active sessions by class, for host status. */
   sessionCounts(): SessionCounts {
-    return countSessions(this.#activeSessions());
-  }
-
-  /** Sessions the host has sent DATA on, oldest first; the rest are pending (contract "Session admission"). */
-  #activeSessions(): SessionLink[] {
-    return [...this.#sessions.values()].filter((session) => session.answered);
-  }
-
-  /** Its CLOSE goes out before the device's first DATA, so the relay has freed the slot when that DATA arrives. */
-  #evict(session: SessionLink): void {
-    session.close(CloseCode.RateLimited, "the host made room for a device");
-    this.#options.onEvicted?.(session.sessionId);
+    return this.#sessions.counts();
   }
 
   #lost(ws: WebSocket, code: number, reason: string): void {
     if (ws !== this.#socket) return;
     this.#socket = undefined;
-    this.#batcher?.drop();
-    this.#batcher = undefined;
+    this.#wire?.drop();
+    this.#wire = undefined;
     this.#pairSlots.failAll(`the uplink closed with ${code} before the relay answered`);
     if (FINAL_CODES.has(code)) return this.#finish(code, reason);
     // A 4403 refused the answer, so the uplink never authenticated and was never stable, however long ago it answered:
@@ -452,14 +284,7 @@ export class Uplink {
     this.#options.onState?.({ state: "waiting", code, reason, retryInMs });
     this.#timer = setTimeout(() => this.#connect(), retryInMs);
     // Last, so a session's throwing close listener cannot cancel the reconnect.
-    this.#endSessions(code);
-  }
-
-  #endSessions(code: number): void {
-    const sessions = [...this.#sessions.values()];
-    this.#sessions.clear();
-    const sessionCode = code === CloseCode.Normal ? CloseCode.GoingAway : code;
-    rethrowAfter(sessions.map((session) => () => session.ended(sessionCode)));
+    this.#sessions.end(code);
   }
 
   #finish(code: number, reason: string): void {
@@ -473,12 +298,12 @@ export class Uplink {
     this.#stopDeadline?.();
     this.#pairSlots.failAll("the uplink stopped");
     // Frames sessions already sent leave before the close that ends them.
-    this.#batcher?.flush();
-    this.#batcher = undefined;
+    this.#wire?.flush();
+    this.#wire = undefined;
     // A socket still connecting is closed too; otherwise it could authenticate after the stop.
     if (ws !== undefined && (isConnecting(ws) || isOpen(ws))) ws.close(CloseCode.Normal, "host stopping");
     this.#options.onState?.({ state: "stopped", code, reason });
     this.#stop.resolve(code);
-    this.#endSessions(code);
+    this.#sessions.end(code);
   }
 }

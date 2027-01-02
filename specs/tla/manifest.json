@@ -186,7 +186,7 @@
     {
       "id": "relay-uplink",
       "spec": "specs/tla/relay-uplink.tla.ts",
-      "watch": ["packages/relay-client/src/uplink.ts"],
+      "watch": ["packages/relay-client/src/uplink.ts", "packages/relay-client/src/uplink-sessions.ts"],
       "description": "A host's relay connection comes back after every loss with one socket at a time, and a stopped one neither redials nor answers"
     },
     {

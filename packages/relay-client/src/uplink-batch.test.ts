@@ -3,7 +3,8 @@ import { LinkClosedError } from "./link.ts";
 import type { SessionLink } from "./session-link.ts";
 import { ed25519Signer, generateSigningKey } from "./signer.ts";
 import { systemWakeClock } from "./wake-watch.ts";
-import { Uplink, type UplinkOptions } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { UplinkOptions } from "./uplink-options.ts";
 import {
   CloseCode,
   decodeBatch,

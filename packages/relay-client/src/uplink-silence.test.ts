@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { ed25519Signer, generateSigningKey } from "./signer.ts";
-import { Uplink, type UplinkState } from "./uplink.ts";
+import { Uplink } from "./uplink.ts";
+import type { UplinkState } from "./uplink-options.ts";
 
 /**
  * A relay that sends its challenge and then, as a socket whose path died without a FIN or RST (#2378), stays silent:
