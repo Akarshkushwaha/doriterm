@@ -1,4 +1,5 @@
 import type { Browser, CDPSession, Locator, Page } from "@playwright/test";
+import { agentRow, endAgent, startIdleShell } from "./agents.ts";
 import { atRest } from "./at-rest.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { drawWithWebgl } from "./preedit-ink.ts";
@@ -152,4 +153,34 @@ test("a hidden page asks its host nothing and blinks no cursor while it is hidde
     document.dispatchEvent(new Event("visibilitychange"));
   });
   expect(await blink(), "and runs again once it shows").toEqual(["running"]);
+});
+
+test("a hidden page gives a terminal from elsewhere no tab, and does as soon as it shows (#5323)", async ({ page }) => {
+  const { cdp } = await quietTerminal(page);
+  await cdp.send("Network.enable");
+  const written: string[] = [];
+  cdp.on("Network.webSocketFrameSent", (event) => {
+    const text = Buffer.from(event.response.payloadData, "base64").toString("utf8");
+    if (text.includes('"method":"doc.set"')) written.push(text);
+  });
+  const turn = (to: "hidden" | "visible") =>
+    page.evaluate((state) => {
+      Object.defineProperty(Document.prototype, "visibilityState", { get: () => state, configurable: true });
+      Object.defineProperty(Document.prototype, "hidden", { get: () => state === "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, to);
+  await turn("hidden");
+  const address = startIdleShell("host", "from-elsewhere");
+  try {
+    await expect(agentRow(page, "from-elsewhere", false)).toBeVisible();
+    // Longer than a terminal in no tab waits for whoever started it to place it (ADOPT_GRACE_MS, 5 s).
+    await page.waitForTimeout(2 * WINDOW_MS);
+    expect(written).toEqual([]);
+    await turn("visible");
+    await expect.poll(() => written.length).toBe(1);
+    expect(written[0]).toContain('"name":"herdr-app"');
+    expect(written[0]).toContain(`"${address}"`);
+  } finally {
+    endAgent("host", address);
+  }
 });

@@ -23,17 +23,24 @@ const container = {
 } as unknown as Element;
 
 let root: Root;
+let page: EventTarget & { visibilityState: "hidden" | "visible" };
+const turn = (to: "hidden" | "visible") =>
+  act(async () => {
+    page.visibilityState = to;
+    page.dispatchEvent(new Event("visibilitychange"));
+  });
 
 beforeEach(() => {
   jest.useFakeTimers();
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, window: view });
+  page = Object.assign(new EventTarget(), { visibilityState: "visible" as const });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, window: view, document: page });
   root = createRoot(container);
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
   jest.useRealTimers();
-  for (const key of ["IS_REACT_ACT_ENVIRONMENT", "window"]) Reflect.deleteProperty(globalThis, key);
+  for (const key of ["IS_REACT_ACT_ENVIRONMENT", "window", "document"]) Reflect.deleteProperty(globalThis, key);
 });
 
 const connection = {} as HcConnection;
@@ -77,4 +84,16 @@ test("an adoption the host refused is tried again, with nothing else happening",
   expect(failures).toEqual(["busy"]);
   await wait(ADOPT_GRACE_MS);
   expect(writes()).toBe(2);
+});
+
+test("a page nobody sees adopts nothing, and what is due the moment it shows (#5323)", async () => {
+  const { show, writes } = await open([]);
+  await show([terminal("t1")]);
+  await turn("hidden");
+  await wait(10 * ADOPT_GRACE_MS);
+  expect(writes()).toBe(0);
+  await turn("visible");
+  expect(writes()).toBe(1);
+  await wait(10 * ADOPT_GRACE_MS);
+  expect(writes()).toBe(1);
 });
