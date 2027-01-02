@@ -258,10 +258,13 @@ const meetEveryNeighbourRule = (page: Page): Promise<number> =>
     const read = (rules: CSSRuleList): void => {
       for (const rule of rules) {
         if (rule instanceof CSSStyleRule) {
-          // The first class with its escapes, then the rest of the selector without them: a class's own name can hold a "+".
-          const [, first, rest = ""] = /^\.((?:\\.|[\w-])+)(.*)$/s.exec(rule.selectorText) ?? [];
-          if (first !== undefined && /[+~](?!=)|:has\(|-child|-of-type|:empty/.test(rest.replace(/\\./g, "")))
-            classes.add(first.replace(/\\(.)/g, "$1"));
+          // Each selector of a list by itself, out of a leading :is() or :where(): its first class with its escapes, then
+          // the rest without them, as a class's own name can hold a "+".
+          for (const selector of rule.selectorText.split(/(?<!\\),(?![^()]*\))/)) {
+            const [, first, rest = ""] = /^\s*(?::(?:is|where)\()*\.((?:\\.|[\w-])+)(.*)$/s.exec(selector) ?? [];
+            if (first !== undefined && /[+~](?!=)|:has\(|-child|-of-type|:empty/.test(rest.replace(/\\./g, "")))
+              classes.add(first.replace(/\\(.)/g, "$1"));
+          }
         }
         if ("cssRules" in rule) read((rule as CSSGroupingRule).cssRules);
       }
