@@ -94,6 +94,7 @@ export class Roster {
     this.docs = new LayoutDocs(
       calls(LAYOUT_DOC),
       (changes) => {
+        this.#layoutsLanded += 1;
         landed();
         for (const change of changes) for (const listener of this.#changes) listener(change);
       },
@@ -142,15 +143,19 @@ export class Roster {
     };
   };
 
+  /** Layout documents alone: pins and the browser panes' grants can wait for the next batch. */
+  #layoutsLanded = 0;
+
   // A terminal.run reply can immediately follow a layout read. Placement must see the writable layout
   // before that reply, or it remounts the transient view as a loose tab (#4497). A move can also finish
   // saving before the next batch. Its announcement needs the new machine order at that point (#4245).
   readonly subscribeDisplay = displaySubscription((defer, publishNow) => {
-    let { docsLanded, order } = this.#snapshot;
+    let { order } = this.#snapshot;
+    let layouts = this.#layoutsLanded;
     return this.subscribe(() => {
       const next = this.#snapshot;
-      if (docsLanded === next.docsLanded && order === next.order) return defer();
-      docsLanded = next.docsLanded;
+      if (layouts === this.#layoutsLanded && order === next.order) return defer();
+      layouts = this.#layoutsLanded;
       order = next.order;
       publishNow();
     });

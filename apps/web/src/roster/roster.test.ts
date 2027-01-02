@@ -1,9 +1,12 @@
 import { LAYOUT_DOC, ORDER_DOC, PINS_DOC, stampOrder, storedPins } from "@doriface/protocol/layout";
-import { describe, expect, test } from "bun:test";
+import { UI_DOC } from "@doriface/protocol/panels";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import type { RosterChange } from "./changes.ts";
 import { FakeCore, machine, space, terminal } from "./fake-core.test-support.ts";
 import { Roster } from "./roster.ts";
 import { spaceIds, until } from "./roster-wait.test-support.ts";
+
+afterEach(() => void jest.useRealTimers());
 
 /** A roster whose fallback timer never fires and whose reopen delay runs at once: only events and gaps move it. */
 function rosterOn(core: FakeCore) {
@@ -57,6 +60,24 @@ test("a saved machine order reaches display readers before the save resolves (#4
     stop();
   }
 });
+
+for (const doc of [PINS_DOC, UI_DOC])
+  test(`a ${doc} document that lands is drawn with what else the display has to read, not at once`, async () => {
+    const core = new FakeCore();
+    const { roster, stop } = rosterOn(core);
+    await until(roster, () => roster.order.settled && spaceIds(roster, null) !== undefined, "the first reads");
+    jest.useFakeTimers();
+    let drawn = 0;
+    const leave = roster.subscribeDisplay(() => void (drawn += 1));
+    const before = roster.snapshot.docsLanded;
+    core.setDoc(doc, { v: 1, pinned_tabs: ["t1"] });
+    await until(roster, () => roster.snapshot.docsLanded > before, "the document");
+    expect(drawn).toBe(0);
+    jest.advanceTimersByTime(16);
+    expect(drawn).toBe(1);
+    leave();
+    stop();
+  });
 
 test("pins follow document events and gaps, and stay available after a machine drops", async () => {
   const core = new FakeCore();
