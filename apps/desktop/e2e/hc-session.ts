@@ -87,7 +87,8 @@ export function scratchHcSession(hc = process.env["HC_BIN"]): {
       encoding: "utf8",
       timeout: CORE_EXIT_BOUND_MS,
     });
-    if (failed !== undefined) throw failed;
+    // One that hung until the limit is told below, with what it said until then.
+    if (failed !== undefined && Reflect.get(failed, "code") !== "ETIMEDOUT") throw failed;
     /** What is known when the core did not answer as it should (#4629). */
     const seen = (): string =>
       [
