@@ -138,13 +138,14 @@ describe("devices file", () => {
     expect(() => new DeviceStore(dir).list()).toThrow("unsupported format");
   });
 
-  test("pairedKeys returns a shared empty set without reading disk when devices.json is absent, and updates once created", () => {
+  test("pairedKeys returns one shared empty answer without reading disk when devices.json is absent, and updates once created", () => {
     const devices = new DeviceStore(dir);
     const listSpy = spyOn(devices, "list");
 
     const first = devices.pairedKeys();
     const second = devices.pairedKeys();
-    expect(first.size).toBe(0);
+    expect(first.keys.size).toBe(0);
+    expect(first.mcp.size).toBe(0);
     expect(second).toBe(first);
     expect(listSpy).not.toHaveBeenCalled();
 
@@ -153,8 +154,8 @@ describe("devices file", () => {
     listSpy.mockClear();
 
     const populated = devices.pairedKeys();
-    expect(populated.has(base64urlEncode(key))).toBe(true);
-    expect(devices.pairedKeys()).toBe(populated);
+    expect(populated.keys.has(base64urlEncode(key))).toBe(true);
+    expect(devices.pairedKeys().keys).toBe(populated.keys);
     expect(listSpy).toHaveBeenCalledTimes(1);
 
     rmSync(join(dir, "devices.json"));
