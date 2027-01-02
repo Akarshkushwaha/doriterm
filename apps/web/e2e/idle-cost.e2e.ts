@@ -161,7 +161,7 @@ test("a hidden page gives a terminal from elsewhere no tab, and does as soon as 
   const written: string[] = [];
   cdp.on("Network.webSocketFrameSent", (event) => {
     const text = Buffer.from(event.response.payloadData, "base64").toString("utf8");
-    if (text.includes('"method":"doc.set"')) written.push(text.slice(0, 300));
+    if (text.includes('"method":"doc.set"')) written.push(text);
   });
   const turn = (to: "hidden" | "visible") =>
     page.evaluate((state) => {
@@ -179,6 +179,7 @@ test("a hidden page gives a terminal from elsewhere no tab, and does as soon as 
     await turn("visible");
     await expect.poll(() => written.length).toBe(1);
     expect(written[0]).toContain('"name":"herdr-app"');
+    expect(written[0]).toContain(`"${address}"`);
   } finally {
     endAgent("host", address);
   }
