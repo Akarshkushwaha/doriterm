@@ -312,7 +312,7 @@ export class MeshConnections {
     if (this.#members.seen(shown.target.hostId) !== undefined) return;
     // A space or terminal the address names is on this machine and no other: wait for it while a retry can bring it back.
     if (this.#holdsPlace() && state.phase === "failed" && state.retryInMs !== null) return;
-    const live = this.#members.all().find(({ store }) => store.state.phase === "open")?.target.hostId;
+    const live = Array.from(this.#members.all()).find(({ store }) => store.state.phase === "open")?.target.hostId;
     if (live === undefined || live === this.settings.hostId) return;
     // Shown in its place, not chosen: the chosen member is shown again once it opens (#3633).
     this.#standIn = live;

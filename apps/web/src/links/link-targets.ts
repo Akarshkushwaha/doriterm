@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { guardedLocalStorage, type StorageLike } from "../storage/guarded.ts";
 import { LocalDocStore } from "../storage/local-doc.ts";
+import { parseUrl } from "./parse-url.ts";
 
 /**
  * The kinds of link a terminal shows that can open: web pages and email addresses (`openableLink`), and file paths on
@@ -26,7 +27,7 @@ const isTarget = (value: unknown): value is LinkTarget => typeof value === "stri
 
 /** The kind of an href that may open; null for any other (it never opens, whatever the setting). */
 export function linkKind(href: string): LinkKind | null {
-  const scheme = URL.parse(href)?.protocol;
+  const scheme = parseUrl(href)?.protocol;
   if (scheme === "http:" || scheme === "https:") return "web";
   if (scheme === "mailto:") return "email";
   return null;

@@ -5,13 +5,14 @@ import type { DesktopBrowser } from "./browser-bridge.ts";
 import { giveBack, handOver, stripInView } from "./handed-turns.ts";
 import { PageHandoverStrip, type HandedPhase } from "./page-handover-strip.tsx";
 import { APP_INSTANCE } from "./use-agent-grant.ts";
+import { parseUrl } from "../links/parse-url.ts";
 
 /** Edits the pane's hold in its machine's `doriterm.ui`; settles once the write is saved or refused. */
 export type EditHold = (edit: (ui: UiDoc, address: string) => JsonObject | null) => Promise<unknown>;
 
 /** The site's scheme and host; null for a page without a web address. */
 const siteOf = (address: string): string | null => {
-  const page = URL.parse(address);
+  const page = parseUrl(address);
   return page !== null && /^https?:$/.test(page.protocol) ? page.origin : null;
 };
 

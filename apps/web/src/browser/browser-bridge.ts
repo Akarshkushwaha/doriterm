@@ -1,4 +1,5 @@
 import type { CodeChord } from "../keys/trigger.ts";
+import { parseUrl } from "../links/parse-url.ts";
 /** The desktop app's browser panes as the page uses them (apps/desktop/src/shared/browser.ts); null in a browser tab. */
 export interface PaneBox {
   readonly x: number;
@@ -168,13 +169,13 @@ export function addressToUrl(typed: string): string | null {
   const withScheme = /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(text)
     ? text
     : `${/^(localhost|127\.|\[::1\])/.test(text) ? "http" : "https"}://${text}`;
-  const url = URL.parse(withScheme);
+  const url = parseUrl(withScheme);
   return url !== null && (url.protocol === "http:" || url.protocol === "https:") ? url.href : null;
 }
 
 /** A page as the address bar shows it: no scheme, and no trailing slash when the path is only that slash. */
 export function shownAddress(url: string): string {
-  const page = URL.parse(url);
+  const page = parseUrl(url);
   if (page === null) return url;
   const path = page.pathname === "/" && page.search === "" && page.hash === "" ? "" : page.pathname;
   return `${page.host}${path}${page.search}${page.hash}`;

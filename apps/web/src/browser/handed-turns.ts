@@ -49,7 +49,8 @@ export const loadTurns = async (browser: DesktopBrowser): Promise<void> => {
 
 export function layoutsRead(machines: readonly (string | null)[]): void {
   const read = new Set(machines.map((id) => id ?? ""));
-  if (read.symmetricDifference(handedTurns.value.read).size > 0) change({ read });
+  const known = handedTurns.value.read;
+  if (read.size !== known.size || [...read].some((id) => !known.has(id))) change({ read });
 }
 
 /** Whether pane `pane` is gone: its machine's layout was read and has it no more. */

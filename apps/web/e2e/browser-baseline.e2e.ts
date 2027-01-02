@@ -1,22 +1,22 @@
 import { expect, test } from "./fixtures.ts";
 
-test.describe("a browser older than the baseline", () => {
-  test.beforeEach(async ({ page }) => {
-    // Chrome 113 and Safari 17.3 ship without it: the app's own code needs it from Chrome 119 / Safari 17.4 on (#556).
-    await page.addInitScript(() => Reflect.deleteProperty(Promise, "withResolvers"));
-  });
-
-  test("says to update the browser, names what is missing, and never connects", async ({ page }) => {
+// One that each of the oldest supported browsers' predecessors lacks: Chrome 118 and Safari 17.3, Chrome 119, Firefox 123.
+for (const [name, remove] of [
+  ["Promise.withResolvers", () => Reflect.deleteProperty(Promise, "withResolvers")],
+  ["URL.canParse", () => Reflect.deleteProperty(URL, "canParse")],
+  ["AbortSignal.any", () => Reflect.deleteProperty(AbortSignal, "any")],
+] as const)
+  test(`a browser without ${name} is told to update, with what is missing, and never connects`, async ({ page }) => {
+    await page.addInitScript(remove);
     const sockets: string[] = [];
     page.on("websocket", (socket) => sockets.push(socket.url()));
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Update your browser" })).toBeVisible();
-    await expect(page.getByText("Promise.withResolvers")).toBeVisible();
-    await expect(page.getByText(/Chrome or Edge 119/)).toBeVisible();
+    await expect(page.getByText(name)).toBeVisible();
+    await expect(page.getByText(/Chrome or Edge 120, Safari 17\.4, or Firefox 124/)).toBeVisible();
     await expect(page.getByText("Cannot reach your host")).toHaveCount(0);
     expect(sockets).toEqual([]);
   });
-});
 
 test("a current browser gets the app, not the update screen", async ({ page }) => {
   await page.goto("/");

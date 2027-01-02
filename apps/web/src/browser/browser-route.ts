@@ -1,3 +1,5 @@
+import { parseUrl } from "../links/parse-url.ts";
+
 /**
  * How a browser pane reaches its page (CONTRACT BrowserState.via). `via` is the machine whose localhost the page is:
  * the address bar says "via" it (design screen 3), and that page is reached only through that machine (hc forward,
@@ -10,7 +12,7 @@ export type BrowserRoute =
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
 
 const loopbackPage = (url: string): URL | null => {
-  const page = URL.parse(url);
+  const page = parseUrl(url);
   return page !== null && LOOPBACK.has(page.hostname) ? page : null;
 };
 
@@ -58,7 +60,7 @@ export function forwardedUrl(url: string, via: string | null, localPort: number)
   const route = browserRoute(url, via);
   if (route.kind !== "remote-loopback" || !Number.isInteger(localPort) || localPort < 1 || localPort > 65535)
     return null;
-  const page = URL.parse(url);
+  const page = parseUrl(url);
   if (page === null) return null;
   page.hostname = "127.0.0.1";
   page.port = String(localPort);

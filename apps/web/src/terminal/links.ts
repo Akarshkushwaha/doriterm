@@ -1,3 +1,5 @@
+import { parseUrl } from "../links/parse-url.ts";
+
 /**
  * Links in terminal output, as Ghostty and herdr-app open them: OSC 8 hyperlinks (a cell carries its target) and plain
  * URLs in the text, either one possibly wrapped over several rows. Only http, https and mailto ever open.
@@ -7,7 +9,7 @@ const OPENABLE = new Set(["http:", "https:", "mailto:"]);
 
 /** The exact href a link opens, or null for any other scheme (javascript:, file:, data:, custom) or a broken target. */
 export function openableLink(target: string): string | null {
-  const url = URL.parse(target.trim());
+  const url = parseUrl(target.trim());
   if (url === null || !OPENABLE.has(url.protocol)) return null;
   // Credentials in a link are a way to make one host read as another.
   if (url.username !== "" || url.password !== "") return null;
