@@ -20,9 +20,10 @@ interface Frame {
 
 interface Terminal {
   readonly element: { scrollTop: number };
-  setFitScale(scale: number): void;
+  setFitScale(scale: number, pans?: boolean): void;
   _readRender(): Frame;
   _renderFrame(frame: Frame): void;
+  _scrollRender(frame: Frame): void;
 }
 
 let restore = (): void => {};
@@ -114,4 +115,18 @@ test("the input field stands on the cursor's cell as it is shown and never reach
   scale = 1;
   input.positionTextarea();
   expect(style).toMatchObject({ left: "48px", height: "var(--term-row-height)" });
+});
+
+test("a screen with no history keeps the place the reader panned to once they zoomed in, and only then (#5544)", async () => {
+  const { terminal, draw } = await terminalAt({ top: 150, away: true });
+  Object.assign(terminal, {
+    bridge: { getScrollbackCount: () => 0 },
+    element: { ...makeEl(), clientHeight: 300, scrollHeight: ROWS * ROW, scrollTop: 150 },
+  });
+  terminal.setFitScale(1, true);
+  terminal["_scrollRender"](draw());
+  expect(terminal.element.scrollTop).toBe(150);
+  terminal.setFitScale(1, false);
+  terminal["_scrollRender"](draw());
+  expect(terminal.element.scrollTop).toBe(0);
 });
