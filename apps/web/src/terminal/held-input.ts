@@ -614,14 +614,15 @@ export class HeldInput {
       if (proven) this.flush();
       else if (this.pending.length > 0) this.#expireIn(undefined);
     });
-    let away = this.#awayMachine() !== undefined;
+    const awayOn = (): HcConnection | null => (this.#awayMachine() === undefined ? null : this.#connection());
+    let away = awayOn();
     const lines = this.#hold?.lines.subscribe((connection) => {
       if (connection !== this.#connection()) return;
       // The word can be of another machine: only this one's going down ends what was repainted.
       const wasAway = away;
-      away = this.#awayMachine() !== undefined;
-      if (!away) this.#back();
-      else if (!wasAway) this.#hold?.marks?.lineDown();
+      away = awayOn();
+      if (away === null) this.#back();
+      else if (away !== wasAway) this.#hold?.marks?.lineDown();
     });
     return () => {
       proved();

@@ -64,26 +64,30 @@ function rig(machine: string | undefined) {
     questions.push({ clock, on, answer });
     return answer.promise;
   };
-  const connection = {
-    uploading: false,
-    onClose: () => () => undefined,
-    call: (_: string, { on }: { readonly on?: string }) => put(true, on),
-  } as unknown as HcConnection;
-  sessionInput.set(
-    connection,
-    ending(
-      new SessionInput(
-        () => 0,
-        (_, on) => put(false, on),
-        () => false,
-        false,
-        (on) => ({
-          movesAgain: (long) => clocks.movesAgain(connection, on, long),
-          stoodFor: (since) => clocks.stoodFor(connection, on, since),
-        }),
+  const connect = (): HcConnection => {
+    const made = {
+      uploading: false,
+      onClose: () => () => undefined,
+      call: (_: string, { on }: { readonly on?: string }) => put(true, on),
+    } as unknown as HcConnection;
+    sessionInput.set(
+      made,
+      ending(
+        new SessionInput(
+          () => 0,
+          (_, on) => put(false, on),
+          () => false,
+          false,
+          (on) => ({
+            movesAgain: (long) => clocks.movesAgain(made, on, long),
+            stoodFor: (since) => clocks.stoodFor(made, on, since),
+          }),
+        ),
       ),
-    ),
-  );
+    );
+    return made;
+  };
+  let connection = connect();
   const took: string[] = [];
   const cameLate: string[] = [];
   const first = fakeStream(1, took);
@@ -176,6 +180,12 @@ function rig(machine: string | undefined) {
     line,
     renewed,
     cameLate,
+    /** The page's own connection is made anew, and the terminal attached over it. */
+    reconnected: (): void => {
+      stream = null;
+      connection = connect();
+      opened();
+    },
     leave,
     unwatch,
     /** What the notice says of the Ctrl+C that was asked for; undefined while nothing is held. */
@@ -644,6 +654,23 @@ test("typed between two breaks' news: an earlier break's repaint does not let it
   it.stream()?.prints(LOST);
   it.stream()?.prints("\u0018\u001b[!p");
   expect([it.held.held, it.renewed, it.took.map((each) => each.split(" ").at(-1))]).toEqual([false, [], ["a", "b"]]);
+});
+
+test("the page's own connection is made anew while the machine is down: the first break on the new one counts (#5885)", async () => {
+  const it = rig("b");
+  it.line("connecting");
+  it.reconnected();
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  // A break too short for machine.list, with its repaint, and then one that is told of.
+  it.stream()?.prints(LOST);
+  it.stream()?.prints("\u0018\u001b[!p");
+  it.line("connecting");
+  it.held.send("b");
+  it.line("connected");
+  expect([it.renewed.length, it.took.length]).toEqual([1, 1]);
 });
 
 test("on the page's own computer those words are a program's output like any other", async () => {
