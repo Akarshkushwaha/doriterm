@@ -34,7 +34,7 @@ export interface PaletteSource {
   readonly jumps?: readonly Command[];
   /** The name the sidebar lists a terminal's space under, by address; the palette names the same space. */
   readonly spaceOf?: (address: string) => string | undefined;
-  /** The Files group as the palette found it: the space's files, or the row saying a newer core finds them. */
+  /** The Files group as the palette found it: the space's files, or the row saying why there are none. */
   readonly files?: readonly Command[];
 }
 
