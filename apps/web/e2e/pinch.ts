@@ -19,19 +19,40 @@ export async function twoFingersOn(page: Page): Promise<TwoFingers> {
   };
 }
 
-/** The touch event of one step, on the element the first finger came down on. */
+/** The pointer events and the touch event of one step, on the element the first finger came down on. */
 function scriptedFingers({ type, points }: { readonly type: TouchStep; readonly points: readonly Point[] }): void {
-  const held = window as Window & { scriptedFingers?: Element | undefined };
+  const page = window as Window & { scriptedFingers?: { target: Element; points: readonly Point[] } };
   const [first] = points;
-  if (type === "touchStart" && first !== undefined)
-    held.scriptedFingers = document.elementFromPoint(first.x, first.y) ?? undefined;
-  const target = held.scriptedFingers;
-  if (target === undefined) return;
-  const touches = points.map(({ x, y }, identifier) => ({ clientX: x, clientY: y, identifier, target }));
-  const event = new Event(type.toLowerCase(), { bubbles: true, cancelable: true, composed: true });
+  if (type === "touchStart" && first !== undefined) {
+    const target = document.elementFromPoint(first.x, first.y);
+    if (target !== null) page.scriptedFingers = { target, points };
+  }
+  const held = page.scriptedFingers;
+  if (held === undefined) return;
+  const { target } = held;
+  const shared = { bubbles: true, cancelable: true, composed: true };
+  const touchesAt = (at: readonly Point[]) =>
+    at.map(({ x, y }, identifier) => ({ clientX: x, clientY: y, identifier, target }));
+  // Fingers that lift are where they were last.
+  const changed = touchesAt(type === "touchEnd" ? held.points : points);
+  const name = { touchStart: "pointerdown", touchMove: "pointermove", touchEnd: "pointerup" }[type];
+  for (const { clientX, clientY, identifier } of changed)
+    target.dispatchEvent(
+      new PointerEvent(name, {
+        ...shared,
+        clientX,
+        clientY,
+        pointerId: identifier + 2,
+        pointerType: "touch",
+        isPrimary: identifier === 0,
+      }),
+    );
+  const event = new Event(type.toLowerCase(), shared);
   target.dispatchEvent(
-    Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: touches } }),
+    Object.defineProperties(event, { touches: { value: touchesAt(points) }, changedTouches: { value: changed } }),
   );
+  if (type === "touchEnd") delete page.scriptedFingers;
+  else held.points = points;
 }
 
 /** Two fingers land `from` px apart across the terminal's middle and spread or close to `to` px, in steps. */

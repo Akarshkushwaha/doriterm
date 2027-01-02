@@ -96,9 +96,13 @@ function scriptedTouch({ type, at }: { readonly type: TouchInput; readonly at: T
   Object.defineProperties(touch, { touches: { value: over ? [] : touches }, changedTouches: { value: touches } });
   const free = target.dispatchEvent(touch);
   if (type === "touchMove" && free) {
+    const by = { left: finger.x - at.x, top: finger.y - at.y };
+    const sideways = Math.abs(by.left) > Math.abs(by.top);
+    const scrolls = (each: Element): boolean =>
+      sideways ? each.scrollWidth > each.clientWidth : each.scrollHeight > each.clientHeight;
     let scroller: Element | null = target;
-    while (scroller !== null && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
-    scroller?.scrollBy(finger.x - at.x, finger.y - at.y);
+    while (scroller !== null && !scrolls(scroller)) scroller = scroller.parentElement;
+    scroller?.scrollBy(by);
   }
   finger.x = at.x;
   finger.y = at.y;
