@@ -6,6 +6,7 @@ import { type Look, looseTerminals, refused, stepAdoption } from "../layout/adop
 import { adoptLoose } from "../layout/build-tabs.ts";
 import { borrowedAddresses } from "../layout/borrowed.ts";
 import type { MachineLayout } from "../layout/use-layout-docs.ts";
+import { browserTiming } from "../roster/page-timing.ts";
 
 /**
  * Adopts the live terminals no tab shows into their machine's layout (#404, see adoptLoose), and keeps doing so while
@@ -17,6 +18,8 @@ import type { MachineLayout } from "../layout/use-layout-docs.ts";
  * each refusal (`refused`), and on the next connection. The adoption shows
  * once saved: another device adopts the same terminals under other ids, and whichever write the host takes is the one
  * every device lists (#1572).
+ * A page nobody sees writes nothing (#5323): it only notes since when a terminal waits, and adopts what is due the moment
+ * it shows. What another device placed meanwhile is in a tab by then, since each write starts from the document as it is.
  */
 export function useAdoptLoose(
   connection: HcConnection,
@@ -26,6 +29,7 @@ export function useAdoptLoose(
 ): void {
   const looks = useRef(new Map<string, Look>());
   const [looked, lookAgain] = useState(0);
+  useEffect(() => browserTiming.whenVisible(() => lookAgain((count) => count + 1)), []);
   useEffect(() => {
     for (const [machine, look] of looks.current) looks.current.set(machine, { ...look, tried: new Set() });
   }, [connection]);
@@ -44,6 +48,10 @@ export function useAdoptLoose(
         loose.map((terminal) => terminal.address),
         now,
       );
+      if (!browserTiming.visible()) {
+        looks.current.set(key, { ...step.look, tried: looks.current.get(key)?.tried ?? new Set() });
+        continue;
+      }
       looks.current.set(key, step.look);
       if (step.wake !== undefined) wakes.push(step.wake);
       if (step.adopt.length === 0) continue;
