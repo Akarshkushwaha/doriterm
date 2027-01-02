@@ -70,7 +70,12 @@ test("the first reads draw at once for a layout or the machine order, and for no
   jest.useFakeTimers();
   const drawnWith = (): readonly unknown[] => [roster.docs.stateOf(null), roster.order.state];
   const draws = [drawnWith()];
-  const leave = roster.subscribeDisplay(() => void draws.push(drawnWith()));
+  const others = (): readonly unknown[] => [roster.pins.stateOf(null), roster.ui.stateOf(null)];
+  let drawnOthers = others();
+  const leave = roster.subscribeDisplay(() => {
+    draws.push(drawnWith());
+    drawnOthers = others();
+  });
   await until(
     roster,
     () => roster.order.settled && [roster.docs, roster.pins, roster.ui].every(isRead),
@@ -78,6 +83,9 @@ test("the first reads draw at once for a layout or the machine order, and for no
   );
   const forNothing = draws.slice(1).filter((now, at) => now.every((each, i) => each === draws[at]?.[i]));
   expect([draws.length > 1, forNothing]).toEqual([true, []]);
+  // The rest comes with the next batch.
+  jest.advanceTimersByTime(16);
+  expect(drawnOthers).toEqual(others());
   leave();
   stop();
 });
