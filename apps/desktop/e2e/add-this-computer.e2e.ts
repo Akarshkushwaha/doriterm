@@ -57,9 +57,18 @@ test.beforeAll(async () => {
   rig = await pairRig();
 });
 test.afterAll(async () => {
-  // The apps, then the relay.
-  await stops.toReversed().reduce<Promise<unknown>>((before, stop) => before.then(stop), Promise.resolve());
-  await rig.stop();
+  // The apps, then the relay. One that fails to stop is told once the others have: left out, their cores would run on (#5702).
+  const failed: unknown[] = [];
+  /* oxlint-disable no-await-in-loop -- one after the other */
+  for (const stop of [...stops.toReversed(), () => rig.stop()]) {
+    try {
+      await stop();
+    } catch (error) {
+      failed.push(error);
+    }
+  }
+  /* oxlint-enable no-await-in-loop */
+  if (failed.length > 0) throw new AggregateError(failed, failed.map(String).join("\n"));
 });
 
 /** The first app invites the second, which then adds its own computer: its dialog is open and shows this computer's digits. */
