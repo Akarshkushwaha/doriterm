@@ -124,7 +124,10 @@ function pruned(rounds: FactsRounds, keys: ReadonlySet<string>): FactsRounds {
 
 const EMPTY: FactsRounds = { docs: new Map(), misses: new Map() };
 
-/** What the rows can show of these documents: a folder `shownGit` says nothing about is not in it. */
+/**
+ * What a row could show of these documents: a folder `shownGit` says nothing about is not in it. One that no row stands
+ * for now is, since the rows come from the layouts, which this hook does not know.
+ */
 const shownOf = ({ docs }: FactsRounds): string =>
   JSON.stringify(
     [...docs].flatMap(([machine, { dirs }]) =>
