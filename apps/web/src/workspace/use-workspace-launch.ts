@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Axis } from "@doriface/protocol/layout";
 import { useShareFocusedPanel } from "./focused-panel.ts";
 import { guideStore } from "../pair/first-run-guide.ts";
-import { type Place, useMachineRuns } from "./use-machine-runs.ts";
+import { useMachineRuns } from "./use-machine-runs.ts";
 import { runParamsFor, type StartSpace, templateRun } from "./new-terminal.ts";
 import { PICKED, type Showing } from "./showing.ts";
 import type { PaneTarget } from "./tab-layout.ts";
@@ -120,13 +120,12 @@ export function terminalCommands(
     if (lines.refused(tab?.machine ?? null)) return;
     const focused = layout.focused?.id;
     if (tab === undefined || tab === null || tab.transient || focused === undefined) {
-      const beside: Place = (address, how) => layout.split(axis, address, target, undefined, how());
-      return runs.start(runParamsFor(near), beside, undefined, true);
+      return runs.start(runParamsFor(near), (address, how) => layout.split(axis, address, target, undefined, how()));
     }
     return chainedSplit(
       splits,
       { tab: tab.key, focused, source: target?.pane ?? null },
-      (place, fail) => runs.start(runParamsFor(near), place, fail, true),
+      (place, fail) => runs.start(runParamsFor(near), place, fail),
       (address, pane, made, how) => layout.split(axis, address, { tab: tab.key, pane }, made, how),
     );
   };

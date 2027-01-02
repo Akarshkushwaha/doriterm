@@ -26,10 +26,10 @@ export interface MachineRuns {
   readonly newTerminalOn: (machine: string) => void;
   /**
    * New terminal with these run parameters, on this machine or the one `on` names; `place` puts it somewhere else than a
-   * new tab, and `failed` runs when it did not start. `onceListed` places it as soon as the feed lists it, where nothing
-   * else shows it until then: a busy disk can hold the run's answer back for seconds (#5906).
+   * new tab, and `failed` runs when it did not start. It is placed once the feed lists it or its run is answered,
+   * whichever comes first: a busy disk can hold the answer back for seconds (#5906).
    */
-  readonly start: (params: TerminalRunParams, place?: Place, failed?: () => void, onceListed?: boolean) => void;
+  readonly start: (params: TerminalRunParams, place?: Place, failed?: () => void) => void;
   /**
    * Whether this page's start of the terminal at `address` has not settled yet: its run has not failed, and the tab its
    * answer places has not been saved or refused (nor skipped, for a terminal closed or ended meanwhile).
@@ -73,7 +73,7 @@ export function useMachineRuns(
       return next;
     });
   }, []);
-  // What places each start that does not wait for its answer, by the name the feed will list its terminal under.
+  // What places each start, by the name the feed will list its terminal under.
   const [onListed] = useState(() => new Map<string, { readonly machine: string | null; readonly place: Arrive }>());
   useEffect(() => {
     if (onListed.size === 0) return;
@@ -108,7 +108,7 @@ export function useMachineRuns(
   // terminal is listed (shown alone in a transient tab), and a later placement would find it there and write no tab.
   const openedNow = useCommittedRef(opened);
   const start = useCallback(
-    (params: TerminalRunParams, place: Place = openedNow.current, failed?: () => void, onceListed = false): void => {
+    (params: TerminalRunParams, place: Place = openedNow.current, failed?: () => void): void => {
       if (refused(params.on ?? null)) return failed?.();
       const core = machineName(connection);
       const giveBack = yieldKeyboard();
@@ -139,7 +139,7 @@ export function useMachineRuns(
         typeAhead.deliver(hold, address);
         void Promise.resolve(saving).finally(() => settle(opening?.name));
       };
-      if (onceListed && opening !== null) onListed.set(opening.name, { machine: opening.machine, place: placed });
+      if (opening !== null) onListed.set(opening.name, { machine: opening.machine, place: placed });
       void startTerminal(
         (run) => runWithAttach(connection, openingCallsOf(connection), run, display, opening),
         params,
