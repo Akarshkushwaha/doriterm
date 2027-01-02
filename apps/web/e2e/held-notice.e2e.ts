@@ -3,7 +3,7 @@ import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { type HcSocket, routeHcSocket } from "./hc-socket.ts";
 import { keyArrived } from "./key-arrived.ts";
 import { openPhoneTerminal, PHONE } from "./phone-key-bar.ts";
-import { leaveEndAsReader } from "./reader-scroll.ts";
+import { installClockWithRealFrames, leaveEndAsReader } from "./reader-scroll.ts";
 
 // #5286: once a key was not sent, or may not have arrived, a terminal's input is held until the person says "Type on".
 test.use({ serviceWorkers: "block" });
@@ -205,7 +205,7 @@ for (const surface of ["desktop", "phone"] as const)
   test.describe(surface, () => {
     if (surface === "phone") test.use({ ...PHONE });
     test("the notice is whole in its pane, away and back, at the end and scrolled back", async ({ page }) => {
-      await page.clock.install();
+      await installClockWithRealFrames(page);
       const socket = await routeHcSocket(page);
       if (surface === "desktop") await page.goto("/");
       const terminal = surface === "phone" ? await openPhoneTerminal(page) : await openNewTerminal(page);
