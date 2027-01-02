@@ -3,6 +3,7 @@ import type { ButtonHTMLAttributes, Ref } from "react";
 import { cn } from "../lib/cn.ts";
 import type { Waiting } from "../lib/waiting.ts";
 import { ROW_FEEL } from "../lib/row-feel.ts";
+import { LeadBadge } from "./lead-badge.tsx";
 import { IconButton } from "./icon-button.tsx";
 
 export interface MachineHeaderProps {
@@ -17,6 +18,8 @@ export interface MachineHeaderProps {
   readonly tabs: number | undefined;
   /** Its spaces are folded away under the header. */
   readonly collapsed?: boolean;
+  /** The lead is in one of the spaces folded away under it, where no row of theirs can say so. */
+  readonly lead?: boolean;
   /**
    * Folds or unfolds its spaces. Without it there is no chevron, but its slot stays reserved (as while a filter takes
    * the toggle away, #850), so the header's other parts do not move by its width (#1158).
@@ -48,6 +51,7 @@ export function MachineHeader({
   alarm = false,
   tabs,
   collapsed = false,
+  lead = false,
   onToggle,
   selected = false,
   onOpen,
@@ -86,14 +90,18 @@ export function MachineHeader({
         {rail ? null : (
           <>
             {/* The name keeps the row: it starts at its full width, and the state label gives way first. */}
-            <span title={name} className="min-w-0 grow truncate">
+            <span title={name} className={cn("min-w-0 truncate", !lead && "grow")}>
               {name}
             </span>
-            <span
-              className={cn("min-w-0 shrink-999 truncate text-2xs font-normal", alarm && "text-status-blocked-text")}
-            >
-              {state}
-            </span>
+            {lead ? <LeadBadge className="mr-auto" /> : null}
+            {/* Beside the badge there is room for the name alone: a state that is no alarm is left to the dot and the title. */}
+            {lead && !alarm ? null : (
+              <span
+                className={cn("min-w-0 shrink-999 truncate text-2xs font-normal", alarm && "text-status-blocked-text")}
+              >
+                {state}
+              </span>
+            )}
             {/* At least one digit wide, so single digits keep their column, and as wide as more digits need (#878). */}
             <span
               data-numeric
