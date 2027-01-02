@@ -1,13 +1,13 @@
+import { useSteady, useStableCallback } from "@doriface/ui";
 import { inspectorOf, readUiDoc, withInspector } from "@doriface/protocol/panels";
 import { spaceIdOfKey } from "../layout/view.ts";
 import { useCallback, useEffect, useMemo } from "react";
 import { nextAfterClosing, phoneSpaces } from "./phone-space-rows.ts";
 import { spacesInOrder } from "./sidebar-model.ts";
-import { findTerminal } from "./layout-model.ts";
-import { liveTabs, spaceOfAddress, type ListedSpace, type Session } from "./model.ts";
+import { findTerminal, tabInstance } from "../layout/find-tab.ts";
+import { liveTabs, spaceOfAddress, type Session } from "./model.ts";
+import type { ListedSpace } from "../layout/listed-space.ts";
 import { useSpaceMove } from "./space-order.ts";
-import { useSteady } from "./steady.ts";
-import { useStableCallback } from "./use-stable-callback.ts";
 import type { WorkspaceState, WorkspaceRoute } from "./use-workspace-state.ts";
 import type { TabClosing } from "./use-tab-closing.ts";
 
@@ -23,7 +23,7 @@ export function useWorkspaceSpaces(
   const selectSpace = useStableCallback(layout.selectSpace);
   // The space keys count the spaces as the sidebar lists them, so "space 2" is the second row a person sees.
   const spaceKeys = useMemo(() => spacesInOrder(entries, spaces).map((space) => space.id), [entries, spaces]);
-  const selectedSpace = layout.active?.spaceKey ?? null;
+  const selectedSpace = layout.selectedSpace ?? layout.active?.spaceKey ?? null;
   const moveSpace = useSpaceMove(layouts, failed);
   // A phone's space row opens that space's screen (#1387); the desktop's selection is not the phone's, so none is marked.
   // Its rows count the tabs that screen lists, so a count there is the number of rows it heads (#2122); kept while
@@ -48,9 +48,19 @@ export function useWorkspaceSpaces(
   const coreId = connection.hello.core.id;
   const countsRead = useMemo(() => {
     const read = new Set(readLayouts === "" ? [] : readLayouts.split("\n"));
-    return { core: coreId, layout: (machine: string | null) => read.has(readKey(machine)), terminals: fed.loaded };
-  }, [coreId, readLayouts, fed.loaded]);
-  return { spaceSelection, countsRead, selectSpace, spaceKeys, spacesRead };
+    return {
+      core: coreId,
+      layout: (machine: string | null) => read.has(readKey(machine)),
+      terminals: fed.loaded,
+      unreadable: (machine: string | null) => layouts.find((each) => each.machine === machine)?.unreadable,
+    };
+  }, [coreId, readLayouts, fed.loaded, layouts]);
+  // The space with no tab the person picked: the workspace over the panes starts a shell in it (#5378).
+  const emptySpace =
+    layout.selectedSpace === null || layout.active !== null
+      ? undefined
+      : spaces.find((each) => each.id === layout.selectedSpace);
+  return { emptySpace, spaceSelection, countsRead, selectSpace, spaceKeys, spacesRead };
 }
 
 export function usePhoneSpace(
@@ -60,6 +70,9 @@ export function usePhoneSpace(
   spacesRead: boolean,
 ) {
   const listedSpace = phone.space === null ? undefined : spaces.find((each) => each.id === phone.space);
+  // Back says where it goes: the space it was opened from, by name once the spaces are read (the chevron alone until
+  // then), else the Spaces list when it was opened from there.
+  const backTo = phone.space === null ? (phone.section === "spaces" ? "Spaces" : null) : (listedSpace?.name ?? "");
   const phoneSpace: ListedSpace | "loading" | null =
     phone.space === null ? null : (listedSpace ?? (spacesRead ? null : "loading"));
   // The space's Files state is its inspector's (the doriterm.ui doc), shared with the desktop and every other device:
@@ -95,7 +108,7 @@ export function usePhoneSpace(
   useEffect(() => {
     if (spaceGone) dropSpace();
   }, [spaceGone, dropSpace]);
-  return { listedSpace, phoneSpace, phoneUi, phoneRecent, openOnPhone };
+  return { backTo, listedSpace, phoneSpace, phoneUi, phoneRecent, openOnPhone };
 }
 
 export function phoneTabClose(
@@ -118,8 +131,8 @@ export function phoneTabClose(
       const closingPanes = found.tab.panes.flatMap((pane) => (pane.address === null ? [] : [pane.address]));
       const space = spaceOfAddress(spaces, open);
       const next = space === undefined ? null : nextAfterClosing(liveTabs(space, sessions), closingPanes);
-      afterClose.current = { key: found.tab.key, leave: () => phone.leave(next) };
+      afterClose.current = { key: tabInstance(found.tab), leave: () => phone.leave(next) };
     }
-    closeTab(found.tab.key);
+    closeTab(tabInstance(found.tab));
   };
 }

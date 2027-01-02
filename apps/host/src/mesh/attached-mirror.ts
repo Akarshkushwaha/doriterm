@@ -1,7 +1,7 @@
 import { fallbacks } from "@doriface/mesh";
-import type { MachineView } from "@doriface/protocol";
-import { addRefusalOf, messageOf } from "./add-refusal.ts";
-import { ATTACHED_DOC, type AttachedMachine, attachedDocOf, type LineForms, parseAttachedDoc } from "./attached-doc.ts";
+import { ATTACHED_DOC, type MachineView, messageOf } from "@doriface/protocol";
+import { addRefusalOf } from "./add-refusal.ts";
+import { type AttachedMachine, attachedDocOf, type LineForms, parseAttachedDoc } from "./attached-doc.ts";
 import { ATTACHED_ADD_LIMITS, AddPacer, type Paced, runLimited } from "./attached-pacing.ts";
 import type { Clock } from "./clock.ts";
 import type { HcMachines } from "./hc-machines.ts";
@@ -21,6 +21,10 @@ export interface AttachedMirrorOptions extends LineForms {
   readonly selfHostId: string;
   readonly clock: Clock;
   readonly log: (line: string) => void;
+  /** Whether this host cuts its line to that machine off when it falls silent, as it last started one (#5322). */
+  readonly cutsOff: (machine: MachineView) => boolean;
+  /** Whether this core's attached document is this host's to write, with that many machines to list in it (#5583). */
+  readonly writes?: (machines: number) => Promise<boolean>;
 }
 
 interface Seen {
@@ -45,8 +49,12 @@ const reachable = (line: Wanted): boolean => line.state === undefined || line.st
 export class AttachedMirror {
   readonly #options: AttachedMirrorOptions;
   readonly #seen = new Map<string, Seen>();
-  /** Adds that need more than a retry (the machine is here already, a name herdr refused), until it is not wanted. */
-  readonly #held = new Set<string>();
+  /**
+   * Adds that need more than a retry (the machine is here already, a name herdr refused), with the machines this core
+   * listed then: only another list can change the answer.
+   */
+  readonly #held = new Map<string, string>();
+  #listed = "";
   readonly #pacer: AddPacer;
   #view: MeshView | undefined;
   #running: Promise<void> = Promise.resolve();
@@ -93,13 +101,17 @@ export class AttachedMirror {
     const { machines, docs, selfHostId, log } = this.#options;
     const list = await machines.list();
     const inView = machinesOf(view).some((member) => member.hostId === selfHostId);
-    await publishAttached(docs, () => attachedDocOf(selfHostId, list, view, this.#options), selfHostId).catch(
-      (error: unknown) => log(`mesh: cannot write this host's attached machines: ${messageOf(error)}`),
-    );
+    const own = () => attachedDocOf(selfHostId, list, view, this.#options, this.#options.cutsOff);
+    if ((await this.#options.writes?.(own().machines.length)) ?? true) {
+      await publishAttached(docs, own, selfHostId).catch((error: unknown) =>
+        log(`mesh: cannot write this host's attached machines: ${messageOf(error)}`),
+      );
+    }
     await this.#read(view, list);
     const wanted = inView ? this.#wanted() : [];
     const wantedKeys = new Set(wanted.map(keyOf));
-    for (const key of this.#held) if (!wantedKeys.has(key)) this.#held.delete(key);
+    this.#listed = JSON.stringify(list.map(({ name, target }) => [name, target]).toSorted());
+    for (const [key, at] of this.#held) if (!wantedKeys.has(key) || at !== this.#listed) this.#held.delete(key);
     this.#pacer.keep(wantedKeys);
     const here = this.#here(list);
     const stale = here.filter(({ line }) => !wantedKeys.has(keyOf(line)));
@@ -177,7 +189,7 @@ export class AttachedMirror {
   }
 
   #hold(key: string, reason: string): void {
-    this.#held.add(key);
+    this.#held.set(key, this.#listed);
     this.#options.log(`mesh: attached machine ${key} is not added: ${reason}`);
   }
 }

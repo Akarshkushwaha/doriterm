@@ -1,49 +1,25 @@
-import type { HcConnection, TerminalStream } from "@doriface/client";
+import type { HcConnection, StreamClose, TerminalStream } from "@doriface/client";
+import { LATE_INPUT_REASON, machineOf } from "@doriface/protocol";
 import { useCommittedRef, useToastManager } from "@doriface/ui";
 import type { TerminalHandle, WTerm } from "@wterm/react";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { hostClocks } from "../connection/host-clock.ts";
 import { unprovenLinks } from "../connection/wake.ts";
-import { machineOf } from "../workspace/model.ts";
-import { type Dropped, type HeldEntry, HeldInput, HOLD_MS, streamSink } from "./held-input.ts";
+import { type Dropped, HeldInput, HOLD_MS, type InputSink, streamSink } from "./held-input.ts";
 import { inputOrder } from "./input-order.ts";
 import { machineLines } from "./machine-lines.ts";
+import { MarkedInput } from "./marked-input.ts";
 import { pasteInto } from "./terminal-port.ts";
 import { quotePaths } from "./paste-files.ts";
 import { sendFiles } from "./file-send.ts";
 import { desktopHolder } from "../desktop/local-files.ts";
 import { scrollTerminal } from "./terminal-scroll-store.ts";
 import type { TerminalInput } from "./terminal-view-props.ts";
-import { MAY_BE_LOST, notSentNote, unsentInput } from "./unsent-notice.ts";
-
-export interface TerminalInputPath {
-  /**
-   * Input not written yet: typed while no stream was open (attaching, or the connection dropped), sent to the next stream
-   * in order, or while a wake proved the link, sent to the same stream once it answers (#1370).
-   */
-  readonly pending: RefObject<HeldEntry[]>;
-  /**
-   * The terminal's own answers to a program (query replies, focus reports), as the renderer marks them: sent in order
-   * with what is typed, as is, and never taken for the person typing (#2794).
-   */
-  readonly answered: (data: string) => void;
-  /** Input typed into the renderer, rewritten as the host asks (latched phone modifiers). */
-  readonly typedInto: (data: string) => void;
-  /** Input from outside the renderer (the phone's keys, a bound key, a confirmed paste). */
-  readonly typed: (data: TerminalInput) => void;
-  /** Input from a bound key known only once `data` settles; what is typed meanwhile reaches the program after it. */
-  readonly typedLater: (data: Promise<TerminalInput | null>) => void;
-  /**
-   * Input answering a bound key some time after it, as the person goes on typing (Paste image's late ^V): written in
-   * order, and a syllable still composing in the field is left alone, unlike `typed`, which would end it (#1938).
-   */
-  readonly typedLate: (data: TerminalInput) => void;
-  /** Files sent to the terminal's machine, their paths pasted there. */
-  readonly pasteFiles: (files: readonly File[]) => void;
-  /** The connection ended and the last input may not have arrived (HeldInput.unconfirmed). */
-  readonly unconfirmed: () => void;
-  /** Input sent now would be written at once (the predictor's P6). */
-  readonly linkReady: () => boolean;
-}
+import { useKeepPlace } from "./keep-place.ts";
+import { typingOf, typingStates, useHold } from "./typing-state.ts";
+import { MAY_BE_LATE, notSentNote, unsentInput } from "./unsent-notice.ts";
+import type { TerminalInputPath } from "./terminal-input-path.ts";
+import { isMouseReport, usePasting } from "./use-pasting.ts";
 
 interface InputSources {
   readonly wt: WTerm | null;
@@ -73,51 +49,89 @@ export function notSent(why: Exclude<Dropped, "unconfirmed">, machine: string | 
     : `Typed input was not sent because too much was typed while ${machine} was reconnecting`;
 }
 
+const sinkOf = (stream: TerminalStream, marks: MarkedInput): InputSink =>
+  streamSink(stream, (data, typed, between) => marks.write(stream, data, typed, between));
+
 /** What a pane does with what the person types: one ordered path to the program, queued while no stream is open. */
 export function useTerminalInput(sources: InputSources): TerminalInputPath {
   const { wt, handle, stream, address, transformInput, typesComposition } = sources;
   const toasts = useToastManager();
   const latest = useCommittedRef(sources);
   // Every human-input write goes through send, so keys pressed during a reconnect or a wake replay in the order pressed.
+  const [marks] = useState(
+    () =>
+      new MarkedInput(
+        hostClocks,
+        () => latest.current.connection,
+        () => machineOf(latest.current.address),
+        () => (stream.current?.state === "open" ? stream.current : null),
+      ),
+  );
   const [held] = useState(
     () =>
       new HeldInput(
         unprovenLinks,
         () => latest.current.connection,
-        () => (stream.current?.state === "open" ? streamSink(stream.current) : null),
+        () => (stream.current?.state === "open" ? sinkOf(stream.current, marks) : null),
         {
           lines: machineLines,
           // Closing the old viewer on the wire can go unanswered. Retire it locally before draining.
           renewViewer: () => stream.current?.retireForReconnect(),
           machine: () => machineOf(latest.current.address),
-          dropped: (why, machine) =>
-            unsentInput.note(
-              latest.current.address,
-              why === "unconfirmed" ? MAY_BE_LOST : notSentNote(notSent(why, machine)),
-            ),
+          dropped: (why, machine) => {
+            const { address: at } = latest.current;
+            // A held terminal says it itself (held-notice.tsx).
+            if (why === "unconfirmed" || typingStates.of(at)?.hold != null) return;
+            unsentInput.note(at, notSentNote(notSent(why, machine)));
+          },
+          cameLate: () => {
+            // What was not sent matters more: the person has to type that again.
+            const { address: at } = latest.current;
+            if (unsentInput.of(at) === null) unsentInput.note(at, MAY_BE_LATE);
+          },
+          typing: typingOf(() => latest.current.address),
+          marks,
         },
       ),
   );
+  const [events] = useState(() => ({
+    go: () => held.retry(),
+    doubt: () => held.ended(),
+    renew: () => stream.current?.retireForReconnect(),
+    unanswered: () => held.unanswered,
+    unansweredKey: () => held.unansweredKey,
+  }));
   useEffect(() => {
     const stop = held.watch();
-    return () => stop();
-  }, [held]);
+    const unwatch = marks.watch(events);
+    return () => {
+      stop();
+      unwatch();
+    };
+  }, [held, marks, events]);
+  // Another machine's clock, before its terminal is attached: behind the first paint the answer would take as long as that.
+  useEffect(() => void marks.ready(), [marks, sources.connection, address]);
   const pending = useRef(held.pending);
   const [order] = useState(() =>
-    inputOrder((data, person) => {
+    inputOrder((data, kind, at) => {
       // The terminal's own answers neither size the host nor predict an echo: only the person's input does (D1, #1595).
-      if (person) {
+      if (kind !== "answer") {
         latest.current.inputStarts?.();
         latest.current.predict?.current?.(data);
       }
-      held.send(data, person);
+      held.send(data, kind, at);
     }),
   );
   const send = order.send;
   const linkReady = useCallback((): boolean => held.ready(), [held]);
+  const isPasting = usePasting(wt);
+  const keepPlace = useKeepPlace(wt, useHold(address) !== null);
   const typedInto = (data: string): void => {
     const input = transformInput?.(data) ?? data;
-    if (input !== "") send(input);
+    if (input === "") return;
+    send(input, isPasting() ? "paste" : isMouseReport(input) ? "pointer" : "key");
+    // The renderer went to the end before it handed this over.
+    if (held.held) keepPlace();
   };
   // Typed input from outside the renderer scrolls to the bottom, as wterm already does for keys typed into it. A
   // syllable still composing in the renderer's field goes first, as typed: the key must not overtake it (#652).
@@ -126,8 +140,8 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     if (instance === null || instance === undefined) return;
     const preedit = instance.takeComposition();
     if (preedit !== "") send(preedit);
-    scrollTerminal(instance, { to: "bottom" });
-  }, [handle, send]);
+    if (!held.held) scrollTerminal(instance, { to: "bottom" });
+  }, [handle, held, send]);
   const typed = useCallback(
     (data: TerminalInput): void => {
       typedFirst();
@@ -135,13 +149,20 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     },
     [typedFirst, send],
   );
+  const pasted = useCallback(
+    (text: string): void => {
+      typedFirst();
+      send(text, "paste");
+    },
+    [typedFirst, send],
+  );
   const typedLate = useCallback(
     (data: TerminalInput): void => {
       const instance = handle.current?.instance;
-      if (instance !== null && instance !== undefined) scrollTerminal(instance, { to: "bottom" });
+      if (instance !== null && instance !== undefined && !held.held) scrollTerminal(instance, { to: "bottom" });
       send(data);
     },
-    [handle, send],
+    [handle, held, send],
   );
   const typedLater = useCallback(
     (data: Promise<TerminalInput | null>): void => {
@@ -180,7 +201,51 @@ export function useTerminalInput(sources: InputSources): TerminalInputPath {
     wt.element.addEventListener("input", onInput);
     return () => wt.element.removeEventListener("input", onInput);
   }, [wt, typesComposition]);
-  const answered = useCallback((data: string): void => send(data, false), [send]);
-  const unconfirmed = useCallback((): void => held.unconfirmed(), [held]);
-  return { pending, answered, typedInto, typed, typedLater, typedLate, pasteFiles, unconfirmed, linkReady };
+  const answered = useCallback((data: string): void => send(data, "answer"), [send]);
+  const connectionEnded = useCallback((): void => held.ended(), [held]);
+  const programLost = useCallback((): void => held.programLost(), [held]);
+  const drainTo = useCallback(
+    (opened: TerminalStream): void => {
+      marks.opened(opened, events);
+      held.drainTo(sinkOf(opened, marks));
+    },
+    [held, marks, events],
+  );
+  const streamEnded = useCallback(
+    (ended: TerminalStream, close: StreamClose): void => {
+      const refused = marks.refused(ended, close);
+      if (refused !== undefined)
+        held.refused(refused, close.reason === LATE_INPUT_REASON ? "not sent" : "behind signal");
+      // Let go of because the machine's line had broken: an answer over the new line says nothing of the old one.
+      else if (close.by === "viewer" && marks.machine !== undefined) held.ended();
+    },
+    [held, marks],
+  );
+  const typeOn = useCallback((): void => {
+    held.typeOn();
+    unsentInput.dismiss(latest.current.address);
+  }, [held, latest]);
+  const interruptAndTypeOn = useCallback((): void => {
+    held.interruptAndTypeOn();
+    if (!held.held) unsentInput.dismiss(latest.current.address);
+  }, [held, latest]);
+  const lost = useCallback<HeldInput["lost"]>((entries, why) => held.lost(entries, why), [held]);
+  return {
+    pending,
+    lost,
+    typeOn,
+    interruptAndTypeOn,
+    answered,
+    typedInto,
+    typed,
+    pasted,
+    typedLater,
+    typedLate,
+    pasteFiles,
+    connectionEnded,
+    programLost,
+    drainTo,
+    streamEnded,
+    linkReady,
+  };
 }

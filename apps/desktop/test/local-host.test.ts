@@ -1,12 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { DEFAULT_RELAY_URL } from "@doriface/crypto";
+import { controlSocketPathLimit, controlSocketPathProblem } from "@doriface/host/control-socket-path";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHcSession, type HcSession } from "../../host/src/testing/hc-session.ts";
 import { loadHostIdentity } from "../../host/src/state/host-keys.ts";
+import { stateDirWithSocketLength } from "../../host/src/testing/socket-path.ts";
 import { LocalHost, LocalHostStartError } from "../src/main/local-host.ts";
 import type { LocalHostFailure } from "../src/shared/bridge.ts";
+import { namedSteps } from "./named-steps.ts";
 
 const cli = join(import.meta.dir, "..", "..", "host", "src", "cli.ts");
 const logs: string[] = [];
@@ -234,15 +237,24 @@ describe("a host already running as a service (#2805, LEAD ruling C)", () => {
         stderr: "pipe",
       },
     );
-    try {
-      const reader = service.stderr.getReader();
-      let seen = "";
-      while (!/listening on/.test(seen)) {
-        // oxlint-disable-next-line no-await-in-loop -- reads the host stderr until its ready line
+    const reader = service.stderr.getReader();
+    let log = "";
+    /** Reads the service's log on until `isDone`, or to its end. */
+    const readLog = async (isDone: () => boolean): Promise<void> => {
+      while (!isDone()) {
+        // oxlint-disable-next-line no-await-in-loop -- one chunk after the other
         const { value, done } = await reader.read();
-        if (done) break;
-        seen += new TextDecoder().decode(value);
+        if (done) return;
+        log += new TextDecoder().decode(value);
       }
+    };
+    // Under the 5 s a test has, with the rest for the clean-up.
+    const { step, allow } = namedSteps(4_300, () => `the service's log so far:\n${log}`);
+    try {
+      await step(
+        "the service to listen",
+        readLog(() => log.includes("listening on")),
+      );
       const app = new LocalHost({
         command: { file: process.execPath, args: [cli] },
         hc: () => own.hc,
@@ -251,9 +263,12 @@ describe("a host already running as a service (#2805, LEAD ruling C)", () => {
         log: () => undefined,
         stateDir: () => stateDir,
       });
-      const failure = await app.start().then(
-        () => undefined,
-        (error: unknown) => (error instanceof LocalHostStartError ? error.failure : undefined),
+      const failure = await step(
+        "the app's answer from the running host",
+        app.start().then(
+          () => undefined,
+          (error: unknown) => (error instanceof LocalHostStartError ? error.failure : undefined),
+        ),
       );
       // The app holds no endpoint and no host token: it pairs with the running host as a device instead.
       expect(app.runningEndpoint()).toBeUndefined();
@@ -269,25 +284,59 @@ describe("a host already running as a service (#2805, LEAD ruling C)", () => {
       }).toEqual({ hostId: loadHostIdentity(stateDir).hostId, hasFragment: true, slot: true });
       // Short-lived (LEAD read): at most two minutes from now.
       expect((offer?.expiresAt ?? 0) - Date.now()).toBeLessThanOrEqual(2 * 60 * 1000);
-      await app.stop();
+      await step("the app to stop", app.stop());
       expect(service.exitCode).toBeNull();
       service.kill("SIGTERM");
-      await service.exited;
+      await step("the service to exit", service.exited);
+      await step(
+        "the end of the service's log",
+        readLog(() => false),
+      );
       // The host logged the offer, and never its link or code.
-      let log = seen;
-      for (;;) {
-        // oxlint-disable-next-line no-await-in-loop -- reads the rest of the host's stderr after it exited
-        const { value, done } = await reader.read();
-        if (done) break;
-        log += new TextDecoder().decode(value);
-      }
       expect(log).toContain("control: pair-offer opened a single-use device offer");
       expect([log.includes(offerLink.slice(offerLink.indexOf("#"))), log.includes(offerCode)]).toEqual([false, false]);
     } finally {
-      service.kill("SIGTERM");
-      await service.exited;
-      await own.dispose();
+      allow(500);
+      // It has exited already, unless a step above failed.
+      service.kill("SIGKILL");
+      await step("the service to be gone", service.exited);
+      await step("the service's core to stop", own.dispose());
       rmSync(stateDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a state folder whose control socket path is too long (#5390)", () => {
+  test("fails before starting a host and names the same limit and remedy as the host", async () => {
+    const limit = controlSocketPathLimit();
+    if (limit === undefined) return;
+    const long = stateDirWithSocketLength(limit + 1);
+    const started: string[] = [];
+    const blocked = new LocalHost({
+      command: { file: process.execPath, args: ["-e", "process.exit(0)"] },
+      hc: () => undefined,
+      cwd: tmpdir(),
+      env: process.env,
+      log: (line) => started.push(line),
+      stateDir: () => long.dir,
+    });
+    try {
+      const problem = controlSocketPathProblem(long.dir);
+      if (problem === undefined) throw new Error("expected a socket path problem");
+      const failure = await blocked.start().then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(LocalHostStartError);
+      if (failure instanceof LocalHostStartError) {
+        expect(failure.failure.code).toBe("state-path-too-long");
+        expect(failure.failure.message).toBe(problem.cause);
+        expect(failure.failure.details).toBe(problem.message);
+        expect(failure.failure.path).toBe(problem.path);
+      }
+      expect(started).toEqual([]);
+    } finally {
+      rmSync(long.base, { recursive: true, force: true });
     }
   });
 });

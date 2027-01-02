@@ -1,16 +1,26 @@
+import { machineOf } from "@doriface/protocol";
 import { INDICATOR_MIN_MS, type ShowTiming, Spinner, StatusBarItem, useShownAfter } from "@doriface/ui";
 import { Cable, Globe, WifiOff } from "lucide-react";
 import type { HcConnection } from "@doriface/client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DirectReason } from "../connection/direct-attempt.ts";
+import { useCutOff } from "../roster/line-wait.ts";
+import { KEY_LATE_MS } from "../connection/input-answers.ts";
 import { directPathAvailable } from "../connection/direct-switch.ts";
 import { hostFailure } from "../connection/host-failure.ts";
-import { type ConnectionNotice, reconnectingLabel, reconnectingTo, showsConnected } from "./connection-notices.ts";
+import {
+  type ConnectionNotice,
+  noAnswer,
+  reconnectingLabel,
+  reconnectingTo,
+  showsConnected,
+} from "./connection-notices.ts";
+import { sessionInput, watchSilence } from "../connection/session-input.ts";
 import { heldOffline } from "../connection/settings.ts";
 import { connectionStore, useConnection } from "../connection/store.ts";
-import { useOnline } from "../pwa/use-online.ts";
+import { useOnline } from "../device/use-online.ts";
+import { useHold } from "../terminal/typing-state.ts";
 import { useMachineLine } from "../terminal/use-machine-line.ts";
-import { machineOf } from "./model.ts";
 import { HostDownHelp } from "./host-down-help.tsx";
 import { PHONE_LINE, PHONE_LINE_TEXT } from "./phone-line.ts";
 
@@ -38,9 +48,17 @@ const LINK_NOTICE_TIMING: ShowTiming = { delayMs: 10_000, minMs: INDICATOR_MIN_M
  * network drops for a moment on every handover, while its session carries on, so Offline waits too (#2853).
  */
 export function useConnectionNotice(): ConnectionNotice | null {
-  const notice = useCurrentNotice();
-  const shown = useOutageShown("link", notice === null ? null : "link");
+  const silent = useSilent();
+  const notice = useCurrentNotice(silent);
+  const shown = useOutageShown("link", notice === null ? null : "link", silent ? KEY_LATE_MS : 0);
   return useHeldNotice(notice, shown);
+}
+
+/** Whether the open connection's core has left typed input without any sign for {@link KEY_LATE_MS}. */
+function useSilent(): boolean {
+  const state = useConnection();
+  const connection = state.phase === "open" ? state.connection : null;
+  return useSyncExternalStore(watchSilence, () => connection !== null && sessionInput.get(connection)?.silent === true);
 }
 
 /**
@@ -69,34 +87,31 @@ const outages = new Map<"link" | "machine", { readonly key: string; readonly sin
 /**
  * Whether an outage is said yet: past {@link LINK_NOTICE_TIMING} from when it began, not from when this view mounted, so
  * a screen that mounts during a long outage (a phone moving between its screens, a window crossing the phone width)
- * says it at once instead of going quiet for another 10 s (#2033).
+ * says it at once instead of going quiet for another 10 s (#2033). `lastedMs`: how long it had lasted when it was noticed.
  */
-function useOutageShown(kind: "link" | "machine", key: string | null): boolean {
+function useOutageShown(kind: "link" | "machine", key: string | null, lastedMs = 0): boolean {
   if (key === null) outages.delete(kind);
-  else if (outages.get(kind)?.key !== key) outages.set(kind, { key, since: Date.now() });
+  else if (outages.get(kind)?.key !== key) outages.set(kind, { key, since: Date.now() - lastedMs });
   const since = outages.get(kind)?.since;
   const [now, setNow] = useState(Date.now);
+  const due = since !== undefined && now - since >= LINK_NOTICE_TIMING.delayMs;
   useEffect(() => {
-    if (since === undefined) return undefined;
-    const left = LINK_NOTICE_TIMING.delayMs - (Date.now() - since);
-    if (left <= 0) {
-      setNow(Date.now());
-      return undefined;
-    }
+    if (since === undefined || due) return undefined;
+    // Firefox may fire it a millisecond early by Date.now: then `now` moved, the outage is not due, and what is left is waited.
+    const left = Math.max(0, LINK_NOTICE_TIMING.delayMs - (Date.now() - since));
     const timer = setTimeout(() => setNow(Date.now()), left);
     return () => clearTimeout(timer);
-  }, [since]);
-  const due = since !== undefined && now - since >= LINK_NOTICE_TIMING.delayMs;
+  }, [since, now, due]);
   return useShownAfter(due, OUTAGE_SHOWN);
 }
 
-function useCurrentNotice(): ConnectionNotice | null {
+function useCurrentNotice(silent: boolean): ConnectionNotice | null {
   const state = useConnection();
   const online = useOnline();
   const failed = state.phase === "failed" ? state : null;
   const seconds = useSecondsUntil(failed?.retryAt ?? null, Math.ceil((failed?.retryInMs ?? 0) / 1000));
   if (heldOffline(online, connectionStore.settings, false))
-    return { label: "Offline", detail: "Offline. Reconnects when the network is back.", offline: true };
+    return { label: "Offline", detail: "Offline. Reconnects when the network is back.", why: null, offline: true };
   // The session's socket dropped and the session is carried on over a new one: the workspace stays as it is meanwhile.
   // A dial that failed meanwhile says why and what to do, in the words Settings uses (#2426), never a socket's message.
   if (state.phase === "open" && state.resuming === true) {
@@ -106,28 +121,31 @@ function useCurrentNotice(): ConnectionNotice | null {
     return {
       label: reconnectingLabel(to, null),
       detail: `Reconnecting${to === "" ? "" : ` to ${to}`}: ${why}`,
+      why: state.resumeFailure === undefined ? null : why,
       offline: false,
     };
   }
+  if (silent) return noAnswer(reconnectingTo(connectionStore.settings));
   if (state.phase === "open" || state.phase === "unconfigured" || state.phase === "host-failed" || state.stale === null)
     return null;
   const label = reconnectingLabel(reconnectingTo(connectionStore.settings), seconds);
-  if (failed === null) return { label, detail: label, offline: false };
+  if (failed === null) return { label, detail: label, why: null, offline: false };
   const why = failed.settling === true ? failed.error.message : hostFailure(failed.error);
-  return { label, detail: `${label}. ${why}`, offline: false };
+  return { label, detail: `${label}. ${why}`, why, offline: false };
 }
 
 /**
  * The added machine the terminal in view runs on, while its line is down: keys typed meanwhile wait for it (HeldInput,
- * #1489). Said beside the terminal, in the status bar or the phone's line, never drawn over its output (#2464).
+ * #1489), unless its input is held (`held`): then nothing typed is sent, and nothing says that it will be (#5286). Said beside the terminal, in the status bar or the phone's line, never drawn over its output (#2464).
  */
-const machineNotice = (away: MachineAway, why: string | null): ConnectionNotice => {
+export const machineNotice = (away: MachineAway, why: string | null, held: boolean): ConnectionNotice => {
+  const promise = held ? "" : " Your typing will be sent.";
   if (away.offline) {
-    const detail = `Offline. Reconnects to ${away.machine} when the network is back. Your typing will be sent.`;
-    return { label: "Offline", detail, offline: true };
+    const detail = `Offline. Reconnects to ${away.machine} when the network is back.${promise}`;
+    return { label: "Offline", detail, why: null, offline: true };
   }
-  const sentence = `Reconnecting to ${away.machine}. Your typing will be sent.`;
-  return { label: sentence, detail: why ?? sentence, offline: false };
+  const sentence = `Reconnecting to ${away.machine}.${promise}`;
+  return { label: sentence, detail: why ?? sentence, why, offline: false };
 };
 
 /** The added machine of the terminal in view while it cannot be reached, and whether a lost network is why. */
@@ -157,39 +175,60 @@ const glyph = (notice: ConnectionNotice, box: "size-3.5" | "size-4") => (
 );
 
 /**
+ * The reason beside a line that says it reconnects, for a screen reader: on screen it is a tooltip or a sheet, which says
+ * nothing by itself (#2617). A live region of its own, so the seconds the line counts down do not say it again; empty
+ * when it mounts, since one that comes with its words is often not read.
+ */
+export function HeardReason({ why }: { readonly why: string | null }) {
+  const [heard, setHeard] = useState<string | null>(null);
+  useEffect(() => setHeard(why), [why]);
+  return (
+    <span role="status" data-heard-reason className="sr-only">
+      {heard}
+    </span>
+  );
+}
+
+/**
  * Status bar item while the workspace on screen is offline or waits for its connection; typing meanwhile is kept. The
  * page reconnects by itself, so it offers nothing to press: the whole sentence is its tooltip.
  */
 export function ReconnectStatus() {
   const notice = useConnectionNotice();
   if (notice === null) return null;
-  return (
-    <span role="status" className="flex min-w-0" title={notice.detail}>
-      <StatusBarItem icon={glyph(notice, "size-3.5")}>
-        <span className="text-foreground">{notice.label}</span>
-      </StatusBarItem>
-    </span>
-  );
+  return <NoticeStatus notice={notice} />;
 }
 
 /**
  * The status bar item while the focused terminal's machine line is down (useMachineLine names that machine); past the
  * grace its tooltip says why it is not back yet (`why`, machine-down.tsx), while hc keeps redialing by itself.
  */
-export function MachineLineStatus({ away, why }: { readonly away: MachineAway; readonly why: string | null }) {
-  const notice = machineNotice(away, why);
+export function MachineLineStatus(props: {
+  readonly away: MachineAway;
+  readonly why: string | null;
+  /** The terminal in view. */
+  readonly address: string;
+}) {
+  return <NoticeStatus notice={machineNotice(props.away, props.why, useHold(props.address) !== null)} />;
+}
+
+function NoticeStatus({ notice }: { readonly notice: ConnectionNotice }) {
   return (
-    <span role="status" className="flex min-w-0" title={notice.detail}>
-      <StatusBarItem icon={glyph(notice, "size-3.5")}>
-        <span className="text-foreground">{notice.label}</span>
-      </StatusBarItem>
-    </span>
+    <>
+      <span role="status" className="flex min-w-0" title={notice.detail}>
+        <StatusBarItem icon={glyph(notice, "size-3.5")}>
+          <span className="text-foreground">{notice.label}</span>
+        </StatusBarItem>
+      </span>
+      <HeardReason why={notice.why} />
+    </>
   );
 }
 
 /** The status bar item while the focused terminal's machine is offline; its pane offers Try again in place. */
 export function MachineOfflineStatus({ machine }: { readonly machine: string }) {
-  const notice: ConnectionNotice = { label: `${machine} is offline`, detail: `${machine} is offline`, offline: true };
+  const label = `${machine} is offline`;
+  const notice: ConnectionNotice = { label, detail: label, why: null, offline: true };
   return (
     <span role="status" data-machine-offline className="flex min-w-0" title={notice.detail}>
       <StatusBarItem icon={glyph(notice, "size-3.5")}>
@@ -201,12 +240,14 @@ export function MachineOfflineStatus({ machine }: { readonly machine: string }) 
 
 /**
  * The bar's quiet baseline while the session is open and nothing is wrong (#1456): a change to Reconnecting or Offline
- * then reads against it. Exactly one connection item shows at a time, since this one gives way to ReconnectStatus.
+ * then reads against it. At most one connection item shows at a time: this one goes when the line looks down (#5135), and
+ * ReconnectStatus comes once the outage has lasted its 10 s.
  */
 export function ConnectedStatus() {
   const state = useConnection();
   const notice = useConnectionNotice();
-  if (!showsConnected(state.phase, notice)) return null;
+  const cutOff = useCutOff();
+  if (cutOff !== null || !showsConnected(state.phase, notice)) return null;
   return (
     <span data-connected className="flex shrink-0">
       <StatusBarItem icon={<span aria-hidden className="size-1.5 shrink-0 rounded-full bg-online" />}>
@@ -284,6 +325,7 @@ function NoticeLine({ notice }: { readonly notice: ConnectionNotice }) {
           {notice.label}
         </span>
       </p>
+      <HeardReason why={notice.why} />
     </div>
   );
 }

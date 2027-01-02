@@ -2,6 +2,7 @@ import type { WTerm } from "@wterm/react";
 import { useEffect } from "react";
 import { currentPlatform } from "../keys/trigger.ts";
 import { copiedText } from "./copied-text.ts";
+import { isCopyKey } from "./copy-key.ts";
 import { heldSelection, holdSelection, releaseSelection } from "./held-selection.ts";
 import { longPressed } from "./long-press.ts";
 import { mayTakeFocus } from "./may-take-focus.ts";
@@ -12,18 +13,6 @@ function keepsSelection(event: KeyboardEvent): boolean {
   return copies(event);
 }
 
-const LATIN_LETTER = /^[a-z]$/i;
-
-/**
- * Logical `c` first so non-QWERTY Latin layouts (Dvorak, Colemak) follow their own C key without treating another
- * letter on physical `KeyC` as copy; fall back to physical `KeyC` only when `event.key` is not a Latin letter
- * (Korean `"ㅊ"`, `"Process"`, `"Unidentified"`, Cyrillic, etc.).
- */
-function isKeyC(event: Pick<KeyboardEvent, "key" | "code">): boolean {
-  if (event.key.toLowerCase() === "c") return true;
-  return !LATIN_LETTER.test(event.key) && event.code === "KeyC";
-}
-
 /**
  * The chords WTerm itself reads as a copy while it has a selection: Cmd+C, or Ctrl+C where it is not the program's. On a
  * Mac Ctrl+C (with or without Shift) is always the program's, as in every macOS terminal, so a held selection never
@@ -31,7 +20,7 @@ function isKeyC(event: Pick<KeyboardEvent, "key" | "code">): boolean {
  */
 function copies(event: KeyboardEvent): boolean {
   const copyKey = event.metaKey || (event.ctrlKey && currentPlatform() !== "mac");
-  return copyKey && !event.altKey && isKeyC(event);
+  return copyKey && !event.altKey && isCopyKey(event);
 }
 
 /**
@@ -56,7 +45,7 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       const range = selection !== null && selection.rangeCount > 0 ? within(element, selection.getRangeAt(0)) : null;
       // The selection is emptied before the input takes focus, so focusing puts the input's caret back as the document's
       // selection. Emptied after, the input keeps focus with no caret, and macOS's Korean input method commits each jamo.
-      if (!longPressed(element)) keepPressSelection(selection, element, range);
+      if (!longPressed(element) && heldSelection(element) === null) keepPressSelection(selection, element, range);
       wt.focus();
     };
     const press = (event: MouseEvent): void => {
@@ -127,6 +116,8 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       event.preventDefault();
       event.stopPropagation();
       const copied = copiedText(held.text, trimCopy);
+      // The next Ctrl+C is the program's again. Not before the key is up: its repeats would stop the program.
+      if (event.ctrlKey && !event.shiftKey) document.addEventListener("keyup", drop, { once: true });
       if (copied === "") return;
       const clipboard = navigator.clipboard;
       if (typeof clipboard?.writeText === "function") {
@@ -162,6 +153,7 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       document.removeEventListener("mouseup", restore);
       document.removeEventListener("mousedown", buttonDown, true);
       document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("keyup", drop);
       element.removeEventListener("input", onInput);
       element.removeEventListener("compositionend", onComposed);
       document.removeEventListener("selectionchange", selectionChanged);

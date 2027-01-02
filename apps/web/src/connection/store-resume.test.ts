@@ -1,10 +1,11 @@
 import type { ByteLink, HcConnection } from "@doriface/client";
 import { CloseCode, type SecureSession } from "@doriface/crypto";
 import { expect, test } from "bun:test";
-import type { OpenConnection } from "./connect.ts";
+import type { OpenConnection } from "./open-connection.ts";
 import { type ConnectionSettings, DEFAULT_SETTINGS } from "./settings.ts";
 import { UnprovenLinks } from "./wake.ts";
 import { HeldInput } from "../terminal/held-input.ts";
+import { silentFrames } from "./silent-frames.test-support.ts";
 
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
 const { ConnectionStore } = await import("./store.ts");
@@ -17,10 +18,13 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 function opened(outcome: "ok" | "revoked" | "offline-then-ok") {
   const closes: ((error?: Error) => void)[] = [];
   const connection = {
+    ...silentFrames,
     hello: { core: { id: "c0re", name: "studio" } },
     onClose: (listener: (error?: Error) => void) => (closes.push(listener), () => undefined),
     close: () => undefined,
     carriedOn: () => undefined,
+    // The core's answer after a break.
+    call: async () => undefined,
   } as unknown as HcConnection;
   let detached = false;
   let closed = false;
@@ -33,6 +37,7 @@ function opened(outcome: "ok" | "revoked" | "offline-then-ok") {
     get closed() {
       return closed;
     },
+    counters: { sent: 0, received: 0 },
     allowResume: () => void (calls.allowed = true),
     onDetached: (listener: (reason: Error) => void) => {
       onDetached = listener;

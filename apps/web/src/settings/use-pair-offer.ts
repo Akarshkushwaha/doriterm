@@ -1,6 +1,7 @@
+import { messageOf } from "@doriface/protocol";
+import { useNow } from "@doriface/ui";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import type { DesktopPairAnswer, PairOfferRequest } from "../desktop/pair-bridge.ts";
-import { useNow } from "../workspace/use-now.ts";
 import { pairDeviceView, type PairDeviceView } from "./pair-device.ts";
 
 const POLL_MS = 1_000;
@@ -36,13 +37,15 @@ function watchOffer(attempt: Attempt, show: (result: Result) => void): () => voi
     try {
       answer = await attempt.pair(request);
     } catch (error) {
-      answer = { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
+      answer = { state: "unavailable", reason: messageOf(error) };
     }
     if (cancelled) return;
     if (answer.state === "pending") {
       hostId = answer.offer.hostId;
       if (Date.now() < answer.offer.expiresAt) timer = setTimeout(() => void poll("state"), POLL_MS);
     }
+    // The owner's answer ends the wait, and so does the offer's own end.
+    if (answer.state === "approval") timer = setTimeout(() => void poll("state"), POLL_MS);
     show({ attempt, answer, hostId });
   };
   void poll(attempt.start);

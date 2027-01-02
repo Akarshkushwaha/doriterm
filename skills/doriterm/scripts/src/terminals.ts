@@ -1,5 +1,6 @@
 import { checkOptions } from "./dialect/refusals.ts";
-import { DoritermError, fail, REPORT_HC, unknownMachine } from "./errors.ts";
+import { DoritermError, fail, REPORT_HC, unknownMachine, hasCode } from "./errors.ts";
+import { namedLaunch } from "./launch-name.ts";
 import { compact, count, list, rawOf, text, type Raw } from "./json.ts";
 import { hcAddress, LOCAL, onOf, type Rpc } from "./rpc.ts";
 import { signalName } from "./signals.ts";
@@ -67,7 +68,7 @@ const RUN_OPTIONS = [
 /** What spawn takes: run's options but the machine, which the handle names. */
 export const SPAWN_OPTIONS = RUN_OPTIONS.filter((key) => key !== "on");
 
-const labelsOf = (raw: Raw): Labels =>
+export const labelsOf = (raw: Raw): Labels =>
   Object.fromEntries(
     Object.entries(rawOf(raw["labels"])).flatMap(([key, value]): [string, string][] =>
       typeof value === "string" ? [[key, value]] : [],
@@ -146,19 +147,23 @@ export type Listing = {
   readonly machines: readonly string[];
 };
 
+/** The machines a terminal.list reply names; `on`, when given, must be this machine or one of them. */
+export const machinesIn = (reply: Raw, on: string | undefined): readonly string[] => {
+  const machines = list(reply, "machines").flatMap((machine) => text(rawOf(machine), "name") ?? []);
+  if (on !== undefined && on !== LOCAL && !machines.includes(on))
+    throw unknownMachine(on, [LOCAL, ...machines]);
+  return machines;
+};
+
 export const listing = async (rpc: Rpc, options: ListOptions = {}): Promise<Listing> => {
   checkOptions(fail, "terminals.list", options, ["all", "labels", "on"]);
   const reply = rawOf(
     await rpc("terminal.list", compact({ all: options.all, labels: options.labels })),
   );
-  const machines = list(reply, "machines").flatMap((machine) => {
-    const name = text(rawOf(machine), "name");
-    return name === undefined ? [] : [name];
-  });
-  const terminals = list(reply, "terminals").map(parseTerminal);
   const { on } = options;
+  const machines = machinesIn(reply, on);
+  const terminals = list(reply, "terminals").map(parseTerminal);
   if (on === undefined) return { terminals, machines };
-  if (on !== LOCAL && !machines.includes(on)) throw unknownMachine(on, [LOCAL, ...machines]);
   return { terminals: terminals.filter((terminal) => terminal.machine === on), machines };
 };
 
@@ -180,22 +185,35 @@ export const runTerminal = async (
   return parseTerminal(
     await rpc(
       "terminal.run",
-      compact({
-        line: typeof command === "string" ? command : undefined,
-        argv: typeof command === "string" ? undefined : command,
-        name: options.name,
-        cwd: options.cwd,
-        ...(options.on === undefined ? {} : onOf(options.on)),
-        labels: options.labels,
-        env: options.env,
-        keep: options.keep,
-        outlive_parent: options.outliveParent ?? true,
-        parent: options.parent === undefined ? undefined : hcAddress(options.parent),
-        no_parent: options.noParent,
-        no_notify: options.notify === false ? true : undefined,
-        rm: options.removeOnExit,
-        caller,
-      }),
+      namedLaunch(
+        compact({
+          line: typeof command === "string" ? command : undefined,
+          argv: typeof command === "string" ? undefined : command,
+          name: options.name,
+          cwd: options.cwd,
+          ...(options.on === undefined ? {} : onOf(options.on)),
+          labels: options.labels,
+          env: options.env,
+          keep: options.keep,
+          outlive_parent: options.outliveParent ?? true,
+          parent: options.parent === undefined ? undefined : hcAddress(options.parent),
+          no_parent: options.noParent,
+          no_notify: options.notify === false ? true : undefined,
+          rm: options.removeOnExit,
+          caller,
+        }),
+      ),
     ),
   );
+};
+
+// hc drops a removeOnExit terminal while it kills it, and another caller may end one first: either
+// way hc answers that a terminal just read is `not_found`, and what this call was for is done.
+export const unlessGone = async (work: Promise<unknown>): Promise<unknown> => {
+  try {
+    return await work;
+  } catch (error) {
+    if (hasCode(error, "not_found")) return undefined;
+    throw error;
+  }
 };

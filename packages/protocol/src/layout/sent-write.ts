@@ -1,3 +1,4 @@
+import { messageOf } from "../message-of.ts";
 import { isJsonObject, type JsonObject, type JsonValue } from "../json.ts";
 
 /** A write whose answer never came: the version it was made at, and what it (and any try after it at that version) sent. */
@@ -15,7 +16,7 @@ export class UnansweredWriteError extends Error {
   readonly sent: SentWrite;
 
   constructor(cause: unknown, sent: SentWrite) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    super(messageOf(cause), { cause });
     this.sent = sent;
   }
 }
@@ -35,7 +36,7 @@ export function fateOf(
 }
 
 /** Whether two JSON values are equal whatever order their keys are in: the core stores a document with its keys sorted. */
-function sameJson(a: JsonValue, b: JsonValue): boolean {
+export function sameJson(a: JsonValue, b: JsonValue): boolean {
   if (a === b) return true;
   if (Array.isArray(a) && Array.isArray(b))
     return a.length === b.length && a.every((each: JsonValue, index) => sameJson(each, b[index] ?? null));

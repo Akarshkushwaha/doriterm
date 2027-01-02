@@ -40,6 +40,8 @@ const own = {
   // The core's HOME is this run's too, so the host's skill install and every `hc exec` stay in it (#3220).
   ...scratchHome(dir),
   HC_SOCKET: join(dir, "c.sock"),
+  // A plain shell keeps captures free of this machine's identity, also on a core that a spec starts again (hcOn).
+  ...shellEnv(dir),
 };
 const env = {
   ...process.env,
@@ -47,8 +49,7 @@ const env = {
   // Web e2e hosts are test fixtures. They must not contact the signed release mirror in the
   // background while browser workers are measuring terminal behavior.
   DORIFACE_HC_AUTO_UPDATE: "0",
-  // A plain shell and a neutral core name keep captures free of this machine's identity.
-  ...shellEnv(dir),
+  DORIFACE_SYSTEM_LOG: "off",
 };
 const coreDir = join(dir, "state", "herdr-core", session);
 mkdirSync(coreDir, { recursive: true });
@@ -88,9 +89,9 @@ const host = Bun.spawn(
 
 async function stopCore(): Promise<void> {
   const control = Bun.spawn([hc ?? "hc", "connect", "--session", session], { env, stdin: "pipe", stdout: "pipe" });
-  control.stdin.write('{"jsonrpc":"2.0","id":1,"method":"server.stop"}\n');
+  await control.stdin.write('{"jsonrpc":"2.0","id":1,"method":"server.stop"}\n');
   await control.stdin.flush();
-  void control.stdin.end();
+  await control.stdin.end();
   await control.exited;
 }
 
@@ -108,18 +109,23 @@ async function stopLeftovers(): Promise<void> {
 
 let stopping = false;
 let stopMachine: (() => Promise<void>) | undefined;
-/** Exits 0 only when told to stop; a setup that failed or a doriface-host that stopped by itself exits non-zero (#1279). */
+/**
+ * Exits 0 only when told to stop; a setup that failed, a doriface-host that stopped by itself (#1279), or a machine
+ * whose stop failed exits non-zero (#2591).
+ */
 async function shutdown(code = 0): Promise<void> {
   if (stopping) return;
   stopping = true;
   host.kill("SIGTERM");
   await host.exited;
   await stopCore();
+  let machineStopFailed = false;
   try {
     await stopMachine?.();
   } catch (error) {
     // The rest of the teardown still runs: the leftovers check, the stopped word and the run dir's removal (#2527 review).
     console.error(error);
+    machineStopFailed = true;
   }
   if (layout) {
     await stopLeftovers();
@@ -129,7 +135,8 @@ async function shutdown(code = 0): Promise<void> {
   }
   rmSync(savedEnv, { force: true });
   rmSync(dir, { recursive: true, force: true });
-  process.exit(code);
+  // A machine that could not be stopped fails the run even on a normal stop (#2591).
+  process.exit(machineStopFailed && code === 0 ? 1 : code);
 }
 process.once("SIGTERM", () => void shutdown());
 process.once("SIGINT", () => void shutdown());

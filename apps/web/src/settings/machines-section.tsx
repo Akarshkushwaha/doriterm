@@ -2,7 +2,7 @@ import { useMachineName } from "../connection/attached-name.ts";
 import { MachinesListError } from "../workspace/machines-list-error.tsx";
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal } from "@doriface/protocol";
-import { Button, Notice, SettingRow, cn } from "@doriface/ui";
+import { Button, Notice, SettingRow, cn, RetryButton, formatAge, useNow } from "@doriface/ui";
 import { Monitor, Plus, Server } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useConnection } from "../connection/store.ts";
@@ -10,11 +10,8 @@ import { ConnectDeviceSheet } from "../workspace/connect-device-dialog.tsx";
 import { machineCause } from "../roster/machine-cause.ts";
 import { RemoveMachineButton } from "../workspace/remove-machine.tsx";
 import { removable } from "../workspace/machine-removal.ts";
-import { RetryButton } from "../workspace/retry-button.tsx";
-import { formatAge } from "../workspace/model.ts";
 import { useMachineOrder } from "../workspace/use-machine-order.ts";
 import { useMachines } from "../roster/use-machines.ts";
-import { useNow } from "../workspace/use-now.ts";
 import { desktopBridge } from "../desktop/bridge.ts";
 import { useConnectionSettings } from "../connection/store.ts";
 import { useBrowserMembership } from "../mesh/membership-state.ts";
@@ -172,7 +169,18 @@ export function MachinesSection() {
   return (
     <>
       {mesh.phase !== "empty" ? (
-        <MembershipMachines />
+        <>
+          <MembershipMachines />
+          {/* The desktop app adds this computer there, also when it reaches the mesh through another one (#5262). */}
+          {connection === null || desktopBridge() === null ? null : (
+            <div>
+              <Button onClick={() => setInviter(connection)}>
+                <Plus aria-hidden />
+                Connect a device
+              </Button>
+            </div>
+          )}
+        </>
       ) : connection === null ? (
         <Notice tone="info" title="Not connected">
           Connect to your host to see its machines.
@@ -182,7 +190,11 @@ export function MachinesSection() {
       )}
       {/* Accepting the invite can replace the machine list before the dialog reads the join receipt. */}
       {offerConnection !== null && mesh.phase !== "removed" ? (
-        <ConnectDeviceSheet connection={offerConnection} onClose={() => setInviter(null)} />
+        <ConnectDeviceSheet
+          tab={mesh.phase === "empty" && desktopBridge() === null ? "phone" : "computer"}
+          connection={offerConnection}
+          onClose={() => setInviter(null)}
+        />
       ) : null}
     </>
   );

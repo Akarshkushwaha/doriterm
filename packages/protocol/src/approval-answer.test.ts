@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { answerApproval, approvalClock, CLAIM_TTL_MS, readApprovalRecord } from "./approval-answer.ts";
 import { markApproval } from "./approval-prompt.ts";
+import { HcRpcError } from "./jsonrpc.ts";
 import { MemoryApprovalCore } from "./testing/approval-core.ts";
 import {
   CLAUDE_AFTER_SCREEN,
+  CLAUDE_PROMPT_ON_SECOND,
   CLAUDE_PROMPT_SCREEN,
   CLAUDE_SECOND_PROMPT_SCREEN,
   CODEX_PROMPT_SCREEN,
@@ -142,8 +144,9 @@ describe("a claim is only as true as what happened after it", () => {
     expect((await readApprovalRecord(core, mark))?.outcome).toBe("claimed");
     expect(await answerApproval(core, mark, ALLOW, phone, 2, { clock })).toMatchObject({ kind: "lost" });
     now = CLAIM_TTL_MS;
+    core.showAfterKeys(CLAUDE_PROMPT_ON_SECOND);
     expect(await answerApproval(core, mark, ALLOW, phone, 3, { clock })).toEqual({ kind: "sent" });
-    expect(core.pressed).toHaveLength(1);
+    expect(core.pressed.map(({ keys }) => keys)).toEqual([["down"], ["1"]]);
   });
 
   test("a client that saw its own answer fail takes over exactly that claim at once, and nothing else does", async () => {
@@ -183,8 +186,10 @@ describe("a claim is only as true as what happened after it", () => {
     now = CLAIM_TTL_MS - 1;
     expect(await answerApproval(core, mark, DENY, laptop, 0, { clock })).toMatchObject({ kind: "lost" });
     now = CLAIM_TTL_MS;
+    // Its owner may have pressed the key without writing that down: an arrow is seen to work first.
+    core.showAfterKeys(CLAUDE_PROMPT_ON_SECOND);
     expect(await answerApproval(core, mark, DENY, laptop, 0, { clock })).toEqual({ kind: "sent" });
-    expect(core.pressed).toEqual([{ address: "t3", keys: ["esc"] }]);
+    expect(core.pressed.map(({ keys }) => keys)).toEqual([["down"], ["esc"]]);
     expect(await readApprovalRecord(core, mark)).toMatchObject({ by: laptop.by, answer: "deny", outcome: "sent" });
   });
 });
@@ -203,4 +208,33 @@ describe("the same dialog asked again", () => {
     expect(await answerApproval(core, second, ALLOW, laptop, 3)).toEqual({ kind: "sent" });
     expect(core.pressed).toHaveLength(2);
   });
+});
+
+test("keys the terminal's host pressed in part, or without saying how many, leave the answer unconfirmed", async () => {
+  for (const data of [{ kind: "person_only", pressed: 1 }, { kind: "person_only" }]) {
+    const { terminal, mark } = claudeAt("box/t3");
+    const refusing = new (class extends MemoryApprovalCore {
+      override async keys(): Promise<void> {
+        throw new HcRpcError({ code: -32_000, message: "answered by a person", data });
+      }
+    })(terminal, CLAUDE_PROMPT_SCREEN);
+    // oxlint-disable-next-line no-await-in-loop -- one answer after the other
+    expect(await answerApproval(refusing, mark, ALLOW, phone, 1)).toMatchObject({ kind: "unknown" });
+  }
+});
+
+test("keys the terminal's host did not press leave the prompt to be answered again", async () => {
+  const { terminal, mark } = claudeAt("box/t3");
+  const refusing = new (class extends MemoryApprovalCore {
+    override async keys(): Promise<void> {
+      throw new HcRpcError({
+        code: -32_000,
+        message: "answered by a person",
+        data: { kind: "person_only", pressed: 0 },
+      });
+    }
+  })(terminal, CLAUDE_PROMPT_SCREEN);
+  expect(await answerApproval(refusing, mark, ALLOW, phone, 1)).toMatchObject({ kind: "failed" });
+  expect(await readApprovalRecord(refusing, mark)).toMatchObject({ outcome: "failed" });
+  expect(await answerApproval(refusing, mark, ALLOW, laptop, 2)).toMatchObject({ kind: "failed" });
 });

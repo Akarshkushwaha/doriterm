@@ -1,18 +1,23 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn.ts";
+import type { Waiting } from "../lib/waiting.ts";
 import { useTabActions } from "./tab-actions.ts";
 import { type TabDragOut, useTabDrag } from "./tab-drag.ts";
 import { DropCaret, DropIndicator, DropSlot, type TabDropSlot } from "./tab-drop.tsx";
 import { placement } from "./drop-placement.ts";
-import { TabItem, type WorkspaceTab } from "./tab-item.tsx";
+import { TabItem } from "./tab-item.tsx";
+import { stripTabId, type WorkspaceTab } from "./workspace-tab.ts";
 import { TabNewButton } from "./tab-new-button.tsx";
 import { TabOverflowMenu } from "./tab-overflow-menu.tsx";
-import { type TabOverflow, useTabOverflow } from "./tab-overflow.ts";
+import type { ScrollEdges } from "../lib/scroll-edges.ts";
+import { useTabOverflow } from "./tab-overflow.ts";
 import { tabWheelStep } from "./tab-wheel.ts";
+import { type TabMoved, MoveAnnouncement } from "./move-announcement.tsx";
+import { useTabArrivals } from "./tab-arrivals.ts";
 
 export type { TabDragOut } from "./tab-drag.ts";
 export type { TabDropSlot } from "./tab-drop.tsx";
-export type { WorkspaceTab } from "./tab-item.tsx";
+export type { WorkspaceTab } from "./workspace-tab.ts";
 
 /**
  * One group of tabs, pinned or not: it scrolls sideways once its tabs no longer fit, fading the edge that hides tabs.
@@ -27,16 +32,10 @@ const STRIP_GROUP = cn(
   "data-overflow-start:data-overflow-end:[mask-image:linear-gradient(to_right,transparent,black_16px,black_calc(100%-16px),transparent)]",
 );
 
-const edgeAttributes = (edges: TabOverflow) => ({
+const edgeAttributes = (edges: ScrollEdges) => ({
   ...(edges.start ? { "data-overflow-start": "" } : {}),
   ...(edges.end ? { "data-overflow-end": "" } : {}),
 });
-
-/** A tab that moved, by any path (drag, its menu, a key); counted so moving it to the same place again is news. */
-export interface TabMoved {
-  readonly id: string;
-  readonly count: number;
-}
 
 export interface TabBarProps {
   readonly tabs: readonly WorkspaceTab[];
@@ -48,8 +47,8 @@ export interface TabBarProps {
   /** "Close tabs to the right" and "Close other tabs" from a tab's menu; neither closes a pinned tab (#1561). */
   readonly onCloseSet?: (id: string, which: "right" | "others") => void;
   readonly onNew?: () => void;
-  /** New tab cannot start a terminal now (the space's machine is not reachable): it stays in place, disabled. */
-  readonly newDisabled?: boolean;
+  /** New tab cannot start a terminal now (the line to its machine is down): it stays in place and says why. */
+  readonly newWaiting?: Waiting | null;
   /** herdr-app's new menu: given, the strip's New tab button opens it (#466 item 7); else the button is `onNew`. */
   readonly newMenu?: ReactNode;
   /** Asks for a tab's name: a double-click on it, as herdr-app's strip, and Rename tab in its menu. */
@@ -89,7 +88,7 @@ export function TabBar({
   onPin,
   onCloseSet,
   onNew,
-  newDisabled = false,
+  newWaiting = null,
   newMenu,
   onRename,
   onMove,
@@ -140,7 +139,7 @@ export function TabBar({
 
   // With more tabs than fit, the selected one (a new tab lands after it) scrolls into view; New tab no longer scrolls
   // with the tabs to carry them along. Again when its title changes: a new tab's label settles after it arrives.
-  const activeTitle = tabs.find((tab) => tab.id === activeId)?.title;
+  const activeTitle = tabs.find((tab) => stripTabId(tab) === activeId)?.title;
   useEffect(() => {
     // The whole tab, with its close button, not only its label button. Only its own group scrolls: scrollIntoView would
     // scroll every scrolled ancestor too, the page around a frame included, and the landing's live mockups pulled the
@@ -182,11 +181,11 @@ export function TabBar({
     const place = placement(tab.id, local, drag, settle);
     return (
       <TabItem
-        key={tab.id}
+        key={tab.instance ?? tab.id}
         tab={tab}
         index={index}
         local={local}
-        active={tab.id === activeId}
+        active={stripTabId(tab) === activeId}
         // Pinned tabs lead and keep to their own side of the strip: a move never crosses the last pinned tab (#1561).
         leftmost={pinned ? 0 : pins}
         rightmost={pinned ? pins - 1 : tabs.length - 1}
@@ -197,7 +196,7 @@ export function TabBar({
         arrived={before.has(tab.arrivalKey ?? tab.id)}
         offset={place.offset}
         placeClass={place.className}
-        menuOpen={menuFor === tab.id}
+        menuOpen={menuFor === stripTabId(tab)}
         moveLeftKeys={moveKeys?.left}
         moveRightKeys={moveKeys?.right}
         offers={offers}
@@ -234,10 +233,10 @@ export function TabBar({
           const device = { mac: navigator.platform.startsWith("Mac"), ratio: devicePixelRatio };
           const step = tabWheelStep(event.nativeEvent, wheelCarry.current, device);
           if (step === 0) return;
-          const at = tabs.findIndex((tab) => tab.id === activeId);
+          const at = tabs.findIndex((tab) => stripTabId(tab) === activeId);
           if (at === -1) return;
           const next = tabs[(at + step + tabs.length) % tabs.length];
-          if (next !== undefined && next.id !== activeId) onSelect?.(next.id);
+          if (next !== undefined && stripTabId(next) !== activeId) onSelect?.(next.id);
         }}
         className="flex min-w-0 flex-initial items-center gap-[3px]"
       >
@@ -272,49 +271,11 @@ export function TabBar({
         </div>
       </div>
 
-      <TabNewButton onNew={onNew} disabled={newDisabled} menu={newMenu} keys={newTabKeys} />
+      <TabNewButton onNew={onNew} waiting={newWaiting} menu={newMenu} keys={newTabKeys} />
       {overflowing ? <TabOverflowMenu tabs={tabs} activeId={activeId} onSelect={onSelect} /> : null}
       <div aria-hidden className="flex-1 self-stretch" />
       <MoveAnnouncement tabs={tabs} moved={moved} />
       {trailing}
     </div>
-  );
-}
-
-function useTabArrivals(tabs: readonly WorkspaceTab[]) {
-  // Tabs the strip drew before its last change carry data-arrived, so reordering, pinning (#2013), or giving a
-  // provisional tab its saved id does not replay their arrival. Only a tab new to the strip arrives.
-  const arrivals = tabs.map((tab) => tab.arrivalKey ?? tab.id);
-  const key = tabs.map((tab) => (tab.pinned === true ? `${tab.id}*` : tab.id)).join("\n");
-  const [drawn, setDrawn] = useState(() => ({ key, before: new Set<string>(), now: new Set(arrivals) }));
-  if (drawn.key !== key) setDrawn({ key, before: drawn.now, now: new Set(arrivals) });
-  return drawn;
-}
-
-function MoveAnnouncement({
-  tabs,
-  moved,
-}: {
-  readonly tabs: readonly WorkspaceTab[];
-  readonly moved: TabMoved | null | undefined;
-}) {
-  // Said once per move, as the strip stood then: a later title change or a tab opening or closing does not say it again.
-  // The count's parity changes the text each time, so a second move to the same place is still read out.
-  const [said, setSaid] = useState({ count: 0, text: "" });
-  const last = moved ?? null;
-  if (last !== null && last.count !== said.count) {
-    const at = tabs.findIndex((tab) => tab.id === last.id);
-    const tab = tabs[at];
-    const text =
-      tab === undefined
-        ? ""
-        : `Moved ${tab.title} to position ${at + 1} of ${tabs.length}${last.count % 2 === 0 ? "" : "\u00a0"}`;
-    setSaid({ count: last.count, text });
-  }
-
-  return (
-    <span role="status" aria-live="polite" className="sr-only">
-      {said.text}
-    </span>
   );
 }

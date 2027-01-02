@@ -1,5 +1,6 @@
 import type { WTerm } from "@wterm/react";
 import type { WaitNotices } from "./clipboard-waits.ts";
+import { isCopyKey } from "./copy-key.ts";
 import { heldSelection } from "./held-selection.ts";
 
 // Codex sends at most 100,000 bytes as base64. Never answer a query or clear the local clipboard.
@@ -77,18 +78,6 @@ export class RemoteCopy {
   }
 }
 
-const LATIN_LETTER = /^[a-z]$/i;
-
-/**
- * Logical `c` first so non-QWERTY Latin layouts (Dvorak, Colemak) follow their own C key without treating another
- * letter on physical `KeyC` as copy; fall back to physical `KeyC` only when `event.key` is not a Latin letter
- * (Korean `"ㅊ"`, `"Process"`, `"Unidentified"`, Cyrillic, etc.).
- */
-function isKeyC(event: Pick<KeyboardEvent, "key" | "code">): boolean {
-  if (event.key.toLowerCase() === "c") return true;
-  return !LATIN_LETTER.test(event.key) && event.code === "KeyC";
-}
-
 /** Observe, never consume, the same gesture the renderer forwards to the application. */
 export function remoteCopy(wt: WTerm, active: () => boolean, notices: WaitNotices) {
   const copy = new RemoteCopy();
@@ -109,7 +98,7 @@ export function remoteCopy(wt: WTerm, active: () => boolean, notices: WaitNotice
       if (!event.isTrusted || event.repeat || event.isComposing || !here()) return;
       cancel();
       if (event.altKey) return;
-      const chord = (event.ctrlKey || event.metaKey) && isKeyC(event);
+      const chord = (event.ctrlKey || event.metaKey) && isCopyKey(event);
       if (chord || (event.ctrlKey && event.key === "Insert")) {
         if (wt.getSelectionText() || heldSelection(element)) return;
         // In a shell plain Ctrl+C is normally an interrupt, not permission to overwrite the clipboard.

@@ -1,4 +1,4 @@
-import { DEFAULT_RELAY_URL, PAIRING_TTL_MS } from "@doriface/crypto";
+import { DEFAULT_RELAY_URL, MAX_DEVICE_NAME, PAIRING_TTL_MS } from "@doriface/crypto";
 import { hostname } from "node:os";
 import { parseArgs } from "node:util";
 import { mcpRouter } from "../connect/mcp-router.ts";
@@ -30,6 +30,7 @@ export const CONNECT_USAGE = `usage: doriface-host connect <hostId | pairing lin
   --fingerprint <fp> with a typed code: the host's fingerprint as \`doriface-host pair\` printed it there (at least
                      its first 4 groups), checked before pairing
   --replace          let a link or code replace a saved host whose key or relay changed (refused otherwise)
+  --no-shape-gzip    ask the host for replies in the original format: do not offer "gzShape":1
   --mcp              speak the Model Context Protocol to the host instead of hc's own: stdin and stdout carry MCP's
                      stdio transport, so an assistant's MCP config is {"command":"doriface-host","args":["connect","--mcp","<hostId>"]}.
                      MCP is off until the host's owner runs \`doriface-host mcp on\` there (or switches it on in Settings).
@@ -49,7 +50,19 @@ export const DIAL_TIMEOUT_MS = 15_000;
  * that life, so the wait ends with the offer and never before an owner could answer.
  */
 export const dialBoundOf = (target: ConnectTarget): number =>
-  target.kind === "link" && target.link.agent === true ? PAIRING_TTL_MS : DIAL_TIMEOUT_MS;
+  target.kind === "host" ? DIAL_TIMEOUT_MS : PAIRING_TTL_MS;
+
+/** What the host lists this machine as: `--name` as given, else its hostname, which macOS lets grow past a device name. */
+export function deviceNameOf(given: string | undefined, machine = hostname()): string {
+  if (given !== undefined) return given;
+  let name = "";
+  // Whole characters only: a cut through one is a name no host accepts.
+  for (const character of machine) {
+    if (name.length + character.length > MAX_DEVICE_NAME) break;
+    name += character;
+  }
+  return name;
+}
 
 class DialTimeoutError extends Error {
   override readonly name = "DialTimeoutError";
@@ -91,6 +104,7 @@ export async function connectCommand(args: readonly string[], log: (line: string
       name: { type: "string" },
       fingerprint: { type: "string" },
       replace: { type: "boolean" },
+      "no-shape-gzip": { type: "boolean" },
       mesh: { type: "boolean" },
       attached: { type: "boolean" },
       mcp: { type: "boolean" },
@@ -128,9 +142,10 @@ export async function connectCommand(args: readonly string[], log: (line: string
     device: loadDeviceKey(stateDir),
     relayUrl: values.relay,
     defaultRelayUrl: DEFAULT_RELAY_URL,
-    deviceName: values.name ?? hostname(),
+    deviceName: deviceNameOf(values.name),
     fingerprint: values.fingerprint,
     replace: values.replace === true,
+    shapeGzip: !values["no-shape-gzip"],
     stream: values.mcp === true ? ("mcp" as const) : undefined,
     traffic: resolveRelayTraffic({ cli: values["relay-traffic"], env: process.env, stateDir }),
     log,

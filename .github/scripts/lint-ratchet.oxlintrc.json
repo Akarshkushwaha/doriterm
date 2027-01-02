@@ -14,6 +14,12 @@
     {
       "files": ["**/apps/*/src/**", "**/packages/*/src/**"],
       "rules": {
+        "max-lines": ["error", { "max": 250, "skipBlankLines": true, "skipComments": true }]
+      }
+    },
+    {
+      "files": ["**/apps/*/src/**", "**/packages/*/src/**"],
+      "rules": {
         "no-restricted-imports": [
           "error",
           {
@@ -76,8 +82,10 @@
                   "@doriface/host/**",
                   "@doriface/push-bridge",
                   "@doriface/push-bridge/**",
+                  "!@doriface/host/control-socket-path",
                   "!@doriface/host/hc-install",
                   "!@doriface/host/hc-keep-current",
+                  "!@doriface/host/own-socket",
                   "!@doriface/host/state-dir"
                 ],
                 "message": "Import another package by its name and never an app: see docs/architecture.md, section 3."
@@ -310,6 +318,12 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "files": ["**/*.test.*", "**/*.test-support.*", "**/testing/**"],
+      "rules": {
+        "max-lines": "off"
       }
     },
     {
