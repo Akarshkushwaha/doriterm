@@ -92,11 +92,11 @@ test("nothing is shown when the tab last shown was opened too late to be kept", 
   expect(shown).toHaveLength(1);
 });
 
-test("a tab is known by its document, on whichever machine, and a loose one by its terminal", () => {
+test("a tab is known by its document, on whichever machine, and a loose one is not: no reload draws it", () => {
   const { roster } = workspace("core-e");
   const kept = { ...roster, docs: [[null, doc("tb-1")] as const, ["bee-id", doc("tb-2")] as const] };
-  const known = ["tb-1", "bee-id/tb-2", "loose:local:t1", "transient", "tb-2", "loose:local:t7"];
-  expect(known.map((key) => hasTab(kept, key))).toEqual([true, true, true, true, false, false]);
+  const known = ["tb-1", "bee-id/tb-2", "transient", "tb-2", "loose:local:t1", "loose:local:t2"];
+  expect(known.map((key) => hasTab(kept, key))).toEqual([true, true, true, false, false, false]);
 });
 
 test("a terminal of a machine that is away is not taken for ended", () => {

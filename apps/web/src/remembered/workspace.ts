@@ -2,12 +2,10 @@ import { HcConnection } from "@doriface/client";
 import { type HelloResult, machineOf } from "@doriface/protocol";
 import { tabEntries } from "@doriface/protocol/layout";
 import { TRANSIENT } from "../layout/layout-model.ts";
-import { looseKey } from "../layout/terminal-ids.ts";
 import { loadView, tabKey } from "../layout/view.ts";
 import type { RememberedRoster } from "../roster/remembered-roster.ts";
 import type { Roster } from "../roster/roster.ts";
 import { rosterFor } from "../roster/rosters.ts";
-import { machineIds } from "../roster/tab-keys.ts";
 import type { CachedScreen, ScreenCache } from "../storage/screen-cache.ts";
 import { holdScreens } from "./remembered-screens.ts";
 
@@ -62,13 +60,11 @@ export async function keepWorkspace(cache: ScreenCache, target: string, kept: Re
  * Whether the tab this screen last showed is among what was kept. A page left moments after it opened a tab had not kept
  * it yet: drawn without it, another tab would show in its place, and its terminal be attached as the link opens.
  */
-export function hasTab({ docs, machines, terminals }: RememberedRoster, active: string | null): boolean {
+export function hasTab({ docs }: RememberedRoster, active: string | null): boolean {
   if (active === null || active === TRANSIENT) return true;
-  const ids = machineIds(machines);
-  return (
-    docs.some(
-      ([machine, doc]) => doc !== null && tabEntries(doc).some(({ tab }) => tabKey(machine, tab.id) === active),
-    ) || terminals.some(({ address }) => looseKey(address, ids) === active)
+  // A tab of no document is not among them: a page holds those in memory alone, so a reload draws none.
+  return docs.some(
+    ([machine, doc]) => doc !== null && tabEntries(doc).some(({ tab }) => tabKey(machine, tab.id) === active),
   );
 }
 
