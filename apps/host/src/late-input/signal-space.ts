@@ -46,6 +46,8 @@ function together(frames: readonly Uint8Array[]): Uint8Array {
 /** Where the input of one terminal stands. */
 interface Last {
   input: number;
+  /** When letters went out, while they are its last input: whatever else the connection has sent since. */
+  letters: number;
   signal: number;
 }
 
@@ -60,8 +62,6 @@ export class SignalSpace {
   readonly #terminals = new Map<number, Last>();
   readonly #typed = new WeakMap<Uint8Array, { readonly channel: number; readonly cut: boolean }>();
   readonly #waiting: Waiting[] = [];
-  /** The letters that went out last, when nothing else did since. */
-  #letters: { readonly channel: number; readonly at: number } | undefined;
   /** The core did not take what was sent. */
   #failed: { readonly error: unknown } | undefined;
   /** What waits does so only for letters to come together. */
@@ -126,7 +126,7 @@ export class SignalSpace {
 
   #of(channel: number): Last {
     const never = Number.NEGATIVE_INFINITY;
-    const last = this.#terminals.get(channel) ?? { input: never, signal: never };
+    const last = this.#terminals.get(channel) ?? { input: never, letters: never, signal: never };
     this.#terminals.set(channel, last);
     return last;
   }
@@ -138,8 +138,8 @@ export class SignalSpace {
       const now = performance.now();
       if (channel !== undefined) {
         const last = this.#of(channel);
-        const rightBehind = letters && this.#letters?.channel === channel ? this.#letters.at + TOGETHER_MS : 0;
-        const wait = (signal ? last.input + BEFORE_MS : Math.max(last.signal + BEHIND_MS, rightBehind)) - now;
+        const behind = Math.max(last.signal + BEHIND_MS, letters ? last.letters + TOGETHER_MS : 0);
+        const wait = (signal ? last.input + BEFORE_MS : behind) - now;
         if (wait > 0) {
           this.#joining = !signal && now >= last.signal + BEHIND_MS;
           this.#timer = setTimeout(() => {
@@ -151,8 +151,8 @@ export class SignalSpace {
         }
         if (signal) last.signal = now;
         else last.input = now;
+        last.letters = letters ? now : Number.NEGATIVE_INFINITY;
       }
-      this.#letters = letters && channel !== undefined ? { channel, at: now } : undefined;
       const end = letters ? this.#waiting.findIndex((each) => !each.letters || each.channel !== channel) : 1;
       const going = this.#waiting.splice(0, end === -1 ? this.#waiting.length : end);
       const taken = this.#send(together(going.map(({ bytes }) => bytes)));

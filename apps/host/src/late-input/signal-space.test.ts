@@ -187,11 +187,12 @@ test("while a key waits, all behind it on the connection waits: no answer of the
 test("another terminal's keys are not in front of a Ctrl+C, and Ctrl+C twice does not wait for itself", async () => {
   const page = await rig();
   page.gives(data(4, "a"), data(3, "\u0003"), data(3, "\u0003"), data(4, "b"));
+  page.after(2);
   expect(page.seen.map(([ms, , text]) => [ms, text])).toEqual([
     [0, "a"],
     [0, "\u0003"],
     [0, "\u0003"],
-    [0, "b"],
+    [2, "b"],
   ]);
 });
 
@@ -217,6 +218,27 @@ test("a control byte inside a paste or a long input is no key: it goes as it cam
   expect(page.seen.slice(3).map(([ms, , text]) => [ms, text])).toEqual([
     [50, "\u0003"],
     [150, "c"],
+  ]);
+});
+
+test("letters stay 2 ms behind the terminal's letters before them also when something else went to the core in between (#5837)", async () => {
+  const page = await rig();
+  page.gives(
+    data(3, "e"),
+    data(RPC_CHANNEL, "question"),
+    data(3, "cho"),
+    data(4, "other"),
+    data(3, "\r"),
+    data(3, "ls"),
+  );
+  page.after(2);
+  expect(page.seen.map(([ms, , text]) => [ms, text])).toEqual([
+    [0, "e"],
+    [0, "question"],
+    [2, "cho"],
+    [2, "other"],
+    [2, "\r"],
+    [2, "ls"],
   ]);
 });
 
