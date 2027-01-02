@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { coreSize, gridSize } from "./core-size.ts";
+import { coreSize, sizesAgree } from "./core-size.ts";
 import { expect, test } from "./fixtures.ts";
 import { fakeSoftKeyboard } from "./phone-key-bar.ts";
 import { pinch, twoFingers } from "./pinch.ts";
@@ -98,7 +98,7 @@ for (const renderer of ["webgl", "dom"] as const)
       await page.keyboard.type("x");
       await expect(terminal).not.toHaveAttribute("data-pty-fit-scale");
       await expect.poll(() => coreSize(address)).not.toBe(deskSize);
-      await expect.poll(() => gridSize(terminal)).toBe(coreSize(address));
+      await expect.poll(() => sizesAgree(address, terminal)).toBe("agree");
       const own = await seen(terminal);
       expect(own.font).toBe(before.font);
       expect(own.leftEnd).toBeLessThanOrEqual(0);
