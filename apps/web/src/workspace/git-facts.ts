@@ -10,7 +10,8 @@ import {
 import type { SpaceGit } from "@doriface/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pollWhileVisible } from "../connection/poll-while-visible.ts";
-import { type Roster, rosterFor } from "../roster/roster.ts";
+import type { Roster } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 
 /**
  * How often a machine that sends no `doc` events is read, and a failed read is read again. The page reads a machine whose
