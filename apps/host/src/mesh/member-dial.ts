@@ -9,7 +9,7 @@ import {
 import { connectRelayClient, systemWakeClock } from "@doriface/relay-client";
 import { withPassRetry } from "../relay/pass-retry.ts";
 import type { SuitePins } from "../state/suite-pins.ts";
-import type { MemberEntry } from "./authorize-index.ts";
+import type { MemberEntry } from "../state/authorize-index.ts";
 import type { Clock } from "./clock.ts";
 import type { HostSyncOptions } from "./host-sync.ts";
 import { NoUplinkError } from "./no-uplink.ts";
@@ -23,6 +23,8 @@ export interface MemberDial {
   readonly clock: Clock;
   /** The suite records this host pinned for its members: a pinned member is dialed with a hybrid kind only. */
   readonly pins: SuitePins;
+  /** Offer the HC reply-shape compression (`"gzShape":1`) on an hc line; on unless false. */
+  readonly shapeGzip?: boolean | undefined;
 }
 
 /**
@@ -42,7 +44,7 @@ export function dialMember(dial: MemberDial, member: MemberEntry, stream: Stream
 }
 
 async function dialOnce(
-  { relay, identity, clock }: MemberDial,
+  { relay, identity, clock, shapeGzip }: MemberDial,
   member: MemberEntry,
   stream: Stream,
   suite: Parameters<Parameters<SuitePins["dial"]>[1]>[0],
@@ -66,6 +68,7 @@ async function dialOnce(
     remoteStatic: base64urlDecode(member.noisePub),
     stream,
     recordBatching: true,
+    shapeGzip: shapeGzip !== false && stream === "hc",
     suite,
   });
 }

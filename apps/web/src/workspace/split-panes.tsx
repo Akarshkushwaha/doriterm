@@ -1,16 +1,15 @@
 import type { HcConnection } from "@doriface/client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { type Axis, type Node, nodeAt, pathTo, resizeAt } from "@doriface/protocol/layout";
+import { type Axis, type Node, resizeAt } from "@doriface/protocol/layout";
 import { dropPreview } from "../layout/drop-zone.ts";
 import { arrangeOnHinge, hingeIn, useViewportSegments } from "../layout/hinge.ts";
 import { stackRows } from "../layout/portrait.ts";
 import type { Divider, Rect } from "../layout/rects.ts";
-import { usePortrait, useWidthTier } from "../layout/width-tier.ts";
-import type { TerminalEnd } from "../terminal/terminal-end.ts";
-import type { LayoutPane, LayoutTab } from "./layout-model.ts";
-import { grantOf, paneAddress } from "@doriface/protocol/panels";
-import { BROWSER_MOD } from "../browser/browser-kind.ts";
-import type { PaneGrant } from "../browser/use-agent-grant.ts";
+import { usePortrait, useWidthTier } from "../device/width-tier.ts";
+import type { TerminalEnd, TerminalEndFacts } from "../terminal/terminal-end.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
+import { handedTurns, keptClosed } from "../browser/handed-turns.ts";
+import { useValue } from "../storage/value-store.ts";
 import type { Session } from "./model.ts";
 import type { PaneSends } from "./pane-sends.ts";
 import { usePaneBox } from "./pane-box.ts";
@@ -24,7 +23,8 @@ import { landsAfter } from "./terminal-drop.ts";
 import { targetIn, usePaneDrag } from "./use-pane-drag.ts";
 import { draggedTab, panelId } from "./tab-identifiers.ts";
 import { useTabStripDrop, useTerminalDrag, useTerminalDropSurface } from "./terminal-drag.tsx";
-import type { Layout, PaneTarget } from "./use-layout.ts";
+import type { Layout, PaneTarget } from "./tab-layout.ts";
+import { axisAround, type Preview, shownPreview, HIDDEN, grantIn, givenIn, driverIn } from "./split-facts.ts";
 
 /** Space between panes, px: the gap shows the canvas, so panes read as separate cards. */
 export const PANE_GAP = 8;
@@ -35,7 +35,7 @@ export interface SplitPanesProps {
   readonly layout: Layout;
   /** Each tab's title as the strip shows it, so its panel is named the same (an unnamed tab takes its pane's title). */
   readonly titles: ReadonlyMap<string, string>;
-  readonly onEnd: (address: string, end: TerminalEnd, started: boolean) => void;
+  readonly onEnd: (address: string, end: TerminalEnd, started: boolean, facts?: TerminalEndFacts) => void;
   readonly onSplit: (axis: Axis, target: PaneTarget) => void;
   readonly onClose: (address: string) => void;
   readonly onEnded: (address: string, pid: number | null) => void;
@@ -44,55 +44,10 @@ export interface SplitPanesProps {
   readonly dock: ReactNode;
 }
 
-/** The axis of the row or column a pane sits in: a fresh pane grows out of its neighbour along it. */
-function axisAround(root: Node, pane: string): "row" | "column" | null {
-  const path = pathTo(root, pane);
-  const parent = path === null ? null : nodeAt(root, path.slice(0, -1));
-  const type = parent?.["type"];
-  return type === "row" || type === "column" ? type : null;
-}
-
-/**
- * Every tab's tree, each pane placed by its rectangle so a split or a close never remounts a terminal: panes are keyed
- * by id and only move. Hidden tabs stay mounted so their streams and scrollback survive tab switches.
- */
-/** A drag of one divider in progress: the tab shows it before it is written. */
-interface Preview {
-  readonly tab: string;
-  readonly container: string;
-  readonly index: number;
-  readonly delta: number;
-  /** Set once let go: the tab's tree as it was, so the drag stays on screen until the write replaces that tree. */
-  readonly over?: string;
-}
-
-/** The drag to show: a dropped one only until the tab's tree is no longer the one it was dropped on. */
-function shownPreview(preview: Preview | null, tabs: readonly LayoutTab[]): Preview | null {
-  if (preview?.over === undefined) return preview;
-  const root = tabs.find((tab) => tab.key === preview.tab)?.root;
-  return root !== undefined && JSON.stringify(root) === preview.over ? preview : null;
-}
-
-const HIDDEN: Rect = { x: 0, y: 0, width: 0, height: 0 };
-
-/** An agent's request to drive a browser pane, as its machine's `doriterm.ui` holds it (#3207). */
-function grantIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): PaneGrant | null {
-  if (pane.mod !== BROWSER_MOD || tab.transient) return null;
-  const ui = layout.layoutOf(tab.machine)?.ui;
-  const grant = ui === undefined ? null : grantOf(ui, paneAddress("local", tab.id, pane.id));
-  return grant === null ? null : { driver: grant.terminal, key: grant.key, answeredBy: grant.endpoint?.app ?? null };
-}
-
-/** The agent driving a pane, as its machine's `doriterm.ui` holds it (dt.panels.hold, a browser grant); null for none. */
-function driverIn(layout: Layout, tab: LayoutTab, pane: LayoutPane): string | null {
-  if (tab.transient) return null;
-  const holder = layout.layoutOf(tab.machine)?.ui?.holds[paneAddress("local", tab.id, pane.id)];
-  return holder?.kind === "agent" ? holder.terminal : null;
-}
-
 export function SplitPanes(props: SplitPanesProps) {
   const { connection, terminals, layout, titles, sends, dock } = props;
   const actions = usePaneActions(props);
+  const closed = keptClosed(useValue(handedTurns));
   // A medium screen in portrait stacks side-by-side panes; a two-pane split along a device's hinge puts its line there.
   const tier = useWidthTier();
   const portrait = usePortrait();
@@ -222,7 +177,8 @@ export function SplitPanes(props: SplitPanesProps) {
                     dock={selected && layout.focused?.id === pane.id ? dock : null}
                     onGrab={movable ? grab(tab.key, pane.id) : undefined}
                     grant={grantIn(layout, tab, pane)}
-                    driver={driverIn(layout, tab, pane)}
+                    given={givenIn(layout, tab, pane)}
+                    driver={driverIn(layout, tab, pane, closed)}
                   />
                 );
               })}

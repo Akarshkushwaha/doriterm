@@ -1,13 +1,13 @@
 import { release } from "node:os";
 import type { HcConnection } from "@doriface/client";
 import {
-  HcRpcError,
   HOST_INFO_DOC,
   type HostFacts,
   type HostInfo,
   hostInfoFor,
   type JsonValue,
   type SkillStatus,
+  isConflict,
 } from "@doriface/protocol";
 import { type HcTarget, type KillableLink, openOnCore, spawnHcLink } from "./mesh/hc-machines.ts";
 
@@ -24,7 +24,8 @@ export interface HostInfoPublisher {
 
 type OneWrite = Omit<HostInfoPublisher, "refresh">;
 
-const isConflict = (error: unknown): boolean => error instanceof HcRpcError && error.kind === "conflict";
+const logFailure = (log: (line: string) => void, error: unknown): void =>
+  log(`host: cannot write this host's facts on its core: ${String(error)}`);
 
 /** One write of the document over one `hc connect` child of its own, which exits once the write is done. */
 function writeOnCore(
@@ -55,7 +56,7 @@ function writeOnCore(
   };
   const settled = write()
     .catch((error: unknown) => {
-      if (!stopped) log(`host: cannot write this host's facts on its core: ${String(error)}`);
+      if (!stopped) logFailure(log, error);
     })
     .finally(() => child.close())
     .then(() => exited);
@@ -96,11 +97,14 @@ export function publishHostInfo(
   let chain = current?.settled ?? Promise.resolve();
   const refresh = (): void => {
     if (info === undefined || stopped) return;
-    chain = chain.then(() => {
-      if (stopped) return undefined;
-      current = writeOnCore(core, info, skill, log, link);
-      return current.settled;
-    });
+    chain = chain
+      .then(() => {
+        if (stopped) return undefined;
+        current = writeOnCore(core, info, skill, log, link);
+        return current.settled;
+      })
+      // The spawn itself failed (hc gone): the next refresh tries again.
+      .catch((error: unknown) => logFailure(log, error));
   };
   return {
     get settled() {

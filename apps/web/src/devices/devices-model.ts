@@ -1,10 +1,11 @@
+import { ago } from "@doriface/ui";
 import { type HostInfo, type MachineView, systemName } from "@doriface/protocol";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { meshLineHostId } from "../mesh/groups.ts";
-import { describeProblem, type Problem } from "../problems/problem.ts";
+import { describeProblem, type Problem } from "../mesh/problem.ts";
 import type { MachineEntry } from "../roster/machine-entries.ts";
-import { formatAge } from "../workspace/model.ts";
 import { COUNTING, type ShownCount } from "./machine-counts.ts";
+import { counted } from "../storage/counted.ts";
 
 /** hc's four machine states, the only ones the hub shows (design, Devices hub: "a fifth state the SDK cannot report"). */
 export type MachineStateName = "connected" | "connecting" | "needs_login" | "unreachable";
@@ -15,15 +16,6 @@ const STATES: ReadonlySet<string> = new Set(["connected", "connecting", "needs_l
 const isMachineState = (state: string): state is MachineStateName => STATES.has(state);
 
 export const machineStateOf = (state: string): MachineStateName => (isMachineState(state) ? state : "connecting");
-
-/** "2h ago", "3 days ago", or "just now" under a minute (mockup 04). */
-export function ago(sinceMs: number, nowMs: number): string {
-  const age = formatAge(sinceMs, nowMs);
-  if (age === "<1m") return "just now";
-  if (!age.endsWith("d")) return `${age} ago`;
-  const days = Number(age.slice(0, -1));
-  return `${plural(days, "day")} ago`;
-}
 
 /** A connected machine's 1-minute load, when its core reports one (hc does not yet: the row then counts its spaces). */
 function loadOf(view: MachineView | undefined): number | undefined {
@@ -39,14 +31,6 @@ export const STATE_LABEL: Readonly<Record<MachineStateName, string>> = {
   connecting: "Connecting",
   needs_login: "Needs login",
   unreachable: "Unreachable",
-};
-
-/** The badge tone for each state: connected reads done, connecting working, a login blocked, unreachable quiet. */
-export const STATE_TONE: Readonly<Record<MachineStateName, "done" | "working" | "blocked" | "neutral">> = {
-  connected: "done",
-  connecting: "working",
-  needs_login: "blocked",
-  unreachable: "neutral",
 };
 
 /** The one action a machine row offers, by its state. */
@@ -95,8 +79,6 @@ export const ROUTE_LABEL: Readonly<Record<MachineRoute, string>> = {
   other: "",
 };
 
-const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
-
 /** How a machine is reached: over the relay or ssh; any other line (a provider's command) is "other". */
 function routeOf(entry: MachineEntry, view: MachineView | undefined): MachineRoute {
   if (entry.local) return "local";
@@ -141,33 +123,38 @@ const DETAIL_BY_STATE: Readonly<Record<Exclude<MachineStateName, "connected">, s
 /** "2 terminals · 3 spaces" (or · load, when hc gives it), leaving out a count not known yet; nothing known: COUNTING. */
 function countedDetail(count: Partial<Pick<ShownCount, "spaces" | "terminals">> | undefined, load: number | undefined) {
   const parts = [
-    count?.terminals === undefined ? undefined : plural(count.terminals, "terminal"),
+    count?.terminals === undefined ? undefined : counted(count.terminals, "terminal"),
     load !== undefined
       ? `load ${load.toFixed(1)}`
       : count?.spaces === undefined
         ? undefined
-        : plural(count.spaces, "space"),
+        : counted(count.spaces, "space"),
   ].filter((part) => part !== undefined);
   return parts.length === 0 ? COUNTING : parts.join(" · ");
 }
 
-/** Machine rows in the order the sidebar lists them (`entries`), this machine first. */
+/**
+ * Machine rows in the order the sidebar lists them (`entries`), this machine first. `cutOff` says why this page reaches
+ * no machine now: each then reads connecting, with that reason, and Open still shows the space this page holds.
+ */
 export function machineRows(
   entries: readonly MachineEntry[],
   views: readonly MachineView[],
   counts: ReadonlyMap<string | null, Pick<ShownCount, "spaces" | "terminals" | "first">>,
   now: number,
   hostOf: (machine: string | null) => HostInfo | undefined = () => undefined,
+  cutOff: string | null = null,
 ): MachineRow[] {
   return entries.map((entry) => {
     const machine = entry.local ? null : entry.name;
     const view = entry.local ? undefined : views.find((each) => each.name === entry.name);
-    const state = machineStateOf(entry.state);
+    const heard = machineStateOf(entry.state);
+    const state = cutOff === null ? heard : "connecting";
     const count = counts.get(machine);
     const load = loadOf(view);
     const why = view?.why ?? null;
     const problem =
-      state === "connected" || why === null || why === ""
+      cutOff !== null || state === "connected" || why === null || why === ""
         ? undefined
         : describeProblem({
             why,
@@ -179,11 +166,13 @@ export function machineRows(
             ],
           });
     const detail =
-      state === "connected"
-        ? countedDetail(count, load)
-        : state === "unreachable" && problem !== undefined
-          ? problem.summary
-          : DETAIL_BY_STATE[state];
+      cutOff !== null
+        ? cutOff
+        : state === "connected"
+          ? countedDetail(count, load)
+          : state === "unreachable" && problem !== undefined
+            ? problem.summary
+            : DETAIL_BY_STATE[state];
     return {
       id: entry.id,
       machine,
@@ -192,7 +181,7 @@ export function machineRows(
       state,
       subline: sublineOf(entry, view, hostOf(machine), state, now),
       detail,
-      action: ACTION_OF[state],
+      action: ACTION_OF[heard],
       space: count?.first,
       route: routeOf(entry, view),
       terminals: count?.terminals,
@@ -203,12 +192,15 @@ export function machineRows(
   });
 }
 
-/** The sidebar entry's count: the machines that answer now, out of all listed. */
-export function reachableMachines(entries: readonly MachineEntry[]): {
+/** The sidebar entry's count: the machines that answer now, out of all listed; none while this page is cut off. */
+export function reachableMachines(
+  entries: readonly MachineEntry[],
+  cutOff: string | null,
+): {
   readonly value: number;
   readonly spoken: string;
 } {
-  const value = entries.filter((entry) => entry.state === "connected").length;
+  const value = cutOff === null ? entries.filter((entry) => entry.state === "connected").length : 0;
   return { value, spoken: `${value} of ${entries.length} machines reachable` };
 }
 

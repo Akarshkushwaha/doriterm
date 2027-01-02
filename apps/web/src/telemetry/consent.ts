@@ -1,48 +1,6 @@
-import {
-  type ClientForgetResult,
-  DEFAULT_TELEMETRY_PREFERENCES,
-  type TelemetryAttributes,
-  type TelemetryPreferences,
-  type TelemetryStatus,
-} from "@doriface/telemetry";
-
-export type HostSyncStatus =
-  | { readonly state: "idle" }
-  | { readonly state: "synced" }
-  | { readonly state: "unavailable"; readonly reason: string };
-
-export interface TelemetryForgetAnswer {
-  readonly result: ClientForgetResult;
-  readonly hostForgotten: boolean;
-}
-
-/** One SDK client behind this surface: in the page on Web/Mobile, in the main process on Desktop. */
-export interface TelemetryBackend {
-  readonly desktop: boolean;
-  readonly initial: TelemetryStatus;
-  status(): Promise<TelemetryStatus>;
-  setPreferences(
-    preferences: TelemetryPreferences,
-  ): Promise<{ readonly status: TelemetryStatus; readonly hostSync?: HostSyncStatus }>;
-  forget(): Promise<TelemetryForgetAnswer>;
-  /** Settles true once the client queued the event; false when consent, a gate or the schema kept it out. */
-  track(eventName: string, attributes: TelemetryAttributes): Promise<boolean>;
-}
-
-/** What a surface shows before it has read its client: collection off, no first-run prompt. */
-export const DISABLED_TELEMETRY_STATUS: TelemetryStatus = {
-  ...DEFAULT_TELEMETRY_PREFERENCES,
-  featureEnabled: false,
-  analyticsAllowed: false,
-  sentryAllowed: false,
-  gateReason: "feature_disabled",
-  ciOrTest: false,
-  envDisabled: false,
-  sentryEnvDisabled: false,
-  queuedCount: 0,
-  hasInstallId: false,
-  endpoint: "",
-};
+import { Listeners } from "../storage/listeners.ts";
+import type { TelemetryAttributes, TelemetryStatus } from "@doriface/telemetry";
+import { type HostSyncStatus, type TelemetryBackend, type TelemetryForgetAnswer } from "../device/telemetry-backend.ts";
 
 export interface TelemetryConsentSnapshot {
   readonly status: TelemetryStatus;
@@ -67,7 +25,7 @@ function snapshotOf(status: TelemetryStatus, hostSync: HostSyncStatus): Telemetr
 /** Reactive consent state for the UI; every change goes through the surface's one SDK client. */
 export class TelemetryConsentStore {
   readonly #backend: TelemetryBackend;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   #snapshot: TelemetryConsentSnapshot;
 
   constructor(backend: TelemetryBackend) {
@@ -83,10 +41,7 @@ export class TelemetryConsentStore {
     return this.#backend.desktop;
   }
 
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   async refresh(): Promise<void> {
     this.#publish(await this.#backend.status(), this.#snapshot.hostSync);
@@ -126,6 +81,6 @@ export class TelemetryConsentStore {
 
   #publish(status: TelemetryStatus, hostSync: HostSyncStatus): void {
     this.#snapshot = snapshotOf(status, hostSync);
-    for (const listener of this.#listeners) listener();
+    this.#listeners.notify();
   }
 }

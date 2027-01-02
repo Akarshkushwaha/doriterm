@@ -4,12 +4,12 @@ import type { Engine } from "../voice/voice-settings.ts";
 import { DesktopRecognizerNote } from "./desktop-recognizer-note.tsx";
 import { engineChoices, type ShownEngine, shownEngine } from "./engine-choices.ts";
 import { useVoiceSettings, voiceStore } from "../voice/voice-store.ts";
-import { captionClass, rowDetailClass, sectionStackClass } from "./row-classes.ts";
+import { captionClass, rowDetailClass, sectionStackClass } from "../appearance/row-classes.ts";
 import { SectionHeader } from "./settings-layout.tsx";
 import { SonioxSettings } from "./soniox-settings.tsx";
 import { TestDictation } from "./test-dictation.tsx";
 import { VoiceLanguages } from "./voice-languages.tsx";
-import { inDesktopApp, type VoiceBlocked, voiceBlocked } from "./voice-support.ts";
+import { inDesktopApp, type VoiceBlocked, voiceBlocked } from "../voice/voice-support.ts";
 
 const ENGINE_NOTE: Readonly<Record<Engine, string>> = {
   ask: "The browser recognizes speech. The first dictation asks before any audio goes to the browser's speech service, which may run outside this device.",

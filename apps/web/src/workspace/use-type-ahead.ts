@@ -1,9 +1,9 @@
-import { useCommittedRef } from "@doriface/ui";
+import { useCommittedRef, focusInPlace } from "@doriface/ui";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useMouseOnly } from "../terminal/keyboard-inset.ts";
 import { HOLDS_KEYBOARD } from "../terminal/may-take-focus.ts";
-import { useWidthTier } from "../layout/width-tier.ts";
-import { focusedInput, focusInPlace } from "./focus-targets.ts";
+import { useWidthTier } from "../device/width-tier.ts";
+import { focusedInput } from "./focus-targets.ts";
 import { type HeldInput, keyInit, replay, terminalInput } from "./type-ahead.ts";
 
 /** Why input was not sent: the terminal did not start, its view did not mount in time, or it is gone. */
@@ -26,10 +26,13 @@ export interface TypeAhead {
   readonly holds: (hold: number, address: string) => boolean;
   /**
    * Whether the person went to a pane since the hold was taken, other than the one of the terminal at `address`: they
-   * moved the keyboard into it or, where a hold leaves the keyboard alone, typed into it. A tab that opens now would hide
-   * that pane and take the keyboard along.
+   * moved the keyboard into it, typed into it where a hold leaves the keyboard alone, opened a panel (`wentToPanel`), or
+   * asked for its terminal later than for this one.
+   * A tab that opens now would hide that pane and take the keyboard along.
    */
   readonly left: (hold: number, address: string) => boolean;
+  /** Notes a panel the person opened: a panel takes no keyboard, so no focus event records it as a pane they went to. */
+  readonly wentToPanel: () => void;
   /**
    * The terminal in view is gone, and not by the person's doing: keeps the keyboard from the one that comes into view, until the person
    * clicks it or has not typed for {@link PAUSE_MS}. What they type meanwhile was meant for the closed one, so it goes
@@ -116,7 +119,7 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
   const waits = useRef(new Map<number, () => void>());
   const next = useRef(0);
   const newest = useRef<number | null>(null);
-  /** The panes the person went to, each with the newest hold at that time. */
+  /** The panes the person went to (a panel as `""`), each with the newest hold at that time. */
   const went = useRef(new Map<string, number>());
   /** Set while the keyboard is kept from the terminal in view (`pause`): whether something was typed, and its timer. */
   const paused = useRef<{ typed: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -253,7 +256,12 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
       const was = before.current.get(id) ?? null;
       const focusHere = newest.current === id && document.activeElement === catcher.current;
       const queue = finish(id);
-      if (focusHere && was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
+      // Asked for while an earlier terminal was starting: the keyboard was held for that one, which has its pane by now.
+      const back = was === catcher.current ? focusedInput() : was;
+      if (focusHere) {
+        catcher.current?.blur();
+        if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+      }
       if (queue.length > 0) report.current(reason);
     },
     [finish, report],
@@ -261,8 +269,16 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
 
   const release = useCallback((id: number): void => giveUp(id, "failed"), [giveUp]);
 
+  const left = useCallback(
+    (id: number, address: string): boolean => [...went.current].some(([pane, at]) => pane !== address && at >= id),
+    [],
+  );
+
   const deliver = useCallback(
     (id: number, address: string): void => {
+      // In view now, though its own view may still have to take the keyboard: a terminal asked for earlier and answered
+      // later must not take its place (#2891).
+      if (!left(id, address)) went.current.set(address, id);
       const hand = (input: HTMLTextAreaElement): void => {
         // Read before finish, which puts the hold out of the page: a person who moved on keeps the keyboard there.
         const last = taking.current && newest.current === id && keyboardStayed(catcher.current, address);
@@ -277,7 +293,7 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
         waitForInput(address, hand, () => giveUp(id, "slow")),
       );
     },
-    [finish, giveUp, taking],
+    [finish, giveUp, left, taking],
   );
 
   const holds = useCallback(
@@ -285,13 +301,12 @@ export function useTypeAhead(dropped: (reason: DropReason) => void): TypeAhead {
     [],
   );
 
-  const left = useCallback(
-    (id: number, address: string): boolean => [...went.current].some(([pane, at]) => pane !== address && at >= id),
-    [],
-  );
+  const wentToPanel = useCallback((): void => {
+    went.current.set("", next.current);
+  }, []);
 
   return useMemo(
-    () => ({ hold, deliver, release, holds, left, pause, catcher }),
-    [hold, deliver, release, holds, left, pause],
+    () => ({ hold, deliver, release, holds, left, wentToPanel, pause, catcher }),
+    [hold, deliver, release, holds, left, wentToPanel, pause],
   );
 }

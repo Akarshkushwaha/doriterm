@@ -1,9 +1,9 @@
 import type { HcConnection } from "@doriface/client";
-import { HcRpcError, type MachineView, type Terminal } from "@doriface/protocol";
+import { machineOf, HcRpcError, type MachineView, type Terminal } from "@doriface/protocol";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRoster } from "../roster/use-roster.ts";
-import type { LayoutTab } from "./layout-model.ts";
-import { machineOf } from "./model.ts";
+import { recordEnded } from "./ended-notice.ts";
+import type { LayoutTab } from "../layout/layout-model.ts";
 
 /**
  * Whether the core's record says the terminal is over for good: finished, for any reason. herdr-core keeps a kept
@@ -183,7 +183,10 @@ export function useDeadPanes(
       asked.current.add(address);
       void connection.call("terminal.get", { terminal: address }).then(
         (terminal) => {
-          if (endedForGood(terminal) && !connection.closed) drop(address);
+          if (endedForGood(terminal) && !connection.closed) {
+            recordEnded(terminal);
+            drop(address);
+          }
           return terminal;
         },
         (cause: unknown) => {

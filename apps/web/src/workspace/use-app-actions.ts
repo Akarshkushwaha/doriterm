@@ -5,7 +5,7 @@ import { toggleShortcuts } from "../keys/shortcuts-store.ts";
 import type { Direction } from "../layout/neighbor.ts";
 import { DEVICES_MOD, type Axis } from "@doriface/protocol/layout";
 import { PANEL_MODS } from "@doriface/protocol/panels";
-import type { Layout, PaneTarget } from "./use-layout.ts";
+import type { Layout, PaneTarget } from "./tab-layout.ts";
 import { steppedAgents } from "./agent-order.ts";
 import { closeFocused, closeTabKey } from "./close-keys.ts";
 import { nextNeedingYou } from "./attention.ts";
@@ -174,7 +174,7 @@ export function desktopActions(
     // The tab bar's tabs: the selected space's (#404).
     const keys = layout.shown.map((tab) => tab.key);
     const active = layout.active?.key ?? null;
-    const activeSpace = layout.active?.spaceKey ?? null;
+    const activeSpace = layout.selectedSpace ?? layout.active?.spaceKey ?? null;
     const focused = layout.focused?.address ?? null;
     const [verb, argument = ""] = action.split(":");
     // A space key shows a space the sidebar lists; no space there, or the one in view, leaves the key to the terminal.

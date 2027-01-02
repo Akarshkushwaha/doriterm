@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { DIAL_LIMITS } from "../../apps/host/src/mesh/dial-policy.ts";
 import { untilFullMesh } from "./support/mesh/echo.ts";
 import { type Mesh, startMesh, TEARDOWN_MS } from "./support/mesh/mesh.ts";
 import { scenario } from "./support/mesh/present.ts";
@@ -12,12 +13,54 @@ const SIDE_CD = ["c", "d"] as const;
  * 15 minutes), and a found change reaches `machine.list` within 60 s (section 8.2).
  */
 const HEAL_MS = 15 * 60_000 + 60_000;
+/**
+ * A host starts at most 12 relay upgrades in any window of 60 s for its mesh, and adding a machine takes two (docs/transport.md,
+ * "Dialing"). The joins before the heal spend them, and a found change is listed within 60 s only when a host has room
+ * for the lines and adds that the heal asks of it.
+ */
+const { windowMs: WINDOW_MS, probeFirstMs, probeMaxMs } = DIAL_LIMITS;
+/** What the clocks a time went through may differ by. */
+const CLOCK_MS = 1_000;
+/** How long a host waits after so many misses in a row (section 8.2). */
+const waitAfter = (misses: number): number => Math.min(probeFirstMs * 2 ** (misses - 1), probeMaxMs);
+const SPENT_AT_HEAL = 4;
+/** A change that was found is listed within this time (section 8.2). */
+const LISTED_MS = 60_000;
 let mesh: Mesh | undefined;
 
 const running = (): Mesh => {
   if (mesh === undefined) throw new Error("setup failed");
   return mesh;
 };
+
+/** Resolves once no host has dialed more than SPENT_AT_HEAL times within the last window, refused dials included. */
+async function untilBudgetFree(hosts: Mesh): Promise<void> {
+  const seen = hosts.hosts.map((): number[] => []);
+  await hosts.until(
+    "every host's dial budget has room again",
+    () =>
+      hosts.hosts
+        .map((host, index) => {
+          const at = seen[index] ?? [];
+          for (let dialed = at.length; dialed < (host.tap?.dials().length ?? 0); dialed += 1) at.push(Date.now());
+          return at.filter((time) => Date.now() - time < WINDOW_MS).length;
+        })
+        .every((spent) => spent <= SPENT_AT_HEAL),
+    3 * WINDOW_MS,
+  );
+}
+
+/** The lines that wait for their next probe, as the hosts themselves say it. */
+async function probesAhead(hosts: Mesh) {
+  const views = await Promise.all(hosts.hosts.map(async (host) => ({ host, members: await viewOf(host) })));
+  return views.flatMap(({ host, members }) =>
+    members.flatMap(({ name, gate }) =>
+      gate === undefined
+        ? []
+        : [{ line: `${host.name} to ${name}`, misses: gate.refusals, at: Date.parse(gate.nextProbeAt) }],
+    ),
+  );
+}
 
 /**
  * The view every host converges on: who is a member, under which mesh name. A member's `witnessPool` is left out: it
@@ -72,6 +115,7 @@ scenario(
       expect(across.slice(0, SIDE_AB.length).some((view) => view.includes('"d2"'))).toBe(false);
       expect(across.slice(SIDE_AB.length).some((view) => view.includes(e))).toBe(false);
 
+      await untilBudgetFree(hosts);
       for (const host of hosts.hosts) host.tap?.heal();
       await hosts.until(
         "one view on all five hosts, with e a member and d named d2",
@@ -81,7 +125,16 @@ scenario(
         },
         HEAL_MS,
       );
-      await untilFullMesh(hosts, NAMES);
+      // The view can be one long before the last line is up: records reach a host through any other, while two hosts
+      // that missed each other still wait for their own next probe (#5404). Each says when that is.
+      const waits = await probesAhead(hosts);
+      // A host that announces a later time than its own misses give is wrong, and would only make this test wait longer.
+      expect(waits.filter(({ misses, at }) => at - Date.now() > waitAfter(misses) + CLOCK_MS)).toEqual([]);
+      const last = Math.max(Date.now(), ...waits.map(({ at }) => at));
+      const said = waits.map(
+        ({ line, misses, at }) => `\n  ${line}: ${misses} misses, next try ${new Date(at).toISOString()}`,
+      );
+      await untilFullMesh(hosts, NAMES, last - Date.now() + LISTED_MS, said.join(""));
       const view = await viewOf(hosts.host("a"));
       expect(view).toHaveLength(NAMES.length);
       const names = await Promise.all(

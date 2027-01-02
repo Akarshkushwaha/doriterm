@@ -1,17 +1,21 @@
+import type { ComingMachine } from "../mesh/coming.ts";
+import type { Session } from "./session.ts";
+import { useSteady } from "@doriface/ui";
 import type { HcConnection } from "@doriface/client";
 import type { MachineView, Terminal, TerminalRunParams } from "@doriface/protocol";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { hostClocks } from "../connection/host-clock.ts";
 import { MACHINE_REFRESH_MS } from "./roster.ts";
-import type { ConnectDeviceTab } from "../workspace/connect-device-dialog.tsx";
 import { useRoster } from "./use-roster.ts";
 import { graceEnds, graceViews } from "./machine-grace.ts";
 import { machineEntries, type MachineEntry } from "./machine-entries.ts";
-import type { Session } from "../workspace/model.ts";
-import { withReach } from "../workspace/reach.ts";
-import { useSteady } from "../workspace/steady.ts";
+import { withReach } from "./reach.ts";
 import { useMachineName } from "../connection/attached-name.ts";
 
 export { MACHINE_REFRESH_MS };
+
+/** What Connect a device opens on: a phone, another computer, or an agent. */
+export type ConnectDeviceTab = "phone" | "computer" | "agent";
 
 export interface Machines {
   readonly entries: readonly MachineEntry[];
@@ -56,6 +60,8 @@ export interface Machines {
    * resolves true once saved, false when the move no longer applies or was not saved (the person was told why).
    */
   readonly moveMachine: (core: string, to: number) => Promise<boolean>;
+  /** The mesh's computers whose line this core's host is still putting up, listed here or not yet (#5414). */
+  readonly coming: readonly ComingMachine[];
 }
 
 export const MachinesContext = createContext<Machines>({
@@ -76,6 +82,7 @@ export const MachinesContext = createContext<Machines>({
   remove: async () => {},
   refresh: () => {},
   moveMachine: async () => false,
+  coming: [],
 });
 
 export const useMachinesContext = (): Machines => useContext(MachinesContext);
@@ -104,6 +111,12 @@ export interface MachineState {
 /** The shared roster's machines as this page shows them: hc's last answer with the redial grace (#904) laid over it. */
 export function useMachines(connection: HcConnection, terminals: readonly Terminal[]): MachineState {
   const { roster, snapshot } = useRoster(connection);
+  // Typed input waits for the clock of the host it goes to: known by the time a terminal there shows.
+  const listed = snapshot.machines.views;
+  useEffect(() => {
+    const reached = listed.filter(({ state }) => state === "connected").map(({ name }) => name);
+    hostClocks.met(connection, [undefined, ...reached]);
+  }, [connection, listed]);
   const read = snapshot.machines;
   const [clock, setClock] = useState(Date.now);
   const now = read.at === undefined ? clock : Math.max(clock, read.at);

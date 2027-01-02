@@ -1,8 +1,8 @@
-import { MESH_STATUS_DOC, PAIRED_DEVICES_DOC } from "@doriface/protocol";
-import { Button, Dialog } from "@doriface/ui";
+import { MESH_STATUS_DOC, PAIRED_DEVICES_DOC, messageOf } from "@doriface/protocol";
+import { ConfirmDialog } from "@doriface/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConnection } from "../connection/store.ts";
-import { rosterFor } from "../roster/roster.ts";
+import { rosterFor } from "../roster/rosters.ts";
 import { desktopDevices, type DesktopDevicesAnswer } from "../desktop/device-bridge.ts";
 import type { DesktopPairedDevice } from "../desktop/pair-bridge.ts";
 import { devicesFromDoc, pairedDevicesView, type PairedDevicesView } from "./paired-devices.ts";
@@ -53,9 +53,7 @@ export function usePairedDevices(): PairedDevices {
         : devicesFromDoc(async (name) =>
             connection === null ? null : (await connection.call("doc.get", { name })).value,
           )
-      ).then(shown, (error: unknown) =>
-        shown({ state: "unavailable", reason: error instanceof Error ? error.message : String(error) }),
-      );
+      ).then(shown, (error: unknown) => shown({ state: "unavailable", reason: messageOf(error) }));
     };
     list();
     const roster = connection === null ? undefined : rosterFor(connection);
@@ -85,7 +83,7 @@ export function usePairedDevices(): PairedDevices {
           : "That device was already gone.",
       );
     } catch (error) {
-      setNote(error instanceof Error ? error.message : String(error));
+      setNote(messageOf(error));
     }
   };
 
@@ -104,30 +102,18 @@ export function usePairedDevices(): PairedDevices {
 export function RevokeDeviceDialog({ paired }: { readonly paired: PairedDevices }) {
   const { revoking, ask, revoke } = paired;
   return (
-    <Dialog
+    <ConfirmDialog
       open={revoking !== null}
       alert
       title={`Revoke ${revoking?.name ?? "this device"}?`}
       description="It loses access to this computer at once and has to be paired again with a new code."
       className="w-[min(28rem,calc(100%-2rem))]"
-      onOpenChange={(next) => {
-        if (!next) ask(null);
+      action="Revoke"
+      variant="primary"
+      onConfirm={() => {
+        if (revoking !== null) void revoke(revoking);
       }}
-      actions={
-        <>
-          <Button variant="ghost" onClick={() => ask(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              if (revoking !== null) void revoke(revoking);
-            }}
-          >
-            Revoke
-          </Button>
-        </>
-      }
+      onCancel={() => ask(null)}
     />
   );
 }

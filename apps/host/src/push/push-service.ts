@@ -8,6 +8,8 @@ import {
   MAX_NOTICE_OPTIONS,
   coreOfMachine,
   machineMuted,
+  machineOf,
+  noticeShowsAsk,
   type NoticeKind,
   type NoticePrompt,
   type PromptReply,
@@ -18,12 +20,13 @@ import {
   type PushSubscriptionKeys,
   type RouteCores,
   type Terminal,
+  NoticeTrigger,
+  type NoticeHit,
 } from "@doriface/protocol";
 import { deliverPush, type PushFetch, pushEndpointAllowed } from "./deliver.ts";
 import { readNotice, type Schedule } from "./notice-read.ts";
 import { type NoticeEntry, NoticeBook } from "./notices.ts";
-import { LOOPBACK_OWNER, type StoredSubscription, type SubscriptionStore } from "./subscriptions.ts";
-import { NoticeTrigger, type Trigger } from "./trigger.ts";
+import { LOOPBACK_OWNER, type StoredSubscription, type SubscriptionStore } from "../state/push-subscriptions.ts";
 import type { VapidKey } from "./web-push.ts";
 import type { UsageRecorder } from "../telemetry/usage-counts.ts";
 
@@ -57,6 +60,9 @@ export interface PushServiceOptions {
   readonly notices?: Pick<UsageRecorder, "count"> | undefined;
   readonly log: (line: string) => void;
 }
+
+/** Whether a notice is about an agent on another machine: the app answers it, through the terminal it opens there. */
+const isElsewhere = (terminal: string | null): boolean => terminal !== null && machineOf(terminal) !== undefined;
 
 /** A device's open push stream: what it shows focused, until the stream closes. */
 export interface Presence {
@@ -150,14 +156,23 @@ export class PushService {
 
   /**
    * A notice's prompt rows for a notification to offer: only a prompt answered by one row's own key (no steps, no boxes,
-   * no typed text; a typed row is left out of the rest), as it stood when the notice was made. Anything else opens the
-   * card.
+   * no typed text; a typed row is left out of the rest), as it stood when the notice was made. Beside a command the
+   * notice cuts short, only the row that declines. Anything else opens the card. An agent on
+   * another machine is answered in the app, so its notice names none.
    */
   prompt(entry: NoticeEntry | undefined): NoticePrompt | undefined {
     const prompt = entry?.mark?.prompt;
-    if (prompt === undefined || prompt.multi || prompt.step !== undefined) return undefined;
+    if (
+      entry === undefined ||
+      isElsewhere(entry.terminal) ||
+      prompt === undefined ||
+      prompt.multi ||
+      prompt.step !== undefined
+    )
+      return undefined;
+    const whole = noticeShowsAsk(entry.kind, entry.context);
     const options = prompt.options
-      .filter((option) => !option.typed && option.keys.length > 0)
+      .filter((option) => !option.typed && option.keys.length > 0 && (whole || option.declines))
       .slice(0, MAX_NOTICE_OPTIONS)
       .map((option) => ({ id: option.id, label: option.label.slice(0, MAX_NOTICE_LABEL), declines: option.declines }));
     return options.length === 0 ? undefined : { options };
@@ -165,12 +180,13 @@ export class PushService {
 
   /**
    * Answers a permission notice's Allow (the plain "Yes" row) or Deny (the dialog's cancel) through the rule #192's
-   * banner uses (`answerApproval`); a prompt with no such row is `stale` and nothing is pressed.
+   * banner uses (`answerApproval`); a prompt with no such row is `stale` and nothing is pressed, and so is an Allow of a
+   * command the notice cut short.
    */
   async answer(id: string, answer: PromptAnswer, owner: string): Promise<PushHostLine> {
     const entry = this.resolve(id);
-    const reply =
-      entry?.kind === "permission" && entry.mark !== undefined ? binaryReply(entry.mark.prompt, answer) : undefined;
+    const allowed = entry?.kind === "permission" && (answer === "deny" || noticeShowsAsk(entry.kind, entry.context));
+    const reply = allowed && entry.mark !== undefined ? binaryReply(entry.mark.prompt, answer) : undefined;
     return this.#press(entry, reply, owner);
   }
 
@@ -183,14 +199,16 @@ export class PushService {
 
   /**
    * One claim per prompt across every client, then the live screen re-read, and the keys only if the marked prompt is
-   * still up. `failed`: it did not go through and nothing was pressed; `unknown`: the key press failed after it was
-   * sent, so it may have landed; anything else is `stale` and sends nothing.
+   * still up. `failed`: it did not go through and nothing was chosen; `unknown`: the key may have landed; anything else is `stale` and sends nothing.
    */
   async #press(entry: NoticeEntry | undefined, reply: PromptReply | undefined, owner: string): Promise<PushHostLine> {
     const stale: PushHostLine = { t: "stale", terminal: entry?.terminal ?? null };
     const terminal = entry?.terminal;
     const mark = entry?.mark;
     const core = this.#core;
+    if (terminal != null && isElsewhere(terminal)) {
+      return { t: "failed", terminal, reason: "an agent on another machine is answered in the app or its terminal" };
+    }
     if (terminal == null || mark === undefined || reply === undefined || core === undefined) return stale;
     // One id per answer: a device's worker and its page each answer for themselves, never as one client.
     const who = {
@@ -203,7 +221,7 @@ export class PushService {
         case "sent":
           return { t: "answered", terminal };
         case "failed":
-          this.#options.log(`push: an answer to ${terminal} did not go through, nothing was pressed: ${result.reason}`);
+          this.#options.log(`push: an answer to ${terminal} did not go through, nothing was chosen: ${result.reason}`);
           return { t: "failed", terminal, reason: result.reason };
         case "unknown":
           this.#options.log(`push: an answer to ${terminal} may have reached the agent: ${result.reason}`);
@@ -214,12 +232,12 @@ export class PushService {
       }
     } catch (error) {
       // The claim itself could not be read or written: nothing was pressed.
-      this.#options.log(`push: an answer to ${terminal} did not go through, nothing was pressed: ${String(error)}`);
+      this.#options.log(`push: an answer to ${terminal} did not go through, nothing was chosen: ${String(error)}`);
       return { t: "failed", terminal, reason: String(error) };
     }
   }
 
-  async #notify(hit: Trigger): Promise<void> {
+  async #notify(hit: NoticeHit): Promise<void> {
     const known = this.#cores;
     const cores =
       known !== undefined && coreOfMachine(hit.machine, known) !== undefined
@@ -238,8 +256,10 @@ export class PushService {
       );
     if (recipients.length === 0) return;
     const { mark, context } = await readNotice(this.#core, hit, this.#options);
-    const id = this.#notices.add({ terminal: hit.terminal, kind: hit.kind, at: this.#now(), mark, context });
-    await Promise.all(recipients.map((entry) => this.#send(entry, this.#notice(id, hit.kind))));
+    // An "input" notice shows no answers of its own on any device: a tap opens the card.
+    const kind = hit.kind === "permission" && isElsewhere(hit.terminal) ? "input" : hit.kind;
+    const id = this.#notices.add({ terminal: hit.terminal, kind, at: this.#now(), mark, context });
+    await Promise.all(recipients.map((entry) => this.#send(entry, this.#notice(id, kind))));
   }
 
   /**

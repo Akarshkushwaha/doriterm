@@ -2,7 +2,8 @@ import type { HcConnection } from "@doriface/client";
 import { base64urlEncode, CloseCode, generateEd25519, generateX25519, hostIdOf, rawStaticKey } from "@doriface/crypto";
 import { clientSocketCount, RelayCloseError } from "@doriface/relay-client";
 import { afterEach, describe, expect, jest, test } from "bun:test";
-import { connect, type OpenConnection, type OpenOptions } from "./connect.ts";
+import { connect } from "./connect.ts";
+import { type OpenConnection, type OpenOptions } from "./open-connection.ts";
 import { MeshConnections } from "./mesh-connections.ts";
 import type { PageSight } from "./poll-while-visible.ts";
 import { DialBudget } from "./relay-dial-budget.ts";
@@ -13,6 +14,7 @@ import type { ReconnectSight, WakeWindow } from "./visibility-watch.ts";
 import { resumeOnWake } from "./wake.ts";
 import { SuitePins } from "./suite-pins.ts";
 import { memoryStore } from "../storage/idb.ts";
+import { silentFrames } from "./silent-frames.test-support.ts";
 
 // store.ts builds the app's store from localStorage as it loads; bun has none, so an empty one stands in for that load.
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined } });
@@ -51,6 +53,7 @@ function standIn(name = ""): {
   const calls: string[] = [];
   let isClosed = false;
   const connection = {
+    ...silentFrames,
     hello: { core: { id: "c0re", name } },
     onClose: (listener: (error?: Error) => void) => (closes.push(listener), () => undefined),
     close: () => {

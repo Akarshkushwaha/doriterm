@@ -1,3 +1,4 @@
+import { dropUntilNotice } from "./link-notice.ts";
 import type { Locator, Page } from "@playwright/test";
 import { atRest } from "./at-rest.ts";
 import { coreSize, gridSize, sizesAgree } from "./core-size.ts";
@@ -45,7 +46,9 @@ test("a terminal re-attached after the link reconnects has the size of the grid 
   // The terminal stays on screen while the link is down and is attached again once the page has reconnected.
   await expect(terminal).toBeVisible();
   await expect.poll(link.opened, { timeout: 15_000 }).toBeGreaterThan(opened);
-  await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toBeHidden({
+    timeout: 15_000,
+  });
   const { pty, view } = await sizes(page, terminal);
   expect(pty).toBe(view);
 });
@@ -76,7 +79,11 @@ test("the pty follows the grid when the device pixel ratio changes", async ({ pa
   const viewport = page.viewportSize();
   if (viewport === null) throw new Error("the page has no viewport");
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1.75, mobile: false });
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    ...viewport,
+    deviceScaleFactor: 1.75,
+    mobile: false,
+  });
   await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(1.75);
   const { pty, view } = await sizes(page, terminal);
   expect(pty).toBe(view);
@@ -85,11 +92,12 @@ test("the pty follows the grid when the device pixel ratio changes", async ({ pa
 test("a terminal resized while the link is down has its grid's pty size after the reattach, with no key pressed", async ({
   page,
 }) => {
+  await page.clock.install();
   const { terminal, link } = await openNewTerminalBehindLatency(page, RELAY_LATENCY_MS);
   const address = (await terminal.getAttribute("data-terminal")) ?? "";
   await expect.poll(() => sizesAgree(address, terminal), { timeout: 15_000 }).toBe("agree");
   const opened = link.opened();
-  await link.drop(true);
+  await dropUntilNotice(page, link);
   const reconnecting = page.getByRole("status").filter({ hasText: "Reconnecting" });
   await expect(reconnecting).toBeVisible({ timeout: 20_000 });
   const before = await gridSize(terminal);
@@ -127,7 +135,7 @@ async function splitWithUnfocusedPane(page: Page): Promise<{ readonly focused: L
 async function blipWithResize(page: Page, link: HcSocket, focused: Locator, unfocused: Locator): Promise<void> {
   const beforeFocused = await gridSize(focused);
   const opened = link.opened();
-  await link.drop(true);
+  await dropUntilNotice(page, link);
   const reconnecting = page.getByRole("status").filter({ hasText: "Reconnecting" });
   await expect(reconnecting).toBeVisible({ timeout: 20_000 });
   await page.setViewportSize({ width: 900, height: 600 });
@@ -154,6 +162,7 @@ async function blipWithResize(page: Page, link: HcSocket, focused: Locator, unfo
 test("an unfocused split pane resized while the link was down has its grid's pty size after the reattach, with nothing focused or typed", async ({
   page,
 }) => {
+  await page.clock.install();
   const link = await routeHcSocket(page);
   await page.goto("/");
   const { focused, unfocused } = await splitWithUnfocusedPane(page);
@@ -167,10 +176,12 @@ test("an unfocused split pane another device is using keeps that device's pty si
   page,
   browser,
 }) => {
+  await page.clock.install();
   const link = await routeHcSocket(page);
   await page.goto("/");
   const { focused, unfocused } = await splitWithUnfocusedPane(page);
   const address = (await unfocused.getAttribute("data-terminal")) ?? "";
+  const focusedAddress = (await focused.getAttribute("data-terminal")) ?? "";
   // Another desk, a different window size, shows the same layout; focusing the pane there makes it the active viewer.
   const other = await secondDevice(browser, { width: 1200, height: 480 });
   try {
@@ -183,6 +194,9 @@ test("an unfocused split pane another device is using keeps that device's pty si
     await expect.poll(() => sizesAgree(address, there), { timeout: 10_000 }).toBe("agree");
     const theirs = await gridSize(there);
 
+    // The other device showed the focused pane's terminal too, and this page draws at its size until it is used (#5562).
+    await focused.click();
+    await expect.poll(() => sizesAgree(focusedAddress, focused), { timeout: 10_000 }).toBe("agree");
     await blipWithResize(page, link, focused, unfocused);
     // The other device keeps the pty (#2390), and this background pane draws at that pty grid so footers never wrap (#3594).
     expect(coreSize(address)).toBe(theirs);

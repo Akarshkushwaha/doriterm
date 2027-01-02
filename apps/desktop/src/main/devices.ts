@@ -38,7 +38,7 @@ function refusalOf(status: number, body: unknown): string {
     : (routeRefusal(status) ?? `This computer's host answered ${status}.`);
 }
 
-function devicesOf(value: unknown, key: string): readonly PairedDevice[] | undefined {
+export function devicesOf(value: unknown, key: string): readonly PairedDevice[] | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const devices: unknown = Reflect.get(value, key);
   return Array.isArray(devices) && devices.every(isPairedDevice) ? devices : undefined;

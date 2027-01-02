@@ -1,5 +1,7 @@
+import { machineOf } from "@doriface/protocol";
 import type { Terminal } from "@doriface/protocol";
-import { isShell, machineOf } from "../workspace/model.ts";
+import { startedAs } from "../workspace/display-name.ts";
+import { isShell } from "../workspace/model.ts";
 import { capped, programOf, scriptOf, stripControls, unwrapped } from "./command-label.ts";
 
 /** hc's reason for a terminal nothing ran any more after its machine restarted. */
@@ -20,7 +22,7 @@ const AGENTS: ReadonlySet<string> = new Set(["omo", "claude", "codex", "opencode
 
 export interface Restorable {
   readonly address: string;
-  /** The terminal's name when hc has one, else its program: the row's title, as the mockup's "api · bun run dev". */
+  /** What the terminal was started as, else its title or program: the row's title, as the mockup's "api · bun run dev". */
   readonly name: string;
   readonly machine: string | undefined;
   readonly folder: string;
@@ -55,7 +57,7 @@ export function restorable(
       const place = placeOf(terminal.address);
       const row: Restorable = {
         address: terminal.address,
-        name: capped(stripControls(terminal.name ?? terminal.title ?? programOf(terminal.argv))),
+        name: capped(stripControls(startedAs(terminal) ?? terminal.title ?? programOf(terminal.argv))),
         machine: machineOf(terminal.address),
         folder: terminal.cwd,
         command: terminal.argv,

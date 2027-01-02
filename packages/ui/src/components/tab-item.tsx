@@ -1,79 +1,11 @@
-import { ArrowLeft, ArrowRight, ArrowRightToLine, CopyX, Pencil, Pin, PinOff, Plus, X } from "lucide-react";
-import { memo, type PointerEvent, type ReactNode, useRef } from "react";
+import { Pin } from "lucide-react";
+import { memo, useRef } from "react";
 import { cn } from "../lib/cn.ts";
-import { IconButton } from "./icon-button.tsx";
-import { ContextMenu, MenuItem, MenuSeparator } from "./menu.tsx";
+import { ContextMenu } from "./context-menu.tsx";
 import { skipMenuHandler } from "./menu-events.ts";
-import { StatusIndicator, type AgentStatus } from "./status.tsx";
 import { TabLabel } from "./tab-label.tsx";
-
-export interface WorkspaceTab {
-  readonly id: string;
-  /** The same visible tab can take a saved id without arriving again. Defaults to id. */
-  readonly arrivalKey?: string;
-  readonly title: string;
-  readonly icon?: ReactNode;
-  readonly status?: AgentStatus;
-  /** The id of the tab panel it shows (WAI-ARIA tabs: `aria-controls`). */
-  readonly controls?: string;
-  /** Pinned in front of the others (#1561): drawn as its icon alone, with no close button. */
-  readonly pinned?: boolean;
-  /** Its close was taken and waits (#2913): the close button is busy, and turns into a spinner if the wait goes on. */
-  readonly closing?: boolean;
-}
-
-/** What a tab asks of its strip, by tab id: one object for every tab, the same on every render. */
-export interface TabActions {
-  readonly select: (id: string) => void;
-  readonly close: (id: string) => void;
-  readonly rename: (id: string) => void;
-  readonly move: (id: string, to: number) => void;
-  readonly pin: (id: string, pinned: boolean) => void;
-  readonly closeSet: (id: string, which: "right" | "others") => void;
-  readonly newTab: () => void;
-  readonly pointerDown: (event: PointerEvent<HTMLElement>, id: string, local: number, pinned: boolean) => void;
-  readonly touching: () => boolean;
-  readonly button: (id: string, element: HTMLButtonElement | null) => void;
-  /** Where focus goes as the tab's menu closes; `popup` is that menu's own popup, to tell it from another menu. */
-  readonly finalFocus: (id: string, popup: Element | null) => HTMLElement | boolean;
-  readonly menuOpenChange: (id: string, open: boolean) => void;
-  readonly handOn: () => void;
-}
-
-/** Which of the strip's callbacks were given: an item it was not given is not offered. */
-export interface TabOffers {
-  readonly move: boolean;
-  readonly rename: boolean;
-  readonly newTab: boolean;
-  readonly pin: boolean;
-  readonly close: boolean;
-  readonly closeSet: boolean;
-}
-
-export interface TabItemProps {
-  readonly tab: WorkspaceTab;
-  /** Its place among all the tabs, which the menu's moves use. */
-  readonly index: number;
-  /** Its place within its group (pinned or not), which a drag uses. */
-  readonly local: number;
-  readonly active: boolean;
-  /** How far its menu may move it: a move never crosses the last pinned tab (#1561). */
-  readonly leftmost: number;
-  readonly rightmost: number;
-  readonly closesRight: boolean;
-  readonly closesOthers: boolean;
-  readonly dragging: boolean;
-  readonly lifted: boolean;
-  /** Drawn before the strip's last change of tabs, so a reorder does not replay its arrival. */
-  readonly arrived: boolean;
-  readonly offset: number;
-  readonly placeClass: string | undefined;
-  readonly menuOpen: boolean;
-  readonly moveLeftKeys: readonly string[] | undefined;
-  readonly moveRightKeys: readonly string[] | undefined;
-  readonly offers: TabOffers;
-  readonly actions: TabActions;
-}
+import { type WorkspaceTab, stripTabId, type TabItemProps } from "./workspace-tab.ts";
+import { tabStatus, closeButton, TabMenuItems } from "./tab-item-parts.tsx";
 
 const sameTab = (a: WorkspaceTab, b: WorkspaceTab): boolean =>
   a.id === b.id &&
@@ -135,7 +67,7 @@ export const TabItem = memo(function TabItem(props: TabItemProps) {
       onAuxClick={(event) => {
         if (!middleCloses(event.button)) return;
         event.preventDefault();
-        actions.close(tab.id);
+        actions.close(stripTabId(tab));
       }}
       onTouchStart={skipMenuHandler}
       onContextMenu={(event) => {
@@ -162,7 +94,7 @@ export const TabItem = memo(function TabItem(props: TabItemProps) {
       )}
     >
       <button
-        ref={(element) => actions.button(tab.id, element)}
+        ref={(element) => actions.button(stripTabId(tab), element)}
         type="button"
         role="tab"
         aria-selected={active}
@@ -188,133 +120,12 @@ export const TabItem = memo(function TabItem(props: TabItemProps) {
       // An item that opened a dialog (Rename tab…) has given it the keyboard, and the menu closes a moment
       // later: taking focus back to the tab would lose the name typed meanwhile. The question's first paint can
       // come after that close, so what the item chose decides, not who holds the keyboard as the menu goes.
-      finalFocus={() => actions.finalFocus(tab.id, menu.current)}
+      finalFocus={() => actions.finalFocus(stripTabId(tab), menu.current)}
       popupRef={menu}
       open={props.menuOpen}
-      onOpenChange={(open) => actions.menuOpenChange(tab.id, open)}
+      onOpenChange={(open) => actions.menuOpenChange(stripTabId(tab), open)}
     >
       <TabMenuItems {...props} />
     </ContextMenu>
   );
 }, sameItem);
-
-/** The tab is idle without a mark. Working spins, blocked and done show a dot. */
-function tabStatus(tab: WorkspaceTab, active: boolean, pinned: boolean) {
-  return tab.status === undefined || tab.status === "idle" || tab.status === "unknown" ? null : (
-    <StatusIndicator
-      status={tab.status}
-      className={cn(
-        "size-3",
-        // An unpinned tab draws it in its Close's kept place, centred on it (pr-1 and half of size-5), and Close
-        // takes the place wherever Close shows: under a hovering pointer, on focus, while closing, and on the
-        // selected tab while a finger is the pointer (HIG, Pointing devices: a tabbed window's close button).
-        // It stays inside the tab button, so the tab's status is still read with the tab.
-        !pinned &&
-          "pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 transition-opacity duration-(--duration-micro) ease-out group-hover:opacity-0 group-has-[[data-tab-close]:focus-visible]:opacity-0 group-has-[[role=tab]:focus-visible]:opacity-0",
-        !pinned && active && "coarse:opacity-0 [:root[data-pointer=touch]_&]:opacity-0",
-        !pinned && tab.closing === true && "opacity-0",
-      )}
-    />
-  );
-}
-
-function closeButton(tab: WorkspaceTab, active: boolean, actions: TabActions) {
-  return (
-    <IconButton
-      label={`Close ${tab.title}`}
-      icon={<X />}
-      data-tab-close
-      loading={tab.closing === true}
-      onClick={(event) => {
-        // A finger has no hover to show an inactive tab's Close first, so its tap there selects the tab. The root
-        // still names the last pointer when a finger's first tap lands, so this, not the class below, decides it.
-        const native = event.nativeEvent;
-        const finger = "pointerType" in native && native.pointerType === "touch";
-        if (!active && finger) actions.select(tab.id);
-        else actions.close(tab.id);
-      }}
-      className={cn(
-        // Its place is kept while hidden, so showing it never resizes the tab. A mouse shows it over the tab, the
-        // keyboard on focus. A finger has no hover, by the device (coarse:) or by the last pointer (data-pointer,
-        // a touchscreen laptop's finger), so there only the selected tab shows and takes it.
-        "relative z-[2] ml-auto size-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-has-[[role=tab]:focus-visible]:opacity-100 [&_svg:not([data-slot=spinner])]:size-3",
-        active
-          ? "coarse:opacity-100 [:root[data-pointer=touch]_&]:opacity-100"
-          : "text-muted-foreground hover:text-foreground coarse:pointer-events-none [:root[data-pointer=touch]_&]:pointer-events-none",
-        tab.closing === true && "opacity-100",
-      )}
-    />
-  );
-}
-
-function TabMenuItems(props: TabItemProps) {
-  const { tab, index, leftmost, rightmost, closesRight, closesOthers, offers, actions } = props;
-  const pinned = tab.pinned === true;
-  return (
-    <>
-      <MenuItem
-        icon={<ArrowLeft />}
-        disabled={index <= leftmost}
-        {...(props.moveLeftKeys === undefined ? {} : { keys: props.moveLeftKeys })}
-        onClick={() => actions.move(tab.id, index - 1)}
-      >
-        Move tab left
-      </MenuItem>
-      <MenuItem
-        icon={<ArrowRight />}
-        disabled={index >= rightmost}
-        {...(props.moveRightKeys === undefined ? {} : { keys: props.moveRightKeys })}
-        onClick={() => actions.move(tab.id, index + 1)}
-      >
-        Move tab right
-      </MenuItem>
-      {offers.rename ? (
-        <MenuItem
-          icon={<Pencil />}
-          onClick={() => {
-            actions.handOn();
-            actions.rename(tab.id);
-          }}
-        >
-          Rename tab…
-        </MenuItem>
-      ) : null}
-      {offers.newTab ? (
-        <MenuItem
-          icon={<Plus />}
-          onClick={() => {
-            actions.handOn();
-            actions.newTab();
-          }}
-        >
-          New tab
-        </MenuItem>
-      ) : null}
-      {offers.pin ? (
-        <MenuItem icon={pinned ? <PinOff /> : <Pin />} onClick={() => actions.pin(tab.id, !pinned)}>
-          {pinned ? "Unpin tab" : "Pin tab"}
-        </MenuItem>
-      ) : null}
-      {offers.close && !pinned ? (
-        <MenuItem icon={<X />} onClick={() => actions.close(tab.id)}>
-          Close tab
-        </MenuItem>
-      ) : null}
-      {offers.closeSet ? (
-        <>
-          <MenuSeparator />
-          <MenuItem
-            icon={<ArrowRightToLine />}
-            disabled={!closesRight}
-            onClick={() => actions.closeSet(tab.id, "right")}
-          >
-            Close tabs to the right
-          </MenuItem>
-          <MenuItem icon={<CopyX />} disabled={!closesOthers} onClick={() => actions.closeSet(tab.id, "others")}>
-            Close other tabs
-          </MenuItem>
-        </>
-      ) : null}
-    </>
-  );
-}
