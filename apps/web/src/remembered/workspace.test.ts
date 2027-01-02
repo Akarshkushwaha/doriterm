@@ -30,6 +30,7 @@ const workspace = (id: string): RememberedWorkspace => ({
   },
 });
 const tab = (id: string) => ({ id, name: "", root: { id, type: "row", children: [] } });
+const doc = (id: string) => ({ spaces: [{ id: "spc", name: "", tabs: [tab(id)] }] });
 const newCache = (): ScreenCache => new ScreenCache({ storage: memoryStore(), records: memoryRecords().records });
 
 test("a kept workspace comes back on an ended connection, with its screens", async () => {
@@ -77,13 +78,13 @@ test("nothing is shown when the tab last shown was opened too late to be kept", 
   const cache = newCache();
   await keepWorkspace(cache, "host", workspace("core-d"));
   const shown: HcConnection[] = [];
-  const recall = (tab: string | null): Promise<void> =>
+  const recall = (key: string | null): Promise<void> =>
     recallWorkspace(
       cache,
       "host",
       () => true,
       (connection) => shown.push(connection),
-      () => tab,
+      () => key,
     );
   await recall("tb-new");
   expect(shown).toEqual([]);
@@ -93,7 +94,6 @@ test("nothing is shown when the tab last shown was opened too late to be kept", 
 
 test("a tab is known by its document, on whichever machine, and a loose one by its terminal", () => {
   const { roster } = workspace("core-e");
-  const doc = (id: string) => ({ spaces: [{ id: "spc", name: "", tabs: [tab(id)] }] });
   const kept = { ...roster, docs: [[null, doc("tb-1")] as const, ["bee-id", doc("tb-2")] as const] };
   const known = ["tb-1", "bee-id/tb-2", "loose:local:t1", "transient", "tb-2", "loose:local:t7"];
   expect(known.map((key) => hasTab(kept, key))).toEqual([true, true, true, true, false, false]);
