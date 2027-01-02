@@ -131,9 +131,9 @@ const sameRounds = (a: FactsRounds, b: FactsRounds): boolean =>
 /**
  * The documents each connected machine's doriface-host (and this machine's) wrote. Read when the page opens, when a core
  * joins, after a gap in the roster's feed, and on each `doc` event that names the git facts of a core whose events are
- * heard. A core whose events are not heard (an older hc) is read every 5 s while the page can be seen, as before; so is
- * a core whose last read failed, until it answers or its run of failures ends (#1165). An event that lands while the page
- * is hidden is read when it comes back into view.
+ * heard. A core whose events are not heard (an older hc, or no feed open now) is read every 5 s while the page can be
+ * seen, as before; so is a core whose last read failed, until it answers or its run of failures ends (#1165). An event
+ * that lands while the page is hidden is read when it comes back into view.
  */
 export function useGitFacts(connection: HcConnection, machines: readonly MachineView[]): GitFactsOf {
   const localEvents = connection.features.has("events");
@@ -204,7 +204,7 @@ export function useGitFacts(connection: HcConnection, machines: readonly Machine
         return;
       }
       for (const watch of watches) {
-        if (owed.has(watch.key) || !watch.events || failing.has(watch.key)) void readOne(watch);
+        if (owed.has(watch.key) || !watch.events || !roster.hears || failing.has(watch.key)) void readOne(watch);
       }
       owed = new Set();
     }, READ_MS);

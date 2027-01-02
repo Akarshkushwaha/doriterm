@@ -188,6 +188,19 @@ test("a core that sends no events (an older hc) is read every 5 s, as before", a
   expect(reads("remote")).toHaveLength(3);
 });
 
+test("while the page's own feed is not open, every core is read every 5 s, as before", async () => {
+  await act(async () => root.render(<Branch remote />));
+  await reply(1, "local");
+  await reply(1, "first", "remote");
+  const request = await core.waitRequest("events.subscribe");
+  const error = { code: -32601, message: "no events here", data: { kind: "unsupported" } };
+  await act(async () => core.pushFrame(0, 0, JSON.stringify({ id: request.id, jsonrpc: "2.0", error })));
+  await act(async () => jest.advanceTimersByTime(5_000));
+  await reply(2, "second", "remote");
+  expect(container.textContent).toBe("second");
+  expect(reads()).toHaveLength(2);
+});
+
 test("a failed read is read again every 5 s until it answers, and keeps the last document", async () => {
   await act(async () => root.render(<Branch />));
   await reply(1, "kept");
