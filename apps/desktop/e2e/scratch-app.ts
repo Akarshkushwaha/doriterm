@@ -13,11 +13,11 @@ export interface ScratchApp {
 }
 
 /**
- * A shell that starts clean. `bash` reads no profile or rc files (macOS's /etc/bashrc sets a prompt with the host and
+ * A shell that starts clean: with `ENV` empty neither reads a startup file of this machine. `bash` reads no profile or rc files (macOS's /etc/bashrc sets a prompt with the host and
  * user) and has a plain prompt, so a screenshot shows nothing of this machine.
  */
 const SHELLS = {
-  sh: { runs: "/bin/sh -i", env: {} },
+  sh: { runs: "/bin/sh -i", env: { ENV: "" } },
   bash: {
     runs: "/bin/bash --noprofile --norc -i",
     env: { PS1: "$ ", ENV: "", BASH_SILENCE_DEPRECATION_WARNING: "1" },
@@ -62,9 +62,12 @@ export async function endScratchApp(
     await launched?.close();
   } finally {
     if (scratch !== undefined) {
-      await scratch.hc.dispose();
-      rmSync(scratch.profile, { recursive: true, force: true });
-      rmSync(scratch.shellHome, { recursive: true, force: true });
+      try {
+        await scratch.hc.dispose();
+      } finally {
+        rmSync(scratch.profile, { recursive: true, force: true });
+        rmSync(scratch.shellHome, { recursive: true, force: true });
+      }
     }
   }
 }
