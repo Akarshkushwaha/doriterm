@@ -7,7 +7,7 @@ import { memoryStore } from "../storage/idb.ts";
 import { ScreenCache } from "../storage/screen-cache.ts";
 import { memoryRecords } from "../storage/screen-records.test-support.ts";
 import { rememberedScreen } from "./remembered-screens.ts";
-import { hasEnded, keepWorkspace, recallWorkspace, type RememberedWorkspace } from "./workspace.ts";
+import { hasEnded, hasTab, keepWorkspace, recallWorkspace, type RememberedWorkspace } from "./workspace.ts";
 
 const hello = (id: string): HelloResult =>
   ({
@@ -29,6 +29,7 @@ const workspace = (id: string): RememberedWorkspace => ({
     ui: [],
   },
 });
+const tab = (id: string) => ({ id, name: "", root: { id, type: "row", children: [] } });
 const newCache = (): ScreenCache => new ScreenCache({ storage: memoryStore(), records: memoryRecords().records });
 
 test("a kept workspace comes back on an ended connection, with its screens", async () => {
@@ -70,6 +71,32 @@ test("nothing is shown for another machine, or once the live connection has open
     (connection) => shown.push(connection),
   );
   expect(shown).toEqual([]);
+});
+
+test("nothing is shown when the tab last shown was opened too late to be kept", async () => {
+  const cache = newCache();
+  await keepWorkspace(cache, "host", workspace("core-d"));
+  const shown: HcConnection[] = [];
+  const recall = (tab: string | null): Promise<void> =>
+    recallWorkspace(
+      cache,
+      "host",
+      () => true,
+      (connection) => shown.push(connection),
+      () => tab,
+    );
+  await recall("tb-new");
+  expect(shown).toEqual([]);
+  await recall(null);
+  expect(shown).toHaveLength(1);
+});
+
+test("a tab is known by its document, on whichever machine, and a loose one by its terminal", () => {
+  const { roster } = workspace("core-e");
+  const doc = (id: string) => ({ spaces: [{ id: "spc", name: "", tabs: [tab(id)] }] });
+  const kept = { ...roster, docs: [[null, doc("tb-1")] as const, ["bee-id", doc("tb-2")] as const] };
+  const known = ["tb-1", "bee-id/tb-2", "loose:local:t1", "transient", "tb-2", "loose:local:t7"];
+  expect(known.map((key) => hasTab(kept, key))).toEqual([true, true, true, true, false, false]);
 });
 
 test("a terminal of a machine that is away is not taken for ended", () => {

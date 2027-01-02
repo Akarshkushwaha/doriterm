@@ -1,8 +1,13 @@
 import { HcConnection } from "@doriface/client";
 import { type HelloResult, machineOf } from "@doriface/protocol";
+import { tabEntries } from "@doriface/protocol/layout";
+import { TRANSIENT } from "../layout/layout-model.ts";
+import { looseKey } from "../layout/terminal-ids.ts";
+import { loadView, tabKey } from "../layout/view.ts";
 import type { RememberedRoster } from "../roster/remembered-roster.ts";
 import type { Roster } from "../roster/roster.ts";
 import { rosterFor } from "../roster/rosters.ts";
+import { machineIds } from "../roster/tab-keys.ts";
 import type { CachedScreen, ScreenCache } from "../storage/screen-cache.ts";
 import { holdScreens } from "./remembered-screens.ts";
 
@@ -54,18 +59,35 @@ export async function keepWorkspace(cache: ScreenCache, target: string, kept: Re
 }
 
 /**
+ * Whether the tab this screen last showed is among what was kept. A page left moments after it opened a tab had not kept
+ * it yet: drawn without it, another tab would show in its place, and its terminal be attached as the link opens.
+ */
+export function hasTab({ docs, machines, terminals }: RememberedRoster, active: string | null): boolean {
+  if (active === null || active === TRANSIENT) return true;
+  const ids = machineIds(machines);
+  return (
+    docs.some(
+      ([machine, doc]) => doc !== null && tabEntries(doc).some(({ tab }) => tabKey(machine, tab.id) === active),
+    ) || terminals.some(({ address }) => looseKey(address, ids) === active)
+  );
+}
+
+/**
  * Draws what an earlier page kept of `target` through `show`, on a connection that has ended, as it can carry nothing.
  * `waiting`: no live connection has opened meanwhile; the roster of one that has must not be given old terminals.
+ * `shownTab`: the tab this screen last showed of a core, saved at once where the workspace is saved a moment later.
  */
 export async function recallWorkspace(
   cache: ScreenCache,
   target: string,
   waiting: () => boolean,
   show: (connection: HcConnection) => void,
+  shownTab: (core: string) => string | null = (core) => loadView(core).active,
 ): Promise<void> {
   const kept = await cache.readWorkspace<RememberedWorkspace>(target);
   if (kept === undefined) return;
   const { hello, roster } = kept;
+  if (!hasTab(roster, shownTab(hello.core.id))) return;
   const screens = await Promise.all(
     roster.terminals.map(async ({ address }) => [address, await cache.readScreen(hello.core.id, address)] as const),
   );
