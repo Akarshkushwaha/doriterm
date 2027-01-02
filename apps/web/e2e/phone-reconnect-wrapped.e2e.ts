@@ -118,6 +118,8 @@ for (const beside of ["a tall wide window", "a low wide window", "no other windo
         await expect.poll(() => link.opened(), { timeout: 30_000 }).toBeGreaterThan(dials);
         await expect(terminal).toContainText(expected.at(-1)?.slice(-20) ?? "", { timeout: 15_000 });
 
+        // Alone, the phone has its own size back before anything is typed; beside another window only typing gives it that.
+        if (desk === null) await expect.poll(() => coreSize(address), { timeout: 15_000 }).toBe(narrow);
         // Typed on the prompt's own row, under everything that was there.
         await page.keyboard.type("echo and the $((1+1)) beds\n");
         await expect(terminal).toContainText("and the 2 beds", { timeout: 15_000 });

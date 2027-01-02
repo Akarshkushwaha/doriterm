@@ -51,18 +51,18 @@ type Grid = NonNullable<WTerm["bridge"]>;
 type Cell = ReturnType<Grid["getCell"]>;
 
 const lineOf = (text: string): string => text.trimEnd();
-const textOf = (cell: Cell): string =>
+export const textOf = (cell: Cell): string =>
   cell.width === 0 ? "" : (cell.chars ?? (cell.char === 0 ? " " : String.fromCodePoint(cell.char)));
 
 /** Where the view stands before a reattach writes to it. */
-export function leftOffOf(term: WTerm): LeftOff {
+export function leftOffOf(term: Pick<WTerm, "bridge">): LeftOff {
   return term.bridge === null
     ? { history: [], screen: [] }
     : { history: historyLinesOf(term.bridge, ANCHOR_LINES + CONTEXT_LINES), screen: screenLinesOf(term.bridge) };
 }
 
 /** A grid's screen, top line first, joined as {@link historyLinesOf} joins its history. */
-function screenLinesOf(grid: Grid): string[] {
+export function screenLinesOf(grid: Grid): string[] {
   const lines: string[] = [];
   for (let row = 0; row < grid.getRows(); row += 1) {
     let text = "";
@@ -77,7 +77,7 @@ function screenLinesOf(grid: Grid): string[] {
  * The view's newest history lines, oldest first, at most `limit`: soft-wrapped rows joined into the line they belong to
  * and trailing blanks trimmed, as hc's `terminal.read` gives them, so the two can be compared line by line.
  */
-export function viewHistoryLines(term: WTerm, limit = ANCHOR_LINES + CONTEXT_LINES): string[] {
+export function viewHistoryLines(term: Pick<WTerm, "bridge">, limit = ANCHOR_LINES + CONTEXT_LINES): string[] {
   return term.bridge === null ? [] : historyLinesOf(term.bridge, limit);
 }
 
@@ -234,7 +234,7 @@ interface ReadBack {
 async function readBack(
   connection: Pick<HcConnection, "call">,
   address: string,
-  view: LeftOff,
+  view: LeftOff | Promise<LeftOff>,
   steps: readonly number[],
 ): Promise<ReadBack> {
   const [lines, ...larger] = steps;
@@ -242,7 +242,7 @@ async function readBack(
   const core = await readCoreHistory(connection, address, lines).catch(() => "moving" as const);
   if (core === "full-screen") return { found: { kind: "none" }, core: null };
   if (core === "moving") return { found: UNKNOWN, core: null };
-  const found = missedBy(view, core);
+  const found = missedBy(await view, core);
   // A whole history (hc holds no more than this read gave) has nothing further back for a larger read to find.
   if (found.kind !== "gap" || larger.length === 0 || core.whole) return { found, core };
   return readBack(connection, address, view, larger);
@@ -269,22 +269,23 @@ async function readBack(
 export async function catchUp(
   connection: Pick<HcConnection, "call">,
   address: string,
-  view: LeftOff,
+  view: LeftOff | Promise<LeftOff>,
   repaint: Promise<readonly string[] | null> = Promise.resolve(null),
-  unpainted: LeftOff = view,
+  unpainted?: LeftOff,
 ): Promise<Backfill> {
   const { found, core } = await readBack(connection, address, view, READ_STEPS);
   if (core === null) return found;
   const shown = await repaint;
-  if (shown === null) return unpainted === view ? found : missedBy(unpainted, core);
+  if (shown === null) return unpainted === undefined ? found : missedBy(unpainted, core);
+  const stood = await view;
   const rows = written(shown);
   const first = written([...core.lines, ...core.screen]);
   const end = endPlace(rows, first);
-  if (end !== null) return missedAbove(view, core, first, end);
+  if (end !== null) return missedAbove(stood, core, first, end);
   const again = await readBack(connection, address, view, READ_STEPS);
   if (again.core === null) return { kind: "gap", lines: "lines" in found ? found.lines : [] };
   const newer = written([...again.core.lines, ...again.core.screen]);
-  return missedAbove(view, again.core, newer, placeOf(rows, newer));
+  return missedAbove(stood, again.core, newer, placeOf(rows, newer));
 }
 
 /** `lines` without the empty ones at their end. */
