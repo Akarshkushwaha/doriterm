@@ -76,7 +76,21 @@
       }
     },
     {
-      "files": ["apps/web/src/storage/**", "apps/web/src/**/*.test.ts", "apps/web/src/**/*.test.tsx"],
+      "files": ["apps/web/src/storage/**"],
+      "rules": {
+        "no-restricted-globals": "off",
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "URL",
+            "property": "parse",
+            "message": "Use apps/web/src/links/parse-url.ts: the oldest supported browsers lack URL.parse (#5922)."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/src/**/*.test.ts", "apps/web/src/**/*.test.tsx"],
       "rules": {
         "no-restricted-globals": "off",
         "no-restricted-properties": "off"
