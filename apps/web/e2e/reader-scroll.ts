@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
 
 export const fromEnd = (terminal: Locator): Promise<number> =>
@@ -9,6 +9,26 @@ export const scrolledRowsDrawn = (terminal: Locator): Promise<void> =>
   terminal.evaluate(
     () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );
+
+/**
+ * `page.clock.install()` with the browser's own frames. The clock's run every 16 ms whatever the page draws, and the
+ * terminal counts frames: a scroll in the five after a wheel is the reader's. On a slow machine those five were over
+ * before the wheel's scroll came, and the view went back to its end (#5914).
+ */
+export async function installClockWithRealFrames(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const own = [window.requestAnimationFrame, window.cancelAnimationFrame].map((each) => each.bind(window));
+    Reflect.set(window, "__ownFrames", own);
+  });
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const [request, cancel] = Reflect.get(window, "__ownFrames") as [
+      typeof requestAnimationFrame,
+      typeof cancelAnimationFrame,
+    ];
+    Object.assign(window, { requestAnimationFrame: request, cancelAnimationFrame: cancel });
+  });
+}
 
 /**
  * Takes a terminal's view up off its end as a reader does, with the wheel over it; with Shift held for a program that
