@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { atRest } from "./at-rest.ts";
 import { expect, opened, test } from "./fixtures.ts";
+import { openDialogs } from "./notices.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { openPhoneTerminal, PHONE } from "./phone-key-bar.ts";
 import { swipe } from "./touch-swipe.ts";
@@ -32,7 +33,7 @@ test("a bottom sheet shows the grabber that says it drags", async ({ page }) => 
 test("dragged down past a third of its height, the sheet is dismissed", async ({ page }) => {
   const { top, height } = await openSessionSheet(page);
   await swipe(page, 120, 120, 500, 12, top + 24, top + 24 + height * 0.6);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 });
 
 test("a short slow drag settles the sheet back where it rests", async ({ page }) => {
@@ -47,5 +48,5 @@ test("a short slow drag settles the sheet back where it rests", async ({ page })
 test("a short flick down dismisses it", async ({ page }) => {
   const { top } = await openSessionSheet(page);
   await swipe(page, 120, 120, 50, 5, top + 24, top + 84);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 });

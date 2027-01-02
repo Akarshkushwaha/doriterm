@@ -7,6 +7,7 @@ import { routeHcSocket } from "./hc-socket.ts";
 import { clearLayouts, paneOf, type SeedSpace, seedLayout, seedSpaces } from "./layout-doc.ts";
 import { DEMO_MACHINE, MACHINE_ENV, MACHINE_NAME, viaCommand } from "./machine.ts";
 import { hcOn, machineRow, machineState, STATE_BOUND_MS } from "./machine-switch.ts";
+import { recordNotices, shownNotices } from "./notices.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { readSavedEnv } from "./saved-env.ts";
 import { rows } from "./sidebar-measure.ts";
@@ -14,6 +15,7 @@ import { tabs } from "./tab-strip.ts";
 
 endOwnTerminals();
 test.use({ serviceWorkers: "block" });
+test.beforeEach(({ page }) => recordNotices(page));
 
 const notice = (page: Page) => page.getByRole("region", { name: "Notifications" });
 const input = (page: Page, address: string) => paneOf(page, address).getByRole("textbox");
@@ -92,7 +94,7 @@ test("a click gives the next terminal the keyboard at once", async ({ page }) =>
   await paneOf(page, at.next).click();
   await page.keyboard.type("ef");
   await expect(paneOf(page, at.next)).toContainText("$ ef");
-  await expect(notice(page)).not.toContainText("was not sent");
+  expect((await shownNotices(page)).join("\n")).not.toContain("was not sent");
 });
 
 test("the keys go neither to the next terminal nor to a new one that was starting meanwhile", async ({ page }) => {
@@ -136,7 +138,7 @@ test("a program that ends by itself hands the keyboard on at once, and nothing i
   await expect(input(page, at.next)).toBeFocused({ timeout: 15_000 });
   await page.keyboard.type("ef");
   await expect(paneOf(page, at.next)).toContainText("$ ef");
-  await expect(notice(page)).not.toContainText("The terminal in view");
+  expect((await shownNotices(page)).join("\n")).not.toContain("The terminal in view");
   await expect(page.locator("[data-ended-notice]")).toHaveCount(0);
 });
 
@@ -197,6 +199,6 @@ test.describe("the device of the terminal leaves the workspace", () => {
     await expect(input(page, next)).toBeFocused();
     await page.keyboard.type("ef");
     await expect(paneOf(page, next)).toContainText("$ ef");
-    await expect(notice(page)).not.toContainText("The device of the terminal in view");
+    expect((await shownNotices(page)).join("\n")).not.toContain("The device of the terminal in view");
   });
 });

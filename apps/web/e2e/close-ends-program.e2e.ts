@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import { runSleep, setConfirmClose } from "./close-confirm.ts";
 import { expect, openNewTerminal, terminalCount, test } from "./fixtures.ts";
+import { openDialogs } from "./notices.ts";
 import { pressShortcut } from "./platform-keys.ts";
 
 // The service worker reloads the page once it takes control; only pwa.e2e.ts tests it.
@@ -23,7 +24,7 @@ test("closing an idle shell ends it with no question", async ({ page }) => {
   await pressShortcut(page, "pane.close");
   await ended(page, before - 1);
   await expect(live(page, address)).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 });
 
 test("closing a tab of two idle shells ends both with no question", async ({ page }) => {
@@ -43,7 +44,7 @@ test("closing a tab of two idle shells ends both with no question", async ({ pag
   await pressShortcut(page, "tab.close");
   await ended(page, before - 1);
   await expect(page.getByRole("tab")).toHaveCount(tabs - 1);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 });
 
 test("closing a shell with a program running asks once, and Close ends it", async ({ page }) => {
@@ -60,7 +61,7 @@ test("closing a shell with a program running asks once, and Close ends it", asyn
   await ask.getByRole("button", { name: "Close" }).click();
   await ended(page, before - 1);
   await expect(live(page, address)).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 });
 
 test("confirm-close-surface = false never asks, even with a program running", async ({ page }) => {
@@ -74,5 +75,5 @@ test("confirm-close-surface = false never asks, even with a program running", as
   await pressShortcut(page, "pane.close");
   await ended(page, before - 1);
   await expect(live(page, address)).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 });

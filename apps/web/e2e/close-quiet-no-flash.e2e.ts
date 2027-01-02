@@ -2,6 +2,7 @@
 // is still settling after the terminal has already left the list.
 import { stateOn } from "./ended-terminal.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
+import { openDialogs } from "./notices.ts";
 import { pressShortcut } from "./platform-keys.ts";
 import { routeHcSocket } from "./hc-socket.ts";
 
@@ -25,9 +26,9 @@ test("an idle pane closes with no question, while its End settles and after", as
   await pressShortcut(page, "pane.close");
   await expect.poll(() => stateOn("host", address), { timeout: 15_000 }).not.toBe("live");
   await expect(panes).toHaveCount(1, { timeout: 15_000 });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 
   releaseRemoval();
   await expect.poll(() => stateOn("host", address), { timeout: 15_000 }).toBe("gone");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 });

@@ -2,6 +2,7 @@ import { devices, type Locator, type Page } from "@playwright/test";
 import { atRest } from "./at-rest.ts";
 import { coreSize, gridSize } from "./core-size.ts";
 import { expect, opened } from "./fixtures.ts";
+import { openDialogs } from "./notices.ts";
 
 const { defaultBrowserType: _browser, ...iphone } = devices["iPhone 14"];
 export const PHONE = { ...iphone, viewport: { width: 390, height: 844 } };
@@ -223,7 +224,7 @@ export async function expectTabSwitch(page: Page, check: (tabs: Locator) => Prom
   await check(await tabSwitch(page));
   if (!portrait(page)) return;
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 }
 
 /** Opens the switch sheet as a person does: the chip, or the session sheet's Tabs row. */

@@ -1,6 +1,7 @@
 import { startShell } from "./agents.ts";
 import { expect, openNewTerminal, terminalCount, test } from "./fixtures.ts";
 import { routeHcSocket } from "./hc-socket.ts";
+import { openDialogs } from "./notices.ts";
 import { holdRunAnswer } from "./run-answer.ts";
 import { pressShortcut } from "./platform-keys.ts";
 import { hcOn } from "./machine-switch.ts";
@@ -46,7 +47,7 @@ test("closing the only tab asks Close space?, ends its shell and empties the wor
   await expect(page.getByRole("contentinfo")).toContainText(`${running - 1} terminal`, { timeout: 15_000 });
   await expect(tabs).toHaveCount(0);
   await expect(page.locator(`[data-terminal="${address}"]`)).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 
   // A terminal started outside the app is in no tab at first. A few seconds after it starts, without a reload, it is
   // adopted as a tab of the space its space label names (startShell labels it api), so nothing is hidden (#404, #2122);

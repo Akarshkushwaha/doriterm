@@ -2,6 +2,7 @@
 // the tab (#1271). The kill is held at the page's socket, so the order is decided by the code, not by a clock.
 import type { Page } from "@playwright/test";
 import { expect, openNewTerminal, terminalCount, test } from "./fixtures.ts";
+import { openDialogs } from "./notices.ts";
 import { pressShortcut } from "./platform-keys.ts";
 import { runSleep } from "./close-confirm.ts";
 import { routeHcSocket } from "./hc-socket.ts";
@@ -56,7 +57,7 @@ test("closing a pane takes it away while its kill is still on the way", async ({
   await running(page, before);
   release();
   await running(page, before - 1);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 });
 
 test("a close the person confirmed leaves with its question, while its kill is still on the way", async ({ page }) => {
@@ -75,7 +76,7 @@ test("a close the person confirmed leaves with its question, while its kill is s
     .getByRole("button", { name: "Close" })
     .click();
   await expect(pane(page, address)).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
   await running(page, before);
   release();
   await running(page, before - 1);
@@ -96,7 +97,7 @@ test("a confirmed close whose End fails brings its question back to say why", as
   const ask = page.getByRole("dialog", { name: /^Close .+\?$/ });
   await ask.getByRole("button", { name: "Close" }).click();
   await expect(pane(page, address)).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
   // The kill reaches the core as a call it refuses: End fails, and the session runs on.
   release(true);
   await expect(ask.getByRole("alert")).toContainText("The session did not end", { timeout: 15_000 });

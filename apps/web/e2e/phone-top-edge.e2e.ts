@@ -2,6 +2,7 @@ import { devices, type Page } from "@playwright/test";
 import { agentRow, startIdleShell } from "./agents.ts";
 import { expect, test } from "./fixtures.ts";
 import { seedSpaces } from "./layout-doc.ts";
+import { openDialogs } from "./notices.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { fakeSoftKeyboard, key } from "./phone-key-bar.ts";
 
@@ -160,7 +161,7 @@ test("every phone screen and sheet gives iOS a solid top edge, so its blur stays
   await expect(page.getByRole("dialog")).toBeVisible();
   expect((await topEdge(page)).strip, "a sheet: the strip is the top edge").toBe(true);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
 
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible({ timeout: 20_000 });

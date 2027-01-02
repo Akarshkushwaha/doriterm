@@ -21,6 +21,7 @@ import { expect, laidOutBox, opened, test, pressNewTab } from "./fixtures.ts";
 import { frameText, routeHcSocket } from "./hc-socket.ts";
 import { LAYOUT_DOC, paneOf, seedSpaces } from "./layout-doc.ts";
 import { hcOn } from "./machine-switch.ts";
+import { openDialogs } from "./notices.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { pressShortcut, shortcut } from "./platform-keys.ts";
 import { tabNumberChord } from "./tab-strip.ts";
@@ -450,7 +451,7 @@ test("6 (B, D): every tab has its close button, so selecting one resizes no tab;
   // A click on Close that the pointer counts as a double-click's second (the tab clicked just before) still closes.
   await page.getByRole("button", { name: "Close a-one" }).dispatchEvent("click", { detail: 2 });
   await expect(tabBar(page)).toHaveText([/a-two/], { timeout: 15_000 });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(openDialogs(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Close a-two" }).click();
   await page.getByRole("dialog", { name: "Close space?" }).getByRole("button", { name: "Close" }).click();
   await expect(tabBar(page)).toHaveCount(0, { timeout: 15_000 });

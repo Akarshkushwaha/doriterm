@@ -6,6 +6,7 @@ import { expect, test } from "./fixtures.ts";
 import { paneOf, type SeedSpace, seedSpaces } from "./layout-doc.ts";
 import { MACHINE_NAME } from "./machine.ts";
 import { hcOn } from "./machine-switch.ts";
+import { recordNotices, shownNotices } from "./notices.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 import { rows } from "./sidebar-measure.ts";
 import { tabs } from "./tab-strip.ts";
@@ -13,27 +14,13 @@ import { tabs } from "./tab-strip.ts";
 endOwnTerminals();
 test.use({ serviceWorkers: "block" });
 
-test.beforeEach(async ({ page }) => {
-  // Every notice ever shown, including one that closed by itself before an assertion looked: nothing may say "ended" twice.
-  await page.addInitScript(() => {
-    const shown: string[] = [];
-    Object.assign(window, { __endedToasts: shown });
-    const seen = new Set<string>();
-    new MutationObserver(() => {
-      const region = document.querySelector('[role="region"][aria-label="Notifications"]');
-      const text = region?.textContent ?? "";
-      if (!text.includes("The terminal in view ended") || seen.has(text)) return;
-      seen.add(text);
-      shown.push(text);
-    }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
-});
+test.beforeEach(({ page }) => recordNotices(page));
 
 const PHONE = { width: 390, height: 844 };
 const ended = (page: Page) => page.locator("[data-ended-notice]");
 const notice = (page: Page) => page.getByRole("region", { name: "Notifications" });
 const noEndedToast = async (page: Page): Promise<void> => {
-  expect(await page.evaluate<string[]>("window.__endedToasts")).toEqual([]);
+  expect((await shownNotices(page)).join("\n")).not.toContain("The terminal in view ended");
 };
 const seed = (seeded: SeedSpace["tabs"]): void =>
   seedSpaces([{ id: "spc-web", name: "website", folder: "/tmp", tabs: seeded }]);
