@@ -16,6 +16,8 @@ export interface HeldSelection {
   /** The part over the rows drawn now; null while none of it is. */
   readonly range: Range | null;
   readonly text: string;
+  /** What keeps the range on its cells; null where the terminal could not pin it. */
+  readonly pin: PinnedRange | null;
 }
 
 export interface RangePinner {
@@ -60,7 +62,8 @@ export function holdSelection(element: Element, range: Range): void {
 export function heldSelection(element: Element): HeldSelection | null {
   const current = held.get(element);
   if (current === undefined) return null;
-  return { range: current.pin === null ? current.range : current.pin.range(), text: current.text };
+  const { pin, text } = current;
+  return { range: pin === null ? current.range : pin.range(), text, pin };
 }
 
 /** Lets go of what `element` holds, if anything. */

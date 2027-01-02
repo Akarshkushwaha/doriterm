@@ -54,7 +54,8 @@ export function useSelectionCells(wt: WTerm | null): void {
       const selection = doc.getSelection();
       const native =
         selection !== null && selection.rangeCount > 0 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
-      const range = native ?? heldSelection(wt.element)?.range ?? null;
+      const held = native === null ? heldSelection(wt.element) : null;
+      const range = native ?? held?.range ?? null;
       const cell = parseFloat(getComputedStyle(wt.element).getPropertyValue("--term-cell-width")) || 0;
       // Select all and an Alt+drag's rectangle are wterm's own, on no range of the document.
       const own = wt.historyCells();
@@ -64,7 +65,7 @@ export function useSelectionCells(wt: WTerm | null): void {
           : grid === null || range === null
             ? []
             : selectedCells(range, grid, cell, wt.cols, ptyFitScaleOf(wt.element));
-      wt.setSelectedCells(rects);
+      wt.setSelectedCells(rects, own.length > 0 ? undefined : (held?.pin ?? undefined));
       if (rects.length === 0) {
         showText([]);
         layer.replaceChildren();

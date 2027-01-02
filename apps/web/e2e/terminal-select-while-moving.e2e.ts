@@ -225,6 +225,86 @@ test("the word pressed between a write and its frame is held, and the canvas dra
   expect(seen).toEqual({ text: "src/app", pinned: true, drawn: [3, 2], unmoved: 0 });
 });
 
+/** The selected cells of six rows, with the selection from cell 5 of row `row` to cell 3 of the next one. */
+const selectedFrom = (row: number): string[] =>
+  Array.from({ length: 6 }, (_, line) => (line === row ? "5-39" : line === row + 1 ? "0-3" : ""));
+
+test("a selection shown on the canvas is on its cells in the frame that moves them, and the page's text waits (#5483)", async ({
+  page,
+}) => {
+  await openBareTerminal(page);
+  const seen = await page.locator("#terminal").evaluate(async (element) => {
+    const term: WTerm = Reflect.get(window, "__term");
+    const view = window;
+    // The text's delayed update never comes due here, however slow a frame is: only a frame can touch the text.
+    Reflect.set(view, "setTimeout", () => 0);
+    const frame = (): Promise<void> => new Promise((done) => view.requestAnimationFrame(() => done()));
+    const live = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>(".term-row:not(.term-scrollback-row)")];
+    term.write("\x1b[2J\x1b[H1\r\n2\r\n3\r\n4\r\nopen src/app\r\n한글 now");
+    await frame();
+    await frame();
+    const [first, last] = [live()[4], live()[5]];
+    const canvas = element.querySelector<HTMLCanvasElement>("canvas.term-gpu-canvas");
+    if (first === undefined || last === undefined || canvas === null) throw new Error("the terminal is not drawn");
+    const box = first.getBoundingClientRect();
+    const word = term.drawnUnit(box.left + 60, box.top + box.height / 2, "word");
+    const wide = term.drawnUnit(box.left + 4, box.top + box.height * 1.5, "word");
+    if (word?.toString() !== "src/app" || wide?.toString() !== "한글") throw new Error("the words are not drawn there");
+    // From the first word to the second, which ends on a wide character.
+    const range = document.createRange();
+    range.setStart(word.startContainer, word.startOffset);
+    range.setEnd(wide.endContainer, wide.endOffset);
+    const pin = term.pinRange(range, () => undefined);
+    if (pin === null) throw new Error("the range is not pinned");
+    term.setSelectedCells(
+      [
+        { row: first, from: 5, to: 40 },
+        { row: last, from: 0, to: 4 },
+      ],
+      pin,
+    );
+    // Each row's first and last selected cell on the canvas: a selection is the window's colours inverted.
+    const selectedCells = (): string[] => {
+      const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d");
+      if (copy === null) throw new Error("no canvas to read on");
+      copy.drawImage(canvas, 0, 0);
+      const [width, height] = [canvas.width / 40, canvas.height / 6];
+      return Array.from({ length: 6 }, (_, row) => {
+        const cells = Array.from({ length: 40 }, (_cell, col) => col).filter((col) => {
+          const [light = 0] = copy.getImageData(Math.ceil(col * width) + 1, Math.ceil(row * height) + 1, 1, 1).data;
+          return light > 200;
+        });
+        return cells.length === 0 ? "" : `${cells[0]}-${cells.at(-1)}`;
+      });
+    };
+    await frame();
+    const shown = [selectedCells()];
+    // How many changes each frame made inside a row, or to the rows themselves.
+    const touched: number[] = [];
+    const text = new MutationObserver((changes) => {
+      touched.push(
+        changes.filter(
+          ({ target, addedNodes }) =>
+            (target instanceof Element ? target : target.parentElement)?.closest(".term-row") != null ||
+            [...addedNodes].some((node) => node instanceof Element && node.classList.contains("term-row")),
+        ).length,
+      );
+    });
+    text.observe(element, { childList: true, characterData: true, subtree: true });
+    for (const line of ["5", "6", "7", "8", "9", "10"]) {
+      term.write(`\r\n${line}`);
+      // The terminal asked for its frame first, so this runs in the same one, after it has drawn.
+      // oxlint-disable-next-line no-await-in-loop -- one frame after the other
+      await frame();
+      shown.push(selectedCells());
+    }
+    text.disconnect();
+    return { shown, touched };
+  });
+  expect(seen.shown).toEqual([4, 3, 2, 1, 0, -1, -2].map(selectedFrom));
+  expect(seen.touched.filter((count) => count > 0)).toEqual([]);
+});
+
 test("a word that is no longer in its cells is not pinned to what came there instead", async ({ page }) => {
   await openBareTerminal(page);
   const pinned = await page.locator("#terminal").evaluate(async (element) => {
