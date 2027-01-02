@@ -1,7 +1,8 @@
 import type { Socket, UnixSocketListener } from "bun";
 import { chmodSync, rmSync } from "node:fs";
-import { controlSocketPath } from "./control-socket-path.ts";
+import { connectCode, controlSocketPath, nobodyListens } from "./control-socket-path.ts";
 import { type ControlRequest, parseRequest } from "./control-requests.ts";
+import { HostUnreached, unreached } from "./host-unreached.ts";
 import { InMeshRefused } from "./mesh/in-mesh-refused.ts";
 import { hasOwnSocket, requireOwnSocket, requirePrivateDir } from "./own-socket.ts";
 import { hostPeerCheck, listenerCheck, type PeerCheck, type PeerVerdict } from "./peer-credentials.ts";
@@ -55,8 +56,8 @@ export async function controlIsLive(stateDir: string): Promise<boolean> {
     const socket = await Bun.connect({ unix: controlSocketPath(stateDir), socket: { data() {} } });
     socket.end();
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return connectCode(error) === "EAGAIN";
   }
 }
 
@@ -200,7 +201,10 @@ export class HostRefused extends Error {
   }
 }
 
-/** Sends one request to the running host; resolves undefined when no host listens on this state dir. */
+/**
+ * Sends one request to the running host; resolves undefined when no host listens on this state dir, and throws
+ * {@link HostUnreached} when that cannot be told.
+ */
 export async function requestControl(
   stateDir: string,
   request: ControlRequest,
@@ -261,10 +265,14 @@ export async function requestControl(
         },
       },
     });
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (nobodyListens(connectCode(error))) return undefined;
+    throw unreached(error);
   }
-  const answer: unknown = JSON.parse(await promise);
+  const reply = await promise;
+  if (reply === "")
+    throw new HostUnreached("doriface-host closed the connection without an answer: it may have stopped");
+  const answer: unknown = JSON.parse(reply);
   if (typeof answer !== "object" || answer === null || !("ok" in answer)) throw new Error("bad control reply");
   if (answer.ok !== true) {
     const leave: unknown = Reflect.get(answer, "leave");
