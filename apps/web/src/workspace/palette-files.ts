@@ -3,7 +3,6 @@ import type { Command } from "@doriface/ui";
 /** The contract's interim cap: at most this many files of one space are listed. */
 export const FILE_CAP = 5000;
 
-export const NEEDS_CORE_ROW = "files:needs-core";
 const FILE = "file:";
 
 /** Where the palette's files come from: the active space's folder on its machine. */
@@ -30,22 +29,25 @@ export function parseListing(stdoutBase64: string): readonly string[] {
     .slice(0, FILE_CAP);
 }
 
-const needsCore = (): Command => ({
-  id: NEEDS_CORE_ROW,
-  label: "Find files in this space",
-  group: "Files",
-  disabled: true,
-  hint: "Needs a newer core",
-});
+/** What came of listing a space's files: none to list without a folder, and a core without machine.exec cannot be asked. */
+export type FileListing =
+  | { readonly kind: "no folder" | "needs core" | "reading" | "failed" }
+  | { readonly kind: "read"; readonly files: readonly string[] };
 
-/**
- * The Files group: the space's files when a listing came back, else one disabled row saying a newer core finds them,
- * so the group is never missing or silently empty.
- */
-export function filesGroup(root: FileRoot | null, files: readonly string[] | null): readonly Command[] {
-  if (root === null || files === null) return [needsCore()];
-  const where = root.machine === undefined ? root.space : `${root.space} \u00b7 ${root.machine}`;
-  return files.map((path) => ({ id: `${FILE}${path}`, label: path, group: "Files", hint: where }));
+const FIND = "Find files in this space";
+/** The one row that stands for a listing that is not there, and why. */
+const INSTEAD: Readonly<Record<Exclude<FileListing["kind"], "read">, Pick<Command, "label" | "hint">>> = {
+  reading: { label: "Reading the space's files…" },
+  failed: { label: FIND, hint: "Could not read the folder" },
+  "no folder": { label: FIND, hint: "This space has no folder" },
+  "needs core": { label: FIND, hint: "Needs a newer core" },
+};
+
+/** The Files group: the space's files, or one disabled row that says why there are none yet. */
+export function filesGroup(root: FileRoot | null, listing: FileListing): readonly Command[] {
+  if (listing.kind !== "read") return [{ id: "files:none", group: "Files", disabled: true, ...INSTEAD[listing.kind] }];
+  const where = root === null ? "" : root.machine === undefined ? root.space : `${root.space} \u00b7 ${root.machine}`;
+  return listing.files.map((path) => ({ id: `${FILE}${path}`, label: path, group: "Files", hint: where }));
 }
 
 /** The file a Files row opens, relative to its root; null for any other row. */

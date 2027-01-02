@@ -4,7 +4,7 @@ import { FILE_CAP, fileOfRow, filesGroup, listFilesLine, parseListing } from "./
 const root = { space: "website", machine: "build-box", dir: "~/website" };
 
 test("listed files become Files rows, named by path, with their space and machine on the right", () => {
-  const rows = filesGroup(root, ["src/deploy.ts", "docs/deploy-notes.md"]);
+  const rows = filesGroup(root, { kind: "read", files: ["src/deploy.ts", "docs/deploy-notes.md"] });
   expect(rows.map(({ label, hint, group }) => [group, label, hint])).toEqual([
     ["Files", "src/deploy.ts", "website \u00b7 build-box"],
     ["Files", "docs/deploy-notes.md", "website \u00b7 build-box"],
@@ -13,12 +13,14 @@ test("listed files become Files rows, named by path, with their space and machin
   expect(fileOfRow("agent:t1")).toBeNull();
 });
 
-test("with no listing (it failed, or no space folder) the group says a newer core finds files, disabled", () => {
-  for (const rows of [filesGroup(root, null), filesGroup(null, null)]) {
-    expect(rows.map(({ label, disabled, hint }) => [label, disabled, hint])).toEqual([
-      ["Find files in this space", true, "Needs a newer core"],
-    ]);
-  }
+test.each([
+  ["reading", "Reading the space's files…", undefined],
+  ["failed", "Find files in this space", "Could not read the folder"],
+  ["no folder", "Find files in this space", "This space has no folder"],
+  ["needs core", "Find files in this space", "Needs a newer core"],
+] as const)("a listing that is not there (%s) is one disabled row that says so (#5940)", (kind, label, hint) => {
+  const rows = filesGroup(root, { kind });
+  expect(rows.map((row) => [row.label, row.hint, row.disabled])).toEqual([[label, hint, true]]);
 });
 
 test("the listing is git's own file list or find, never .git, and capped", () => {

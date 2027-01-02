@@ -65,8 +65,8 @@ export function Palette({
   const { select: selectSpace } = useSpaceSelection();
   const navigate = useNavigate();
   const overrides = useOverrides();
-  const files = useSpaceFiles(connection, fileRoot);
-  const fileRows = useMemo(() => filesGroup(fileRoot, files), [fileRoot, files]);
+  const listing = useSpaceFiles(connection, fileRoot);
+  const fileRows = useMemo(() => filesGroup(fileRoot, listing), [fileRoot, listing]);
   const changes = useSpaceChanges(connection, fileRoot, mode === "changes");
   const changeRows = useMemo(() => changesGroup(changes), [changes]);
   const commands = useMemo(() => {
