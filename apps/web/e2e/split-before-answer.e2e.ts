@@ -1,12 +1,12 @@
 // herdr-core answers a start only once its list of terminals is on disk, which a busy disk can take seconds for; the event
 // that the terminal runs goes out at once. A split is placed by that event (#5906).
 import type { Page } from "@playwright/test";
-import { startShell } from "./agents.ts";
+import { endAgent, startShell } from "./agents.ts";
 import { expect, openNewTerminal, test } from "./fixtures.ts";
 import { type HcSocket, routeHcSocket } from "./hc-socket.ts";
 import { paneOf, seedLayout } from "./layout-doc.ts";
 import { MACHINE_NAME } from "./machine.ts";
-import { hcOn, machineRow, STATE_BOUND_MS } from "./machine-switch.ts";
+import { machineRow, STATE_BOUND_MS } from "./machine-switch.ts";
 import { endOwnTerminals } from "./own-terminals.ts";
 
 endOwnTerminals();
@@ -92,8 +92,7 @@ test("a split whose terminal is gone before the start is answered leaves no empt
   await splitRight(page).click();
   await expect(panes(page)).toHaveCount(2);
   const gone = (await panes(page).last().getAttribute("data-terminal")) ?? "";
-  hcOn("host", ["kill", gone]);
-  hcOn("host", ["rm", gone]);
+  endAgent("host", gone);
   await expect(panes(page)).toHaveCount(1, { timeout: 15_000 });
   answer();
   await expect(panes(page)).toHaveCount(1);
