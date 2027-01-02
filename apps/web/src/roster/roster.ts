@@ -170,6 +170,11 @@ export class Roster {
     return () => this.#changes.delete(listener);
   }
 
+  /** Whether events arrive now: without them, what a listener waits for may have happened unheard. */
+  get hears(): boolean {
+    return this.#feed?.open === true;
+  }
+
   onDoc(listener: DocHeard): () => void {
     this.#docHeard.add(listener);
     return () => this.#docHeard.delete(listener);
@@ -288,7 +293,7 @@ export class Roster {
 
   /** Holds the documents of every machine connected now; after a gap (`reread`) the held ones are read again. */
   #sync(reread: boolean): void {
-    const wanted = this.#wanted();
+    const wanted = new Set<string | null>([null, ...this.machines.connected]);
     for (const docs of [this.docs, this.pins, this.ui]) docs.sync(wanted, reread);
     this.order.sync(wanted, reread, this.machines.read.listed > 0);
   }
@@ -299,10 +304,6 @@ export class Roster {
     this.#sync(true);
     void this.machines.refresh();
     for (const listener of this.#gaps) listener();
-  }
-
-  #wanted(): ReadonlySet<string | null> {
-    return new Set<string | null>([null, ...this.machines.connected]);
   }
 
   #emit(): void {

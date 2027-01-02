@@ -56,6 +56,7 @@ export {
   type ApprovalPrompt,
 } from "./components/approval-prompt.ts";
 export { Badge, type BadgeProps } from "./components/badge.tsx";
+export { LEAD_LABEL, LeadBadge } from "./components/lead-badge.tsx";
 export { WaitingKeysCard, type WaitingKey, type WaitingKeysCardProps } from "./components/waiting-keys-card.tsx";
 export { Button, type ButtonProps } from "./components/button.tsx";
 export { ColorSwatch, type ColorSwatchProps } from "./components/color-swatch.tsx";
@@ -175,7 +176,7 @@ export { VoiceServerConsent, type VoiceServerConsentProps } from "./components/v
 export { VoiceStrip, type VoiceState, type VoiceStripProps } from "./components/voice-strip.tsx";
 export * from "./theme/index.ts";
 export { preloadable, type Preloadable } from "./lib/preloadable.tsx";
-export { scrollsByPixels } from "./lib/wheel-device.ts";
+export { scrollsByPixels, touchpadOffMac } from "./lib/wheel-device.ts";
 export {
   enclosingSource,
   TransitionOrigin,
