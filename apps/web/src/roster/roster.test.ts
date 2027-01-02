@@ -61,39 +61,29 @@ test("a saved machine order reaches display readers before the save resolves (#4
   }
 });
 
-const isRead = (docs: Roster["pins"]): boolean => docs.stateOf(null)?.phase === "ready";
-
-test("the first reads draw at once for a layout or the machine order, and for nothing else", async () => {
-  const core = new FakeCore();
-  for (const name of [PINS_DOC, UI_DOC]) core.setDoc(name, { v: 1 }, null, true);
-  const { roster, stop } = rosterOn(core);
-  jest.useFakeTimers();
-  const drawnWith = (): readonly unknown[] => [roster.docs.stateOf(null), roster.order.state];
-  const draws = [drawnWith()];
-  const others = (): readonly unknown[] => [roster.pins.stateOf(null), roster.ui.stateOf(null)];
-  let drawnOthers = others();
-  const leave = roster.subscribeDisplay(() => {
-    draws.push(drawnWith());
-    drawnOthers = others();
-  });
-  await until(
-    roster,
-    () => roster.order.settled && [roster.docs, roster.pins, roster.ui].every(isRead),
-    "the first reads",
-  );
-  const forNothing = draws.slice(1).filter((now, at) => now.every((each, i) => each === draws[at]?.[i]));
-  expect([draws.length > 1, forNothing]).toEqual([true, []]);
-  // The rest comes with the next batch.
-  jest.advanceTimersByTime(16);
-  expect(drawnOthers).toEqual(others());
-  leave();
-  stop();
-});
-
 for (const [name, docsOf] of [
   [PINS_DOC, (roster: Roster) => roster.pins],
   [UI_DOC, (roster: Roster) => roster.ui],
-] as const)
+] as const) {
+  test(`the first read of ${name} is drawn with the next batch, not at once`, async () => {
+    const core = new FakeCore();
+    const read = Promise.withResolvers<void>();
+    core.holdDocGets.set(name, read.promise);
+    const { roster, stop } = rosterOn(core);
+    const phase = (): string | undefined => docsOf(roster).stateOf(null)?.phase;
+    await until(roster, () => roster.order.settled && spaceIds(roster, null) !== undefined, "the other first reads");
+    jest.useFakeTimers();
+    const drawn: unknown[] = [];
+    const leave = roster.subscribeDisplay(() => void drawn.push(phase()));
+    read.resolve();
+    await until(roster, () => phase() === "ready", "the document");
+    expect(drawn).toEqual([]);
+    jest.advanceTimersByTime(16);
+    expect(drawn).toEqual(["ready"]);
+    leave();
+    stop();
+  });
+
   test(`a refused edit of ${name} is drawn back before its writer hears of it, so that nothing typed is taken for saved`, async () => {
     const core = new FakeCore();
     core.setDoc(name, { v: 1, text: "saved" }, null, true);
@@ -111,6 +101,7 @@ for (const [name, docsOf] of [
     leave();
     stop();
   });
+}
 
 test("pins follow document events and gaps, and stay available after a machine drops", async () => {
   const core = new FakeCore();
