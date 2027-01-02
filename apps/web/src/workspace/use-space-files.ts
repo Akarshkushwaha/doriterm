@@ -12,14 +12,15 @@ const NEEDS_CORE: FileListing = { kind: "needs core" };
  * remote space lists its remote files.
  */
 export function useSpaceFiles(connection: HcConnection, root: FileRoot | null): FileListing {
-  const [listing, setListing] = useState(READING);
+  const [listed, setListed] = useState<{ readonly of: string; readonly listing: FileListing } | null>(null);
   const machine = root?.machine;
   const dir = root?.dir;
+  const of = JSON.stringify([machine, dir]);
   const able = connection.hello.methods.includes("machine.exec");
   useEffect(() => {
     if (dir === undefined || !able) return;
     let live = true;
-    setListing(READING);
+    setListed(null);
     connection
       .call("machine.exec", {
         line: listFilesLine(),
@@ -29,11 +30,13 @@ export function useSpaceFiles(connection: HcConnection, root: FileRoot | null): 
       })
       .then((done): FileListing => (done.code === 0 ? { kind: "read", files: parseListing(done.stdout) } : FAILED))
       .catch(() => FAILED)
-      .then((came) => live && setListing(came));
+      .then((came) => live && setListed({ of, listing: came }));
     return () => {
       live = false;
     };
-  }, [connection, machine, dir, able]);
+  }, [connection, machine, dir, of, able]);
   if (dir === undefined) return NO_FOLDER;
-  return able ? listing : NEEDS_CORE;
+  if (!able) return NEEDS_CORE;
+  // Never another folder's files, not even in the one drawing before the effect runs.
+  return listed?.of === of ? listed.listing : READING;
 }
