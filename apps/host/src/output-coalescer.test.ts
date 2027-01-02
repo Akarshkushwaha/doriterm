@@ -1,3 +1,4 @@
+import { heapStats } from "bun:jsc";
 import { describe, expect, test } from "bun:test";
 import {
   encodeFrame,
@@ -30,6 +31,12 @@ function concat(chunks: readonly Uint8Array[]): Uint8Array {
     offset += chunk.byteLength;
   }
   return out;
+}
+
+/** Promises alive now: a pump that awaits itself keeps one for every chunk until the stream ends. */
+function livePromises(): number {
+  Bun.gc(true);
+  return heapStats().objectTypeCounts["Promise"] ?? 0;
 }
 
 describe("OutputCoalescer", () => {
@@ -644,7 +651,7 @@ describe("Hard QA Gate 3: E2EE FrameDecoder boundary errors = 0", () => {
     expect([...concat(emitted)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
-  test("drains thousands of maxBytes slices iteratively without growing a recursive promise chain", async () => {
+  test("drains thousands of maxBytes slices in order and keeps no promise per slice", async () => {
     const clock = new VirtualClock();
     const sliceCount = 8_000;
     const maxBytes = 4;
@@ -652,6 +659,8 @@ describe("Hard QA Gate 3: E2EE FrameDecoder boundary errors = 0", () => {
     let maxActive = 0;
     let receivedSlices = 0;
     let outOfOrder = 0;
+    let aliveEarly = 0;
+    let aliveLate = 0;
 
     const coalescer = new OutputCoalescer(
       async (bytes) => {
@@ -661,6 +670,8 @@ describe("Hard QA Gate 3: E2EE FrameDecoder boundary errors = 0", () => {
         if (seq !== receivedSlices) outOfOrder += 1;
         receivedSlices += 1;
         await Promise.resolve();
+        if (receivedSlices === 1_000) aliveEarly = livePromises();
+        if (receivedSlices === 7_000) aliveLate = livePromises();
         active -= 1;
       },
       { maxBytes, now: clock.now, schedule: clock.schedule, cancel: clock.cancel },
@@ -681,6 +692,7 @@ describe("Hard QA Gate 3: E2EE FrameDecoder boundary errors = 0", () => {
     expect(maxActive).toBe(1);
     expect(receivedSlices).toBe(sliceCount);
     expect(outOfOrder).toBe(0);
+    expect(aliveLate - aliveEarly).toBeLessThan(1_000);
     expect(coalescer.bufferedBytes).toBe(0);
   });
 });

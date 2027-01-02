@@ -1,5 +1,12 @@
+import { heapStats } from "bun:jsc";
 import { describe, expect, test } from "bun:test";
 import { ByteQueue } from "./link.ts";
+
+/** Promises alive now: a pump that awaits itself keeps one for every chunk until the stream ends. */
+function livePromises(): number {
+  Bun.gc(true);
+  return heapStats().objectTypeCounts["Promise"] ?? 0;
+}
 
 describe("ByteQueue", () => {
   test("delivers a deep continuous stream in strict order without retaining an O(N) promise chain", async () => {
@@ -24,21 +31,17 @@ describe("ByteQueue", () => {
     const pauseAt = 10_000;
     const paused = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
-    let heapAfterWarmup = 0;
-    let heapMidPump = 0;
+    let aliveEarly = 0;
+    let aliveLate = 0;
 
     queue.setHandler(async (chunk) => {
       const seq = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength).getUint32(0, true);
       if (seq !== received) outOfOrder += 1;
       received += 1;
       await Promise.resolve();
-      if (received === 1_000) {
-        Bun.gc(true);
-        heapAfterWarmup = process.memoryUsage().heapUsed;
-      }
+      if (received === 1_000) aliveEarly = livePromises();
       if (received === pauseAt) {
-        Bun.gc(true);
-        heapMidPump = process.memoryUsage().heapUsed;
+        aliveLate = livePromises();
         paused.resolve();
         await resume.promise;
       }
@@ -59,8 +62,7 @@ describe("ByteQueue", () => {
     expect(outOfOrder).toBe(0);
     expect(drained).toBe(1);
     expect(backlog).toBe(total - 1);
-    // Iterative pump must keep mid-stream heap growth bounded rather than pinning an O(N) promise chain.
-    expect(heapMidPump - heapAfterWarmup).toBeLessThan(16 * 1024 * 1024);
+    expect(aliveLate - aliveEarly).toBeLessThan(1_000);
   });
 
   test("resets pumping state on sync and async handler errors so later pushes continue delivering", async () => {
@@ -79,7 +81,7 @@ describe("ByteQueue", () => {
     });
 
     let mode: "sync-throw" | "async-reject" | "ok" = "sync-throw";
-    queue.setHandler(async (chunk) => {
+    queue.setHandler((chunk) => {
       const value = chunk[0] ?? -1;
       if (mode === "sync-throw") {
         mode = "ok";
@@ -87,12 +89,14 @@ describe("ByteQueue", () => {
       }
       if (mode === "async-reject") {
         mode = "ok";
-        await Promise.resolve();
-        throw new Error(`async-${value}`);
+        return Promise.resolve().then(() => {
+          throw new Error(`async-${value}`);
+        });
       }
       seen.push(value);
       if (seen.length === 1) afterSync.resolve();
       if (seen.length === 2) afterAsync.resolve();
+      return undefined;
     });
 
     queue.push(Uint8Array.of(1));

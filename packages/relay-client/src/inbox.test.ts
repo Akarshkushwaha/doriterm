@@ -1,8 +1,15 @@
+import { heapStats } from "bun:jsc";
 import { describe, expect, test } from "bun:test";
 import { Inbox } from "./inbox.ts";
 
+/** Promises alive now: a pump that awaits itself keeps one for every chunk until the stream ends. */
+function livePromises(): number {
+  Bun.gc(true);
+  return heapStats().objectTypeCounts["Promise"] ?? 0;
+}
+
 describe("Inbox", () => {
-  test("pumps a deep continuous stream in strict order with bounded memory and in-order onConsumed", async () => {
+  test("pumps a deep continuous stream in strict order, with in-order onConsumed, and keeps no promise per chunk", async () => {
     const total = 20_000;
     const errors: unknown[] = [];
     let consumed = 0;
@@ -20,21 +27,15 @@ describe("Inbox", () => {
       },
     );
 
-    let heapAfterWarmup = 0;
-    let heapMidPump = 0;
+    let aliveEarly = 0;
+    let aliveLate = 0;
     inbox.add(async (chunk) => {
       const seq = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength).getUint32(0, true);
       if (seq !== received) receivedOutOfOrder += 1;
       received += 1;
       await Promise.resolve();
-      if (received === 1_000) {
-        Bun.gc(true);
-        heapAfterWarmup = process.memoryUsage().heapUsed;
-      }
-      if (received === 10_000) {
-        Bun.gc(true);
-        heapMidPump = process.memoryUsage().heapUsed;
-      }
+      if (received === 1_000) aliveEarly = livePromises();
+      if (received === 10_000) aliveLate = livePromises();
     });
 
     for (let i = 0; i < total; i += 1) {
@@ -49,7 +50,7 @@ describe("Inbox", () => {
     expect(consumed).toBe(total);
     expect(receivedOutOfOrder).toBe(0);
     expect(consumedOutOfOrder).toBe(0);
-    expect(heapMidPump - heapAfterWarmup).toBeLessThan(16 * 1024 * 1024);
+    expect(aliveLate - aliveEarly).toBeLessThan(1_000);
   });
 
   test("reports listener errors and resumes delivering subsequent chunks", async () => {

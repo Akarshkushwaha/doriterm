@@ -1,3 +1,4 @@
+import { heapStats } from "bun:jsc";
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,38 +22,54 @@ function makeFakeHc(body: string): string {
   return wrapper;
 }
 
-describe("HcPipe stdout pump", () => {
-  test("pumps thousands of stdout chunks sequentially and flushes the tail on EOF", async () => {
+/** Promises alive now: a pump that awaits itself keeps one for every chunk until the stream ends. */
+function livePromises(): number {
+  Bun.gc(true);
+  return heapStats().objectTypeCounts["Promise"] ?? 0;
+}
+
+describe.skipIf(process.platform === "win32")("HcPipe stdout pump", () => {
+  test("hands on thousands of reads in order, and keeps no promise per read while the stream goes on", async () => {
     const lineCount = 4_000;
+    // Each line is a read of its own; then the stream stays open until the pipe is closed.
     const hc = makeFakeHc(`
+      import { writeSync } from "node:fs";
       for (let i = 0; i < ${lineCount}; i += 1) {
-        process.stdout.write("line-" + i + "\\n");
+        writeSync(1, "line-" + i + "\\n");
+        await new Promise((resolve) => setImmediate(resolve));
       }
+      for await (const _ of process.stdin);
     `);
     const logs: string[] = [];
-    const chunks: Uint8Array[] = [];
-    const closed = Promise.withResolvers<void>();
+    const last = `line-${lineCount - 1}\n`;
+    let text = "";
+    const all = Promise.withResolvers<void>();
     const pipe = new HcPipe({ hc, log: (line) => logs.push(line), maxOutputBytes: 1_024 });
-    pipe.onClose(() => closed.resolve());
+    const before = livePromises();
+    const decoder = new TextDecoder();
     pipe.onData(async (bytes) => {
-      chunks.push(bytes.slice());
+      text += decoder.decode(bytes, { stream: true });
       await Promise.resolve();
+      if (text.endsWith(last)) all.resolve();
     });
-
+    await all.promise;
+    expect(livePromises() - before).toBeLessThan(500);
+    expect(text).toBe(Array.from({ length: lineCount }, (_, i) => `line-${i}\n`).join(""));
+    pipe.close();
     expect(await pipe.exited).toBe(0);
-    await closed.promise;
     expect(logs).toEqual([]);
+  });
 
-    const totalBytes = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
-    const joined = new Uint8Array(totalBytes);
-    let offset = 0;
-    for (const chunk of chunks) {
-      joined.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    const lines = new TextDecoder().decode(joined).trimEnd().split("\n");
-    expect(lines).toHaveLength(lineCount);
-    expect(lines[0]).toBe("line-0");
-    expect(lines[lineCount - 1]).toBe(`line-${lineCount - 1}`);
+  test("hands on the tail when the stream ends", async () => {
+    const hc = makeFakeHc(`process.stdout.write("a".repeat(3000) + "end");`);
+    let text = "";
+    const closed = Promise.withResolvers<void>();
+    const pipe = new HcPipe({ hc, log: () => undefined, maxOutputBytes: 1_024 });
+    pipe.onClose(() => closed.resolve());
+    pipe.onData((bytes) => {
+      text += new TextDecoder().decode(bytes);
+    });
+    await closed.promise;
+    expect(text).toBe(`${"a".repeat(3000)}end`);
   });
 });
