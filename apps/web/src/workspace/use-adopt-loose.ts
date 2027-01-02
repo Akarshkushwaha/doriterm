@@ -13,8 +13,8 @@ import type { MachineLayout } from "../layout/use-layout-docs.ts";
  * terminals (`terminals` null until then), each look at a machine whose layout is loaded and takes edits adopts what
  * `stepAdoption` says is due. A machine's first look adopts everything at once; a terminal that starts later (by
  * `hc run`, an agent, another device) is adopted a grace after it was first seen in no tab, so whoever started it
- * places it first. One this page is starting (`starting`) is left alone for as long as its start has no answer, which a
- * busy disk can hold back for seconds: adopted meanwhile, a split landed in a space of its own (#5817). A refused write is said by `failed` the first time and tried again after a wait that grows with
+ * places it first. A terminal this page is starting itself (`starting`) is left out until its start has settled: on a busy disk the
+ * answer can take longer than the grace, and a split adopted before it ended up in a space of its own (#5817). A refused write is said by `failed` the first time and tried again after a wait that grows with
  * each refusal (`refused`), and on the next connection. The adoption shows
  * once saved: another device adopts the same terminals under other ids, and whichever write the host takes is the one
  * every device lists (#1572).
