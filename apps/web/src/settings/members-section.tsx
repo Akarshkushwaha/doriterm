@@ -1,3 +1,4 @@
+import { rowListClass } from "../appearance/row-classes.ts";
 import { Button, Notice, SettingRow, TechnicalDetails, cn, RetryButton } from "@doriface/ui";
 import { Monitor, Server } from "lucide-react";
 import type { ReactNode } from "react";
@@ -55,7 +56,7 @@ export function MemberConnections({
 }) {
   return (
     // Named so a screen reader can tell this list from the Machines list under it (#1170).
-    <ul aria-label="Connections" className="flex flex-col divide-y divide-border">
+    <ul aria-label="Connections" className={cn("flex flex-col divide-y divide-border", rowListClass)}>
       {members.map((entry) => {
         const action = rowAction(entry.target.hostId, entry.state.phase, selectedHostId);
         return (
