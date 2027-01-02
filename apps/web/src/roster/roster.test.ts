@@ -1,12 +1,10 @@
 import { LAYOUT_DOC, ORDER_DOC, PINS_DOC, stampOrder, storedPins } from "@doriface/protocol/layout";
 import { UI_DOC } from "@doriface/protocol/panels";
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { RosterChange } from "./changes.ts";
 import { FakeCore, machine, space, terminal } from "./fake-core.test-support.ts";
 import { Roster } from "./roster.ts";
 import { spaceIds, until } from "./roster-wait.test-support.ts";
-
-afterEach(() => void jest.useRealTimers());
 
 /** A roster whose fallback timer never fires and whose reopen delay runs at once: only events and gaps move it. */
 function rosterOn(core: FakeCore) {
@@ -65,25 +63,6 @@ for (const [name, docsOf] of [
   [PINS_DOC, (roster: Roster) => roster.pins],
   [UI_DOC, (roster: Roster) => roster.ui],
 ] as const) {
-  test(`the first read of ${name} is drawn with the next batch, not at once`, async () => {
-    const core = new FakeCore();
-    const read = Promise.withResolvers<void>();
-    core.holdDocGets.set(name, read.promise);
-    const { roster, stop } = rosterOn(core);
-    const phase = (): string | undefined => docsOf(roster).stateOf(null)?.phase;
-    await until(roster, () => roster.order.settled && spaceIds(roster, null) !== undefined, "the other first reads");
-    jest.useFakeTimers();
-    const drawn: unknown[] = [];
-    const leave = roster.subscribeDisplay(() => void drawn.push(phase()));
-    read.resolve();
-    await until(roster, () => phase() === "ready", "the document");
-    expect(drawn).toEqual([]);
-    jest.advanceTimersByTime(16);
-    expect(drawn).toEqual(["ready"]);
-    leave();
-    stop();
-  });
-
   test(`a refused edit of ${name} is drawn back before its writer hears of it, so that nothing typed is taken for saved`, async () => {
     const core = new FakeCore();
     core.setDoc(name, { v: 1, text: "saved" }, null, true);

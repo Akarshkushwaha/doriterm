@@ -35,7 +35,7 @@ function readUnsaved(note: string | null): UnsavedEdits | null {
  */
 export class LayoutDocs {
   readonly #calls: DocCalls;
-  readonly #landed: (changes: readonly SpaceChange[], first: boolean) => void;
+  readonly #landed: (changes: readonly SpaceChange[]) => void;
   readonly #read: typeof readDocument;
   readonly #name: string | undefined;
   /** The documents whose unsaved edits, left by an earlier page, have been taken up. */
@@ -48,15 +48,8 @@ export class LayoutDocs {
   readonly #kept = new Map<string | null, JsonObject | null>();
   readonly #shown = new Map<string | null, JsonObject | null>();
 
-  /**
-   * `landed` runs on every state a document publishes (loading, ready, unreadable, unavailable), with what changed, and
-   * with whether the document had not been read before: until then nobody can have an edit of it under way.
-   */
-  constructor(
-    calls: DocCalls,
-    landed: (changes: readonly SpaceChange[], first: boolean) => void,
-    options: LayoutDocsOptions = {},
-  ) {
+  /** `landed` runs on every state a document publishes (loading, ready, unreadable, unavailable), with what changed. */
+  constructor(calls: DocCalls, landed: (changes: readonly SpaceChange[]) => void, options: LayoutDocsOptions = {}) {
     this.#calls = calls;
     this.#landed = landed;
     this.#name = options.name;
@@ -161,12 +154,11 @@ export class LayoutDocs {
   #published(id: string | null, state: DocState): void {
     if (this.#live.get(id)?.state !== state) return;
     this.#rereads.get(id)?.published(state.phase);
-    const first = !this.#shown.has(id);
-    if (state.phase !== "ready") return this.#landed([], first);
+    if (state.phase !== "ready") return this.#landed([]);
     if (!this.#resumed.has(id)) this.#resume(id);
     this.#kept.set(id, state.doc);
     const before = this.#shown.get(id);
     this.#shown.set(id, state.doc);
-    this.#landed(diffSpaces(id, before ?? null, state.doc), first);
+    this.#landed(diffSpaces(id, before ?? null, state.doc));
   }
 }

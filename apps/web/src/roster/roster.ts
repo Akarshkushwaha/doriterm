@@ -87,27 +87,26 @@ export class Roster {
       options.now,
     );
     const calls = (name: string): DocCalls => docCalls({ call }, () => this.machines.read.views, name);
-    const landed = (atOnce: boolean): void => {
-      if (atOnce) this.#drawnAtOnce += 1;
+    const landed = (): void => {
       this.#snapshot = { ...this.#snapshot, docsLanded: this.#snapshot.docsLanded + 1 };
       this.#emit();
     };
     this.docs = new LayoutDocs(
       calls(LAYOUT_DOC),
       (changes) => {
-        landed(true);
+        landed();
         for (const change of changes) for (const listener of this.#changes) listener(change);
       },
       { name: `${connection.hello.core.id}.${LAYOUT_DOC}`, reading, schedule },
     );
-    this.pins = new LayoutDocs(calls(PINS_DOC), (_, first) => landed(!first), {
+    this.pins = new LayoutDocs(calls(PINS_DOC), landed, {
       name: `${connection.hello.core.id}.${PINS_DOC}`,
       read: readPinsDocument,
       reading,
       schedule,
     });
     // Its unsaved edits are not kept: a grant's names where this page listens, which the next page does not (#3207).
-    this.ui = new LayoutDocs(calls(UI_DOC), (_, first) => landed(!first), { read: readUiDocument, reading, schedule });
+    this.ui = new LayoutDocs(calls(UI_DOC), landed, { read: readUiDocument, reading, schedule });
     this.order = new SharedOrder(
       calls(ORDER_DOC),
       (state) => {
@@ -143,23 +142,15 @@ export class Roster {
     };
   };
 
-  /**
-   * Documents that landed and cannot wait for the next batch: every layout, and pins and the `ui` document once they have
-   * been read. Who edits one of those compares the answer with what is on screen: drawn later, a refused draft of a commit
-   * message was taken for saved, and the typed text was gone.
-   */
-  #drawnAtOnce = 0;
-
   // A terminal.run reply can immediately follow a layout read. Placement must see the writable layout
   // before that reply, or it remounts the transient view as a loose tab (#4497). A move can also finish
   // saving before the next batch. Its announcement needs the new machine order at that point (#4245).
   readonly subscribeDisplay = displaySubscription((defer, publishNow) => {
-    let { order } = this.#snapshot;
-    let atOnce = this.#drawnAtOnce;
+    let { docsLanded, order } = this.#snapshot;
     return this.subscribe(() => {
       const next = this.#snapshot;
-      if (atOnce === this.#drawnAtOnce && order === next.order) return defer();
-      atOnce = this.#drawnAtOnce;
+      if (docsLanded === next.docsLanded && order === next.order) return defer();
+      docsLanded = next.docsLanded;
       order = next.order;
       publishNow();
     });
