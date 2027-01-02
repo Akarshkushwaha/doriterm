@@ -70,6 +70,9 @@ export class MarkedInput {
    */
   #dead: { readonly stream: Stream; readonly why: "lost" | "silent"; answeredAt?: number } | null = null;
 
+  /** The stream the core has repainted since the machine's line broke: it is on the new line. */
+  #repainted: Stream | null = null;
+
   /** Looks again at a silence that was not believed. */
   #again: ReturnType<typeof setTimeout> | undefined;
   /** When a dead line was asked last (`performance.now()`). */
@@ -95,6 +98,16 @@ export class MarkedInput {
   /** Whether the host the terminal runs behind keeps a signal key apart from the input around it. */
   get keepsApart(): boolean {
     return this.#clock().keepsApart;
+  }
+
+  /** Whether the viewer is on the machine's new line already, as the core's repaint shows. */
+  get repainted(): boolean {
+    return this.#repainted !== null && this.#repainted === this.#stream();
+  }
+
+  /** The machine's line is said to be down: a repaint from before says nothing of the next line. */
+  lineDown(): void {
+    this.#repainted = null;
   }
 
   /** Whether typed input can go now; if not, asks for what is missing. */
@@ -125,12 +138,14 @@ export class MarkedInput {
       if (lost !== null) doubt();
       if (lost === "last") {
         this.#dead = { stream, why: "lost" };
+        this.#repainted = null;
         // The core reattaches the viewer and repaints. When a program has printed the sentence no repaint comes: then the
         // machine's answer ends the wait, a while after it, with a new viewer.
         this.#askDead();
         return;
       }
       here.heardAt = performance.now();
+      if (lost === "earlier" || (this.#dead?.stream === stream && this.#dead.why === "lost")) this.#repainted = stream;
       // Behind the sentence comes the repaint, over the new line; output alone does not say that a silent line goes on.
       if (this.#dead?.stream !== stream || (this.#dead.why !== "lost" && lost !== "earlier")) return;
       this.#dead = null;

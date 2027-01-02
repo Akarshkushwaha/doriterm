@@ -575,6 +575,30 @@ test("the machine answers over its new line before the repaint does: the viewer 
   expect([it.renewed, it.took.map((each) => each.split(" ").at(-1))]).toEqual([[], ["a", "b"]]);
 });
 
+test("the repaint is there before machine.list says so: what waited goes to the viewer the core kept (#5885)", async () => {
+  const it = rig("b");
+  it.held.send("a");
+  await it.answer(near, far);
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.line("connecting");
+  it.stream()?.prints(LOST);
+  it.stream()?.prints("\u0018\u001b[!p");
+  it.held.send("b");
+  expect(it.took).toHaveLength(1);
+  it.line("connected");
+  await it.answer(near, far);
+  expect([it.renewed, it.took.map((each) => each.split(" ").at(-1))]).toEqual([[], ["a", "b"]]);
+
+  // The next break is another one: what was repainted then says nothing of it, also where no sentence comes.
+  jest.advanceTimersByTime(1 * S);
+  await it.answer(near, far);
+  it.line("connecting");
+  it.held.send("c");
+  it.line("connected");
+  expect(it.renewed).toHaveLength(1);
+});
+
 test("on the page's own computer those words are a program's output like any other", async () => {
   const it = rig(undefined);
   it.held.send("a");
