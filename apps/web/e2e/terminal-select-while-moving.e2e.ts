@@ -285,8 +285,15 @@ test("a selection shown on the canvas is on its cells in the frame that moves th
       // The terminal asked for its frame first, so this runs in the same one, after it has drawn.
       // oxlint-disable-next-line no-await-in-loop -- one frame after the other
       await frame();
+      // A change inside a row, or of the rows themselves.
       touched.push(
-        text.takeRecords().filter(({ target }) => target.parentElement?.closest(".term-row") != null).length,
+        text
+          .takeRecords()
+          .filter(
+            ({ target, addedNodes }) =>
+              (target instanceof Element ? target : target.parentElement)?.closest(".term-row") != null ||
+              [...addedNodes].some((node) => node instanceof Element && node.classList.contains("term-row")),
+          ).length,
       );
       text.disconnect();
       shown.push(selectedCells());
