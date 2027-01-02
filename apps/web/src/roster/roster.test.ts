@@ -61,20 +61,45 @@ test("a saved machine order reaches display readers before the save resolves (#4
   }
 });
 
-for (const doc of [PINS_DOC, UI_DOC])
-  test(`a ${doc} document that lands is drawn with what else the display has to read, not at once`, async () => {
+const isRead = (docs: Roster["pins"]): boolean => docs.stateOf(null)?.phase === "ready";
+
+test("the first reads draw at once for a layout or the machine order, and for nothing else", async () => {
+  const core = new FakeCore();
+  for (const name of [PINS_DOC, UI_DOC]) core.setDoc(name, { v: 1 }, null, true);
+  const { roster, stop } = rosterOn(core);
+  jest.useFakeTimers();
+  const drawnWith = (): readonly unknown[] => [roster.docs.stateOf(null), roster.order.state];
+  const draws = [drawnWith()];
+  const leave = roster.subscribeDisplay(() => void draws.push(drawnWith()));
+  await until(
+    roster,
+    () => roster.order.settled && [roster.docs, roster.pins, roster.ui].every(isRead),
+    "the first reads",
+  );
+  const forNothing = draws.slice(1).filter((now, at) => now.every((each, i) => each === draws[at]?.[i]));
+  expect([draws.length > 1, forNothing]).toEqual([true, []]);
+  leave();
+  stop();
+});
+
+for (const [name, docsOf] of [
+  [PINS_DOC, (roster: Roster) => roster.pins],
+  [UI_DOC, (roster: Roster) => roster.ui],
+] as const)
+  test(`a refused edit of ${name} is drawn back before its writer hears of it, so that nothing typed is taken for saved`, async () => {
     const core = new FakeCore();
+    core.setDoc(name, { v: 1, text: "saved" }, null, true);
     const { roster, stop } = rosterOn(core);
-    await until(roster, () => roster.order.settled && spaceIds(roster, null) !== undefined, "the first reads");
-    jest.useFakeTimers();
-    let drawn = 0;
-    const leave = roster.subscribeDisplay(() => void (drawn += 1));
-    const before = roster.snapshot.docsLanded;
-    core.setDoc(doc, { v: 1, pinned_tabs: ["t1"] });
-    await until(roster, () => roster.snapshot.docsLanded > before, "the document");
-    expect(drawn).toBe(0);
-    jest.advanceTimersByTime(16);
-    expect(drawn).toBe(1);
+    const text = (): unknown => docsOf(roster).kept(null)?.["text"];
+    await until(roster, () => text() === "saved", "the document");
+    const drawn: unknown[] = [];
+    const leave = roster.subscribeDisplay(() => void drawn.push(text()));
+    core.failDocSets = 1;
+    const written = await docsOf(roster)
+      .live(null)
+      ?.edit((doc) => ({ ...doc, text: "typed" }))
+      .catch(() => false);
+    expect([written, drawn.includes("typed"), drawn.at(-1)]).toEqual([false, true, "saved"]);
     leave();
     stop();
   });
