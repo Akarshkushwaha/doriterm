@@ -236,6 +236,8 @@ test("a selection shown on the canvas is on its cells in the frame that moves th
   const seen = await page.locator("#terminal").evaluate(async (element) => {
     const term: WTerm = Reflect.get(window, "__term");
     const view = window;
+    // The text's delayed update never comes due here, however slow a frame is: only a frame can touch the text.
+    Reflect.set(view, "setTimeout", () => 0);
     const frame = (): Promise<void> => new Promise((done) => view.requestAnimationFrame(() => done()));
     const live = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>(".term-row:not(.term-scrollback-row)")];
     term.write("\x1b[2J\x1b[H1\r\n2\r\n3\r\n4\r\nopen src/app\r\n한글 now");
@@ -277,31 +279,30 @@ test("a selection shown on the canvas is on its cells in the frame that moves th
     };
     await frame();
     const shown = [selectedCells()];
-    const text = new MutationObserver(() => undefined);
+    // How many changes each frame made inside a row, or to the rows themselves.
     const touched: number[] = [];
+    const text = new MutationObserver((changes) => {
+      touched.push(
+        changes.filter(
+          ({ target, addedNodes }) =>
+            (target instanceof Element ? target : target.parentElement)?.closest(".term-row") != null ||
+            [...addedNodes].some((node) => node instanceof Element && node.classList.contains("term-row")),
+        ).length,
+      );
+    });
+    text.observe(element, { childList: true, characterData: true, subtree: true });
     for (const line of ["5", "6", "7", "8", "9", "10"]) {
-      text.observe(element, { childList: true, characterData: true, subtree: true });
       term.write(`\r\n${line}`);
       // The terminal asked for its frame first, so this runs in the same one, after it has drawn.
       // oxlint-disable-next-line no-await-in-loop -- one frame after the other
       await frame();
-      // A change inside a row, or of the rows themselves.
-      touched.push(
-        text
-          .takeRecords()
-          .filter(
-            ({ target, addedNodes }) =>
-              (target instanceof Element ? target : target.parentElement)?.closest(".term-row") != null ||
-              [...addedNodes].some((node) => node instanceof Element && node.classList.contains("term-row")),
-          ).length,
-      );
-      text.disconnect();
       shown.push(selectedCells());
     }
+    text.disconnect();
     return { shown, touched };
   });
   expect(seen.shown).toEqual([4, 3, 2, 1, 0, -1, -2].map(selectedFrom));
-  expect(seen.touched).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(seen.touched.filter((count) => count > 0)).toEqual([]);
 });
 
 test("a word that is no longer in its cells is not pinned to what came there instead", async ({ page }) => {
