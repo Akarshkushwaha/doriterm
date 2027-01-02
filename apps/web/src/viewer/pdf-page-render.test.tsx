@@ -1,4 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { ToastProvider } from "@doriface/ui";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { act, createRef } from "react";
@@ -537,28 +538,32 @@ test("PdfView commits doc and pageSize together so pages mount sized at fit zoom
   try {
     await act(async () => {
       root.render(
-        <PdfView
-          path="/docs/spec.pdf"
-          where="local:/docs/spec.pdf"
-          data={data}
-          size={1024}
-          control={{ state: { path: "/docs/spec.pdf" }, onChange: () => undefined }}
-          openDocument={openDocument}
-        />,
+        <ToastProvider>
+          <PdfView
+            path="/docs/spec.pdf"
+            where="local:/docs/spec.pdf"
+            data={data}
+            size={1024}
+            control={{ state: { path: "/docs/spec.pdf" }, onChange: () => undefined }}
+            openDocument={openDocument}
+          />
+        </ToastProvider>,
       );
     });
     // Establish container width = 400px so fit zoom = 400 / 200 = 2, and request saved page 5 before doc commits.
     await act(async () => {
       for (const fire of resizeCallbacks) fire();
       root.render(
-        <PdfView
-          path="/docs/spec.pdf"
-          where="local:/docs/spec.pdf"
-          data={data}
-          size={1024}
-          control={{ state: { path: "/docs/spec.pdf", page: 5 }, onChange: () => undefined }}
-          openDocument={openDocument}
-        />,
+        <ToastProvider>
+          <PdfView
+            path="/docs/spec.pdf"
+            where="local:/docs/spec.pdf"
+            data={data}
+            size={1024}
+            control={{ state: { path: "/docs/spec.pdf", page: 5 }, onChange: () => undefined }}
+            openDocument={openDocument}
+          />
+        </ToastProvider>,
       );
     });
 
