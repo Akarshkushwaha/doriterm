@@ -5,7 +5,7 @@ import { copiedText } from "./copied-text.ts";
 import { isCopyKey } from "./copy-key.ts";
 import { heldSelection, holdSelection, releaseSelection } from "./held-selection.ts";
 import { longPressed } from "./long-press.ts";
-import { mayTakeFocus } from "./may-take-focus.ts";
+import { keyboardIsIdle, mayTakeFocus } from "./may-take-focus.ts";
 
 /** Keys that leave the held selection for a copy that is about to read it. */
 function keepsSelection(event: KeyboardEvent): boolean {
@@ -68,7 +68,7 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
     let copyingFallback = false;
     let copyHandled = false;
     const copy = (event: ClipboardEvent): void => {
-      if (copyingFallback || !element.contains(document.activeElement)) return;
+      if (copyingFallback || !keyboardIsIdle(element)) return;
       const held = heldSelection(element);
       if (held === null || event.defaultPrevented || event.clipboardData === null) return;
       const selection = document.getSelection();
@@ -101,7 +101,8 @@ export function useFocusAfterSelect(wt: WTerm | null, trimCopy: boolean): void {
       }
     };
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (!element.contains(document.activeElement)) return;
+      // Typed into a dialog or another field: no business of this terminal's selection.
+      if (!keyboardIsIdle(element)) return;
       if (!keepsSelection(event)) {
         drop();
         return;
