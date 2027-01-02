@@ -41,6 +41,14 @@ function trimEnd(url: string): string {
   }
 }
 
+/**
+ * Korean writes its particles onto the word before them (`https://example.com/a에서`). An address may hold Korean itself
+ * (`/wiki/한국`, `/2024년`) and cannot be looked up, so only particles straight after a Latin letter or a digit are cut.
+ * None of them is made of others (이나 is 이 and 나): a text read in two ways would take twice as long with each more.
+ */
+const PARTICLES =
+  /(?<=[A-Za-z0-9])(?:에서|에게|에|의|은|는|이|가|을|를|으로|로|와|과|도|만|까지|부터|처럼|보다|라고|라는|입니다|이에요|예요|이고|이며|인데|나)+$/u;
+
 export interface TextSpan {
   readonly start: number;
   readonly end: number;
@@ -51,7 +59,7 @@ export interface TextSpan {
 export function urlsIn(text: string): TextSpan[] {
   const spans: TextSpan[] = [];
   for (const match of text.matchAll(PLAIN_URL)) {
-    const url = trimEnd(match[0]);
+    const url = trimEnd(trimEnd(match[0]).replace(PARTICLES, ""));
     if (url.length > "mailto:".length) spans.push({ start: match.index, end: match.index + url.length, url });
   }
   return spans;
@@ -75,7 +83,26 @@ const NAMED = /(?:^|\/)[^/]*\.[A-Za-z][\w-]*$/u;
 const looksLikePath = (path: string): boolean =>
   path.length > 1 && !path.endsWith("/") && (ROOTED.test(path) || path.includes("/") || NAMED.test(path));
 
+const KOREAN_END = /\p{Script=Hangul}+$/u;
+/** The longest endings (`에서부터입니다`) are seven letters; each one tried is a question to the machine. */
+const MOST_CUTS = 7;
+
+/**
+ * What a path with Korean at its end can name, the longest first: the Korean may be its name, a particle, or both
+ * (`/tmp/보고서에도`). Right after an extension it is the whole name or none of it. Undefined without Korean there.
+ */
+function readingsOf(path: string): string[] | undefined {
+  const korean = KOREAN_END.exec(path)?.[0];
+  if (korean === undefined) return undefined;
+  const before = path.slice(0, -korean.length);
+  if (NAMED.test(before)) return [path, before];
+  const cuts = Math.min(korean.length, MOST_CUTS);
+  return Array.from({ length: cuts + 1 }, (_, cut) => path.slice(0, path.length - cut)).filter(looksLikePath);
+}
+
 export interface PathSpan extends TextSpan {
+  /** With Korean at its end: every path it can mean, the longest first. Only one that is a file is a link. */
+  readonly readings?: readonly string[];
   /** The line it names (`src/a.ts:12`), from 1. */
   readonly line?: number;
   /** Not absolute nor from `~`: it names a file only if one is there, from the terminal's working folder. */
@@ -91,10 +118,11 @@ export function pathsIn(text: string): PathSpan[] {
     const end = start + match[0].length;
     const [, place] = match;
     const path = place === undefined ? match[0] : match[0].slice(0, match[0].indexOf(":"));
-    if (!looksLikePath(path) || urls.some((url) => start < url.end && end > url.start)) continue;
+    const readings = place === undefined ? readingsOf(path) : undefined;
+    if (!(readings ?? [path]).some(looksLikePath) || urls.some((url) => start < url.end && end > url.start)) continue;
     const line = place === undefined ? 0 : Number(place);
     const relative = !path.startsWith("/") && !path.startsWith("~/");
-    spans.push({ start, end, url: path, relative, ...(line >= 1 ? { line } : {}) });
+    spans.push({ start, end, url: path, relative, ...(line >= 1 ? { line } : {}), ...(readings ? { readings } : {}) });
   }
   return spans;
 }
@@ -121,6 +149,8 @@ export interface TerminalLink {
    */
   readonly path?: string;
   readonly relative?: boolean;
+  /** A path with Korean at its end: what it can mean here, the longest first. It is a link only once one is a file. */
+  readonly readings?: readonly { readonly path: string; readonly runs: readonly LinkRun[] }[];
   /** The line a file path names (`src/a.ts:12:3`), for the viewer to open at. */
   readonly line?: number;
   /** The target as the program gave it. */
@@ -262,11 +292,18 @@ export function linkAt(core: CellSource, at: CellAt): TerminalLink | null {
   const found = spanAt(line, pathsIn(line.text), index);
   if (found === null) return null;
   const { span: file, runs } = found;
+  // Only the part under the pointer opens: on the particle itself, the path before it is not the link.
+  const first = Array.from(line.text.slice(0, file.start)).length;
+  const readings = file.readings
+    ?.map((path) => ({ path, end: first + Array.from(path).length }))
+    .filter(({ end }) => index < end)
+    .map(({ path, end }) => ({ path, runs: runsOf(line, first, end) }));
   const shown = line.text.slice(file.start, file.end);
   return {
     href: null,
     path: file.url,
     ...(file.relative ? { relative: true } : {}),
+    ...(readings === undefined ? {} : { readings }),
     ...(file.line === undefined ? {} : { line: file.line }),
     target: shown,
     text: shown,

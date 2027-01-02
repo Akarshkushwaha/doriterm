@@ -197,3 +197,25 @@ describe("links after characters outside the basic plane", () => {
     }
   });
 });
+
+const urls = (text: string) => urlsIn(text).map((span) => span.url);
+
+test("a particle right behind an address is not part of it; Korean in the address is", () => {
+  for (const particle of ["에도", "를", "은", "는", "입니다.", "에서"])
+    expect(urls(`https://example.com/a${particle}`)).toEqual(["https://example.com/a"]);
+  for (const url of [
+    "https://ko.wikipedia.org/wiki/한국",
+    "https://example.com/2024년",
+    "https://example.com/문서/a.html",
+  ])
+    expect(urls(`${url} 입니다`)).toEqual([url]);
+});
+
+test("a long run of particles that ends in none costs no time", () => {
+  const url = `https://example.com/a${"이나".repeat(26)}힣`;
+  const started = performance.now();
+  expect(urls(url)).toEqual([url]);
+  // Well under a millisecond; with a particle that two others spell as well, 4 s.
+  expect(performance.now() - started).toBeLessThan(1000);
+  expect(urls("https://example.com/a이나")).toEqual(["https://example.com/a"]);
+});

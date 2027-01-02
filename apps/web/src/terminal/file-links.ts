@@ -66,6 +66,29 @@ export class FileChecks {
 }
 
 /**
+ * The longest reading of a path with Korean at its end that is a file, at once when the checks know it. An unanswered
+ * check is no "no", so nothing shorter opens in its place.
+ */
+function readingThatIsFile(
+  link: TerminalLink,
+  cwd: string | null,
+  checks: FileChecks,
+): TerminalLink | null | Promise<TerminalLink | null> {
+  const { readings = [], ...rest } = link;
+  for (const { path: text, runs } of readings) {
+    const path = link.relative === true ? fromFolder(text, cwd) : text;
+    if (path === null) return null;
+    const known = checks.known(path);
+    if (known === true) return { ...rest, path, relative: false, target: text, text, runs };
+    if (known === undefined)
+      return checks
+        .ask(path)
+        .then(() => (checks.known(path) === undefined ? null : readingThatIsFile(link, cwd, checks)));
+  }
+  return null;
+}
+
+/**
  * A link as it opens: a relative file path becomes the absolute path of a file that is there, or no link at all; any
  * other link is as found. A path not yet checked gives the check, which resolves to the link or null.
  */
@@ -74,6 +97,7 @@ export function confirmed(
   cwd: string | null,
   checks: FileChecks,
 ): TerminalLink | null | Promise<TerminalLink | null> {
+  if (link?.readings !== undefined) return readingThatIsFile(link, cwd, checks);
   if (link?.path === undefined || link.relative !== true) return link;
   const path = fromFolder(link.path, cwd);
   if (path === null) return null;
